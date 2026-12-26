@@ -37,6 +37,11 @@
 .adm-side .la-badge.late, .adm-side .ctx-badge.late, .adm-side .la-tabs button.on .la-badge.late { color: var(--brand-ember); }
 .adm-side .ft-hidden-dot { margin: 0; border-color: var(--sd-hint); }
 
+/* «تخطَّ إلى المحتوى»: يظهر حين يصله التركيز بلوحة المفاتيح وحدها، والمحتوى نفسه لا إطار حوله */
+.skip-link { --sk: 18px; position: fixed; inset-block-start: 0; inset-inline-start: 0; z-index: 101; display: inline-flex; align-items: center; min-height: var(--side-tap); padding: 0 var(--sk); background: var(--brand-night); color: var(--ui-on-fill); font-size: var(--fs-body); font-weight: 600; }
+.skip-link:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+.adm-main:focus, .adm-main:focus-visible { outline: none !important; }
+
 /* ── العمود (من 1100) ── */
 @media (min-width: 1100px) {
   :root { --la-head-h: 0px !important; }
@@ -104,7 +109,7 @@
   .adm-side .side-platforms .la-tab-group > .ctx-tab { justify-content: center; font-size: var(--fs-sm); color: var(--sd-hint); }
 }
 @media (min-width: 721px) and (max-width: 1099.98px) { .adm-side .side-platforms .la-tab-group { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-@media print { .adm-side { display: none !important; } #screen-dashboard { padding: 0; } }
+@media print { .adm-side, .skip-link { display: none !important; } #screen-dashboard { padding: 0; } }
 /* شاشة لمس عريضة: كل بند 44 بكسل ولو قصرت الشاشة، والقائمة تتمرر */
 @media (min-width: 1100px) and (pointer: coarse) {
   .adm-side .la-tab-group > button, .adm-side .side-more, .adm-side .dash-search-btn { min-height: var(--side-tap); }

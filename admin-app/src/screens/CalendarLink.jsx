@@ -18,12 +18,12 @@ export default function CalendarLink() {
     return () => { live = false; };
   }, []);
 
-  const run = async (op, done, ask) => {
-    if (ask && !(await confirm(ask, { danger: true }))) return;
+  const run = async (op, done, ask, ok) => {
+    if (ask && !(await confirm(ask, { danger: true, ok }))) return;
     setBusy(true);
     const r = await L('admin.calendar-link-set', { op });
     setBusy(false);
-    if (!r.success) { toast('❌ ' + r.message); return; }
+    if (!r.success) { toast('❌ ' + r.message, 'error'); return; }
     setD(r); toast(done);
   };
 
@@ -52,8 +52,8 @@ export default function CalendarLink() {
         <div className="pk-sub" style={{ marginTop: 10 }}>{d.last_read_at ? `آخر قراءة من تقويمك: ${weekTime(d.last_read_at)}` : 'لم يقرأه تقويم بعد.'}</div>
         <div className="pk-sub">سرعة التحديث يحددها تطبيق التقويم، وقد تبلغ يومًا في Google. ومن يملك الرابط يرى المواعيد، فاستبدله إن وصل إلى غيرك.</div>
         <div className="la-row" style={{ marginTop: 10 }}>
-          {d.url && <button type="button" className="btn-sm ghost" disabled={busy} onClick={() => run('rotate', '✅ رابط جديد. أضفه إلى تقويمك', 'استبدال الرابط؟ يتوقف القديم فورًا، وتضيف الجديد إلى تقويمك.')}>استبدل الرابط</button>}
-          <button type="button" className="btn-sm danger" disabled={busy} onClick={() => run('off', '✅ أُوقف رابط التقويم', 'إيقاف الرابط؟ يتوقف تحديث تقويمك.')}>أوقفه</button>
+          {d.url && <button type="button" className="btn-sm ghost" disabled={busy} onClick={() => run('rotate', '✅ رابط جديد. أضفه إلى تقويمك', 'استبدال الرابط؟ يتوقف القديم فورًا، وتضيف الجديد إلى تقويمك.', 'استبدله')}>استبدل الرابط</button>}
+          <button type="button" className="btn-sm danger" disabled={busy} onClick={() => run('off', '✅ أُوقف رابط التقويم', 'إيقاف الرابط؟ يتوقف تحديث تقويمك.', 'أوقف الرابط')}>أوقفه</button>
         </div>
       </>
     );

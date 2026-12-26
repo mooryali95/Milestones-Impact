@@ -105,7 +105,7 @@ test('التحليل في «الرؤية الشاملة»: المستوى الع
   await expect(page.locator('#inbox-h')).toHaveText('قراران ينتظرانك');
   await expect(page.getByRole('group', { name: 'منذ متى' }).getByRole('button', { name: 'المتأخر 1' })).toBeVisible();
   await expect(inbox.locator('li.late')).toContainText('سارة الأحمد');
-  await inbox.getByRole('button', { name: /نموذج للقراءة/ }).click();
+  await inbox.getByRole('button', { name: /نماذج للقراءة/ }).click();
   await expect(inbox.locator('.inbox-list li')).toHaveCount(1);
   await expect(inbox.locator('.inbox-list li')).toContainText('سجل المخاطر');
   // لا بطاقة تحليل في المكتب
@@ -158,9 +158,9 @@ test('القياس: الفقرة وخياراتها ودرجاتها من الم
   const calls = await setup(page);
   await tab(page, 'أسئلة القياس');
   await expect(page.getByText('ما المعلم؟')).toBeVisible();
-  await expect(page.getByRole('note').filter({ hasText: 'يُعدَّل من المستودع' })).toBeVisible();
+  await expect(page.getByRole('note').filter({ hasText: 'نص الأسئلة ودرجاتها عند لجنة القياس' })).toBeVisible();
   for (const name of ['إصدار جديد', 'تفعيل هذا الإصدار', /^\+ سؤال في/]) await expect(page.getByRole('button', { name })).toHaveCount(0);
-  await page.getByRole('button', { name: 'تحرير', exact: true }).click();
+  await page.getByRole('button', { name: 'التلميح', exact: true }).click();
   const form = page.getByRole('dialog', { name: /^سؤال / });
   await expect(form.getByLabel('الخيار 1', { exact: true })).toHaveCount(0);
   await expect(form.getByLabel('نص السؤال')).toHaveCount(0);
@@ -176,8 +176,10 @@ test('المستويات: حاسبة التسكين وحفظ المعيار', as
   await tab(page, 'المستويات والتسكين');
   await page.getByRole('button', { name: 'احسب' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'المؤشر المركّب' })).toContainText('51');
+  await expect(page.getByRole('button', { name: 'حفظ المعيار' })).toBeDisabled();
+  await page.getByLabel('المؤشر للمتوسط من 100').fill('60');
   await page.getByRole('button', { name: 'حفظ المعيار' }).click();
-  await expect.poll(() => calls.find((c) => c.action === 'admin.save')).toMatchObject({ entity: 'placement_model', row: { id: 1, min_advanced: 80 } });
+  await expect.poll(() => calls.find((c) => c.action === 'admin.save')).toMatchObject({ entity: 'placement_model', row: { id: 1, min_intermediate: 60, min_advanced: 80 } });
 });
 
 // جلسة رمز البريد: شريط «للقراءة فقط» بزر «فعّل الكتابة» في إطار اللوحة، وحالتاه في admin-write-access.spec.js

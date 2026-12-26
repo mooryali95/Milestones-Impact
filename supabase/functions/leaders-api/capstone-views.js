@@ -28,7 +28,7 @@ const FLAG_KEYS = CAP_FLAGS.map((f) => f.key);
 // كل صف في خانة واحدة، فمجموع الخانات «الكل». المقدَّمة والبطاقة المنتظرة بسلّم الملكية نفسه (ownerOf) الذي يقرؤه صندوق
 // الإدارة، فلا يختلف «تنتظرك» هنا عن عدّاد القائمة الجانبية. والمشرف العام مع الخبراء
 export const TURN_KEYS = Object.freeze(['mine', 'experts', 'owners', 'rated', 'approved']);
-export const TURN_AR = Object.freeze({ mine: 'تنتظرك', experts: 'عند الخبراء', owners: 'عند أصحابها', rated: 'قُيّمت ولم تُعتمد', approved: 'معتمدة' });
+export const TURN_AR = Object.freeze({ mine: 'تنتظرك', experts: 'عند المراجعين', owners: 'عند أصحابها', rated: 'قُيّمت ولم تُعتمد', approved: 'معتمدة' });
 /** @param {{ stage: string, card_state?: string|null, at?: string|null, reviewer_id?: string|null, review_owner?: string|null, supervisor?: boolean }} x
  *  at: وقت تسليم ما ينتظر (الوثيقة أو البطاقة). reviewer_id: المستشار المعيَّن وحده، لا المشرف الذي يغطي من بلا مستشار */
 export function turnOf({ stage, card_state = null, at = null, reviewer_id = null, review_owner = null, supervisor = false }, now = Date.now()) {

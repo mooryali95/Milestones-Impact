@@ -57,13 +57,13 @@ export function ParticipantsExportDialog({ sets, contact, narrow = null, title =
     try {
     const { body, name } = scopeFor(which, sets, narrow);
     const r = await L('admin.participants-export', { ...base, ...body, groups: picked, format, with_test: withTest }).catch((x) => ({ success: false, message: x?.message }));
-    if (!r?.success) return toast(r?.message || 'تعذّر التنزيل');
+    if (!r?.success) return toast(r?.message || 'تعذّر التنزيل', 'error');
     const { exportWorkbook } = format === 'xlsx' ? await import('../../src/lib/brand/xlsx.js') : { exportWorkbook: null };
     await downloadExport(r, { title, file, scope: name, format, exportWorkbook });
     busyRef.current = false; setBusy(false);
     toast(`نُزّل ${r.rows.length} مشارك${r.withheld?.length ? `، وحُجب: ${r.withheld.map(groupLabel).join('، ')}` : ''}`);
     onClose();
-    } catch { toast('تعذّر التنزيل'); } finally { busyRef.current = false; setBusy(false); }
+    } catch { toast('تعذّر التنزيل', 'error'); } finally { busyRef.current = false; setBusy(false); }
   };
   const sensitive = groups.filter((g) => g.sensitive && picked.includes(g.key));
   return (

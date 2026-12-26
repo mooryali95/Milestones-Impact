@@ -2,7 +2,7 @@
 // والتركيز محبوس فيها ويعود إلى ما فتحها (useModalFocus)، وEsc يغلقها. لا حساب هنا: كله من sprint-board.js
 import React, { useEffect, useState } from 'react';
 import { L } from '../leaders.js';
-import { Spinner, useEscape } from '../ui.jsx';
+import { LoadError, Spinner, useEscape } from '../ui.jsx';
 import { SPRINT_DIM_AR } from '../../../supabase/functions/leaders-api/sprint.js';
 import { countAr, TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
 import { diffHas, rulesRows } from './ProgramDiff.jsx';
@@ -185,12 +185,13 @@ export function PublishSheet({ pid, board, d, an, onDone, onClose, onCohort }) {
   const [done, setDone] = useState(null);
   // أثر النشر على كل دفعة من حساب الترقية نفسه على الخادم. تعذّره يُقال ولا يمنع النشر، فقاعدة النشر هي نفسها
   const [fx, setFx] = useState(null);
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     let on = true;
     L('admin.program', { id: pid }).then((x) => on && setR(x));
     L('admin.program-effect', { id: pid }).then((x) => on && setFx(x || { success: false }));
     return () => { on = false; };
-  }, [pid]);
+  }, [pid, again]);
   const next = (r?.latest?.number || 0) + 1;
   const same = !!r?.latest && r.success && !!r.unsaved && !diffHas(r.unsaved) && !r.capstone_unsaved;
   const publish = async () => {
@@ -207,7 +208,7 @@ export function PublishSheet({ pid, board, d, an, onDone, onClose, onCohort }) {
     <Sheet wide title={done ? 'نُشر البرنامج' : 'راجع وانشر'} onClose={onClose} testid="sb-publish"
       foot={done || same ? <>{go}<button type="button" className="btn-sm ghost" onClick={onClose}>تم</button></>
         : <button type="button" className="btn-sm primary" disabled={!r?.success || busy} onClick={publish}>{busy ? 'ينشر…' : `انشر النسخة ${next}`}</button>}>
-      {!r ? <Spinner /> : !r.success ? <div className="la-err" role="alert">{r.message}</div> : done ? (
+      {!r ? <Spinner /> : !r.success ? <LoadError message={r.message} onRetry={() => { setR(null); setAgain((n) => n + 1); }} /> : done ? (
         <p role="status">النسخة {done.version?.number ?? next} جاهزة للدفعات. {done.upgraded?.length ? `رُقّيت تلقائيًا: ${done.upgraded.map((n) => `«${n}»`).join('، ')}.` : ''} {done.held?.length ? `باقية على نسختها: ${done.held.map((x) => `«${x.name}» (${x.reason})`).join('، ')}.` : ''}</p>
       ) : (
         <>

@@ -102,6 +102,7 @@ test('تحكم كامل: تعديل المواعيد والتأكيد، ورفض
   expect(Object.values(sent.dates)).toContain('2026-12-01');
   if (regs[0].reopenRequested) {
     await page.getByRole('button', { name: 'ارفض الطلب' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'رفض الطلب' }).click();
     await expect.poll(() => calls.find((c) => c.action === 'update-reg' && c.fields.reopenRequested === false)).toBeTruthy();
   }
   await page.getByRole('button', { name: '→ كل التسجيلات' }).click();

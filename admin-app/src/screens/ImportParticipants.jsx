@@ -4,7 +4,7 @@
 // القراءة والتحقق من مصدرهما الواحد (import.js) المستعمل في الخادم نفسه. لا بريد يُرسل عند الاستيراد.
 import React, { useMemo, useState } from 'react';
 import { L } from '../leaders.js';
-import { useEscape } from '../ui.jsx';
+import { useEscape, useGuardedClose } from '../ui.jsx';
 import { checkImport, decodeImportFile, IMPORT_MAX, IMPORT_STATUS_AR, importCounts, importLimitIssue, parseImport } from '../../../supabase/functions/leaders-api/import.js';
 
 const TONE = { ok: 'ok', created: 'ok', invalid: 'warn', duplicate: 'warn', failed: 'warn', exists: '' };
@@ -16,7 +16,6 @@ export default function ImportParticipants({ orgs, onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');   // ملف بترميز غير UTF-8 قُرئ بترميز Windows العربي: تنبيه بمراجعة الأسماء
-  useEscape(() => onClose(!!server && !server.dry_run));
 
   const parsed = useMemo(() => parseImport(text), [text]);
   const local = useMemo(() => checkImport(parsed), [parsed]);
@@ -25,6 +24,9 @@ export default function ImportParticipants({ orgs, onClose }) {
   const rows = server?.rows || local;
   const counts = server?.counts || importCounts(local);
   const done = server && !server.dry_run;
+  // الجدول الملصوق لم يُستورد بعد: الإغلاق بأي طريق يسأل، كنافذة «إضافة مشارك»
+  const close = useGuardedClose(!done && !!text.trim(), () => onClose(!!done));
+  useEscape(close);
   const edit = (v) => { setText(v); setServer(null); setError(''); setNote(''); };
 
   const run = async (dry) => {
@@ -46,7 +48,7 @@ export default function ImportParticipants({ orgs, onClose }) {
   };
 
   return (
-    <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose(done)}>
+    <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="la-form mi-form la-import" role="dialog" aria-modal="true" aria-label="استيراد مشاركين">
         <h3>استيراد مشاركين</h3>
         {!done && (
@@ -82,7 +84,7 @@ export default function ImportParticipants({ orgs, onClose }) {
         <div className="la-row">
           {!done && !server && <button type="button" className="btn-sm primary" disabled={busy || !parsed.length || !!over} onClick={() => run(true)}>تحقق من المسجلين</button>}
           {!done && server?.dry_run && <button type="button" className="btn-sm primary" disabled={busy || !(counts.ok > 0)} onClick={() => run(false)}>أضف {counts.ok || 0} مشاركًا</button>}
-          <button type="button" className="btn-sm ghost" onClick={() => onClose(done)}>{done ? 'تم' : 'إلغاء'}</button>
+          <button type="button" className="btn-sm ghost" onClick={close}>{done ? 'تم' : 'إلغاء'}</button>
         </div>
       </div>
     </div>

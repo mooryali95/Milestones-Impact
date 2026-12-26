@@ -9,6 +9,7 @@ import ExportButton from '../ExportButton.jsx';
 import FilterBar, { useFilters } from '../FilterBar.jsx';
 import { awaitingAr, CONTACT_FIELDS, CONTACT_KEYS, CONTACT_SORT_AR, CONTACT_TABS, contactsHead, filterContacts, INTEREST_AR, interestShort, isLate, mailto, PAGE_SIZE, pageList, rowState, SOURCE_AR, STATUS_AR, tabCounts } from '../contacts.js';
 import { Icon } from '../icons.jsx';
+import { parseRoute, pathOf, readQuery, writeQuery } from '../route.js';
 import { Stage, StagePage } from '../Stage.jsx';
 import { Empty, LoadError, NoMatch, useCopy, useEscape, useUI, useWide } from '../ui.jsx';
 import { announceContacts } from '../pending.js';
@@ -135,6 +136,15 @@ export const CONTACT_COLS = [
   { key: 'status', label: 'الحالة', width: 12, get: (r) => STATUS_AR[r.status] || r.status },
 ];
 
+// الطلب المفتوح برقمه والصفحة في العنوان (open وpage) مع الفلاتر: يبقيان بعد التحديث، ويُفتح طلب بعينه من رابط
+const inUrl = (k) => new URLSearchParams(readQuery()).get(k);
+const withOpen = (open, page) => {
+  const q = new URLSearchParams(readQuery());
+  if (open != null) q.set('open', open); else q.delete('open');
+  if (page > 1) q.set('page', page); else q.delete('page');
+  return q.toString();
+};
+
 // canWrite من حكم الخادم (App.jsx writeState): جلسة للقراءة فقط لا تُرسل تغيير حالة، ولا يعلّم فتحُ الطلب مقروءًا (كتابة يرفضها الخادم 403)
 export default function Contacts({ canWrite = true }) {
   const { toast } = useUI();
@@ -143,8 +153,8 @@ export default function Contacts({ canWrite = true }) {
   const [busy, setBusy] = useState(false);
   const [updated, setUpdated] = useState(null);
   const [f, setF, clearF, replaceF] = useFilters(CONTACT_KEYS, {}, { scope: 'contacts', defaults: { status: 'open' } });
-  const [page, setPage] = useState(1);
-  const [openId, setOpenId] = useState(null);
+  const [page, setPage] = useState(() => Math.max(1, Math.trunc(Number(inUrl('page'))) || 1));
+  const [openId, setOpenId] = useState(() => inUrl('open'));
   const [focusId, setFocusId] = useState(null);
   const [live, setLive] = useState('');
   const wide = useWide();
@@ -174,7 +184,11 @@ export default function Contacts({ canWrite = true }) {
   const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const cur = Math.min(page, pages);
   const shown = list.slice((cur - 1) * PAGE_SIZE, cur * PAGE_SIZE);
-  useEffect(() => { setPage(1); }, [f]);   // أي تغيير في الفلترة أو الفرز يعيد إلى الصفحة الأولى
+  // أي تغيير في الفلترة أو الفرز يعيد إلى الصفحة الأولى، لا الفتح نفسه
+  const lastF = useRef(f);
+  useEffect(() => { if (lastF.current !== f) { lastF.current = f; setPage(1); } }, [f]);
+  // بعد كتابة الفلاتر عنوانها (useFilters) يُضاف إليه الطلب المفتوح والصفحة
+  useEffect(() => { if (parseRoute(window.location.hash).ctx === 'contacts') writeQuery(withOpen(openId, page)); }, [f, openId, page]);
   const counts = tabCounts(all);
   // «جديد» و«مقروء» من التصفية جزء من «بلا رد»، فيبقى تبويبه مضاءً والرقاقة تقول أيهما
   const isTab = CONTACT_TABS.some(([k]) => k === (f.status || ''));
@@ -191,12 +205,14 @@ export default function Contacts({ canWrite = true }) {
     const res = await call('update-contact', { id, fields: { status } });
     if (!res.success) {
       setRows((rs) => rs.map((r) => (r.id === id ? { ...r, status: prev } : r)));
-      return toast(res.message || 'خطأ في تحديث الحالة');
+      return toast(res.message || 'خطأ في تحديث الحالة', 'error');
     }
     if (!silent) toast(`تم تغيير الحالة إلى: ${STATUS_AR[status]}`);
   };
   const sent = (id, marked) => { if (marked) setRows((rs) => rs.map((r) => (r.id === id ? { ...r, status: 'replied' } : r))); };
-  const opened = all.find((r) => r.id === openId);
+  const opened = openId == null ? undefined : all.find((r) => String(r.id) === String(openId));
+  // رابط لطلب لم يعد موجودًا: يُقال، ولا يُعرض غيره مكانه كأنه هو
+  useEffect(() => { if (rows && !error && openId != null && !opened) { setOpenId(null); toast('لم نجد هذا الطلب بين الطلبات', 'error'); } }, [rows, error, openId]); // eslint-disable-line
   // الشاشة الواسعة لا تترك مكان الرسالة خاليًا: أول القائمة معروض حتى يُختار غيره، وعرضه وحده لا يعلّمه مقروءًا
   const reading = opened || (wide ? shown[0] : null);
 
@@ -205,8 +221,8 @@ export default function Contacts({ canWrite = true }) {
     if (!openId || !canWrite) return undefined;
     markedRef.current = null;
     const t = setTimeout(() => {
-      const r = (rowsRef.current || []).find((x) => x.id === openId);
-      if (r && r.status === 'new' && markedRef.current !== openId) { markedRef.current = openId; setStatus(openId, 'read', true); }
+      const r = (rowsRef.current || []).find((x) => String(x.id) === String(openId));
+      if (r && r.status === 'new' && markedRef.current !== r.id) { markedRef.current = r.id; setStatus(r.id, 'read', true); }
     }, READ_AFTER_MS);
     return () => clearTimeout(t);
   }, [openId, canWrite]); // eslint-disable-line
@@ -216,8 +232,23 @@ export default function Contacts({ canWrite = true }) {
     const l = listRef.current;
     (l?.querySelector(`[data-ct-id="${CSS.escape(String(id))}"]`) || l?.querySelector('[data-ct-id]') || document.querySelector('.stg-tabs [aria-pressed="true"]'))?.focus();
   }); };
-  const open = (r) => { setOpenId(r.id); setFocusId(r.id); setLive(`الطلب ${r.name}${r.organization ? `، ${r.organization}` : ''}`); };
-  const close = () => { const id = openId; setOpenId(null); if (id != null) focusRow(id); };
+  // الدرج على الهاتف خطوة في سجل المتصفح، فالرجوع يغلقه ويعود إلى القائمة. والعمود الواسع يبدّل العنوان بلا خطوة لكل صف
+  const open = (r) => {
+    if (!wide && String(r.id) !== String(openId)) window.history.pushState({ ...window.history.state, ctOpen: true }, '', `${pathOf()}?${withOpen(r.id, page)}`);
+    setOpenId(r.id); setFocusId(r.id); setLive(`الطلب ${r.name}${r.organization ? `، ${r.organization}` : ''}`);
+  };
+  const shut = () => { const id = openId; setOpenId(null); if (id != null) focusRow(opened?.id ?? id); };
+  const close = () => { if (window.history.state?.ctOpen) window.history.back(); else shut(); };
+  const onPop = useRef(null);
+  useEffect(() => {
+    onPop.current = () => {
+      if (parseRoute(window.location.hash).ctx !== 'contacts') return;
+      const id = inUrl('open');
+      if (String(id ?? '') === String(openId ?? '')) return;
+      if (id == null) shut(); else setOpenId(id);
+    };
+  });
+  useEffect(() => { const on = () => onPop.current(); window.addEventListener('popstate', on); return () => window.removeEventListener('popstate', on); }, []);
 
   // بعد تقليب الصفحة بالسهم: افتح أول صف أو آخره في الصفحة الجديدة
   useEffect(() => {

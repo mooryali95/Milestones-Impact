@@ -122,7 +122,7 @@ export function firstOf(items) {
 }
 
 /**
- * سطر لكل نوع ينتظر، الأكثر أولًا. plus: نوع بلغ حد قراءته، فعدده «على الأقل»
+ * سطر لكل نوع ينتظر: ما فيه متأخر أولًا، ثم الأكثر. plus: نوع بلغ حد قراءته، فعدده «على الأقل»
  * @param {any} d رد admin.inbox
  */
 export function kindRows(d) {
@@ -133,7 +133,14 @@ export function kindRows(d) {
     const late = mine.filter((i) => i.late);
     return { kind, label: QUEUE_KIND_AR[kind] || INBOX_KINDS[kind].label, n: d.counts?.[kind] ?? mine.length, plus: (d.capped || []).includes(kind),
       late: late.length, days: firstOf(mine)?.days ?? null, one: mine.length === 1 ? mine[0] : null };
-  }).filter((r) => r.n > 0).sort((a, b) => b.n - a.n);
+  }).filter((r) => r.n > 0).sort((a, b) => Number(b.late > 0) - Number(a.late > 0) || b.n - a.n);
+}
+/** رابط الأنواع التي لم تظهر: عددها، وكم نوعًا منها فيه متأخر فلا يختفي التأخر خلف الرابط */
+export function moreKindsAr(rows) {
+  const n = rows.length, late = rows.filter((r) => r.late > 0).length;
+  if (n === 1) return late ? 'ونوع آخر متأخر' : 'ونوع آخر';
+  const head = n === 2 ? 'ونوعان آخران' : n <= 10 ? `و${n} أنواع أخرى` : `و${n} نوعًا آخر`;
+  return !late ? head : `${head}، ${late === n ? (n === 2 ? 'كلاهما متأخر' : 'كلها متأخرة') : late === 1 ? 'منها واحد متأخر' : late === 2 ? 'منها اثنان متأخران' : `منها ${late} متأخرة`}`;
 }
 export const kindLateAr = (r) => (r.n === 1 ? 'متأخر' : r.late === r.n ? 'كلها متأخرة' : r.late === 1 ? 'واحدة متأخرة' : r.late === 2 ? 'اثنتان متأخرتان' : `${r.late} متأخرة`);
 /** عمر ما يُبدأ به: أقدم المتأخر، وإلا أقدم ما ينتظر */

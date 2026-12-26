@@ -453,7 +453,7 @@ test('المستشار: وثيقة بلا بريد راعٍ تُعتمد بقب�
 test('المستشار: بتأييد الراعي مطفأ يعتمد قبوله الوثيقة، بلا خانة سبب ولا لوحة راعٍ', async ({ page }) => {
   const srv = reviewServer({ sponsorEmail: 'khalid@jiha.sa', endorse: false, review: (s, b, capstone) => { s.status = 'approved'; return capstone(); } });
   await openReview(page, srv);
-  await expect(page.getByRole('note')).toContainText('الاعتماد للمستشار أو الخبير وحده');
+  await expect(page.getByRole('note')).toContainText('الاعتماد للمراجع وحده');
   await expect(page.getByLabel(/اعتماد دون تأييد الراعي/)).toHaveCount(0);
   await page.getByRole('button', { name: 'قيّم واعتمد' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('تُعتمد الوثيقة بقبولك ودرجتها');

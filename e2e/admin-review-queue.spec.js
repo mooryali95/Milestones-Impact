@@ -90,7 +90,7 @@ test('«اعتمد وانتقل للتالي» يعتمد ثم يفتح التا
   await page.getByText('خالد العمر').click();
   await heading(page, 'خالد العمر');
   await page.getByRole('button', { name: 'اعتمد وانتقل للتالي' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'اعتمد' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.approve')?.participant_id).toBe('p2');
   await heading(page, 'منى السالم');
   await expect(page.getByRole('button', { name: 'اعتمد وانتقل للتالي' })).toHaveCount(0);

@@ -188,8 +188,9 @@ test('البحث بالاسم بتوحيد الحروف، وبالجوال بص�
   await expect(rows(page)).toHaveCount(8);
   // حفظ عرض ونص البحث رقم: لا يُحفظ الرقم
   await search.fill('0551112233');
-  page.once('dialog', (d) => d.accept('بحثي'));
   await box.getByRole('button', { name: 'حفظ هذا العرض' }).click();
+  await page.getByRole('dialog', { name: 'اسم العرض المحفوظ' }).getByRole('textbox').fill('بحثي');
+  await page.getByRole('dialog', { name: 'اسم العرض المحفوظ' }).getByRole('button', { name: 'احفظ العرض' }).click();
   expect(await leaks(page, '551112233')).toBe(false);
 });
 
@@ -240,7 +241,7 @@ test('التصدير بالزر الموحد يخرج الصفوف المفلت�
   await box.getByRole('button', { name: /^تصدير Excel \(3\)/ }).click();
   const dlg = page.getByRole('dialog', { name: 'تصدير Excel' });
   await expect(dlg.getByText('ما في القائمة الآن')).toBeVisible();
-  const [file] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'صدّر 3 عضو' }).click()]);
+  const [file] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'صدّر 3 أعضاء' }).click()]);
   expect(file.suggestedFilename()).toMatch(/CohortFollowUp.*\.xlsx$/);
   await expect(dlg).toBeHidden();
   // لوحة المفاتيح: الصف يُركَّز ويفتح بـEnter
@@ -276,8 +277,11 @@ test('الكاتب: التحديد يظهر التذكير والاعتماد و
   await box.getByRole('checkbox', { name: 'تحديد سارة العتيبي' }).check();
   const bulk = box.getByTestId('cr-bulk');
   await expect(bulk).toContainText('2 محدد');
+  await expect(bulk.getByRole('button', { name: 'ذكّر', exact: true })).toBeInViewport();
+  // بقية الأفعال كلها خلف «المزيد»
+  await expect(bulk.getByRole('button', { name: 'اعتماد جماعي (1)…' })).toBeHidden();
+  await bulk.getByRole('button', { name: 'المزيد' }).click();
   await expect(bulk.getByRole('button', { name: 'اعتماد جماعي (1)…' })).toBeVisible();
-  await expect(bulk.getByRole('button', { name: 'ذكّر المحددين (2)' })).toBeVisible();
   await expect(bulk.getByRole('combobox', { name: 'تغيير حالة المحددين' })).toBeVisible();
   // النقل إلى دفعة أخرى: غير هذه الدفعة وغير المفتوحة
   await expect(bulk.getByRole('combobox', { name: /نقل المحددين إلى دفعة أخرى/ }).locator('option')).toHaveText(['نقل إلى دفعة أخرى (استثناء)…', 'دفعة فارغة']);
@@ -361,6 +365,7 @@ for (const width of [1440, 390]) {
     } });
     const box = await openFollow(page);
     for (const name of ['سارة العتيبي', 'أسامة الحربي', 'ريم الدوسري', 'فهد القحطاني']) await box.getByRole('checkbox', { name: `تحديد ${name}` }).check();
+    await box.getByTestId('cr-bulk').getByRole('button', { name: 'المزيد' }).click();
     await box.getByTestId('cr-bulk').getByRole('button', { name: 'سجّل حضورهم في جلسة…' }).click();
     const pick = page.getByTestId('cr-pick-session');
     await expect(pick.getByRole('heading')).toHaveText('سجّل حضور المحددين (4) في جلسة');
@@ -398,6 +403,7 @@ test('من «المتابعة»: دفعة بلا جلسة منعقدة تقول 
   await setup(page, { extra: (b) => (b.action === 'admin.activities' ? { success: true, requirements: [], workshops: [], coaching: [] } : undefined) });
   const box = await openFollow(page);
   await box.getByRole('checkbox', { name: 'تحديد سارة العتيبي' }).check();
+  await box.getByTestId('cr-bulk').getByRole('button', { name: 'المزيد' }).click();
   await box.getByTestId('cr-bulk').getByRole('button', { name: 'سجّل حضورهم في جلسة…' }).click();
   const pick = page.getByTestId('cr-pick-session');
   await expect(pick.getByRole('heading')).toHaveText('سجّل حضور المحدد في جلسة');

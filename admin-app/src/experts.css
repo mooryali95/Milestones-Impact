@@ -56,7 +56,8 @@
 :is(.xn-pg, .xn-file) .ex-form fieldset { gap: var(--s4); }
 :is(.xn-pg, .xn-file) .ex-form h3 { margin-top: var(--s5); padding: 0; border: 0; }
 :is(.xn-pg, .xn-file) .ex-form h3:first-child { margin-top: 0; }
-:is(.xn-pg, .xn-file) .ex-form h3 small { font-size: var(--fs-sm); font-weight: 400; }
+:is(.xn-pg, .xn-file) .ex-form small { font-size: var(--fs-sm); }
+:is(.xn-pg, .xn-file) .ex-form h3 small { font-weight: 400; }
 :is(.xn-pg, .xn-file) .ex-grid { gap: var(--s4) var(--s6); }
 :is(.xn-pg, .xn-file) .ex-form .of-label { color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
 :is(.xn-pg, .xn-file) .ex-form :is(input:not([type="checkbox"]), textarea) { width: 100%; min-height: var(--s-tap); box-sizing: border-box; font-size: var(--fs-body); }

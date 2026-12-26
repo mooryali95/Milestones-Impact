@@ -4,7 +4,8 @@
 // المعاينة من الخادم بالدوال نفسها التي تُرسل (MAIL_GALLERY في core.ts)، فلا نسخة ثانية للقالب هنا.
 import React, { useEffect, useMemo, useState } from 'react';
 import { L } from '../leaders.js';
-import { Spinner, useUI } from '../ui.jsx';
+import { LoadError, Spinner, useUI } from '../ui.jsx';
+import { readQuery, writeQuery } from '../route.js';
 import { StagePage } from '../Stage.jsx';
 import { MailSub, msgs } from './MailStage.jsx';
 
@@ -13,21 +14,24 @@ const FAMILY_AR = { access: 'الدخول والأمان', journey: 'الرحل�
 export default function MailGallery({ canWrite }) {
   const { toast } = useUI();
   const [d, setD] = useState(null);
-  const [pick, setPick] = useState(null);
+  // القالب المختار في العنوان: يبقى بعد التحديث ويُرسل رابطه
+  const [pick, setKey] = useState(() => new URLSearchParams(readQuery()).get('key'));
+  const setPick = (key) => { setKey(key); const q = new URLSearchParams(readQuery()); q.set('key', key); writeQuery(q.toString()); };
   const [busy, setBusy] = useState(false);
-  useEffect(() => { L('admin.mail-gallery').then((r) => { setD(r); if (r.success) setPick(r.mails[0]?.key); }); }, []);
+  const load = () => { setD(null); L('admin.mail-gallery').then((r) => { setD(r); if (r.success) setKey((k) => (r.mails.some((x) => x.key === k) ? k : r.mails[0]?.key)); }); };
+  useEffect(load, []);
   const groups = useMemo(() => {
     const g = {};
     for (const m of d?.mails || []) (g[m.family] ||= []).push(m);
     return Object.entries(g);
   }, [d]);
-  if (!d?.success) return <><MailSub id="mg-h" say="كل رسالة كما تصل" /><StagePage className="ml-pg">{d ? <p className="la-err" role="alert">{d.message}</p> : <Spinner />}</StagePage></>;
+  if (!d?.success) return <><MailSub id="mg-h" say="كل رسالة كما تصل" /><StagePage className="ml-pg">{d ? <LoadError message={d.message} onRetry={load} /> : <Spinner />}</StagePage></>;
   const m = d.mails.find((x) => x.key === pick);
   const send = async () => {
     setBusy(true);
     const r = await L('admin.mail-send-test', { key: m.key });
     setBusy(false);
-    toast(r.success ? `أُرسلت نسخة تجريبية إلى ${r.to}` : r.message);
+    toast(r.success ? `أُرسلت نسخة تجريبية إلى ${r.to}` : r.message, !r.success && 'error');
   };
   return (
     <>

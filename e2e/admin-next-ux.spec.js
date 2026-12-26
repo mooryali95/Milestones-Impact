@@ -183,13 +183,13 @@ test('مراجعة المتطلبات دفعة واحدة من «القائمة 
   await setup(page, '#/leaders/waiting', REQ_INBOX, { 'admin.review': (b) => { reviewed.push(b); return { success: true }; },
     'admin.reviews': { success: true, pending_approval: [], submitted: [self('p1'), self('p2')] } });
   const box = page.getByRole('group', { name: 'اعتماد المتطلبات' });
-  await expect(box.getByRole('button', { name: 'اعتمد المحدد' })).toBeDisabled();
+  await expect(box.getByRole('button', { name: /^اعتمد/ })).toHaveCount(0);
   // بند اعتماد المسار بلا خانة: الاعتماد الجماعي هنا للمتطلبات وحدها
   await expect(page.locator('.inbox-list li input[type="checkbox"]')).toHaveCount(2);
   await page.getByLabel('تحديد خطة التطوير لـ عمر علي').check();
-  await expect(box.getByRole('button', { name: 'اعتمد المحدد (1)' })).toBeEnabled();
+  await expect(box.getByRole('button', { name: 'اعتمد 1' })).toBeEnabled();
   await box.getByLabel(/حدد المتطلبات ذاتية الإقرار المعروضة \(2\)/).check();
-  await box.getByRole('button', { name: 'اعتمد المحدد (2)' }).click();
+  await box.getByRole('button', { name: 'اعتمد 2' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
   await expect.poll(() => reviewed.length).toBe(2);
   expect(reviewed.map((x) => [x.participant_id, x.requirement_id, x.status, x.bulk])).toEqual([['p1', 'r1', 'done', true], ['p2', 'r1', 'done', true]]);
@@ -218,20 +218,20 @@ test('اعتماد المتطلبات على المحدد الظاهر وحده:
     'admin.reviews': { success: true, pending_approval: [], submitted: [self('p1'), self('p2')] } });
   const box = page.getByRole('group', { name: 'اعتماد المتطلبات' });
   await page.getByLabel('تحديد خطة التطوير لـ سارة الأحمد').check();
-  await expect(box.getByRole('button', { name: 'اعتمد المحدد (1)' })).toBeEnabled();
+  await expect(box.getByRole('button', { name: 'اعتمد 1' })).toBeEnabled();
   // تغيير النوع يمسح التحديد
-  await page.getByRole('group', { name: 'نوع البند' }).getByRole('button', { name: /اعتماد مسار/ }).click();
+  await page.getByRole('group', { name: 'نوع البند' }).getByRole('button', { name: /قبول المشاركين/ }).click();
   await page.getByRole('group', { name: 'نوع البند' }).getByRole('button', { name: /^كل الأنواع/ }).click();
-  await expect(box.getByRole('button', { name: 'اعتمد المحدد' })).toBeDisabled();
+  await expect(box.getByRole('button', { name: /^اعتمد/ })).toHaveCount(0);
   await box.getByLabel(/حدد المتطلبات ذاتية الإقرار المعروضة/).check();
-  await box.getByRole('button', { name: 'اعتمد المحدد (2)' }).click();
+  await box.getByRole('button', { name: 'اعتمد 2' }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText('سارة الأحمد (خطة التطوير)، عمر علي (خطة التطوير)');
   await dialog.getByRole('button', { name: 'تأكيد' }).click();
   await expect.poll(() => reviewed.length).toBe(2);
   await expect(page.getByText('اعتُمد 1 من 2، ولم يُحفظ: عمر علي (خطة التطوير)')).toBeVisible();
   // الفاشل وحده يبقى محددًا لإعادة المحاولة (تصور المرحلة 2، 2.4)
-  await expect(box.getByRole('button', { name: 'اعتمد المحدد (1)' })).toBeEnabled();
+  await expect(box.getByRole('button', { name: 'اعتمد 1' })).toBeEnabled();
   await expect(page.getByLabel('تحديد خطة التطوير لـ عمر علي')).toBeChecked();
   await expect(page.getByLabel('تحديد خطة التطوير لـ سارة الأحمد')).not.toBeChecked();
 });
@@ -408,7 +408,7 @@ test('طلبات الرعاية: قرار واحد لمعلقي الجهة بس�
   await go.click();
   const ask = page.getByRole('alertdialog');
   await expect(ask).toContainText('سارة الأحمد، خالد المطيري، نورة القحطاني');
-  await ask.getByRole('button', { name: 'تأكيد' }).click();
+  await ask.getByRole('button', { name: 'اقبلهم' }).click();
   await expect(bar).toContainText('بقي معلقًا');
   await expect(bar).toContainText('نورة القحطاني: المشارك خارج البرنامج');
   await expect(bar).toContainText('مشارك واحد من «هيئة التطوير»');

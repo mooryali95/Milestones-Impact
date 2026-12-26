@@ -35,7 +35,7 @@ export default function DupCompare({ a, b, orgName, cohortName, canWrite, onClos
     setBusy(true);
     const r = await L('admin.duplicate-merge', { keep_id: keep, other_id: other.id, reason: reason.trim() });
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast('دُمج الحسابان');
     onClose(true);
   };
@@ -44,7 +44,7 @@ export default function DupCompare({ a, b, orgName, cohortName, canWrite, onClos
     setBusy(true);
     const r = await L('admin.duplicate-dismiss', { keep_id: a.id, other_id: b.id, reason: reason.trim() || undefined });
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast('سُجّل أنهما ليسا مكررين');
     onClose(true);
   };
@@ -52,7 +52,7 @@ export default function DupCompare({ a, b, orgName, cohortName, canWrite, onClos
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose(false)}>
       <div className="la-form mi-form dup-compare" role="dialog" aria-modal="true" aria-labelledby="dup-h" data-testid="dup-compare">
         <h3 id="dup-h">مقارنة حسابين قد يكونان مكررين</h3>
-        <div className="table-wrap"><table className="data-table">
+        <div className="table-wrap"><table className="data-table dup-table">
           <thead><tr><th scope="col"><span className="sr-only">البند</span></th>{pair.map((p, i) => <th key={p.id} scope="col">الحساب {i + 1}</th>)}</tr></thead>
           <tbody>
             {rows.map(([label, get]) => <tr key={label}><th scope="row">{label}</th>{pair.map((p) => <td key={p.id}>{get(p)}</td>)}</tr>)}

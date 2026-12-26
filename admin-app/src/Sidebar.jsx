@@ -12,13 +12,10 @@ import { usePhoneUi } from './mobile-ui.js';
 import { navigate } from './route.js';
 import { useHeadHeight } from './head-height.js';
 import { announceSection, navProgram, useFlags } from './nav-state.js';
-import { boardOf, FEATURE_TABS, moreOpen, navGroups, navReady, navTab, resolveTab, TAB_LABEL, tabAllowed, TRIAL_GROUP } from './leaders-tabs.js';
+import { boardOf, CONTACTS, dailyKeys, FEATURE_TABS, moreOpen, navGroups, navReady, navTab, PLATFORMS, resolveTab, TAB_LABEL, tabAllowed, TRIAL_GROUP } from './leaders-tabs.js';
 import { BrandMark, Icon, NAV_ICON } from './nav-icons.jsx';
 import { ADMIN_NAV_AR } from '../../supabase/functions/leaders-api/labels.js';
 
-// سياقات خارج تطبيق القادة. «طلبات التواصل» مع العمل اليومي لأنها مما ينتظر الرد، والبقية «المنصات الأخرى»
-const CONTACTS = ['contacts', 'طلبات التواصل'];
-export const PLATFORMS = [['matrix', 'مصفوفة التأثير'], ['planner', 'المخطِّط'], ['sspdf', 'SSPDF', 'en'], ['visits', 'زيارات الموقع'], ['ecosystem', 'المنظومة']];
 // فتح «كل الأقسام» وطيها يُحفظ لهذا المتصفح
 const MORE_KEY = 'la.nav.more.v1';
 const readMore = () => { try { return localStorage.getItem(MORE_KEY) === '1'; } catch { return false; } };
@@ -75,7 +72,18 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
     if (phoneUi && open) (menuRef.current?.querySelector('.on, .ctx-tab.active') || menuRef.current?.querySelector('button'))?.focus({ preventScroll: true });
   }, [phoneUi, open]);
   // القسم المفتوح يبقى ظاهرًا في قائمة تتمرر (صف على الضيق، وعمود أطول من الشاشة على العريض)
-  useEffect(() => { menuRef.current?.querySelector('.on, .ctx-tab.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [tab, ctx, open]);
+  useEffect(() => { menuRef.current?.querySelector('.on, .ctx-tab.active')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [tab, ctx, open]);
+  // الأعداد وأقسام الميزات تصل بعد أول رسم فتزيح الصف وتُخرج البند منه: يُعاد إلى وسطه مرة عند وصولها. يتحرك الصف وحده،
+  // فلا تقفز الصفحة بمن نزل فيها، ولا يُعاد مع كل تحديث للأعداد فلا يُسحب الصف من يد من يتصفحه
+  const counted = `${!!pending?.badges}${!!(pending?.contacts || pending?.contactsLate)}`;
+  const flagged = !!flags;
+  useEffect(() => {
+    const on = menuRef.current?.querySelector('.on, .ctx-tab.active');
+    const row = on?.closest('.la-tabs-grouped');
+    if (!row || row.scrollWidth <= row.clientWidth) return;
+    const r = row.getBoundingClientRect(), b = on.getBoundingClientRect();
+    row.scrollLeft += (b.left + b.width / 2) - (r.left + r.width / 2);
+  }, [counted, flagged]);
 
   const go = (t) => { setOpen(false); announceSection(); navigate({ ctx: 'leaders', tab: t, id: t === 'journey' ? navProgram() : null }); };
   const goCtx = (c) => { setOpen(false); onContext(c); };
@@ -136,7 +144,7 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
       {!board && (
         <div className={`side-menu${more || phoneUi ? '' : ' shut'}`} id="la-nav" ref={menuRef}>
           <nav className={`${inLeaders ? 'la-tabs ' : ''}la-tabs-grouped${phoneUi && open ? ' open' : ''}`} aria-label="أقسام تطبيق القادة">
-            {group(daily[0], daily[1].flatMap((k) => [k === 'payments' && ctxTab(CONTACTS, <Badge b={contacts} className="ctx-badge" />), item(k)]), null, ' side-daily')}
+            {group(daily[0], dailyKeys(daily[1]).map((k) => (k === CONTACTS[0] ? ctxTab(CONTACTS, <Badge b={contacts} className="ctx-badge" />) : item(k))), null, ' side-daily')}
             {!phoneUi && (
               <button type="button" className="la-tab-group-label side-more" aria-label={under?.n ? `${ADMIN_NAV_AR.more}، ${badgeLabel(under.n, under.late, under.partial)}` : ADMIN_NAV_AR.more} aria-expanded={more} onClick={toggleMore}>
                 <Icon name="more" /><span className="side-t">{ADMIN_NAV_AR.more}</span><Badge b={under} /><Icon name="chevron" className="side-chev" />

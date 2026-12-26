@@ -71,8 +71,8 @@
 .co-setup .cohort-link { margin: var(--s4) 0 0; padding: var(--s3) 0; border: 0; border-top: 1px solid var(--s-rule); border-radius: 0; background: none; }
 .co-setup .cohort-link code { border: 0; border-radius: 0; background: none; padding: 0; font-size: var(--fs-md); }
 .co-setup .cohort-link span { color: var(--brand-muted); font-size: var(--fs-md); }
-.co-setup .cohort-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s9); margin: 0; }
-.co-setup .cohort-tile { min-height: 72px; padding: var(--s3) 0; border: 0; border-bottom: 1px solid var(--s-hair); border-radius: 0; background: none; color: inherit; font-size: var(--fs-md); }
+.co-setup .cohort-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s9); margin: 0; }
+.co-setup .cohort-tile { display: grid; align-content: start; min-height: 72px; padding: var(--s3) 0; border: 0; border-bottom: 1px solid var(--s-hair); border-radius: 0; background: none; color: inherit; font-size: var(--fs-md); text-align: start; }
 .co-setup .cohort-tile b { color: var(--ui-text-graphite); font-size: var(--f-name); font-weight: 600; }
 .co-setup .cohort-tile span { color: var(--brand-muted); font-size: var(--fs-md); }
 .co-setup .cohort-tile:is(:hover, :focus-visible) { background: none; border-color: var(--s-hair); }
@@ -101,6 +101,14 @@
 .co-in .cj-day-acts { gap: 0 var(--p22); }
 .dash-body.calm .co-in :is(.cj, .cr) .la-link { text-decoration: none; font-weight: 600; }
 .dash-body.calm .co-in :is(.cj, .cr) .la-link:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+
+/* اللمس: كل فعل نصي هدف 44، والحشو يُردّ بهامشه فلا يتغير موضعه، ومسافة بين فعلين مختلفي الأثر */
+@media (pointer: coarse) {
+  .cohort-page :is(.la-link, .stg-in-link, .stg-open) { display: inline-flex; align-items: center; min-block-size: var(--s-tap); min-inline-size: var(--s-tap); }
+  .cohort-page :is(p, small, span) > :is(.la-link, .stg-in-link) { justify-content: center; margin-block: calc(var(--s3) * -1); }
+  .co-in .cj-day-acts { gap: var(--s1) var(--p22); }
+  .cj-day-acts > .la-link.danger { margin-inline-start: var(--s3); }
+}
 
 @media (max-width: 1240px) {
   .co-stage { --c-name: 40px; }

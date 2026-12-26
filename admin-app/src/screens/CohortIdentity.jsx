@@ -34,7 +34,7 @@ export default function CohortIdentity({ cohort, canWrite, onClose }) {
     setBusy(true);
     const r = await L('admin.cohort-identity-save', { cohort_id: cohort.id, identity: { program: v.program, logo: v.logo || null, color: v.color || null } });
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast('حُفظت هوية الدفعة. تظهر في الوثائق التي تُبنى من الآن، والمعتمدة تبقى كما صدرت.');
     onClose(true);
   };

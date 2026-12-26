@@ -26,7 +26,7 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
   const [count, setCount] = useState('');   // عدد المجموعات للتوزيع الآلي؛ فارغ = نحو ستة في المجموعة
   const load = useCallback(async () => {
     const r = await L('admin.cohort-groups', { cohort_id: cohort.id });
-    if (!r.success) { toast(r.message); onFail?.(); return; }
+    if (!r.success) { toast(r.message, 'error'); onFail?.(); return; }
     setD(r); setModes(r.cohort.stage_modes || {}); setSavedModes(modesKey(r.cohort.stage_modes));
     setCount((c) => c || String(Math.max(1, Math.round(r.members.length / 6))));
   }, [cohort.id]); // toast وonFail من الأب تتغير كل عرض
@@ -41,7 +41,7 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
     setBusy(true);
     const r = await L(action, { cohort_id: cohort.id, ...body });
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     if (ok) toast(ok);
     onChanged?.();
     load();
@@ -51,12 +51,12 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
     const r = await L('admin.cohort-save', { id: cohort.id, stage_modes: modes });
     setBusy(false);
     if (r.success) { setSavedModes(modesKey(modes)); onChanged?.(); }
-    toast(r.success ? 'حُفظ نمط العمل' : r.message);
+    toast(r.success ? 'حُفظ نمط العمل' : r.message, !r.success && 'error');
   };
   const auto = async (by) => {
     const n = Math.min(d.members.length, Math.max(1, Math.round(Number(count)) || 1));
     const adv = d.groups.some((g) => g.advisor_expert_id) ? ' وخبراء المجموعات المعيّنون يُمسحون معها.' : '';
-    if (d.groups.length && !(await confirm(`يستبدل التوزيع الآلي المجموعات الحالية وأعضاءها بـ${n} مجموعات.${adv} متابعة؟`, { danger: true }))) return;
+    if (d.groups.length && !(await confirm(`يستبدل التوزيع الآلي المجموعات الحالية وأعضاءها بـ${n} مجموعات.${adv} متابعة؟`, { danger: true, ok: 'أعد التوزيع' }))) return;
     run('admin.cohort-groups-auto', { count: n, by }, 'وُزِّع المشاركون؛ انقل من تشاء يدويًا');
   };
   const add = async () => {
@@ -68,7 +68,7 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
     if (name) run('admin.cohort-group-save', { id: g.id, name }, 'تم');
   };
   const remove = async (g) => {
-    if (await confirm(`حذف «${g.name}»؟ يبقى أعضاؤها في الدفعة بلا مجموعة.`, { danger: true })) run('admin.cohort-group-save', { id: g.id, delete: true }, 'حُذفت');
+    if (await confirm(`حذف «${g.name}»؟ يبقى أعضاؤها في الدفعة بلا مجموعة.`, { danger: true, ok: 'احذفها' })) run('admin.cohort-group-save', { id: g.id, delete: true }, 'حُذفت');
   };
 
   if (!d) return <Spinner />;
@@ -94,7 +94,7 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
     for (const m of unassigned) {
       const g = [...size.entries()].sort((a, b) => a[1] - b[1])[0];
       const r = await L('admin.cohort-group-assign', { cohort_id: cohort.id, participant_id: m.id, group_id: g[0] });
-      if (!r.success) { setBusy(false); toast(r.message); onChanged?.(); load(); return; }
+      if (!r.success) { setBusy(false); toast(r.message, 'error'); onChanged?.(); load(); return; }
       size.set(g[0], g[1] + 1);
     }
     setBusy(false);

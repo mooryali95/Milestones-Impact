@@ -77,7 +77,7 @@ function FlagReply({ m, question, label = 'رد غير دقيق' }) {
     setBusy(true);
     const r = await L('admin.guide-flag', { message_id: m.id, ...f, must_include: f.must_include.split('\n') });
     setBusy(false);
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
     setDone(r.case_id);
     toast(r.new_draft ? `أُضيفت الحالة ${r.case_id} في مسودة جديدة ${r.version}` : `أُضيفت الحالة ${r.case_id}`);
   };
@@ -164,7 +164,7 @@ export function TranscriptGrants() {
   const flip = async (x, on) => {
     setG((s) => ({ ...s, admins: s.admins.map((y) => (y.id === x.id ? { ...y, granted: on } : y)) }));
     const r = await L('admin.guide-transcript-grant', { admin_id: x.id, on });
-    if (!r.success) { toast(r.message); load(); return; }
+    if (!r.success) { toast(r.message, 'error'); load(); return; }
     toast(on ? `يطّلع ${x.email} على المحادثات الآن` : `سُحب اطلاع ${x.email} على المحادثات`);
     load();
   };

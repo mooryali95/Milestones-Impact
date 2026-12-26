@@ -27,7 +27,7 @@ const Matrix = lazyRetry(() => import('./screens/Matrix.jsx'));
 import { navigate, parseRoute, useRoute } from './route.js';
 import { resetInbox, usePending } from './pending.js';
 import { clearRecent } from './recent.js';
-import Palette from './Palette.jsx';
+import Palette, { ACCOUNT_EVENT } from './Palette.jsx';
 import { useMobileUi } from './mobile-ui.js';
 import { OpsBanner } from './OpsHealth.jsx';
 
@@ -66,8 +66,14 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
   const elevated = async (m) => { setElevate(false); onUser({ method: m }); await readMe(); toast('فُعّلت الكتابة لهذه الجلسة'); };
   const openSettings = useCallback(() => setSettings(true), []);
   const closeSettings = useCallback(() => setSettings(false), []);
+  // «حسابي والدخول» من البحث الشامل يفتح النافذة نفسها التي يفتحها الترس
+  useEffect(() => { window.addEventListener(ACCOUNT_EVENT, openSettings); return () => window.removeEventListener(ACCOUNT_EVENT, openSettings); }, [openSettings]);
+  const main = useRef(null);
+  const reviewing = ctx === 'leaders' && route.tab === REVIEW_TAB;
   return (
-    <div id="screen-dashboard" className={`visible${ctx === 'leaders' && route.tab === REVIEW_TAB ? ' reviewing' : ''}`}>
+    <div id="screen-dashboard" className={`visible${reviewing ? ' reviewing' : ''}`}>
+      {/* أول محطة للوحة المفاتيح: تتخطى القائمة إلى الشاشة. العنوان بعد # مسار الصفحة، فالرابط ينقل التركيز ولا يغيّره */}
+      {!reviewing && <a className="skip-link" href="#adm-main" onClick={(e) => { e.preventDefault(); main.current?.focus(); }}>تخطَّ إلى المحتوى</a>}
       {/* عطل البريد الآن: شريط أحمر رفيع أعلى كل صفحة يفتح بطاقة الصحة (للمدير ذي الكتابة) */}
       <OpsBanner enabled={canWrite} />
       {readOnly && (
@@ -82,10 +88,13 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
 
       {/* حد التعليق هنا لا في main.jsx وحده: الإطار (الترويسة والسياقات والبحث الشامل) يظهر فورًا
           ويستقبل Ctrl+K، وتنتظر منطقة الشاشة وحدها قطعتها الكسولة */}
+      {/* منطقة المحتوى الرئيسية. شاشة المراجعة تعلن منطقتها بنفسها، فيُرفع الدور هنا بلا إعادة تركيب للشاشة */}
+      <div className="adm-main" id="adm-main" role={reviewing ? undefined : 'main'} tabIndex={-1} ref={main}>
       <Suspense fallback={<div className="la-loading">جارٍ التحميل…</div>}>
         {/* تغيّر الصلاحية (فعّل الكتابة) يعيد رسم الشاشة فتقرأ أزرارها وبياناتها من جديد */}
         {ctx === 'leaders' ? <Leaders key={canWrite ? 'w' : 'r'} canWrite={canWrite} pending={pending} isSuper={(user.role_id || user.role) === 'super_admin'} isOwner={!!user.is_owner} /> : ctx === 'matrix' ? <Matrix canWrite={canWrite} tab={route.tab} id={route.id} /> : ctx === 'visits' ? <Visits /> : ctx === 'ecosystem' ? <Ecosystem /> : ctx === 'planner' || ctx === 'sspdf' ? <EcoTool key={ctx} app={ctx} /> : <Contacts canWrite={canWrite} />}
       </Suspense>
+      </div>
 
       <Palette owner={(user.role_id || user.role) === 'super_admin' || !!user.is_owner} canWrite={canWrite} />
       <Suspense fallback={null}>

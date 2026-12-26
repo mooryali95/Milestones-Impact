@@ -5,13 +5,14 @@
 // الواحد (src/lib/procs.js) وتحليل الحجوزات من src/lib/analysis.js، فلا نسخة ثانية لأي منطق.
 import { PageHeader } from '../PageHeader.jsx';
 import { ImpactMatrixSymbol } from '../../../shared/brand/ImpactMatrixMark.jsx';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { call } from '../api.js';
 import { date } from '../dates.js';
 import { Empty, LoadError, NoMatch, Spinner, useUI } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
-import { apptsAr, attention, attentionSummary, booked, counted, excludedLine, IDLE_DAYS, isTest, testCount, idleSince, idleTone, MATRIX_PRESETS, regHref, regsHref, regTracks, rememberIdle, trackCounts } from '../matrix.js';
-import { navigate } from '../route.js';
+import { apptsAr, attention, attentionSummary, booked, counted, excludedLine, IDLE_DAYS, isTest, testCount, idleSince, idleTone, MATRIX_PRESETS, regHref, regsHref, regTracks, rememberIdle, SITE_TEXT_AR, trackCounts } from '../matrix.js';
+import { navigate, readQuery, writeQuery } from '../route.js';
+import { useLeaveGuard } from '../leave-guard.js';
 import ExportButton from '../ExportButton.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, presetCounts, sortRows } from '../filters.js';
@@ -122,7 +123,21 @@ const REG_COLS = [
   { key: 'submitted', label: 'التقديم', width: 16, get: (r) => (r.submittedAt ? fmt(r.submittedAt) : '') },
 ];
 
-function Registrations({ regs, procs, canWrite, id, onOpen, reload }) {
+// القسم الداخلي في العنوان (‎?part=‎)، فالتحديث والرابط المنسوخ يفتحانه. الأول بلا سؤال
+function usePart(keys) {
+  const [part, setPart] = useState(() => { const p = new URLSearchParams(readQuery()).get('part'); return keys.includes(p) ? p : keys[0]; });
+  return [part, (k) => { setPart(k); writeQuery(k === keys[0] ? '' : `part=${k}`); }];
+}
+
+// التسجيل المفتوح شاشة وحده، فلا تكتب فلاتر القائمة فوق سؤاله في العنوان. والقائمة تستعيد فلاترها من scope
+function Registrations({ id, ...p }) {
+  if (id == null) return <RegList {...p} />;
+  const reg = p.regs.find((r) => String(r.id) === String(id));
+  if (reg) return <RegDetail key={reg.id} r={reg} procs={p.procs} canWrite={p.canWrite} onBack={() => p.onOpen(null)} reload={p.reload} />;
+  return <Empty title="هذا التسجيل غير موجود" hint="قد يكون الرابط قديمًا أو حُذف التسجيل."><button type="button" className="btn-sm ghost" onClick={() => p.onOpen(null)}>→ كل التسجيلات</button></Empty>;
+}
+
+function RegList({ regs, procs, onOpen }) {
   const [f, setF, clearF, replaceF] = useFilters(['q', 'view', 'track', 'joined', 'sort'], {}, { scope: 'matrix' });
   const fields = useMemo(() => [
     { key: 'track', label: 'المسار', all: 'كل المسارات', options: TRACKS.map((tr) => [tr.id, tr.nameAr]), get: (r) => regTracks(r, procs) },
@@ -130,8 +145,6 @@ function Registrations({ regs, procs, canWrite, id, onOpen, reload }) {
   ], [procs]);
   const rows = useMemo(() => sortRows(applyFilters(regs, { fields, presets: PRESETS, text: (r) => [r.name, r.email, r.phone, r.org].join(' ') }, f), REG_SORTS, f.sort), [regs, f, fields]);
   const counts = useMemo(() => presetCounts(regs, PRESETS), [regs]);
-  const reg = regs.find((r) => String(r.id) === String(id));
-  if (reg) return <RegDetail r={reg} procs={procs} canWrite={canWrite} onBack={() => onOpen(null)} reload={reload} />;
   return (
     <section className="la-card">
       <FilterBar scope="matrix" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={PRESETS} counts={counts}
@@ -160,27 +173,39 @@ function Registrations({ regs, procs, canWrite, id, onOpen, reload }) {
 
 const TestChip = () => <span className="la-chip s-muted mx-test-chip">اختبار<span className="sr-only">: حساب اختبار، خارج الإحصاءات و«متوقفون وطلبات إعادة فتح»</span></span>;
 
+const REG_PARTS = [['schedule', 'المواعيد'], ['analysis', 'التحليل'], ['network', 'الشبكة']];
+const planOf = (r) => ({ dates: { ...(r.dates || {}) }, confirmed: { ...(r.confirmed || {}) } });
 function RegDetail({ r, procs, canWrite, onBack, reload }) {
   const { toast, confirm } = useUI();
-  const [tab, setTab] = useState('schedule');
-  const [dates, setDates] = useState(() => ({ ...(r.dates || {}) }));
-  const [conf, setConf] = useState(() => ({ ...(r.confirmed || {}) }));
+  const [tab, setTab] = usePart(REG_PARTS.map(([k]) => k));
+  // المحفوظ للمقارنة: يتقدم مع الحفظ الناجح. وإعادة تحميل بعد قرار آخر (رفض، علامة اختبار) لا تمحو موعدًا لم يُحفظ
+  const [kept, setKept] = useState(() => planOf(r));
+  const [dates, setDates] = useState(kept.dates);
+  const [conf, setConf] = useState(kept.confirmed);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setDates({ ...(r.dates || {}) }); setConf({ ...(r.confirmed || {}) }); }, [r]);
-  const dirty = JSON.stringify(dates) !== JSON.stringify(r.dates || {}) || JSON.stringify(conf) !== JSON.stringify(r.confirmed || {});
+  const reset = (p) => { setDates({ ...p.dates }); setConf({ ...p.confirmed }); };
+  const dirty = JSON.stringify([dates, conf]) !== JSON.stringify([kept.dates, kept.confirmed]);
+  const server = JSON.stringify(planOf(r));
+  const seen = useRef(server);
+  useEffect(() => { if (seen.current === server) return; seen.current = server; const p = JSON.parse(server); setKept(p); if (!dirty) reset(p); }, [server]); // eslint-disable-line
+  useLeaveGuard(dirty, confirm, 'في المواعيد');
   const a = analyzeBookings(procs, r.dates || {}, r.confirmed || {});
   const save = async (fields, ok) => {
     setBusy(true);
     const res = await call('update-reg', { id: r.id, fields });
     setBusy(false);
-    toast(res.success ? ok : res.message);
+    toast(res.success ? ok : res.message, !res.success && 'error');
     if (res.success) reload();
     return res.success;
+  };
+  const saveDates = async () => { const p = { dates, confirmed: conf }; if (await save(p, 'حُفظت المواعيد')) setKept(p); };
+  const refuse = async () => {
+    if (await confirm(`رفض طلب ${r.name} إعادة الفتح؟`, { ok: 'رفض الطلب', lines: ['تبقى الخطة مكتملة، ولا تُعدَّل حتى تُفتح من هنا.'] })) save({ reopenRequested: false }, 'رُفض طلب إعادة الفتح، وبقيت الخطة مكتملة');
   };
   const unlock = async () => {
     if (!(await confirm(`فتح خطة ${r.name} للتعديل؟ تعود إلى «قيد التخطيط» حتى يقدّمها من جديد.`))) return;
     const res = await call('unlock-reg', { id: r.id });
-    toast(res.success ? 'فُتحت الخطة للتعديل' : res.message);
+    toast(res.success ? 'فُتحت الخطة للتعديل' : res.message, !res.success && 'error');
     if (res.success) reload();
   };
   const [l, t] = STATUS_AR[statusOf(r)];
@@ -193,7 +218,7 @@ function RegDetail({ r, procs, canWrite, onBack, reload }) {
         <div className="ex-side"><span className={`la-chip ${t}`}>{l}</span>{isTest(r) && <TestChip />}
           {canWrite && <div className="la-row">
             {r.submitted && <button className="btn-sm primary" disabled={busy} onClick={unlock}>{r.reopenRequested ? 'اقبل إعادة الفتح' : 'افتح للتعديل'}</button>}
-            {r.reopenRequested && <button className="btn-sm ghost" disabled={busy} onClick={() => save({ reopenRequested: false }, 'رُفض طلب إعادة الفتح، وبقيت الخطة مكتملة')}>ارفض الطلب</button>}
+            {r.reopenRequested && <button className="btn-sm ghost" disabled={busy} onClick={refuse}>ارفض الطلب</button>}
             {!r.submitted && <button className="btn-sm ghost" disabled={busy} onClick={async () => { if (await confirm(`اعتماد خطة ${r.name} مكتملة نيابة عنه؟`)) save({ submitted: true, submittedAt: new Date().toISOString() }, 'اعتُمدت الخطة مكتملة'); }}>اعتمدها مكتملة</button>}
             <button className="btn-sm ghost" disabled={busy} aria-pressed={isTest(r)}
               onClick={async () => { if (!isTest(r) && !(await confirm(`جعل ${r.name} حساب اختبار؟ يُستبعد من الإحصاءات و«متوقفون وطلبات إعادة فتح»، ويبقى في القوائم بشارة. لا يُحذف شيء.`))) return; save({ is_test: !isTest(r) }, isTest(r) ? 'عاد محسوبًا في الإحصاءات' : 'صار حساب اختبار، خارج الإحصاءات'); }}>{isTest(r) ? 'إلغاء علامة الاختبار' : 'اجعله حساب اختبار'}</button>
@@ -208,7 +233,7 @@ function RegDetail({ r, procs, canWrite, onBack, reload }) {
         <span><b>{people(r).length}</b>شخص في الشبكة</span>
       </div>
       <nav className="flt-presets la-row" aria-label="أقسام التسجيل">
-        {[['schedule', 'المواعيد'], ['analysis', 'التحليل'], ['network', 'الشبكة']].map(([k, v]) => <button key={k} className={`flt-preset${tab === k ? ' on' : ''}`} onClick={() => setTab(k)}>{v}</button>)}
+        {REG_PARTS.map(([k, v]) => <button key={k} className={`flt-preset${tab === k ? ' on' : ''}`} onClick={() => setTab(k)}>{v}</button>)}
       </nav>
       <section className="la-card">
         {tab === 'schedule' && <>
@@ -227,8 +252,8 @@ function RegDetail({ r, procs, canWrite, onBack, reload }) {
             ))}</tbody>
           </table></div>
           {canWrite && <div className="la-row mx-save">
-            <button className="btn-sm primary" disabled={!dirty || busy} onClick={() => save({ dates, confirmed: conf }, 'حُفظت المواعيد')}>{busy ? 'لحظة…' : 'احفظ المواعيد'}</button>
-            {dirty && <button className="btn-sm ghost" onClick={() => { setDates({ ...(r.dates || {}) }); setConf({ ...(r.confirmed || {}) }); }}>تراجع</button>}
+            <button className="btn-sm primary" disabled={!dirty || busy} onClick={saveDates}>{busy ? 'لحظة…' : 'احفظ المواعيد'}</button>
+            {dirty && <button className="btn-sm ghost" onClick={() => reset(kept)}>تراجع</button>}
             {dirty && <small className="la-muted">تعديلات لم تُحفظ</small>}
           </div>}
         </>}
@@ -274,21 +299,55 @@ function Reports({ regs, procs, onOpen }) {
 }
 
 // محتوى العمليات ونصوص الموقع: تحرير كامل، ويُحفظ في الخادم نفسه (save-process وsave-content)
-function ProcessEditor({ p, procs, canWrite, onSaved }) {
+// التبعيات مربعات اختيار مجمعة بالمسار: النقرة تضيف أو تزيل واحدة ولا تمس غيرها. المختار عند الفتح أول مجموعته، ولا يقفز صف تحت المؤشر
+function DepPick({ label, hint, value, onChange, others }) {
+  const [first] = useState(() => new Set(value));
+  const flip = (k, on) => { const s = new Set(value); if (on) s.add(k); else s.delete(k); onChange([...others.filter((x) => s.has(x.key)).map((x) => x.key), ...[...s].filter((k2) => !others.some((x) => x.key === k2))]); };
+  const names = others.filter((x) => value.includes(x.key)).map((x) => x.nameAr);
+  return (
+    <fieldset className="of-field mx-deps">
+      <legend className="of-label">{label}</legend>
+      {hint && <small className="la-muted">{hint}</small>}
+      <small className="la-muted" role="status">{names.length ? `المختار: ${names.join('، ')}` : 'لا شيء مختار'}</small>
+      {TRACKS.map((tr) => {
+        const list = others.filter((x) => x.trackId === tr.id);
+        return list.length > 0 && (
+          <div key={tr.id} role="group" aria-label={tr.nameAr}>
+            <b>{tr.nameAr}</b>
+            {[...list.filter((x) => first.has(x.key)), ...list.filter((x) => !first.has(x.key))].map((x) => (
+              <label key={x.key}><input type="checkbox" checked={value.includes(x.key)} onChange={(e) => flip(x.key, e.target.checked)} /> <span>{x.nameAr}</span></label>
+            ))}
+          </div>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+// يبلّغ «المحتوى» أن هنا تعديلًا لم يُحفظ، فيسأل قبل تبديل القسم أو العملية وقبل مغادرة الصفحة
+function useReportDirty(dirty, onDirty) {
+  useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false); }, [dirty]); // eslint-disable-line
+}
+
+function ProcessEditor({ p, procs, canWrite, onSaved, onDirty }) {
   const { toast } = useUI();
   const init = () => ({ insight: p.insight, why_it_matters: p.whyItMatters, description: p.fullDesc, duration: p.duration, outputs: (p.outputs || []).join('\n'), feeds: p.feeds || [], fed_by: p.fedBy || [] });
   const [v, setV] = useState(init);
+  const [kept, setKept] = useState(v);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setV(init()); }, [p]);
-  const dirty = JSON.stringify(v) !== JSON.stringify(init());
+  const dirty = JSON.stringify(v) !== JSON.stringify(kept);
+  // ما كُتب بعد الحفظ وقبل وصول النص الجديد يبقى
+  const server = JSON.stringify(init());
+  const seen = useRef(server);
+  useEffect(() => { if (seen.current === server) return; seen.current = server; const next = JSON.parse(server); setKept(next); if (!dirty) setV(next); }, [server]); // eslint-disable-line
+  useReportDirty(dirty, onDirty);
   const others = procs.filter((x) => x.key !== p.key);
-  const pick = (k) => (e) => setV({ ...v, [k]: [...e.target.selectedOptions].map((o) => o.value) });
   const save = async () => {
     setBusy(true);
     const r = await call('save-process', { process_key: p.key, updates: { ...v, outputs: v.outputs.split('\n') } });
     setBusy(false);
-    toast(r.success ? `حُفظت «${p.nameAr}»` : r.message);
-    if (r.success) onSaved();
+    toast(r.success ? `حُفظت «${p.nameAr}»` : r.message, !r.success && 'error');
+    if (r.success) { setKept(v); onSaved(); }
   };
   return (
     <fieldset className="mx-edit" disabled={!canWrite || busy}>
@@ -298,45 +357,48 @@ function ProcessEditor({ p, procs, canWrite, onSaved }) {
       <div className="ex-grid">
         <label className="of-field"><span className="of-label">المدة</span><input value={v.duration || ''} onChange={(e) => setV({ ...v, duration: e.target.value })} /></label>
         <label className="of-field"><span className="of-label">المخرجات (سطر لكل مخرج)</span><textarea rows={3} value={v.outputs} onChange={(e) => setV({ ...v, outputs: e.target.value })} /></label>
-        <label className="of-field"><span className="of-label">تغذّي (اختر بـ Ctrl)</span><select multiple size={5} value={v.feeds} onChange={pick('feeds')}>{others.map((x) => <option key={x.key} value={x.key}>{x.trackNameAr} · {x.nameAr}</option>)}</select></label>
-        <label className="of-field"><span className="of-label">تتغذّى من</span><select multiple size={5} value={v.fed_by} onChange={pick('fed_by')}>{others.map((x) => <option key={x.key} value={x.key}>{x.trackNameAr} · {x.nameAr}</option>)}</select><small className="la-muted">يدخل في تحليل «التبعيات المفقودة»</small></label>
+        <DepPick label="تغذّي" value={v.feeds} onChange={(x) => setV({ ...v, feeds: x })} others={others} />
+        <DepPick label="تتغذّى من" hint="يدخل في تحليل «التبعيات المفقودة»" value={v.fed_by} onChange={(x) => setV({ ...v, fed_by: x })} others={others} />
       </div>
       {canWrite && <div className="la-row mx-save"><button type="button" className="btn-sm primary" disabled={!dirty || busy} onClick={save}>{busy ? 'لحظة…' : 'احفظ العملية'}</button>
-        {dirty && <button type="button" className="btn-sm ghost" onClick={() => setV(init())}>تراجع</button>}</div>}
+        {dirty && <button type="button" className="btn-sm ghost" onClick={() => setV(kept)}>تراجع</button>}</div>}
     </fieldset>
   );
 }
 
 // حفظ نص واحد يُسقط تعديله وحده ويعيد التحميل، فلا يمسح ما لم يُحفظ بعد من تعديلات النصوص الأخرى
-export function SiteText({ canWrite }) {
+export function SiteText({ canWrite, onDirty }) {
   const { toast } = useUI();
   const [rows, setRows] = useState(null);
   const [edit, setEdit] = useState({});
   const [q, setQ] = useState('');
   const load = useCallback(() => publicRead('app_content?select=key,value&order=key').then((r) => { setRows(r || []); }).catch(() => setRows((x) => x || [])), []);
   useEffect(() => { load(); }, [load]);
+  const changed = (x) => x.key in edit && edit[x.key] !== String(x.value ?? '');
+  useReportDirty((rows || []).some(changed), onDirty);
   if (!rows) return <Spinner />;
   const save = async (key) => {
     const value = edit[key];
     const r = await call('save-content', { key, value });
-    toast(r.success ? 'حُفظ النص، ويظهر فورًا في المصفوفة' : r.message);
+    toast(r.success ? 'حُفظ النص، ويظهر فورًا في المصفوفة' : r.message, !r.success && 'error');
     if (!r.success) return;
     setRows((rs) => rs.map((x) => (x.key === key ? { ...x, value } : x)));
     // ما كُتب في الخانة نفسها أثناء الحفظ يبقى تعديلًا لم يُحفظ
     setEdit((e) => { if (e[key] !== value) return e; const n = { ...e }; delete n[key]; return n; });
     load();
   };
-  const shown = rows.filter((x) => !q || `${x.key} ${x.value}`.toLowerCase().includes(q.toLowerCase()));
+  const shown = rows.filter((x) => !q || `${x.key} ${(SITE_TEXT_AR[x.key] || []).join(' ')} ${x.value}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <>
       <input className="search-input mx-q" type="search" placeholder="ابحث في النصوص" aria-label="بحث في نصوص الموقع" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="mx-texts">{shown.map((x) => {
         const v = edit[x.key] ?? String(x.value ?? '');
-        const dirty = x.key in edit && edit[x.key] !== String(x.value ?? '');
+        const dirty = changed(x);
+        const name = SITE_TEXT_AR[x.key];
         return (
           <div key={x.key} className="mx-text">
-            <code dir="ltr">{x.key}</code>
-            <textarea rows={v.length > 70 ? 3 : 1} value={v} disabled={!canWrite} aria-label={x.key} onChange={(e) => setEdit({ ...edit, [x.key]: e.target.value })} />
+            {name ? <div title={x.key}><b>{name[0]}</b><small className="la-muted">{name[1]}</small></div> : <code dir="ltr">{x.key}</code>}
+            <textarea rows={v.length > 70 ? 3 : 1} value={v} disabled={!canWrite} aria-label={name ? name[0] : x.key} onChange={(e) => setEdit({ ...edit, [x.key]: e.target.value })} />
             {dirty && <div className="la-row"><button className="btn-sm primary" onClick={() => save(x.key)}>احفظ</button><button className="btn-sm ghost" onClick={() => { const n = { ...edit }; delete n[x.key]; setEdit(n); }}>تراجع</button></div>}
           </div>
         );
@@ -346,18 +408,24 @@ export function SiteText({ canWrite }) {
 }
 
 function Content({ procs, canWrite, reloadDetails }) {
+  const { confirm } = useUI();
   const [open, setOpen] = useState(null);
-  const [part, setPart] = useState('processes');
+  const [part, setPart] = usePart(['processes', 'texts']);
+  const dirty = useRef(false);
+  const onDirty = useCallback((x) => { dirty.current = x; }, []);
+  const leave = useLeaveGuard(() => dirty.current, confirm, 'في المحتوى');
+  const toPart = async (k) => { if (k !== part && await leave()) setPart(k); };
+  const toggle = async (k) => { if (await leave()) setOpen(open === k ? null : k); };
   return (
     <section className="la-card">
       <div className="la-row between"><h3>المحتوى</h3>
-        <nav className="flt-presets la-row">{[['processes', `العمليات (${procs.length})`], ['texts', 'نصوص الموقع']].map(([k, l]) => <button key={k} className={`flt-preset${part === k ? ' on' : ''}`} onClick={() => setPart(k)}>{l}</button>)}</nav></div>
+        <nav className="flt-presets la-row">{[['processes', `العمليات (${procs.length})`], ['texts', 'نصوص الموقع']].map(([k, l]) => <button key={k} className={`flt-preset${part === k ? ' on' : ''}`} onClick={() => toPart(k)}>{l}</button>)}</nav></div>
       <p className="la-muted">{part === 'processes' ? 'نصوص كل عملية وتبعياتها كما تظهر للجهات في المصفوفة. التعديل يظهر لهم فور الحفظ.' : 'عناوين الموقع وأزراره ورسائله. التعديل يظهر فور الحفظ.'}</p>
-      {part === 'texts' ? <SiteText canWrite={canWrite} /> : (
+      {part === 'texts' ? <SiteText canWrite={canWrite} onDirty={onDirty} /> : (
         <ul className="la-reqs">{procs.map((p) => (
           <li key={p.key} style={{ display: 'block' }}>
-            <button className="la-link" aria-expanded={open === p.key} onClick={() => setOpen(open === p.key ? null : p.key)} style={{ color: p.trackColor }}>{p.trackNameAr} · {p.nameAr}{!p.insight && !p.fullDesc ? ' (بلا نص)' : ''}</button>
-            {open === p.key && <ProcessEditor p={p} procs={procs} canWrite={canWrite} onSaved={reloadDetails} />}
+            <button className="la-link" aria-expanded={open === p.key} onClick={() => toggle(p.key)} style={{ color: p.trackColor }}>{p.trackNameAr} · {p.nameAr}{!p.insight && !p.fullDesc ? ' (بلا نص)' : ''}</button>
+            {open === p.key && <ProcessEditor p={p} procs={procs} canWrite={canWrite} onSaved={reloadDetails} onDirty={onDirty} />}
           </li>
         ))}</ul>
       )}

@@ -6,21 +6,26 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { dateTime, L } from '../leaders.js';
 import { Empty, Spinner, useUI } from '../ui.jsx';
 import { StagePage } from '../Stage.jsx';
-import { clearSeed, seededIds } from '../broadcast-seed.js';
+import { clearSeed, keepIds, keptIds, seededIds } from '../broadcast-seed.js';
+import { useSessionDraft } from '../session-draft.js';
 import { searchMatcher } from '../../../supabase/functions/leaders-api/search-text.js';
 import {
   BROADCAST_AUDIENCE, BROADCAST_BODY_MAX, BROADCAST_CHANNEL, BROADCAST_RESULT, BROADCAST_TARGET, BROADCAST_TITLE_MAX, cleanAudience, cleanMessageDraft,
 } from '../../../supabase/functions/leaders-api/broadcast.js';
 import { deliveryAr } from '../../../supabase/functions/leaders-api/mail-center.js';
 
-const EMPTY = { kind: 'people', id: '', ids: [], channel: 'both', title: '', body: '', target: 'home' };
+const EMPTY = { kind: 'people', id: '', channel: 'both', title: '', body: '', target: 'home' };
 const SHOWN = 8;
 const CHIPS = 12;
 const POLL_MS = 4000;
 const TONE = { queued: 'warn', bounced: 'bad', failed: 'bad' };
 const payload = (f) => ({ audience: { kind: f.kind, id: f.id, ids: f.ids }, channel: f.channel, title: f.title, body: f.body, target: f.target || null });
 
-function PeoplePicker({ people, ids, onChange }) {
+// سبب المنع تحت حقله نفسه، والحقل يشير إليه
+const Miss = ({ err, at }) => (err?.at === at ? <small id={`bc-e-${at}`} className="la-err" role="alert">{err.text}</small> : null);
+const missing = (err, at) => (err?.at === at ? { 'aria-invalid': true, 'aria-describedby': `bc-e-${at}` } : {});
+
+function PeoplePicker({ people, ids, onChange, err }) {
   const [q, setQ] = useState('');
   const [allNames, setAllNames] = useState(false);
   const hits = useMemo(() => {
@@ -46,7 +51,7 @@ function PeoplePicker({ people, ids, onChange }) {
         {!allNames && picked.length > CHIPS && <li><button type="button" className="bc-more" onClick={() => setAllNames(true)}>اعرض الباقين ({picked.length - CHIPS})</button></li>}</ul>
       )}
       <label className="bc-field"><span>ابحث بالاسم أو الجهة</span>
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" /></label>
+        <input id="bc-who" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" {...missing(err, 'who')} /><Miss err={err} at="who" /></label>
       {q.trim() && (hits.length ? (
         <ul className="bc-hits">{hits.map((p) => (
           <li key={p.id}><button type="button" onClick={() => { onChange([...ids, p.id]); setQ(''); }}>
@@ -111,36 +116,47 @@ export default function Broadcast({ canWrite }) {
   const { toast } = useUI();
   const [opt, setOpt] = useState(null);
   const [log, setLog] = useState(null);
-  const [f, setF] = useState(() => ({ ...EMPTY, ids: seededIds() }));
+  // ما كُتب يبقى حتى يُرسل: النص والقناة في مسودة الجلسة، والأشخاص في الذاكرة وحدها (broadcast-seed.js)
+  const [text, setText, draft] = useSessionDraft('broadcast', EMPTY);
+  const [seeded] = useState(seededIds);
+  const [ids, setIds] = useState(() => (seeded.length ? seeded : keptIds()));
+  const f = { ...text, ids };
   const [pv, setPv] = useState(null);
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState(null);   // { at: الحقل، أو فارغ لرد الخادم, text }
   const [busy, setBusy] = useState(false);
   const request = useRef(crypto.randomUUID());
-  useEffect(clearSeed, []);
+  useEffect(() => { clearSeed(); if (seeded.length) setText((o) => ({ ...o, kind: 'people', id: '' })); }, []); // eslint-disable-line
+  useEffect(() => { keepIds(ids); }, [ids]);
   const loadLog = useCallback(() => L('admin.broadcast-log').then(setLog), []);
   const loadOpt = useCallback(() => { setOpt(null); L('admin.broadcast-options').then(setOpt); }, []);
   useEffect(() => { loadLog(); if (canWrite) loadOpt(); }, [loadLog, loadOpt, canWrite]);
   // ما زال يُرسل: يُقرأ السجل حتى يكتمل. ما انقطع تكمله المهمة الساعية، فلا يُسأل عنه بلا نهاية
   const sending = !!log?.items?.some((x) => !x.finished_at && Date.now() - Date.parse(x.created_at) < 5 * 60_000);
   useEffect(() => { if (!sending) return undefined; const t = setTimeout(loadLog, POLL_MS); return () => clearTimeout(t); }, [sending, log, loadLog]);
-  const set = (x) => { setF((o) => ({ ...o, ...x })); setPv(null); setErr(''); };
+  const set = ({ ids: people, ...x }) => { if (people) setIds(people); if (Object.keys(x).length) setText((o) => ({ ...o, ...x })); setPv(null); setErr(null); };
+  const reset = () => { draft.clear(); setIds([]); setPv(null); setErr(null); };
 
   const look = async () => {
-    const bad = cleanAudience(payload(f).audience).error || cleanMessageDraft(f).error;
-    if (bad) { setErr(bad); return; }
+    const who = cleanAudience(payload(f).audience).error, title = cleanMessageDraft({ ...f, body: '.' }).error, body = cleanMessageDraft(f).error;
+    if (who || title || body) {
+      const at = who ? 'who' : title ? 'title' : 'body';
+      setErr({ at, text: who || title || body });
+      document.getElementById(`bc-${at}`)?.focus();
+      return;
+    }
     setBusy(true);
     const r = await L('admin.broadcast-preview', payload(f));
     setBusy(false);
-    if (r.success) { setErr(''); setPv(r); } else setErr(r.message);
+    if (r.success) { setErr(null); setPv(r); } else setErr({ text: r.message });
   };
   const send = async () => {
     setBusy(true);
     const r = await L('admin.broadcast-send', { ...payload(f), expect: pv.count, request_id: request.current });
     setBusy(false);
-    if (!r.success) { setErr(r.message); if (r.code === 'changed') setPv(null); return; }
+    if (!r.success) { setErr({ text: r.message }); if (r.code === 'changed') setPv(null); return; }
     toast(`يُرسل الآن إلى ${r.count}، ونتيجته في السجل`);
     request.current = crypto.randomUUID();
-    setF(EMPTY); setPv(null); setErr('');
+    reset();
     loadLog();
   };
   const list = { cohort: opt?.cohorts, group: opt?.groups, org: opt?.orgs }[f.kind];
@@ -159,16 +175,17 @@ export default function Broadcast({ canWrite }) {
       {canWrite && log?.ready === false && <p className="la-err" role="alert">الإرسال ينتظر تطبيق ترحيل سجله في قاعدة البيانات.</p>}
       {canWrite && (!opt ? <Spinner /> : !opt.success ? <p className="la-err" role="alert">{opt.message} <button type="button" className="stg-act" onClick={loadOpt}>حاول مرة أخرى</button></p> : (
         <section className="bc-form" aria-label="تنبيه جديد">
+          {draft.restored && <p className="stg-m" role="status">استعدنا مسودتك. <button type="button" className="stg-act" onClick={reset}>ابدأ من جديد</button></p>}
           <fieldset className="bc-set"><legend>لمن؟</legend>
             <div className="bc-kinds">{Object.entries(BROADCAST_AUDIENCE).map(([k, l]) => (
               <label key={k} className="bc-radio"><input type="radio" name="bc-kind" checked={f.kind === k} onChange={() => set({ kind: k, id: '', ids: [] })} /> {l}</label>
             ))}</div>
-            {f.kind === 'people' ? <PeoplePicker people={opt.people} ids={f.ids} onChange={(ids) => set({ ids })} /> : (
+            {f.kind === 'people' ? <PeoplePicker people={opt.people} ids={f.ids} err={err} onChange={(next) => set({ ids: next })} /> : (
               <label className="bc-field"><span>اختر {BROADCAST_AUDIENCE[f.kind]}</span>
-                <select value={f.id} onChange={(e) => set({ id: e.target.value })}>
+                <select id="bc-who" value={f.id} {...missing(err, 'who')} onChange={(e) => set({ id: e.target.value })}>
                   <option value="">{list?.length ? 'اختر من القائمة' : 'لا شيء في القائمة'}</option>
                   {(list || []).map((x) => <option key={x.id} value={x.id}>{x.cohort ? `${x.name}، ${x.cohort}` : x.name}</option>)}
-                </select></label>
+                </select><Miss err={err} at="who" /></label>
             )}
           </fieldset>
           <fieldset className="bc-set"><legend>كيف يصل؟</legend>
@@ -178,15 +195,15 @@ export default function Broadcast({ canWrite }) {
             ))}
           </fieldset>
           <label className="bc-field"><span>العنوان</span>
-            <input value={f.title} maxLength={BROADCAST_TITLE_MAX} onChange={(e) => set({ title: e.target.value })} /></label>
+            <input id="bc-title" value={f.title} maxLength={BROADCAST_TITLE_MAX} {...missing(err, 'title')} onChange={(e) => set({ title: e.target.value })} /><Miss err={err} at="title" /></label>
           <label className="bc-field"><span>النص <small>{f.body.length} من {BROADCAST_BODY_MAX}</small></span>
-            <textarea rows={5} value={f.body} maxLength={BROADCAST_BODY_MAX} onChange={(e) => set({ body: e.target.value })} /></label>
+            <textarea id="bc-body" rows={5} value={f.body} maxLength={BROADCAST_BODY_MAX} {...missing(err, 'body')} onChange={(e) => set({ body: e.target.value })} /><Miss err={err} at="body" /></label>
           <label className="bc-field"><span>زر يفتح في المنصة</span>
             <select value={f.target} onChange={(e) => set({ target: e.target.value })}>
               <option value="">بلا زر</option>
               {Object.entries(BROADCAST_TARGET).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
             </select></label>
-          {err && <p className="la-err" role="alert">{err}</p>}
+          {err && !err.at && <p className="la-err" role="alert">{err.text}</p>}
           {!pv && <div><button type="button" className="stg-do" onClick={look} disabled={busy || log?.ready === false}>{busy ? 'تُحضَّر…' : 'عاين قبل الإرسال'}</button></div>}
         </section>
       ))}

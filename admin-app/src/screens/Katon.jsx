@@ -3,11 +3,12 @@
 // ════════════════════════════════════════════════════════════════
 // البنك المستورد من ملف الأسس يبدأ مسودة: يراجع الأدمن الجمل ويضبط المفاتيح ثم ينشر. لا يُنشر موضوع
 // بأقل من جملتين خاطئتين محوّطتين وصحيحة حازمة (حارس الصياغة)، ولا يُحفظ جدول نقاط ليس قاعدة تسجيل سليمة.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DIM, L } from '../leaders.js';
 import Form from '../Form.jsx';
 import { Empty, Spinner, useUI } from '../ui.jsx';
 import { KATON_KEY_AR, KATON_QUESTION_AR } from '../../../supabase/functions/leaders-api/logic.js';
+import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 const STATUS = { draft: 'مسودة', published: 'منشور', archived: 'مؤرشف' };
 const sign = (n) => (n > 0 ? `+${n}` : `${n}`);
@@ -50,6 +51,7 @@ export default function KatonBank({ canWrite, programId }) {
   const [d, setD] = useState(null);
   const [form, setForm] = useState(null);
   const [open, setOpen] = useState(null);
+  const fix = useRef(null);
   const load = useCallback(async () => setD(await L('admin.katon', programId ? { program_id: programId } : {})), [programId]);
   useEffect(() => { load(); }, [load]);
   if (!d) return <Spinner />;
@@ -79,10 +81,16 @@ export default function KatonBank({ canWrite, programId }) {
     onSave: (v) => L('admin.katon-points', { program_id: d.program_id, points: { right: { 1: v.right1, 2: v.right2, 3: v.right3 }, wrong: { 1: v.wrong1, 2: v.wrong2, 3: v.wrong3 } } }),
   });
   const publish = async (t, status) => {
-    if (status === 'published' && t.issues?.length && !(await confirm(`لن يقبل الخادم النشر حتى تُصلح: ${t.issues.join('؛ ')}. تحاول على حاله؟`))) return;
+    if (status === 'draft') {
+      const n = t.sentences.reduce((a, s) => a + s.answers, 0);
+      const lines = ['يختفي من «كاتون» عند المشاركين حتى يُنشر من جديد.', ...(n ? [`تبقى إجاباته محفوظة (${countAr(n, 'إجابة واحدة', 'إجابتان', 'إجابات', 'إجابة')}).`] : [])];
+      if (!(await confirm(`إيقاف «${t.title_ar}»؟`, { ok: 'إيقاف', lines }))) return;
+    }
     const r = await L('admin.katon-topic-save', { row: { id: t.id, title_ar: t.title_ar, dimension: t.dimension, ...t.layers, status } });
-    toast(r.success ? STATUS[status] : r.message); if (r.success) load();
+    toast(r.success ? STATUS[status] : r.message, !r.success && 'error'); if (r.success) load();
   };
+  // موضوع ناقص يرفض الخادم نشره: زره يفتح جمله ويضع التركيز عليها، والنواقص فوقها
+  const complete = (t) => { setOpen(t.id); setTimeout(() => { fix.current?.scrollIntoView?.({ block: 'nearest' }); fix.current?.focus({ preventScroll: true }); }, 0); };
   const th = d.points_check?.thresholds;
 
   return (
@@ -104,13 +112,15 @@ export default function KatonBank({ canWrite, programId }) {
             <span className="la-row">
               <button className="la-link" onClick={() => setOpen(open === t.id ? null : t.id)} aria-expanded={open === t.id}>{open === t.id ? 'إخفاء الجمل' : 'الجمل'}</button>
               {canWrite && <button className="la-link" onClick={() => editTopic(t)}>تحرير</button>}
-              {canWrite && t.status !== 'published' && <button className="btn-sm primary" onClick={() => publish(t, 'published')}>نشر</button>}
+              {canWrite && t.status !== 'published' && (t.issues?.length
+                ? <button className="btn-sm ghost" onClick={() => complete(t)}>أكمل الجمل</button>
+                : <button className="btn-sm primary" onClick={() => publish(t, 'published')}>نشر</button>)}
               {canWrite && t.status === 'published' && <button className="btn-sm ghost" onClick={() => publish(t, 'draft')}>إيقاف</button>}
             </span>
           </div>
           {t.issues?.length > 0 && <ul className="la-flags">{t.issues.map((i) => <li key={i}>{i}</li>)}</ul>}
           {open === t.id && (
-            <ol className="la-reqs">
+            <ol className="la-reqs" ref={fix} tabIndex={-1} aria-label={`جمل «${t.title_ar}»`}>
               {t.sentences.map((s) => (
                 <li key={s.id}>
                   <span>

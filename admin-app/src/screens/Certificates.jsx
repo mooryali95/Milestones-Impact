@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { date, L } from '../leaders.js';
 import { Empty, LoadError, NoMatch, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
+import { useLeaveGuard } from '../leave-guard.js';
 import { StagePage } from '../Stage.jsx';
 import { CertPreview, openCertificate, SignatoryChoice } from '../cert.jsx';
 import ExportButton from '../ExportButton.jsx';
@@ -17,19 +18,22 @@ import { latinDigits } from '../../../supabase/functions/leaders-api/logic.js';
 import { CertHead, CertRows, certTab, HeldRows, inTab, ST, verifyLink } from './CertStage.jsx';
 
 // الإعداد العام: يسري على كل الشهادات الجديدة، وما تخصّصه جهة يعلوه لمشاركيها. read: قراءة admin.cert-settings من الصفحة
+const modelKey = (s) => JSON.stringify(Object.entries({ ...s, hours: String(s.hours ?? ''), signatory: s.signatory || null }).sort(([a], [b]) => (a < b ? -1 : 1)));
 function Model({ read, canWrite, onSaved }) {
-  const { toast } = useUI();
+  const { toast, confirm } = useUI();
   const [s, setS] = useState(read.settings);
   const [mode, setMode] = useState(read.settings.signatory ? 'custom' : 'none');
   const [busy, setBusy] = useState(false);
   const extra = read.customized_orgs || 0, auto = read.computed_hours || null;
   const set = (k) => (e) => setS({ ...s, [k]: e.target.value });
   const draft = () => ({ ...s, signatory: mode === 'custom' ? s.signatory || { name: '', title: '' } : null });
+  const dirty = canWrite && modelKey(draft()) !== modelKey(read.settings);
+  useLeaveGuard(dirty, confirm, 'في نموذج الشهادة');
   const save = async () => {
     setBusy(true);
     const r = await L('admin.cert-settings-save', { settings: draft() });
     setBusy(false);
-    toast(r.success ? 'حُفظت الإعدادات، وتسري على الشهادات الجديدة' : r.message);
+    toast(r.success ? 'حُفظت الإعدادات، وتسري على الشهادات الجديدة' : r.message, !r.success && 'error');
     if (r.success) { setS(r.settings); onSaved(r.settings); }
   };
   return (
@@ -48,7 +52,7 @@ function Model({ read, canWrite, onSaved }) {
       </fieldset>
       <h3 className="ce-sub">الموقّع <small>بجانب ختم Milestone الثابت</small></h3>
       <SignatoryChoice mode={mode} onMode={setMode} value={s.signatory} onChange={(signatory) => setS({ ...s, signatory })} disabled={!canWrite} />
-      {canWrite && <button type="button" className="stg-do" onClick={save} disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'احفظ النموذج'}</button>}
+      {(dirty || busy) && <button type="button" className="stg-do" onClick={save} disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'احفظ النموذج'}</button>}
       <details className="crx-how" open={!s.enabled || undefined}><summary>متى تصدر الشهادة؟</summary>
         <ul>
           {/* النص يطابق الخادم (certificates.ts: onFinalApproved): كان يقول إنها تصدر بتغيير الحالة، وهي لا تصدر به (البند 9.2) */}
@@ -132,22 +136,22 @@ export default function Certificates({ canWrite, onPerson, orgs = [] }) {
 
   const open = (c) => openCertificate(async () => {
     const r = await L('admin.certificate', { id: c.id });
-    if (!r.success) { toast(r.message); return null; }
+    if (!r.success) { toast(r.message, 'error'); return null; }
     return r.certificate.snapshot;
   }, c.status);
   // من لم تصدر شهادته واسمه مؤكد: تصدر من تقييمه المعتمد نفسه، ولو انتقل بعده إلى برنامج آخر
   const issue = async (h) => {
     setBusy(true);
     const r = await L('admin.certificate-issue-held', { participant_id: h.participant_id });
-    toast(r.message);
+    toast(r.message, !r.success && 'error');
     if (r.success) { await loadCfg(); load(); }
     setBusy(false);
   };
   const revoke = async (c) => {
-    const reason = await prompt(`سبب إلغاء شهادة ${c.name_ar} رقم ${c.serial}${c.program_ar ? ` في «${c.program_ar}»` : ''}؟ ستظهر صفحة تحققها «ملغاة».`, '', { danger: true, ok: 'إلغاء الشهادة' });
+    const reason = await prompt(`سبب إلغاء شهادة ${c.name_ar} رقم ${c.serial}${c.program_ar ? ` في «${c.program_ar}»` : ''}؟ ستظهر صفحة تحققها «ملغاة».`, '', { danger: true, ok: 'إلغاء الشهادة', no: 'أبقِها سارية', need: 'اكتب السبب أولًا' });
     if (!reason?.trim()) return;
     const r = await L('admin.certificate-revoke', { id: c.id, reason });
-    toast(r.success ? 'أُلغيت الشهادة' : r.message);
+    toast(r.success ? 'أُلغيت الشهادة' : r.message, !r.success && 'error');
     if (r.success) load();
   };
   const copy = (c) => { navigator.clipboard?.writeText(verifyLink(c)); toast('نُسخ رابط التحقق'); };

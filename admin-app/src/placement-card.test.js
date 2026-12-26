@@ -74,7 +74,7 @@ describe('حراسة المصدر: البطاقة عرض وحده، والمنط
     expect(card).toMatch(/<ul className="lc-flags">/);
   });
   it('الاعتماد كما هو: admin.approve بالمستويات والملاحظات، وشرط التعليل من overrideNeedsReason', () => {
-    expect(person).toMatch(/act\('admin\.approve', \{ participant_id: p\.id, levels, notes \}/);
+    expect(person).toMatch(/L\('admin\.approve', \{ participant_id: p\.id, levels, notes \}/);
     expect(read('admin-app/src/placement-card.js')).toMatch(/overrideNeedsReason\(currentLevel\(d\), levels\[d\], notes\?\.\[d\]\)/);
   });
 });

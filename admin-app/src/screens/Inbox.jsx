@@ -4,11 +4,12 @@
 // من admin.inbox (inbox.js على الخادم): تسعة أنواع بعمرها ووجهتها. الرقاقات تفلتر بالنوع، والمتأخر عن مهلة نوعه
 // معلَّم. وما عند المراجع أو المشرف من بنود المراجعة في «عند غيرك» أسفله (InboxElsewhere)، خارج كل عدد. رده هو رد عدّادات التبويبات نفسه (pending.js، «العدّ الواحد»)، فلا يختلف عدّاد عن الصندوق.
 // «اعتمد الجاهزين معًا» لقبول المشاركين في سطره من الرئيسية (HomeQueue في HomeStage.jsx)، لا هنا، فلا يتكرر الفعل في مكانين.
-import { INBOX_LADDER_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { INBOX_LADDER_AR, QUEUE_KIND_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useEffect, useState } from 'react';
 import { L } from '../leaders.js';
-import { LoadError, Spinner, useUI } from '../ui.jsx';
-import { navigate } from '../route.js';
+import { ActionError, LoadError, Spinner, useUI } from '../ui.jsx';
+import { navigate, readQuery } from '../route.js';
+import { useSessionDraft } from '../session-draft.js';
 import { openInboxItem } from '../inbox-open.js';
 import { isNative, reviewQuery } from '../review-flow.js';
 import { REVIEW_TAB } from '../leaders-tabs.js';
@@ -33,14 +34,24 @@ export const reqConfirmAr = (list) => `اعتماد ${list.length} من المت
 // النتيجة تسمّي ما لم يُحفظ
 export const reqDoneAr = (n, failed) => (!failed.length ? `اعتُمد ${n}` : `اعتُمد ${n - failed.length} من ${n}، ولم يُحفظ: ${namesAr(failed)}`);
 
-export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view = '', onView }) {
+// اسم النوع هنا هو اسم سطره في الرئيسية (QUEUE_KIND_AR)، فلا يحمل الطابور الواحد اسمين
+const kindName = (k) => QUEUE_KIND_AR[k] || INBOX_KINDS[k]?.label || k;
+// ملاحظات الإعادة قبل إرسالها: المفتوح منها، ونص كل بند بمعرّفه
+const NO_NOTES = { open: null, notes: {} };
+
+// kind: النوع المختار، من الرابط (Waiting.jsx) فيبقى بعد فتح بند والرجوع. بلا onKind يبقى الاختيار هنا
+export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view = '', onView, kind: kindIn, onKind }) {
   // الرد من مخزن العدّادات نفسه (pending.js): طلب واحد لـ admin.inbox يرسم الصندوق وعدّادات التبويبات معًا،
   // ويُحدَّث معها (كل دقيقتين والصفحة ظاهرة، وفور «mi:pending»)
   const [d, load] = useInbox();
-  const [kind, setKind] = useState('');
+  const [kindHere, setKindHere] = useState('');
+  const kind = onKind ? (INBOX_KINDS[kindIn] ? kindIn : '') : kindHere, setKind = onKind || setKindHere;
   const { toast, confirm } = useUI();
   const [picked, setPicked] = useState(() => new Set());
   const [busy, setBusy] = useState(null);
+  // ما لم يُحفظ من اعتماد أو إعادة، على بنده حتى تنجح المحاولة: { [id]: { message, bulk, back } }
+  const [fails, setFails] = useState({});
+  const failOn = (id, x) => setFails((f) => { const n = { ...f }; if (x) n[id] = x; else delete n[id]; return n; });
   // تغيير النوع أو العرض يمسح التحديد: لا يُعتمد ما لم يعد ظاهرًا
   useEffect(() => { setPicked(new Set()); }, [kind, view]);
   // دليل المتطلب من مصدر طابور المتطلبات نفسه (admin.reviews › submitted.evidence_path)، يُطلب حين يكون في الصندوق متطلب
@@ -64,21 +75,31 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
     }, failed);
     return () => { live = false; };
   }, [hasReq, d, evidenceTry]);
-  // «أعد مع ملاحظة»: الإعادة بكلفة الاعتماد نفسها، بملاحظة إلزامية تصل المشارك (admin.review بحالة returned)
-  const [ret, setRet] = useState(null);
+  // «أعد بملاحظة»: الإعادة بكلفة الاعتماد نفسها، بملاحظة إلزامية تصل المشارك (admin.review بحالة returned)
+  // المكتوب مسودة في النافذة (session-draft.js): يعود مع بنده لمن غادر قبل الإرسال
+  const [draft, setDraft, { restored }] = useSessionDraft('inbox.return', NO_NOTES);
+  const [retBusy, setRetBusy] = useState(false);
+  const [typed, setTyped] = useState(false);
+  const note = draft.notes[draft.open] || '';
+  const setNote = (v) => { setTyped(true); failOn(draft.open, null); setDraft((x) => ({ ...x, notes: { ...x.notes, [x.open]: v } })); };
+  const openNote = (id) => { setTyped(false); setDraft((x) => ({ ...x, open: id })); };
+  const dropNote = (id) => setDraft((x) => { const notes = { ...x.notes }; delete notes[id]; const open = x.open === id ? null : x.open; return open || Object.keys(notes).length ? { open, notes } : NO_NOTES; });
   // الدليل يُفتح بطلب صريح يُسجَّل (admin.evidence-url)، للمدير وحده
   const openEvidence = async (i) => {
     const r = await L('admin.evidence-url', { participant_id: reqKey(i).participant_id, path: evidence[i.id]?.path });
-    if (r.success) window.open(r.url, '_blank', 'noopener'); else toast(r.message);
+    if (r.success) window.open(r.url, '_blank', 'noopener'); else toast(r.message, 'error');
   };
   if (!d) return <section className="inbox"><Spinner /></section>;
   if (!d.success) return <section className="inbox"><LoadError message={d.message} onRetry={load} /></section>;
   // رد بلا قائمة (خادم أقدم من الواجهة) يُعامل كصندوق فارغ، لا كعطل في الصفحة
   const items = d.items || [], counts = d.counts || {}, total = d.total || 0;
-  const shown = inboxView(kind ? items.filter((i) => i.kind === kind) : items, view);
-  const kinds = Object.keys(INBOX_KINDS).filter((k) => counts[k] > 0);
+  // أعداد الأنواع من العرض المختار، وبلا عرض من عدّ الخادم. والنوع المختار يبقى ظاهرًا ولو فرغ، فيُلغى من مكانه
+  const inView = inboxView(items, view);
+  const shown = kind ? inView.filter((i) => i.kind === kind) : inView;
+  const countOf = (k) => (INBOX_VIEWS[view] ? inView.filter((i) => i.kind === k).length : counts[k] || 0);
+  const kinds = Object.keys(INBOX_KINDS).filter((k) => countOf(k) > 0 || k === kind);
   // ما يُقرَّر هنا يُفتح في شاشة المراجعة على بنده، وما قراره في صفحته يُفتح فيها مباشرة. وما عند غيرك يُفتح للاطلاع
-  const review = (i) => navigate({ ctx: 'leaders', tab: REVIEW_TAB, query: `${reviewQuery(i)}&from=waiting` });
+  const review = (i) => navigate({ ctx: 'leaders', tab: REVIEW_TAB, query: `${reviewQuery(i)}&from=waiting${onKind && readQuery() ? `&list=${encodeURIComponent(readQuery())}` : ''}` });
   const open = (i) => (isNative(i.kind) ? review(i) : openInboxItem(i));
   const at = INBOX_VIEWS[view] ? view : '';
   const writer = canWrite !== false;
@@ -98,6 +119,7 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
         setBusy(`${n + 1}/${list.length}`);
         const r = await L('admin.review', { ...reqKey(i), status: 'done', bulk: true }).catch(() => null);
         if (!r?.success) failed.push(i);
+        failOn(i.id, r?.success ? null : { message: r?.message || 'تعذّر الاتصال بالخادم', bulk: true });
       }
     } finally {
       // الفاشل يبقى محددًا لإعادة المحاولة، ويُمسح الناجح وحده
@@ -106,24 +128,26 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
     }
     toast(reqDoneAr(list.length, failed));
   };
-  // اعتماد متطلب واحد بعد رؤية دليله (بلا علم bulk)
-  const approveOne = async (i) => {
+  // اعتماد متطلب واحد بعد رؤية دليله (بلا علم bulk). إعادة ما فشل في الجماعي تُبقي علمه، فيحرسه الخادم كما حرسه أول مرة
+  const approveOne = async (i, bulk = false) => {
     setBusy('1/1');
-    const r = await L('admin.review', { ...reqKey(i), status: 'done' }).catch(() => null);
+    const r = await L('admin.review', { ...reqKey(i), status: 'done', ...(bulk ? { bulk: true } : {}) }).catch(() => null);
     setBusy(null);
-    if (!r?.success) { toast(r?.message || 'تعذّر الاعتماد، حاول مرة أخرى'); return; }
+    if (!r?.success) { failOn(i.id, { message: r?.message || 'تعذّر الاتصال بالخادم', bulk }); return; }
+    failOn(i.id, null); dropNote(i.id);
     setPicked((x) => { const n = new Set(x); n.delete(i.id); return n; });
     toast('اعتُمد المتطلب');
     refreshPending();
   };
-  const sendReturn = async () => {
-    const note = ret?.note.trim();
-    if (!note) return;
-    setRet({ ...ret, busy: true });
-    const r = await L('admin.review', { ...reqKey({ id: ret.id }), status: 'returned', note }).catch(() => null);
-    if (!r?.success) { setRet({ ...ret, busy: false }); toast(r?.message || 'تعذّرت الإعادة، حاول مرة أخرى'); return; }
-    setRet(null);
-    setPicked((x) => { const n = new Set(x); n.delete(ret.id); return n; });
+  const sendReturn = async (id) => {
+    const text = (draft.notes[id] || '').trim();
+    if (!id || !text) return;
+    setRetBusy(true);
+    const r = await L('admin.review', { ...reqKey({ id }), status: 'returned', note: text }).catch(() => null);
+    setRetBusy(false);
+    if (!r?.success) { failOn(id, { message: r?.message || 'تعذّر الاتصال بالخادم', back: true }); return; }
+    failOn(id, null); dropNote(id);
+    setPicked((x) => { const n = new Set(x); n.delete(id); return n; });
     toast('أُعيد المتطلب للمشارك بملاحظتك');
     refreshPending();
   };
@@ -138,7 +162,7 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
         <>
           <div className="la-pills" role="group" aria-label="نوع البند">
             <button type="button" className={`la-pill${!kind ? ' on' : ''}`} aria-pressed={!kind} onClick={() => setKind('')}>كل الأنواع</button>
-            {kinds.map((k) => <button key={k} type="button" className={`la-pill${kind === k ? ' on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(kind === k ? '' : k)}>{INBOX_KINDS[k].label} <b>{counts[k]}</b></button>)}
+            {kinds.map((k) => <button key={k} type="button" className={`la-pill${kind === k ? ' on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(kind === k ? '' : k)}>{kindName(k)} <b>{countOf(k)}</b></button>)}
           </div>
           {INBOX_VIEWS[view] && (
             <p className="inbox-view" role="status">يُعرض {INBOX_VIEWS[view].label} وحده ({shown.length}). {onView && <button type="button" className="la-link" onClick={() => onView('')}>اعرض الكل</button>}</p>
@@ -146,7 +170,7 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
           {writer && reqShown.length > 0 && (
             <div className="la-row inbox-req" role="group" aria-label="اعتماد المتطلبات">
               <label className="la-check"><input type="checkbox" checked={allReq} onChange={() => setPicked(allReq ? new Set() : new Set(reqShown.map((i) => i.id)))} /> <span>حدد المتطلبات ذاتية الإقرار المعروضة ({reqShown.length})</span></label>
-              <button type="button" className="btn-sm primary" disabled={!pickedReq.length || !!busy || evidenceState !== 'ok'} onClick={approveReqs}>{busy ? `جارٍ الاعتماد ${busy}` : `اعتمد المحدد${pickedReq.length ? ` (${pickedReq.length})` : ''}`}</button>
+              {pickedReq.length > 0 && <button type="button" className="btn-sm primary" disabled={!!busy || evidenceState !== 'ok'} onClick={approveReqs}>{busy ? `جارٍ الاعتماد ${busy}` : `اعتمد ${pickedReq.length}`}</button>}
             </div>
           )}
           {writer && hasReqShown && evidenceState === 'failed' && (
@@ -155,9 +179,9 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
           <ul className="inbox-list">
             {shown.slice(0, 60).map((i) => (
               <li key={`${i.kind}-${i.id}`} className={i.late ? 'late' : i.soon ? 'soon' : ''}>
-                {writer && reqShown.includes(i) && <input type="checkbox" aria-label={`تحديد ${i.sub || 'المتطلب'} لـ ${i.title}`} checked={picked.has(i.id)} onChange={() => togglePick(i.id)} />}
+                {writer && reqShown.includes(i) && <label className="inbox-pick"><input type="checkbox" aria-label={`تحديد ${i.sub || 'المتطلب'} لـ ${i.title}`} checked={picked.has(i.id)} onChange={() => togglePick(i.id)} /></label>}
                 <button type="button" className="la-link" onClick={() => open(i)}>{i.title || INBOX_KINDS[i.kind].label}</button>
-                <span className={`la-chip ${i.late ? 'bad' : i.soon ? 'warn' : ''}`}>{i.kind_ar}{i.late ? ' · متأخر' : i.soon ? ' · قريب' : ''}</span>
+                <span className={`la-chip ${i.late ? 'bad' : i.soon ? 'warn' : ''}`} title={i.kind_ar}>{kindName(i.kind)}{i.late ? ' · متأخر' : i.soon ? ' · قريب' : ''}</span>
                 {i.sub && <small className="la-muted">{i.sub}</small>}
                 {i.why_ar && <small className="la-muted">{i.why_ar}</small>}
                 {i.kind === 'requirement' && evidence[i.id]?.path && <button type="button" className="la-link" onClick={() => openEvidence(i)}>الدليل</button>}
@@ -165,18 +189,21 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
                   <small className="inbox-evidence">{evidence[i.id].preview.file ? `ملف: ${evidence[i.id].preview.file}` : `«${evidence[i.id].preview.text}»`}</small>
                 )}
                 {writer && i.kind === 'requirement' && evidence[i.id]?.cls !== 'self' && <button type="button" className="btn-sm primary" disabled={!!busy || evidenceState !== 'ok'} onClick={() => approveOne(i)}>اعتمد</button>}
-                {writer && i.kind === 'requirement' && ret?.id !== i.id && <button type="button" className="la-link" disabled={!!busy} onClick={() => setRet({ id: i.id, note: '' })}>أعد مع ملاحظة</button>}
+                {writer && i.kind === 'requirement' && draft.open !== i.id && <button type="button" className="la-link" disabled={!!busy || retBusy} onClick={() => openNote(i.id)}>أعد بملاحظة</button>}
                 <small className="inbox-age">{ageAr(i.days)}</small>
-                {ret?.id === i.id && (
+                {writer && draft.open === i.id && (
                   <div className="inbox-return">
-                    <textarea rows={2} maxLength={1000} aria-label={`ملاحظة للمشارك ${i.title} عن ${i.sub || 'المتطلب'}`} placeholder="ما الذي يصححه المشارك؟ تصله ملاحظتك بالبريد" value={ret.note} onChange={(e) => setRet({ ...ret, note: e.target.value })} />
-                    <button type="button" className="btn-sm primary" disabled={!ret.note.trim() || !!ret.busy} onClick={sendReturn}>أرسل الإعادة</button>
-                    <button type="button" className="btn-sm ghost" disabled={!!ret.busy} onClick={() => setRet(null)}>إلغاء</button>
+                    <textarea rows={2} maxLength={1000} aria-label={`ملاحظة للمشارك ${i.title} عن ${i.sub || 'المتطلب'}`} placeholder="ما الذي يصححه المشارك؟ تصله ملاحظتك بالبريد" value={note} onChange={(e) => setNote(e.target.value)} />
+                    <button type="button" className="btn-sm primary" disabled={!note.trim() || retBusy} onClick={() => sendReturn(i.id)}>أرسل الإعادة</button>
+                    <button type="button" className="btn-sm ghost" disabled={retBusy} onClick={() => { failOn(i.id, null); dropNote(i.id); }}>إلغاء</button>
+                    {restored && !typed && note && <small className="la-muted" role="status">استعدنا مسودتك</small>}
                   </div>
                 )}
+                {fails[i.id] && <ActionError message={fails[i.id].message} busy={!!busy || retBusy} onRetry={() => (fails[i.id].back ? sendReturn(i.id) : approveOne(i, fails[i.id].bulk))} />}
               </li>
             ))}
           </ul>
+          {kind && !shown.length && <p className="la-muted">لا شيء من هذا النوع الآن.</p>}
           {shown.length > 60 && <p className="la-muted small">يُعرض أقدم 60 من {shown.length}. اختر نوعًا لتضييق القائمة.</p>}
         </>
       )}
@@ -185,8 +212,8 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
       {contactsLate > 0 && <p className="inbox-contacts"><a className="la-link" href="#/contacts?late=1">طلبات تواصل تأخر الرد عليها</a> <b>{contactsLate}</b></p>}
       {contacts > 0 && <p className="inbox-contacts"><a className="la-link" href="#/contacts?status=open&late=0">طلبات تواصل تنتظر الرد</a> <b>{contacts}</b></p>}
       {/* نوع بلغ حد قراءته: عدده هنا ليس كل ما عنده، فيُقال ولا يُقطع صامتًا */}
-      {d.capped?.length > 0 && <p className="la-muted small" data-testid="inbox-capped">{INBOX_LADDER_AR.capped(d.capped.map((k) => INBOX_KINDS[k]?.label || k))}</p>}
-      {d.skipped?.length > 0 && <p className="la-muted small">تعذّرت قراءة: {d.skipped.map((k) => INBOX_KINDS[k]?.label || k).join('، ')}.</p>}
+      {d.capped?.length > 0 && <p className="la-muted small" data-testid="inbox-capped">{INBOX_LADDER_AR.capped(d.capped.map(kindName))}</p>}
+      {d.skipped?.length > 0 && <p className="la-muted small">تعذّرت قراءة: {d.skipped.map(kindName).join('، ')}.</p>}
     </section>
   );
 }

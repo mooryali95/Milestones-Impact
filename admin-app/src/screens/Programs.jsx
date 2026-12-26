@@ -108,7 +108,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
   useEscape(() => setCompare(null), !!compare);
   useEscape(closeCert, !!cert);
   if (!d) return cohortId ? <Spinner /> : <Stage title="البرامج والدفعات" busy say="نقرأ البرامج والدفعات" />;
-  if (!d.success) return cohortId ? <div className="la-err" role="alert">{d.message}</div>
+  if (!d.success) return cohortId ? <div className="stg-page"><Stage low title="البرامج والدفعات" say="تعذّرت قراءة الدفعة" back={{ label: 'البرامج والدفعات', onClick: () => onCohort(null) }} /><StagePage><LoadError message={d.message} onRetry={load} /></StagePage></div>
     : <><Stage low title="البرامج والدفعات" say="تعذّرت قراءة البرامج والدفعات" /><StagePage><LoadError message={d.message} onRetry={load} /></StagePage></>;
 
   const programs = d.programs;
@@ -122,7 +122,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
   const act = async (action, body, ok) => {
     const r = await withRubricReason((more) => withRulesReason((why) => L(action, { ...body, ...more, ...why }), prompt), prompt);
     if (r.cancelled) return null;
-    if (!r.success) { toast(r.message); return null; }
+    if (!r.success) { toast(r.message, 'error'); return null; }
     if (ok) toast(ok);
     load();
     return r;
@@ -165,7 +165,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
   };
   const upgrade = async (c) => {
     const r = await L('admin.cohort-upgrade', { id: c.id });
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     if (r.unchanged) return toast('الدفعة على أحدث نسخة');
     setCompare({ cohort: c, pin: !c.program_version_id, r: { ...r, version: r.to } });
   };
@@ -262,7 +262,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
   );
   if (cohortId && !shown) return (
     <div className="stg-page">
-      <Stage title="الدفعة غير موجودة" sub="ربما حُذفت أو تغيّر رابطها." back={{ label: 'البرامج والدفعات', onClick: () => onCohort(null) }} />
+      <Stage title="البرامج والدفعات" say="الدفعة غير موجودة" sub="ربما حُذفت أو تغيّر رابطها." back={{ label: 'البرامج والدفعات', onClick: () => onCohort(null) }} />
     </div>
   );
   if (shown) {

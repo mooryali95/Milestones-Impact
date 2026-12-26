@@ -7,6 +7,7 @@
 import React, { useEffect, useState } from 'react';
 import { dateTime, L } from '../leaders.js';
 import { useUI } from '../ui.jsx';
+import { useLeaveGuard } from '../leave-guard.js';
 import { cleanGroup, SETTINGS } from '../../../supabase/functions/leaders-api/settings.js';
 import { addedMail, ALERT_CHANNEL_AR, ALERT_GROUP_AR, alertChannel, ALERTS, compactAlerts } from '../../../supabase/functions/leaders-api/participant-alerts.js';
 import { MAIL_TYPES } from '../../../supabase/functions/leaders-api/mail-catalog.js';
@@ -19,14 +20,16 @@ export const SERVICE_MAIL = MAIL_TYPES.filter((t) => t.audience === 'participant
 
 /** @param {{ alerts: any, days: number, ready: boolean, onSaved: () => void }} props */
 export default function ParticipantAlerts({ alerts, days, ready, onSaved }) {
-  const { toast } = useUI();
+  const { toast, confirm } = useUI();
   const [v, setV] = useState(alerts.values);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setV(alerts.values); setErrors({}); }, [alerts.values]);
+  // بالمحتوى لا بالكائن: قراءة جديدة بعد حفظ قسم آخر لا تمحو ما عُدّل هنا
+  useEffect(() => { setV(alerts.values); setErrors({}); }, [JSON.stringify(alerts.values)]); // eslint-disable-line
   const canEdit = alerts.can_edit && ready;
   const F = DEF.fields;
   const dirty = !same(v, alerts.values);
+  useLeaveGuard(dirty, confirm, `في «${DEF.title_ar}»`);
   const set = (k, x) => setV((cur) => ({ ...cur, [k]: x }));
   const setRow = (k, c) => setV((cur) => {
     const next = compactAlerts({ ...cur.rows, [k]: c });
@@ -41,7 +44,7 @@ export default function ParticipantAlerts({ alerts, days, ready, onSaved }) {
     setBusy(true);
     const r = await L('admin.settings-save', { group: 'participant_alerts', values: c.value });
     setBusy(false);
-    if (!r.success) { setErrors(r.errors || { _: r.message }); toast(r.message); return; }
+    if (!r.success) { setErrors(r.errors || { _: r.message }); toast(r.message, 'error'); return; }
     setErrors({});
     toast('حُفظت تنبيهات المشارك');
     onSaved();

@@ -3,10 +3,10 @@
 // ════════════════════════════════════════════════════════════════
 // يحفظ بالإجراء نفسه الذي يحفظ به نموذج الدفعة الكامل (admin.cohort-save)، فلا مدخل ثانٍ ولا قاعدة ثانية.
 // ما لا يحتاجه الإنشاء (صيغ الأنشطة والبنود المخفية والإشراف) يبقى في «تحرير الدفعة» من ملفها.
-import React, { useState } from 'react';
-import { COHORT_STATUS, cohortFields, contractLine, itemsAr } from '../methodology.js';
+import React, { useEffect, useRef, useState } from 'react';
+import { COHORT_STATUS, cohortErrors, cohortFields, contractLine, itemsAr } from '../methodology.js';
 import { CohortField } from './CohortEditor.jsx';
-import { useEscape, useGuardedClose, useUI } from '../ui.jsx';
+import { ActionError, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { saveCohort } from '../cohort-guard.js';
 import { WIZARD_STEPS, wizardBlock, wizardBody, wizardNotes } from '../cohort-hub.js';
 import { COHORT_QUESTIONS, leftAfterCreate, programAdvice } from '../journey-advice.js';
@@ -35,6 +35,9 @@ export default function CohortWizard({ preset = {}, data, onClose }) {
   const programs = (data.programs || []).filter((p) => !p.archived_at);
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [asked, setAsked] = useState(0);   // «التالي» وفي الخطوة ناقص: يبقى سببه تحت حقله حتى يُصحَّح
+  const [failed, setFailed] = useState('');
+  const box = useRef(null);
   const fallback = programs.find((p) => p.is_default)?.id || programs[0]?.id || '';
   // برنامج الجهة (P4): دفعة جهة جديدة تُقترح على برنامج دفعتها الحالية، وإلا آخر دفعة لها، والمؤرشف لا يُقترح.
   // البرنامج القادم من «أنشئ له دفعة» أو ما اختاره المدير بنفسه لا يُستبدل
@@ -65,26 +68,34 @@ export default function CohortWizard({ preset = {}, data, onClose }) {
   useEscape(close, true);
 
   const block = wizardBlock(step, v, programs);
+  const missing = asked ? block : '';
+  // حقول الخطوة الثالثة بقواعد المحرر، فيقع كل سبب تحت حقله
+  const errs = missing && step === 2 ? cohortErrors(v) : {};
+  useEffect(() => { if (asked) box.current?.querySelector('[aria-invalid="true"]')?.focus(); }, [asked]);
   const notes = wizardNotes({ v, cohorts: data.cohorts || [], orgs, programs });
   const prog = programs.find((p) => p.id === v.program_id);
   const org = orgs.find((o) => o.id === v.organization_id);
   const last = step === WIZARD_STEPS.length - 1;
   const left = last ? leftAfterCreate({ v, cohorts: data.cohorts || [], orgs, programs }) : [];
 
+  const goTo = (i) => { setStep(i); setAsked(0); setFailed(''); };
   const next = async () => {
-    if (block) return toast(block);
-    if (!last) return setStep(step + 1);
-    setBusy(true);
+    if (block) return setAsked((n) => n + 1);
+    if (!last) return goTo(step + 1);
+    setBusy(true); setFailed('');
     const r = await saveCohort(wizardBody(v), confirm);
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) return setFailed(r.message || 'لم تُنشأ الدفعة، حاول مرة أخرى');
     toast('أُنشئت الدفعة. أكمل فريقها وجدولها من ملفها.');
     onClose(r.cohort);
   };
 
+  const bad = (k) => (missing ? { 'aria-invalid': true, 'aria-describedby': `wiz-${k}-err` } : {});
+  const why = (k) => missing && <small className="ce-err" id={`wiz-${k}-err`} role="alert">{missing}</small>;
+
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="la-form mi-form cohort-wizard" role="dialog" aria-modal="true" aria-label="دفعة جديدة">
+      <div ref={box} className="la-form mi-form cohort-wizard" role="dialog" aria-modal="true" aria-label="دفعة جديدة">
         <h3>دفعة جديدة</h3>
         <ol className="wiz-steps" aria-label="الخطوات">
           {WIZARD_STEPS.map((t, i) => <li key={t} className={i === step ? 'on' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}><span>{i < step ? '✓' : i + 1}</span>{t}</li>)}
@@ -97,10 +108,11 @@ export default function CohortWizard({ preset = {}, data, onClose }) {
               <span><b>لجهة</b><small>يدخلها تلقائيًا كل من يسجّل برابط الجهة. لا حاجة لإلحاق أحد يدويًا.</small></span></label>
             {v.kind === 'org' && (
               <label className="wiz-field">الجهة
-                <select aria-label="الجهة" value={v.organization_id} onChange={(e) => set({ organization_id: e.target.value })} autoFocus>
+                <select aria-label="الجهة" value={v.organization_id} {...bad('org')} onChange={(e) => set({ organization_id: e.target.value })} autoFocus>
                   <option value="">اختر الجهة…</option>
                   {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}{o.status && o.status !== 'active' ? ' (غير فعّالة)' : ''}</option>)}
                 </select>
+                {why('org')}
               </label>
             )}
             <label className="wiz-choice"><input type="radio" name="kind" checked={v.kind === 'individuals'} onChange={() => set({ kind: 'individuals' })} />
@@ -113,9 +125,10 @@ export default function CohortWizard({ preset = {}, data, onClose }) {
           <fieldset className="wiz-body">
             <legend>أي برنامج يمر به المشاركون؟</legend>
             <label className="wiz-field">البرنامج
-              <select aria-label="البرنامج" value={v.program_id} onChange={(e) => { setPicked(true); set({ program_id: e.target.value }); }} autoFocus>
+              <select aria-label="البرنامج" value={v.program_id} {...bad('program')} onChange={(e) => { setPicked(true); set({ program_id: e.target.value }); }} autoFocus>
                 {programs.map((p) => <option key={p.id} value={p.id}>{p.name} · {itemsAr(p.requirements || 0)}</option>)}
               </select>
+              {why('program')}
             </label>
             <HelpChoose questions={COHORT_QUESTIONS} advise={(a) => programAdvice(a, programs)} onUse={(x) => { setPicked(true); set({ program_id: x.program_id }); }} inUse={(x) => x.program_id === v.program_id} />
             {orgProg && (orgProg.program_id === v.program_id
@@ -130,10 +143,10 @@ export default function CohortWizard({ preset = {}, data, onClose }) {
           <fieldset className="wiz-body">
             <legend>الاسم والمواعيد</legend>
             {/* الحقول نفسها التي في محرر الدفعة (cohortFields وCohortField)، فلا يختلف حقل بين الإنشاء والتحرير */}
-            <CohortField f={F.name} v={view} set={(p) => { setNamed(true); set(p); }} className="wiz-field" autoFocus />
+            <CohortField f={F.name} v={view} set={(p) => { setNamed(true); set(p); }} error={errs.name} className="wiz-field" autoFocus />
             <div className="wiz-row">
               <CohortField f={F.starts_on} v={view} set={set} className="wiz-field" />
-              <CohortField f={F.ends_on} v={view} set={set} className="wiz-field" />
+              <CohortField f={F.ends_on} v={view} set={set} error={errs.ends_on} className="wiz-field" />
             </div>
             <small className="la-muted">بالمدة يُوزَّع جدول المراحل تلقائيًا في ملف الدفعة. يمكن تركها الآن.</small>
             <div className="wiz-row">
@@ -161,10 +174,11 @@ export default function CohortWizard({ preset = {}, data, onClose }) {
 
         {notes.length > 0 && step > 0 && <ul className="wiz-notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
 
+        <ActionError lead="" message={failed} />
         <div className="la-row between">
           <button className="btn-sm ghost" onClick={close}>إلغاء</button>
           <div className="la-row">
-            {step > 0 && <button className="btn-sm ghost" onClick={() => setStep(step - 1)} disabled={busy}>السابق</button>}
+            {step > 0 && <button className="btn-sm ghost" onClick={() => goTo(step - 1)} disabled={busy}>السابق</button>}
             <button className="btn-sm primary" onClick={next} disabled={busy} title={block || undefined}>{last ? (busy ? 'يُنشأ…' : 'أنشئ الدفعة') : 'التالي'}</button>
           </div>
         </div>

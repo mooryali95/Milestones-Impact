@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { date, dateTime, L } from '../leaders.js';
 import { statusAr } from '../people-line.js';
 import { LoadError, useUI } from '../ui.jsx';
+import { useLeaveGuard } from '../leave-guard.js';
 import { Stage, StagePage } from '../Stage.jsx';
 import { HeldBar } from '../PayStage.jsx';
 import { amountAr, amountOf, heldGap, heldSay, unitOf } from '../payments-view.js';
@@ -30,6 +31,8 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
     setNote((n) => (n === was || n === '' ? saved.current : n));
   }, [id]);
   useEffect(() => { setD(null); saved.current = ''; setNote(''); load(); }, [load]);
+  // الرجوع وأي رابط يغيّران العنوان، فيسأل الحارس قبل أن تضيع ملاحظة لم تُحفظ
+  useLeaveGuard(() => canWrite && !!d?.success && note !== saved.current, confirm, 'في ملاحظة العملية');
   const back = { label: 'المدفوعات', onClick: onBack };
   if (!d) return <Stage low busy title="العملية" back={back} say="نقرأ العملية" />;
   if (!d.success) return <><Stage low title="العملية" back={back} say="تعذّرت قراءة العملية" /><StagePage><LoadError message={d.message} onRetry={load} /></StagePage></>;
@@ -41,7 +44,7 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
     setBusy(true);
     const r = await L(action, { id, ...body });
     setBusy(false);
-    toast(r.success ? ok : r.message);
+    toast(r.success ? ok : r.message, !r.success && 'error');
     if (r.success) load();
   };
   const remind = async () => {
@@ -52,7 +55,7 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
     setBusy(true);
     const r = await L('admin.payment-reconcile', { id });
     setBusy(false);
-    toast(r.success ? `حالة Creem: ${r.status || 'غير معروفة'}` : r.message);
+    toast(r.success ? `حالة Creem: ${r.status || 'غير معروفة'}` : r.message, !r.success && 'error');
     if (r.success) load();
   };
   const held = isHeld(p);
@@ -69,7 +72,7 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
     if (note !== (p.admin_note || '')) {
       setBusy(true);
       const n = await L('admin.payment-note', { id, note });
-      if (!n.success) { setBusy(false); toast(n.message); return; }
+      if (!n.success) { setBusy(false); toast(n.message, 'error'); return; }
       saved.current = note;
     }
     act('admin.payment-held', { decision }, decision === 'accept' ? `قُبلت الدفعة وفُتح «${d.item_ar}»` : 'أُغلقت الدفعة بلا فتح');
@@ -88,7 +91,7 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
         links={<>
           {canWrite && ['pending', 'expired'].includes(p.status) && <button type="button" disabled={busy} onClick={reconcile}>تحقق من Creem</button>}
           {d.creem_url && <a href={d.creem_url} target="_blank" rel="noopener noreferrer">{p.status === 'paid' || held ? 'استردّها من Creem' : 'افتحها في Creem'}</a>}
-          {p.order_id && <button type="button" onClick={() => navigator.clipboard?.writeText(p.order_id).then(() => toast('نُسخ رقم الطلب'), () => toast('تعذّر النسخ'))}>انسخ رقم الطلب</button>}
+          {p.order_id && <button type="button" onClick={() => navigator.clipboard?.writeText(p.order_id).then(() => toast('نُسخ رقم الطلب'), () => toast('تعذّر النسخ', 'error'))}>انسخ رقم الطلب</button>}
           {who && <button type="button" onClick={() => onPerson(who.id)}>افتح الملف</button>}
         </>}
         fig={held && (

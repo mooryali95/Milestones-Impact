@@ -8,6 +8,7 @@ import React, { useEffect, useState } from 'react';
 import { date, dayMonth, L } from '../leaders.js';
 import { Empty, useUI } from '../ui.jsx';
 import { navigate } from '../route.js';
+import { useLeaveGuard } from '../leave-guard.js';
 import { aiLoad } from '../ai-hub-data.js';
 import { AiSkeleton, dollars, dollarsOf, guideWord, Kpis, Switch, TabIntro } from '../ai-ui.jsx';
 import '../agent-admin.css';
@@ -83,12 +84,12 @@ function GuidanceEval({ canWrite = false, onEdit }) {
   const run = async (mode) => {
     setBusy(mode || 'full');
     const r = await L('admin.guide-eval-start', mode ? { mode } : {});
-    if (!r.success) { setBusy(false); toast(r.message); return; }
+    if (!r.success) { setBusy(false); toast(r.message, 'error'); return; }
     if (r.resumed) toast('يُستأنف التشغيل القائم من حيث توقف');
     // الدفعات من اللوحة حتى ينتهي التشغيل: كل طلب بضع حالات، فلا يتجاوز حد زمن الدالة
     for (let i = 0; i < 200; i++) {
       const st = await L('admin.guide-eval-step', { run_id: r.run_id });
-      if (!st.success) { toast(st.message); break; }
+      if (!st.success) { toast(st.message, 'error'); break; }
       setLive(st.run);
       if (st.done) break;
     }
@@ -180,7 +181,7 @@ function CaseEditor({ c, canWrite, onSaved }) {
     setBusy(true);
     const r = await L('admin.guide-eval-case', { case_id: c.id, patch });
     setBusy(false);
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
     toast(r.new_draft ? `حُفظت في مسودة جديدة ${r.version}، والمعتمدة باقية كما هي` : 'حُفظت الحالة');
     onSaved();
   };
@@ -240,7 +241,7 @@ function SetReview({ canWrite, onChanged, focus }) {
   const approve = async () => {
     if (!(await confirm(`اعتماد المجموعة ${iso(set.version)} (${set.cases.length} حالة) باسمك؟ بعد الاعتماد لا تتغير، وأي تعديل يبدأ مسودة جديدة ويلزمه تقييم جديد.`))) return;
     const r = await L('admin.guide-eval-approve', { version: set.version, hash: set.hash });
-    if (!r.success) { toast(r.message); if (r.code === 'stale' || /تغيرت/.test(String(r.message || ''))) load(); return; }
+    if (!r.success) { toast(r.message, 'error'); if (r.code === 'stale' || /تغيرت/.test(String(r.message || ''))) load(); return; }
     toast(`اعتُمدت المجموعة ${iso(set.version)}`);
     changed();
   };
@@ -248,7 +249,7 @@ function SetReview({ canWrite, onChanged, focus }) {
   const importProposed = async () => {
     if (!(await confirm(`إضافة ${d.proposed} حالة مقترحة إلى ${set.status === 'approved' ? 'مسودة جديدة' : 'المسودة الحالية'}؟ تُغلق بوابة المساعد حتى تراجع المجموعة وتعتمدها ثم ينجح تقييم كامل عليها.`))) return;
     const r = await L('admin.guide-eval-import', {});
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
     toast(r.added ? `أُضيفت ${r.added} حالة إلى المسودة ${iso(r.version)}. راجعها ثم اعتمدها.` : 'لا حالات مقترحة جديدة');
     changed();
   };
@@ -298,7 +299,7 @@ function StatusPart({ d, reload, setD }) {
     setBusy(true);
     const r = await L('admin.guide-probe', {});
     setBusy(false);
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
     setProbe(r);
     reload();
   };
@@ -309,7 +310,7 @@ function StatusPart({ d, reload, setD }) {
     setBusy(true);
     const r = await L('admin.guide-toggle', { on });
     setBusy(false);
-    if (!r.success) { toast(r.message); reload(); return; }
+    if (!r.success) { toast(r.message, 'error'); reload(); return; }
     toast(on ? 'شُغّل المساعد (يعمل حين تكتمل بقية الشروط)' : 'أُوقف المساعد لكل المشاركين');
     reload();
   };
@@ -377,9 +378,12 @@ function UsagePart({ d }) {
 }
 
 // H4: توجيهات المالك للمساعد، تُضاف إلى قواعده الثابتة ولا تلغيها. كل حفظ يغيّر بصمة التقييم فيُسقط نجاحه
-function RulesEditor({ d, canWrite, onSaved, draft }) {
-  const { toast } = useUI();
+export function RulesEditor({ d, canWrite, onSaved, draft }) {
+  const { toast, confirm } = useUI();
   const [text, setText] = useState(d.settings.extra_rules || '');
+  // المحفوظ يتقدم مع الحفظ الناجح، فلا يُسأل من غادر قبل عودة اللوحة
+  const [kept, setKept] = useState(text);
+  useEffect(() => { setKept(d.settings.extra_rules || ''); }, [d.settings.extra_rules]);
   // سطر مقترح من «مراجعة الأسبوع» يُلحق بالنص ولا يُحفظ حتى يحفظه المالك
   useEffect(() => {
     if (!draft?.line) return;
@@ -387,12 +391,14 @@ function RulesEditor({ d, canWrite, onSaved, draft }) {
     document.getElementById('gd-rules-h')?.scrollIntoView({ block: 'center' });
   }, [draft]);
   const [busy, setBusy] = useState(false);
-  const dirty = text.trim() !== (d.settings.extra_rules || '').trim();
+  const dirty = text.trim() !== kept.trim();
+  useLeaveGuard(dirty, confirm, 'في توجيهات المساعد');
   const save = async () => {
     setBusy(true);
     const r = await L('admin.guide-rules', { extra_rules: text });
     setBusy(false);
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
+    setKept(text);
     toast('حُفظت التوجيهات. شغّل تقييم الدقة من جديد قبل الإطلاق');
     onSaved();
   };
@@ -401,7 +407,7 @@ function RulesEditor({ d, canWrite, onSaved, draft }) {
       <h4 id="gd-rules-h">توجيهات إضافية للمساعد</h4>
       <p className="la-muted small">تُضاف إلى قواعده الثابتة ولا تلغيها: مصطلح يلتزمه، أو خطأ تكرر في «سجل المحادثات». كل تعديل يُسقط نجاح تقييم الدقة حتى يُشغَّل من جديد.</p>
       <textarea rows={5} maxLength={3000} value={text} disabled={!canWrite} aria-labelledby="gd-rules-h" onChange={(e) => setText(e.target.value)} />
-      {canWrite && <div className="la-row"><button type="button" className="btn-sm primary" disabled={busy || !dirty} onClick={save}>احفظ التوجيهات</button><span className="la-muted small">{text.length} / 3000</span></div>}
+      {canWrite && <div className="la-row"><button type="button" className="btn-sm primary" disabled={busy || !dirty} onClick={save}>احفظ التوجيهات</button><span className="la-muted small">{text.length} / 3000</span>{dirty && <span className="la-muted small">تعديلات لم تُحفظ</span>}</div>}
     </section>
   );
 }
@@ -467,14 +473,14 @@ export function GuidanceAccess() {
   const flipOrg = async (o, on) => {
     setOrgs((x) => ({ ...x, orgs: x.orgs.map((y) => (y.id === o.id ? { ...y, allowed: on } : y)) }));
     const r = await L('admin.guide-org-set', { org_id: o.id, on });
-    if (!r.success) { toast(r.message); L('admin.guide-orgs').then(setOrgs); return; }
+    if (!r.success) { toast(r.message, 'error'); L('admin.guide-orgs').then(setOrgs); return; }
     toast(on ? `فُتح المساعد لمشاركي «${o.name}»` : `أُغلق المساعد لمشاركي «${o.name}»`);
     refreshDash();
   };
   const flipPilot = async (c, on) => {
     setPilots((x) => ({ ...x, cohorts: x.cohorts.map((y) => (y.id === c.id ? { ...y, pilot: on } : y)) }));
     const r = await L('admin.guide-pilot-set', { cohort_id: c.id, on });
-    if (!r.success) { toast(r.message); L('admin.guide-pilots').then(setPilots); return; }
+    if (!r.success) { toast(r.message, 'error'); L('admin.guide-pilots').then(setPilots); return; }
     toast(on ? `«${c.name}» دفعة تجريبية للمساعد` : `أُوقف المساعد لـ«${c.name}»`);
     refreshDash();
   };

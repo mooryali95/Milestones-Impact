@@ -32,7 +32,7 @@ function Sample({ k, canWrite }) {
     setBusy(true);
     const r = await L('admin.mail-send-test', { key: k });
     setBusy(false);
-    toast(r.success ? `أُرسلت نسخة تجريبية إلى ${r.to}` : r.message);
+    toast(r.success ? `أُرسلت نسخة تجريبية إلى ${r.to}` : r.message, !r.success && 'error');
   };
   return (
     <div className="mj-sample">

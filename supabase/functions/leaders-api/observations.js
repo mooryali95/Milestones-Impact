@@ -35,7 +35,7 @@ export function flagsOf(f, now = Date.now()) {
   if (p.status === 'suspended') add('suspended', 'bad', 'موقوف');
   if (p.status === 'withdrawn') add('withdrawn', 'bad', 'منسحب');
   if (f?.retake) add('retake', 'warn', 'طُلبت إعادة القياس', 'لم يسلّم قياسًا جديدًا بعد');
-  if (f?.effort?.level === 'low') add('effort', 'bad', 'أجاب القياس باستعجال', f.effort.note || '');
+  if (f?.effort?.level === 'low') add('effort', 'bad', 'أجاب باستعجال', f.effort.note || '');
   else if (f?.effort?.level === 'watch') add('effort', 'warn', 'جدية الإجابة تُراجع', f.effort.note || '');
   const step = f?.onboarding?.step;
   if (['profile', 'assessment_todo', 'assessment_doing'].includes(step)) add('onboarding', 'warn', f.onboarding.label, f.onboarding.remaining || '');

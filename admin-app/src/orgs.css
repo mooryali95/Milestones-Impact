@@ -127,6 +127,8 @@
 
 /* ── المشاركون ── */
 .og-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--p26); padding: var(--s2) 0; border-block: 1px solid var(--brand-gold); }
+.og-bulk select { min-width: 0; max-width: 100%; }
+.og-hidden { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--s-tap); color: var(--brand-muted); }
 .stg-main .og-tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 var(--s9); }
 .og-tracks button { display: grid; grid-template-columns: var(--s8) minmax(0, 1fr); align-items: center; width: 100%; min-height: 58px; padding: 0; border: 0; border-bottom: 1px solid var(--s-hair); background: none; color: var(--ui-text-graphite); font-size: var(--fs-md); text-align: start; }
 .og-tracks b { font-size: var(--p26); font-weight: 200; }
@@ -150,6 +152,8 @@
 .og-prog small { margin-inline-start: var(--s2); font-size: var(--fs-sm); }
 .og-chips { color: var(--brand-muted); }
 .og-file .sc-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); align-items: end; gap: var(--s4) var(--s6); margin-top: var(--s5); }
+.og-file .sc-form label { display: grid; gap: var(--s1); min-width: 0; }
+.og-file .sc-form label :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; }
 
 /* ── العمود الجانبي ── */
 .og-url { padding: var(--s2) 0; font-size: var(--fs-body); color: var(--ui-text-graphite); overflow-wrap: anywhere; text-align: end; }

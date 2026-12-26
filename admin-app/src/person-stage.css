@@ -157,3 +157,26 @@
   .psn-pg .la-book-kpis { gap: var(--s3) var(--s5); }
 }
 .psn .pf-menu { border-radius: 0; }
+/* حال البطاقة والوثيقة في شريط المسار وحده، فيُقرأ بحجم نص الصفحة */
+.psn-pg :is(.ist-tracks, .ist-compact .ist-step) { font-size: var(--fs-sm); }
+/* التقييم الختامي: التسمية فوق حقلها، وحقل التعديل يسع «بلا تعديل» */
+.psn-pg .la-adj-row { gap: var(--s4) var(--s6); }
+.psn-pg .la-adj-row .field { display: grid; gap: var(--s1); align-content: start; min-inline-size: 0; }
+.psn-pg .la-adj-row :is(input, select, textarea) { inline-size: 100%; min-inline-size: 0; box-sizing: border-box; }
+.psn-pg .la-adj input[type="number"] { inline-size: 100%; box-sizing: border-box; }
+/* السياسة الخاصة: عنوان لكل سؤال، والحد الأدنى والسبب كلٌّ في صفه */
+.psn-pg .ip-form { display: grid; gap: var(--s5); margin-block-start: var(--s4); }
+.psn-pg .ip-form .ct-radios label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.psn-pg .ip-form .field { display: grid; gap: var(--s1); }
+.psn-pg .ip-form .field select { justify-self: start; }
+.psn-pg .ip-form textarea { inline-size: 100%; box-sizing: border-box; }
+@media (max-width: 720px) {
+  /* أهداف اللمس 44 دون تكبير الشكل: صف الفصل كله يفتحه، وما حول النقاط الثلاث و«حذف» منهما، وسطر المربع كله له */
+  .psn-pg .pf-chapters li { position: relative; min-block-size: var(--s-tap); }
+  .psn-pg .pf-row-tap::after { content: ''; position: absolute; inset: 0; }
+  .psn-pg :is(.pf-tap, .pf-more > .pf-more-btn:not(.labeled)) { position: relative; }
+  .psn-pg :is(.pf-tap, .pf-more > .pf-more-btn:not(.labeled))::after { content: ''; position: absolute; inset: min(0px, (100% - var(--s-tap)) / 2); }
+  .psn-pg .pf-check { min-block-size: var(--s-tap); }
+  .psn-pg .pf-link-form { align-items: stretch; }
+  .psn-pg .pf-link-form input { flex: 1 1 100%; inline-size: 100%; min-inline-size: 0; box-sizing: border-box; }
+}

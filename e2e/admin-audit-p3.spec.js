@@ -244,9 +244,7 @@ test.describe('المرحلة 3', () => {
       await setup(page, '#/leaders/book', { size });
       const bar = page.getByRole('navigation', { name: 'شريط الكتاب الأم' });
       // المرحلة 20: لا مسار، والرجوع لا يظهر خارج ملء الشاشة
-      await expect(bar.getByRole('list')).toHaveCount(0);
-      await expect(bar.getByRole('button', { name: 'رجوع إلى لوحة الإدارة' })).toHaveCount(0);
-      await expect(bar.getByRole('button')).toHaveCount(1);
+      await expect(bar).toHaveCount(0);
       await expect(page.getByRole('heading', { name: 'الكتاب الأم', exact: true })).toBeVisible();
       await expect(page.locator('.mb-hero')).toHaveCount(0);
       await expect(page.locator('.screen-head').getByRole('button', { name: /^(افتح الكتاب|تابع القراءة|المقترحات)/ })).toHaveCount(1);
@@ -264,13 +262,14 @@ test.describe('المرحلة 3', () => {
       await noOverflow(page);
       await shot(page, 'book-inline');
       // ملء الشاشة: يظهر الرجوع، ثم Esc يخرج منه، وEsc ثانية تعود إلى اللوحة
-      await bar.getByRole('button', { name: 'ملء الشاشة' }).click();
-      await expect(bar.getByRole('button', { name: 'الخروج من ملء الشاشة' })).toHaveAttribute('aria-pressed', 'true');
+      await page.locator('.screen-head').getByRole('button', { name: 'ملء الشاشة' }).click();
+      await expect(bar.getByRole('button', { name: 'الخروج من ملء الشاشة' })).toBeFocused();
       await expect(page.locator('.mbs-frame')).toHaveCSS('position', 'fixed');
       await expect(bar.getByRole('button', { name: 'رجوع إلى لوحة الإدارة' })).toBeInViewport();
       await shot(page, 'book-full');
       await page.keyboard.press('Escape');
-      await expect(bar.getByRole('button', { name: 'ملء الشاشة' })).toHaveAttribute('aria-pressed', 'false');
+      await expect(bar).toHaveCount(0);
+      await expect(page.locator('.screen-head').getByRole('button', { name: 'ملء الشاشة' })).toBeFocused();
       await page.keyboard.press('Escape');
       await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/handbook');
     });

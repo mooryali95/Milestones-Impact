@@ -114,7 +114,7 @@ function AccessLine({ o, canWrite, onEdit, toast }) {
   if (!a || a.state === 'active' || o.status === 'inactive') return null;
   const resend = async () => {
     const r = await L('admin.coordinator-invite', { organization_id: o.id, id: a.id });
-    toast(r.success ? `أُعيدت الدعوة إلى ${a.email}` : r.message);
+    toast(r.success ? `أُعيدت الدعوة إلى ${a.email}` : r.message, !r.success && 'error');
   };
   const [text, run] = a.state === 'invited' ? ['أعد الدعوة', resend] : [a.state === 'contact' ? 'فعّل حسابه وادعه' : 'أضف مسؤولًا', () => onEdit(o)];
   return (

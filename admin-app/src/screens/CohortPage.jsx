@@ -5,7 +5,7 @@
 // (CohortRoster.jsx). «المواعيد»: جلساتها. «الفريق» و«الرحلة»: الشاشتان القائمتان نفساهما. «الإعداد»: جاهزيتها بندًا بندًا مع زر الضبط
 // (cohort-hub.js)، ثم كل إعداداتها. النوافذ نفسها التي في القائمة وفي صفحة الجهة، فلا مدخل ثانٍ لأي إعداد.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { L, STATUS } from '../leaders.js';
+import { L } from '../leaders.js';
 import { dayOnly, riyadhDay, riyadhTime } from '../dates.js';
 import { cohortStateAr } from '../methodology.js';
 import { Empty, Spinner, useCopy, useUI } from '../ui.jsx';
@@ -25,8 +25,10 @@ import CohortRoster from './CohortRoster.jsx';
 import CohortTeam from './CohortTeam.jsx';
 import { NudgeSheet } from './Nudges.jsx';
 import { BULK_MAX } from '../BulkPeople.jsx';
+import { useLeaveGuard } from '../leave-guard.js';
 import '../cohort-page.css';
 
+const IN_TEAM = 'في نمط العمل', IN_PLAN = 'في الرحلة';
 const joinAr = (xs) => xs.filter(Boolean).join('، ');
 const ROWS = 5;
 // نص بند الجاهزية من الخادم بتواريخه المخزنة (2026-09-10) وفواصله النقطية: يُعرض بتواريخ مقروءة وفاصلة
@@ -243,13 +245,13 @@ function Setup({ c, hub, canWrite, on, orgName, progName, version, copy }) {
       </section>
       <section className="stg-sec" aria-labelledby="co-about">
         <h2 id="co-about">عن الدفعة</h2>
-        <p className="cohort-kind">{KIND_AR[kind]}</p>
+        {/* دخول المسجلين آليًا يقوله رابط التسجيل أدناه، فلا يُكرر هنا */}
+        {!link && <p className="cohort-kind">{KIND_AR[kind]}</p>}
         <dl className="stg-dl co-about">
           <div><dt>البرنامج</dt><dd>{progName(c.program_id)}</dd></div>
           <div><dt>النسخة</dt><dd>{version ? `النسخة ${version.number}` : <span className="stg-late">{'غير مثبتة'}</span>}{c.version_locked && <span data-testid="version-locked">، {VERSION_LOCK_AR.chip}</span>}</dd></div>
           <div><dt>الحالة</dt><dd>{cohortStateAr(c)}</dd></div>
           <div><dt>الأعضاء</dt><dd>{joinAr([`${c.members ?? 0}${Number(c.capacity) > 0 ? ` من ${c.capacity}` : ''}`, c.enrolled ? `${c.enrolled} بإلحاق يدوي` : ''])}</dd></div>
-          {c.pending_approval > 0 && <div><dt>{STATUS.pending_approval}</dt><dd><button type="button" className="stg-in-link" onClick={on.approve}>{c.pending_approval}، اعتمدهم</button></dd></div>}
           {/* اتفاق التعلم مع المدير (المرحلة 3): أعداد الدفعة من admin.programs، بلا نص من الاتفاق. تعذّر العد يخفي السطر */}
           {c.agreements && Number(c.agreements.of) > 0 && (
             <div data-testid="cohort-agreements"><dt>اتفاق التعلم مع المدير</dt><dd>سلّمه {c.agreements.submitted} من {c.agreements.of}، وأكّده المدير لـ{c.agreements.confirmed}</dd></div>
@@ -292,11 +294,17 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, versio
   const [nudge, setNudge] = useState(null);
   const [att, setAtt] = useState(null);
   const [qr, setQr] = useState(null);
-  // نمط عمل لم يُحفظ في «الفريق»: مغادرة التبويب تسأل كما تسأل نافذته
-  const dirty = useRef(false);
+  // ما لم يُحفظ في «الفريق» (نمط العمل) أو «الرحلة» (المدد)، باسمه: مغادرة التبويب تسأل كما تسأل نافذته
+  const dirty = useRef('');
+  const mark = useCallback((what) => (x) => { dirty.current = x ? what : ''; }, []);
+  const teamDirty = useMemo(() => mark(IN_TEAM), [mark]);
+  const planDirty = useMemo(() => mark(IN_PLAN), [mark]);
+  // القائمة الجانبية ورجوع المتصفح وإغلاقه: السؤال نفسه قبل أن تُفكَّك الصفحة
+  useLeaveGuard(() => dirty.current === IN_TEAM, confirm, IN_TEAM);
+  useLeaveGuard(() => dirty.current === IN_PLAN, confirm, IN_PLAN);
   const leave = async () => {
-    if (dirty.current && !(await confirm('لديك تعديلات لم تُحفظ في نمط العمل. المتابعة دون حفظ؟', { danger: true, ok: 'متابعة دون حفظ' }))) return false;
-    dirty.current = false;
+    if (dirty.current && !(await confirm(`لديك تعديلات لم تُحفظ ${dirty.current}. المتابعة دون حفظ؟`, { danger: true, ok: 'متابعة دون حفظ' }))) return false;
+    dirty.current = '';
     return true;
   };
   // ما يغادر الصفحة من رأسها (الرجوع والجهة والاعتماد والروابط) يسأل السؤال نفسه
@@ -368,8 +376,8 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, versio
           <StagePage className={`co-in is-${tab}`}>
             {tab === 'follow' ? <CohortRoster key={`${c.id}:${stage}:${show}`} c={c} canWrite={canWrite} stage={stage} show={show} src={jm} onPerson={on.person} onJourney={() => openTab('journey', true)} href={`#/leaders/participants?cohort=${encodeURIComponent(c.id)}`} />
               : tab === 'dates' ? <Days d={days} retry={retryDays} canWrite={canWrite} onAtt={setAtt} onQr={setQr} onJourney={() => top('journey')} href={`#/leaders/activities?cohort=${encodeURIComponent(c.id)}`} />
-                : tab === 'team' ? <CohortTeam key={c.id} inline cohort={c} canWrite={canWrite} onChange={on.reload} onDirty={(x) => { dirty.current = x; }} />
-                  : tab === 'journey' ? <CohortJourney c={c} canWrite={canWrite} on={on} onSaved={on.reload} src={jm} />
+                : tab === 'team' ? <CohortTeam key={c.id} inline cohort={c} canWrite={canWrite} onChange={on.reload} onDirty={teamDirty} />
+                  : tab === 'journey' ? <CohortJourney c={c} canWrite={canWrite} on={on} onSaved={on.reload} src={jm} onDirty={planDirty} />
                     : <Setup c={c} hub={hub} canWrite={canWrite} on={on} orgName={orgName} progName={progName} version={version} copy={copy} />}
           </StagePage>
         )}

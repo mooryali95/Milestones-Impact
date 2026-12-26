@@ -9,7 +9,7 @@ import { PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { date, L } from '../leaders.js';
 import { restoreProgressWritten, takeProgressWritten } from '../query-cache.js';
-import { Empty, NoMatch, Spinner, useUI } from '../ui.jsx';
+import { ActionError, Empty, LoadError, Spinner, useUI } from '../ui.jsx';
 import TableWrap from '../TableWrap.jsx';
 import { decodeState, encodeState } from '../filters.js';
 import { readQuery, writeQuery } from '../route.js';
@@ -127,6 +127,11 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
   const [prefs, setPrefsState] = useState(readPrefs);
   const setPrefs = (v) => { setPrefsState(v); writePrefs(v); };
   const [cohorts, setCohorts] = useState(null);
+  // إعادة المحاولة: لقائمة الدفعات، وللجدول، ولـ«المزيد»
+  const [cohortsErr, setCohortsErr] = useState('');
+  const [tryCohorts, setTryCohorts] = useState(0);
+  const [tryTable, setTryTable] = useState(0);
+  const [moreErr, setMoreErr] = useState('');
   const [res, setRes] = useState(null);
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -135,8 +140,11 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
   const set = (k, v) => setState((s) => ({ ...s, [k]: v }));
   useEffect(() => { writeQuery(encodeState(state)); }, [state]);
   useEffect(() => {
-    L('admin.programs', {}).then((x) => setCohorts(x?.success ? (x.cohorts || []).filter((c) => !c.is_default) : []));
-  }, []);
+    setCohortsErr('');
+    L('admin.programs', {}).then((x) => {
+      if (x?.success) setCohorts((x.cohorts || []).filter((c) => !c.is_default)); else setCohortsErr(x?.message || 'تعذّر الاتصال بالخادم');
+    });
+  }, [tryCohorts]);
   const body = useMemo(() => requestOf(state), [state]);
   // تغيير التصفية أو الترتيب يُبقي صفوف الدفعة نفسها ظاهرة حتى يصل الرد (waiting)، فلا يومض الجدول بدوّار
   const [waiting, setWaiting] = useState(false);
@@ -144,7 +152,7 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
     if (!state.cohort) { setRes(null); setWaiting(false); return undefined; }
     let live = true;
     setRes((p) => (p?.success && p.cohort?.id === state.cohort ? p : { loading: true }));
-    setWaiting(true);
+    setWaiting(true); setMoreErr('');
     // كتابة من اللوحة منذ آخر قراءة: الخادم يحسب من القاعدة لا من ذاكرته (query-cache.js)
     const fresh = takeProgressWritten();
     L('admin.progress-table', fresh ? { ...body, fresh: 1 } : body).then((r) => {
@@ -152,19 +160,20 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
       if (live) { setRes(r); setWaiting(false); }
     });
     return () => { live = false; };
-  }, [body, state.cohort]);
+  }, [body, state.cohort, tryTable]);
   const loadMore = useCallback(async () => {
     if (!res?.next_cursor) return;
     setMore(true);
     const r = await L('admin.progress-table', { ...body, cursor: res.next_cursor });
     setMore(false);
+    setMoreErr(r?.success ? '' : r?.message || 'تعذّر الاتصال بالخادم');
     if (r?.success) setRes((p) => ({ ...r, rows: [...(p?.rows || []), ...r.rows] }));
   }, [res, body]);
   const download = async () => {
     setBusy(true);
     try {
       const r = await L('admin.progress-table', { ...body, export: true });
-      if (!r?.success) return toast(r?.message || T.export);
+      if (!r?.success) return toast(r?.message || T.export, 'error');
       setDump(r);
     } finally { setBusy(false); }
   };
@@ -204,16 +213,19 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
             {(cohorts || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </label>
-        {state.cohort && <button type="button" className="btn-sm primary" disabled={busy || !res?.success} onClick={download} data-testid="pt-export">{busy ? T.exporting : T.export}</button>}
+        {res?.success && <button type="button" className="btn-sm primary" disabled={busy} onClick={download} data-testid="pt-export">{busy ? T.exporting : T.export}</button>}
       </div>
-      {!state.cohort ? <Empty title={T.pickCohort} /> : !res || res.loading ? <Spinner /> : !res.success ? <p className="la-err" role="alert">{res.message}</p> : <>
+      {cohortsErr && <LoadError message={cohortsErr} onRetry={() => setTryCohorts((n) => n + 1)} />}
+      {!state.cohort ? !cohortsErr && <Empty title={T.pickCohort} /> : !res || res.loading ? <Spinner /> : !res.success ? <LoadError message={res.message} onRetry={() => setTryTable((n) => n + 1)} /> : <>
         <div className="prg-summary" role="group" aria-label={T.summaryAria} data-testid="pt-summary">
-          {summaryOf(res.counts).map((p) => (
+          {summaryOf(res.counts).map((p) => (p.count == null ? (
+            <div key={p.key} className="prg-stat" title={p.title} data-testid={`pt-preset-${p.key}`}><span>{T.uncounted}</span><span>{p.label}</span></div>
+          ) : (
             <button key={p.key} type="button" className={`prg-stat${state.preset === p.key ? ' on' : ''}${p.key === 'late' ? ' bad' : ''}`} aria-pressed={state.preset === p.key}
               title={p.title} data-testid={`pt-preset-${p.key}`} onClick={() => set('preset', state.preset === p.key ? '' : p.key)}>
-              <b>{p.count ?? '·'}</b><span>{p.label}</span>
+              <b>{p.count}</b><span>{p.label}</span>
             </button>
-          ))}
+          )))}
         </div>
         {phone ? (
           <div className="prg-phone-filters">
@@ -234,7 +246,7 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
             <ColumnMenu cols={hideableCols({ date })} hidden={prefs.hidden} onChange={(hidden) => setPrefs({ ...prefs, hidden })} />
           </div>}
         </div>
-        {!res.members ? <Empty title={T.empty} /> : !rows.length ? <NoMatch /> : phone ? (
+        {!res.members ? <Empty title={T.empty} /> : !rows.length ? <p>{T.noMatch}. <button type="button" className="la-link" onClick={() => setState({ cohort: state.cohort, ...(state.sort ? { sort: state.sort } : {}) })}>{T.clear}</button></p> : phone ? (
           <ul className="prg-cards" aria-label={T.cardsAria} aria-busy={waiting} data-testid="pt-cards">
             {rows.map((r) => <PhoneCard key={r.participant_id} r={r} cols={all} onPerson={openP} />)}
           </ul>
@@ -252,7 +264,8 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
             </tbody>
           </table></TableWrap></div>
         )}
-        {res.next_cursor && <button type="button" className="btn-sm ghost" disabled={more} onClick={loadMore} data-testid="pt-more">{T.more}</button>}
+        <ActionError lead="تعذّر تحميل المزيد" message={moreErr} onRetry={loadMore} busy={more} />
+        {res.next_cursor && !moreErr && <button type="button" className="btn-sm ghost" disabled={more} onClick={loadMore} data-testid="pt-more">{T.more}</button>}
       </>}
     </div>
   );

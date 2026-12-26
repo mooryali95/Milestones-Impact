@@ -23,7 +23,7 @@ export default function BulkBar({ sel, total, filters, reviewers = [], canWrite,
     setBusy(true); setResult(null);
     const dry = await call(endpoint, { ...body, dry: true }).catch((e) => ({ success: false, message: e?.message }));
     setBusy(false);
-    if (!dry?.success) return toast(dry?.message || 'تعذّرت المعاينة');
+    if (!dry?.success) return toast(dry?.message || 'تعذّرت المعاينة', 'error');
     if (!dry.eligible) return toast(`لا شيء يُنفَّذ: ${(dry.skipped || []).length} مستثناة`);
     const names = (dry.names || []).join('، ');
     const lines = [
@@ -31,12 +31,12 @@ export default function BulkBar({ sel, total, filters, reviewers = [], canWrite,
       ...(dry.skipped || []).slice(0, 20).map((s) => ({ text: `يُستثنى ${s.name || '—'}: ${BULK_SKIP_AR[s.reason] || s.reason}`, tone: 'warn' })),
       ...((dry.skipped || []).length > 20 ? [`و${dry.skipped.length - 20} مستثناة غيرها`] : []),
     ];
-    if (!(await confirm(`${bulkConfirmAr(action, dry)}. متابعة؟`, { lines }))) return;
+    if (!(await confirm(`${bulkConfirmAr(action, dry)}. متابعة؟`, { ok: BULK_ACTION_AR[action], lines }))) return;
     setBusy(true); setProgress({ done: 0, total: dry.eligible });
     const r = await runBulk((b) => call(endpoint, b), body, (p) => setProgress({ ...p, total: p.total ?? dry.eligible }));
     setBusy(false); setProgress(null);
     setResult({ action, ...r });
-    if (!r.success) toast(r.message);
+    if (!r.success) toast(r.message, 'error');
     else toast(`${BULK_DONE_AR[action]} ${r.done}${r.failed.length ? `، وتعذّر ${r.failed.length}` : ''}`);
     onDone?.(r);
   };

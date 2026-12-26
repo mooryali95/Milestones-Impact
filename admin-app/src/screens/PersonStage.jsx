@@ -22,9 +22,12 @@ import { stageMeta, stageDoneOn } from './PersonJourney.jsx';
 export const resultHidden = (r) => !!r?.profile?.provisional && !!r?.level_proof?.hidden;
 
 // ملاحظة المرحلة الحالية تحت اسمها: عند من هي الآن، وإلا موعد نهايتها
+const isInitiative = (s) => s.key === 'project' || !!s.items?.some((x) => x.kind === 'capstone');
+// الوثيقة المسلَّمة تنتظر الفريق: تُقال تحت مرحلة المبادرة وحدها، لا تحت مرحلة أخرى تسير الآن
+const docHere = (r) => r.now?.waiting_on?.who === 'admin' && r.capstone?.status === 'submitted';
 function nowNote(r, stage) {
   const who = r.now?.waiting_on?.who;
-  if (who === 'admin') return r.capstone?.status === 'submitted' ? 'الوثيقة عندك' : 'عندك الآن';
+  if (who === 'admin' && (!docHere(r) || stage.items?.some((x) => x.status === 'submitted'))) return 'عندك الآن';
   if (who === 'participant') return 'عند المشارك';
   return stage.window?.to ? `حتى ${dayMonth(stage.window.to)}` : 'الآن';
 }
@@ -37,7 +40,7 @@ export function personPath(r) {
   return journeyPhases(journey).phases.flatMap((ph) => ph.stages).map((s) => {
     const st = keys.has(s.key) ? 'now' : s.status === 'done' ? 'done' : 'next';
     const at = st === 'done' ? stageDoneOn(s) : s.window?.from;
-    return { key: s.key, title: s.title_ar, st, meta: stageMeta(s), note: st === 'now' ? nowNote(r, s) : at ? dayMonth(at) : '' };
+    return { key: s.key, title: s.title_ar, st, meta: stageMeta(s), note: st !== 'done' && docHere(r) && isInitiative(s) ? 'الوثيقة عندك' : st === 'now' ? nowNote(r, s) : at ? dayMonth(at) : '' };
   });
 }
 

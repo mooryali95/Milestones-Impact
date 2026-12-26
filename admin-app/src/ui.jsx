@@ -1,9 +1,10 @@
 // ════════════════════════════════════════════════════════════════
 // واجهات مشتركة: الإشعار السريع، ونافذة التأكيد والإدخال، وسلوك كل نافذة حوارية
 // ════════════════════════════════════════════════════════════════
-// useUI().toast(نص) · await useUI().confirm(نص, {danger}) · await useUI().prompt(نص, قيمة)
+// useUI().toast(نص) · toast(نص, 'error') لما تعذّر · await useUI().confirm(نص, {danger}) · await useUI().prompt(نص, قيمة)
 // confirm بـlines: سطور تحت السؤال (نص، أو { text, tone: 'warn' })، وبـcheck: { label, help?, checked } مربع اختيار داخل النافذة،
 // فيعود التأكيد بـ{ checked } بدل true (اختيار «أبلغ المدعوين» قبل إلغاء جلسة)
+// no: اسم زر التراجع حين يلتبس «إلغاء» بالفعل نفسه («أبقِها سارية»). need: رسالة الحقل المطلوب في prompt، فلا تُغلق النافذة قبل كتابته
 // useEscape(إغلاق) ← Esc يغلق العليا وحدها · useUnsavedGuard(تغيّرت؟, إغلاق) ← إغلاق يسأل قبل أن يضيع ما كُتب، والرجوع وإعادة التحميل محميان
 // التركيز في كل نافذة role="dialog" aria-modal="true" من useModalFocus (shared/ui/modal-focus.js) يُركَّب هنا، بلا سطر في النافذة نفسها.
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -29,7 +30,11 @@ function Dialog({ d, onDone }) {
     (field.current || (d.danger ? no.current : yes.current))?.focus();
     field.current?.select();
   }, [d]);
-  const accept = () => onDone(d.input ? value : d.check ? { checked } : true);
+  const [missing, setMissing] = useState(false);
+  const accept = () => {
+    if (d.input && d.need && !value.trim()) { setMissing(true); field.current?.focus(); return; }
+    onDone(d.input ? value : d.check ? { checked } : true);
+  };
   const cancel = () => onDone(d.input ? null : false);
   useEscape(cancel);
   const key = (e) => {
@@ -47,11 +52,12 @@ function Dialog({ d, onDone }) {
             <span><b>{d.check.label}</b>{d.check.help && <small id="mid-check-help">{d.check.help}</small>}</span>
           </label>
         )}
-        {d.input && <input ref={field} className="mid-in" value={value} onChange={(e) => setValue(e.target.value)} />}
+        {d.input && <input ref={field} className="mid-in" value={value} aria-required={d.need ? true : undefined} aria-invalid={missing || undefined} aria-describedby={missing ? 'mid-need' : undefined} onChange={(e) => { setValue(e.target.value); setMissing(false); }} />}
+        {missing && <p id="mid-need" className="mid-need" role="alert">{d.need}</p>}
         <div className="mid-act">
           <button ref={yes} className={`mid-btn ${d.danger ? 'danger' : 'ok'}`} onClick={accept}>{d.ok || 'تأكيد'}</button>
           {/* only: خبر يُقرأ لا سؤال، فزر واحد */}
-          {!d.only && <button ref={no} className="mid-btn" onClick={cancel}>إلغاء</button>}
+          {!d.only && <button ref={no} className="mid-btn" onClick={cancel}>{d.no || 'إلغاء'}</button>}
         </div>
       </div>
     </div>
@@ -60,12 +66,17 @@ function Dialog({ d, onDone }) {
 
 export function UIProvider({ children }) {
   const [msg, setMsg] = useState('');
+  const [failed, setFailed] = useState('');
   const [dialog, setDialog] = useState(null);
   const timer = useRef(null);
 
-  const toast = useCallback((m) => {
-    setMsg(m);
+  // toast(نص) نجاح يمر ويختفي. toast(نص, 'error') تعذّر يبقى حتى يُغلق أو تأتي نتيجة بعده، فلا يفوت من لم ينظر في لحظته.
+  // toast(r.success ? تم : r.message, !r.success && 'error') للصيغة الواحدة
+  const toast = useCallback((m, kind) => {
     clearTimeout(timer.current);
+    if (kind === 'error') { setMsg(''); setFailed(String(m || 'تعذّر التنفيذ، حاول مرة أخرى').replace(/^❌\s*/, '')); return; }
+    setFailed('');
+    setMsg(m);
     timer.current = setTimeout(() => setMsg(''), 2500);
   }, []);
   // لكل سؤال مفتاحه: سؤال يتبع سؤالًا مباشرة (تأكيد ثم اسم) نافذة جديدة بقيمتها الأولى، لا الأولى بحالتها
@@ -81,6 +92,12 @@ export function UIProvider({ children }) {
       {children}
       {dialog && <Dialog key={dialog.id} d={dialog} onDone={(v) => { dialog.resolve(v); setDialog(null); }} />}
       <div className={`toast${msg ? ' show' : ''}`} role="status" aria-live="polite">{msg}</div>
+      {failed && (
+        <div className="toast show fail" role="alert" data-testid="toast-error">
+          <span>{failed}</span>
+          <button type="button" onClick={() => setFailed('')}>إغلاق</button>
+        </div>
+      )}
     </Ctx.Provider>
   );
 }
@@ -184,7 +201,8 @@ export function useUnsavedGuard(dirty, onClose, { open = true, back = true } = {
 // الاسم القديم باقٍ لكل النوافذ التي تستعمله
 export const useGuardedClose = (dirty, onClose, opts) => useUnsavedGuard(dirty, onClose, opts);
 
-export const Spinner = () => <div className="spinner" aria-label="جارٍ التحميل" />;
+// النص المخفي هو ما يُقرأ عند ظهورها: role="status" يعلن محتواه لا اسمه
+export const Spinner = () => <div className="spinner" role="status"><span className="sr-only">جارٍ التحميل</span></div>;
 // هيكل صفوف للتحميل الأول في جدول (مشترك): يحجز الارتفاع فلا تقفز الصفحة، ويعلن التحميل مرة واحدة
 export function SkeletonRows({ rows = 6, cols = 5 }) {
   return Array.from({ length: rows }, (_, i) => (
@@ -199,6 +217,18 @@ export function LoadError({ message, onRetry, stale = false }) {
     <div className="load-err" role="alert">
       <span>{stale ? 'تعذّر التحديث، والظاهر آخر ما حُمّل' : 'تعذّر تحميل البيانات'}{message ? `: ${message}` : ''}</span>
       {onRetry && <button className="btn-sm ghost" type="button" onClick={onRetry}>حاول مرة أخرى</button>}
+    </div>
+  );
+}
+
+// فعل لم يتم (مشترك): سطر ثابت بجوار الزر الذي فشل، يبقى حتى تنجح المحاولة أو يُغيَّر المكتوب. ما كُتب لا يُمس.
+// lead: ما لم يحدث («لم يُحفظ» افتراضًا، «لم يصل قرارك»). onRetry: يعيد الفعل نفسه
+export function ActionError({ message, lead = 'لم يُحفظ', onRetry, busy = false }) {
+  if (!message) return null;
+  return (
+    <div className="act-err" role="alert">
+      <span>{lead ? `${lead}: ` : ''}{message}</span>
+      {onRetry && <button className="btn-sm ghost" type="button" disabled={busy} onClick={onRetry}>حاول مرة أخرى</button>}
     </div>
   );
 }

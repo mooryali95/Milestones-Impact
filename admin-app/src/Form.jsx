@@ -6,6 +6,7 @@
 // show(قيم) ← يظهر الحقل ويُحفظ فقط حين تعيد true (حقول تتبع نوعًا مختارًا) · datetime ← تاريخ ووقت محليان يُحفظان ISO
 // check ← قيمة منطقية · multi ← مربعات اختيار من options تُحفظ مصفوفة مفاتيح · options ← قائمة [{ label, score }] · empty ← خيار فارغ أول في القائمة (يُحفظ null)
 // onSave(قيم) ← وعد بـ { success, message }. الحذف اختياري بتأكيد.
+// search مع multi: قائمة طويلة (المسارات الـ27) بخانة بحث، والمختار يبقى ظاهرًا مهما كان البحث
 // options ← كائن، أو دالة تعيده بحسب القيم الحالية (قائمة تتبع حقلًا آخر، كمدربي الدفعة المختارة) · check يقبل help أيضًا
 // notes(قيم) ← سطور تنبيه قبل الأزرار [{ text, tone?: 'warn' }] · saveLabel ← نص زر الحفظ
 // confirmSave(المحفوظ، القيم) ← نص تأكيد قبل الحفظ، أو null بلا تأكيد (حفظ يرسل بريدًا أو يضيف من الخط الزمني). يقبل وعدًا (معاينة
@@ -13,6 +14,7 @@
 // وcheck: { name, label, help?, checked } مربع اختيار في نافذة التأكيد، وقيمته تُدمج في المحفوظ باسمه (name)
 // confirmDelete() ← سؤال الحذف بالشكل نفسه (معاينة من الخادم)، وقيمة مربعه تمر إلى onDelete({ [name]: قيمة })
 // choice ← اختيار واحد صريح بأزرار راديو: options [{ value, label, help, disabled?, note? }]، وrequired نص الخطأ إن لم يُختر (بلا قيمة مسبقة)
+// required مع select: نص الخطأ إن بقي الخيار الفارغ، ويُكتب تحت الحقل نفسه وعليه التركيز
 // الإغلاق دون حفظ (Esc أو النقر خارجه أو «إلغاء») يسأل أولًا إن تغيّر شيء، فلا يضيع ما كُتب سهوًا.
 // panel ← لوحة جانبية لا نافذة وسطى (المرحلة 22، 4.3 البند 3): 480px على جهة نهاية السطر، ودرج سفلي على الهاتف، بالحبس والإغلاق نفسيهما
 // groups ← [{ key, title, open?, lead? }]: الحقول ذات group تُجمع تحت عنوانها، والمطوي (open: false) في details، وlead سطر أعلى القسم
@@ -40,6 +42,8 @@ export default function Form({ title, fields, values = {}, onSave, onDelete, onC
   const [v, setV] = useState(start);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [find, setFind] = useState({});
+  const [blank, setBlank] = useState('');   // قائمة إلزامية لم يُختر منها
   const close = useGuardedClose(JSON.stringify(v) !== JSON.stringify(start), () => onClose());
   useEscape(close);
   // focusField: يفتح النموذج على حقل بعينه (مثل «حدد الموعد» على حقل البدء، المرحلة 12)
@@ -60,7 +64,9 @@ export default function Form({ title, fields, values = {}, onSave, onDelete, onC
       return [f.name, String(x).trim() || null];
     }));
     // اختيار صريح لم يُحسم: يوقف الحفظ برسالته، فلا يُحفظ بقيمة لم يخترها أحد
-    const missing = fields.find((f) => f.type === 'choice' && f.required && (!f.show || f.show(v)) && !out[f.name]);
+    const missing = fields.find((f) => (f.type === 'choice' || f.type === 'select') && f.required && (!f.show || f.show(v)) && !out[f.name]);
+    setBlank(missing?.type === 'select' ? missing.name : '');
+    if (missing?.type === 'select') { const sel = document.getElementById(`f-${missing.name}`); openFold(sel); sel?.focus(); return; }
     if (missing) { setError(missing.required); const mel = document.getElementById(`f-${missing.name}`); openFold(mel); mel?.querySelector('input:not([disabled])')?.focus(); return; }
     setBusy(true);
     const ask = confirmSave ? await confirmSave(out, v) : null;
@@ -127,15 +133,18 @@ export default function Form({ title, fields, values = {}, onSave, onDelete, onC
           if (f.type === 'multi') {
             const list = v[f.name];
             const help = typeof f.help === 'function' ? f.help(v) : f.help;
+            const q = f.search ? (find[f.name] || '').trim().toLowerCase() : '';
+            const boxes = Object.entries(f.options).filter(([k, l]) => !q || list.includes(k) || `${l} ${k}`.toLowerCase().includes(q)).map(([k, l]) => (
+              <label key={k} className="la-check">
+                <input type="checkbox" checked={list.includes(k)} onChange={(e) => setV({ ...v, [f.name]: e.target.checked ? [...list, k] : list.filter((x) => x !== k) })} /> <span>{l}</span>
+              </label>
+            ));
             return (
               <fieldset key={f.name} className="la-multi">
                 <legend>{f.label}</legend>
                 {help && <small className="la-muted">{help}</small>}
-                {Object.entries(f.options).map(([k, l]) => (
-                  <label key={k} className="la-check">
-                    <input type="checkbox" checked={list.includes(k)} onChange={(e) => setV({ ...v, [f.name]: e.target.checked ? [...list, k] : list.filter((x) => x !== k) })} /> <span>{l}</span>
-                  </label>
-                ))}
+                {f.search && <input type="search" placeholder="ابحث" aria-label={`ابحث في ${f.label}`} value={find[f.name] || ''} onChange={(e) => setFind({ ...find, [f.name]: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />}
+                {f.search ? <div className="la-multi-find">{boxes.length ? boxes : <small className="la-muted">لا نتيجة لهذا البحث.</small>}</div> : boxes}
               </fieldset>
             );
           }
@@ -157,14 +166,16 @@ export default function Form({ title, fields, values = {}, onSave, onDelete, onC
             );
           }
           const help = typeof f.help === 'function' ? f.help(v) : f.help;
+          const lacks = blank === f.name && !v[f.name];
           return (
             <label key={f.name} htmlFor={id}>
               <span>{typeof f.label === 'function' ? f.label(v) : f.label}</span>
               {help && <small className="la-muted">{help}</small>}
               {f.type === 'select' ? (
-                <select {...common} disabled={f.readOnly || undefined}>{f.empty != null && <option value="">{f.empty}</option>}{Object.entries(optionsOf(f)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                <select {...common} disabled={f.readOnly || undefined} aria-invalid={lacks || undefined} aria-describedby={lacks ? `${id}-err` : undefined}>{f.empty != null && <option value="">{f.empty}</option>}{Object.entries(optionsOf(f)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               ) : f.type === 'textarea' ? <textarea {...common} rows={f.rows || 3} />
                 : <input {...common} type={f.type === 'number' ? 'number' : f.type === 'email' ? 'email' : f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : 'text'} step={f.type === 'number' ? 'any' : undefined} />}
+              {lacks && <small className="ce-err" id={`${id}-err`} role="alert">{f.required}</small>}
             </label>
           );
         };

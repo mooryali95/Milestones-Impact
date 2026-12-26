@@ -25,7 +25,7 @@ function CardForm({ init, modules, canWrite, onDone }) {
     setBusy(true);
     const r = await L('admin.guide-answer-save', { ...v, id: v.id || undefined, phrasings: v.phrasings.split('\n'), must_terms: v.must_terms.split('\n'), module_id: v.module_id || null, section: v.section || null });
     setBusy(false);
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
     toast('حُفظت مسودة. المنشور يبقى كما اعتُمد حتى تنشرها');
     onDone();
   };
@@ -70,7 +70,7 @@ export function GuideAnswers({ draft = null }) {
     setBusy(true);
     const r = await L(action, body);
     setBusy(false);
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
     toast(done(r));
     load();
   };

@@ -67,9 +67,10 @@
 .rvw .la-card .la-chip { background: none; border: 0; padding: 0; font-size: var(--fs-sm); }
 .rvw .lc-foot .btn-sm { border: 0; background: none; padding: 0; min-height: var(--rv-tap); font-size: var(--fs-md); font-weight: 400; color: var(--brand-gold-deep); }
 .rvw .la-lvl, .rvw .la-lvl.tentative { background: none; border: 0; outline: none; box-shadow: none; padding: 0; color: var(--brand-graphite); font-size: var(--fs-md); }
-.rvw :is(.lc-head, .lc-dim small, .lc-state, .lc-warn, .lc-novalue, .lc-tier-k, .lc-det, .lc-tiers-text, .lc-field, .lc-field select, .lc-field input, .lc-legend, .lc-foot, .lc-effort, .lc-badge, .la-muted, .small) { font-size: var(--fs-sm); }
+.rvw :is(.lc-head, .lc-dim small, .lc-state, .lc-warn, .lc-novalue, .lc-none, .lc-tier-k, .lc-det, .lc-tiers-text, .lc-field, .lc-field select, .lc-field input, .lc-legend, .lc-foot, .lc-effort, .lc-badge, .la-muted, .small) { font-size: var(--fs-sm); }
 .rvw .lc-row.attn { border-inline-start-color: var(--brand-copper); }
 .rvw .lc-field :is(select, input) { min-height: var(--rv-tap); }
+.rvw .lc-field select { border: 0; border-bottom: 1px solid var(--brand-muted); border-radius: 0; background: transparent; color: inherit; }
 
 /* ── شريط القرار ── */
 .rvw-foot { position: sticky; bottom: 0; z-index: 2; background: var(--brand-cream-faint); border-top: 1px solid var(--brand-line-strong); padding: var(--rv4) var(--rv7); }

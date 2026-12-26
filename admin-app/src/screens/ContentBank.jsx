@@ -5,7 +5,7 @@
 // «منهج المسار» في الرحلة. المعاينة تريك ما يراه صاحب أي مسار.
 import React, { useEffect, useState } from 'react';
 import { DIM, DIMS, L } from '../leaders.js';
-import { CONTENT_FIELDS, CONTENT_KIND, audienceLabel, contentToForm, reorderIds } from '../methodology.js';
+import { CONTENT_KIND, audienceLabel, contentFields, contentToForm, reorderIds } from '../methodology.js';
 import Form from '../Form.jsx';
 import { Empty, Spinner, useUI } from '../ui.jsx';
 
@@ -16,7 +16,7 @@ function Move({ rows, id, reload, canWrite }) {
     const ids = reorderIds(rows, 'content_items', id, dir);
     if (!ids) return;
     const r = await L('admin.reorder', { entity: 'content_items', ids });
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     reload();
   };
   return <><button className="la-mv" onClick={() => go(-1)} aria-label="نقل لأعلى">▲</button><button className="la-mv" onClick={() => go(1)} aria-label="نقل لأسفل">▼</button></>;
@@ -59,7 +59,7 @@ export default function ContentBank({ catalog, reload, canWrite }) {
   const items = catalog.content_items || [];
   const save = (base) => (v) => L('admin.save', { entity: 'content_items', row: { ...base, ...v } });
   const edit = (c) => setForm({
-    title: c.id ? 'تحرير مادة' : 'مادة جديدة', fields: CONTENT_FIELDS, values: contentToForm(c),
+    title: c.id ? 'تحرير مادة' : 'مادة جديدة', fields: contentFields(catalog.tracks), values: contentToForm(c),
     onSave: save(c.id ? { id: c.id } : { sort: items.filter((x) => (x.dimension || null) === (c.dimension || null)).length + 1 }),
     onDelete: c.id ? () => L('admin.delete', { entity: 'content_items', id: c.id }) : undefined,
   });
@@ -81,14 +81,14 @@ export default function ContentBank({ catalog, reload, canWrite }) {
             {list.length ? (
               <ul className="la-reqs">
                 {list.map((c) => (
-                  <li key={c.id} className={c.active ? '' : 'off'}>
+                  <li key={c.id} className={c.active ? '' : 'cb-off'}>
                     <span>
-                      {c.title_ar} <small className="la-chip">{CONTENT_KIND[c.kind]}</small>
+                      <span className="cb-t">{c.title_ar}</span> {!c.active && <small className="la-chip warn">موقوفة</small>} <small className="la-chip">{CONTENT_KIND[c.kind]}</small>
                       <small className="la-chip">{audienceLabel(c)}</small>
                       {!c.required && <small className="la-chip">اختياري</small>}
                       {c.minutes ? <small className="la-muted"> {c.minutes} د</small> : null}
                     </span>
-                    <span className="la-row">
+                    <span className="la-row cb-acts">
                       <Move rows={items} id={c.id} reload={reload} canWrite={canWrite} />
                       <a className="la-link" href={c.url} target="_blank" rel="noopener noreferrer">افتح</a>
                       {canWrite && <button className="la-link" onClick={() => edit(c)}>تحرير</button>}

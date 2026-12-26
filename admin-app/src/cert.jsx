@@ -5,7 +5,7 @@
 // الخادم بالدالة نفسها التي تُصدر الشهادة، فلا نسخة ثانية من المنطق هنا.
 import React from 'react';
 import { L } from './leaders.js';
-import { useUI } from './ui.jsx';
+import { ActionError, useUI } from './ui.jsx';
 import { BRAND } from '../../shared/js/brand.js';
 
 const STAMP = { suspended: 'معلّقة', revoked: 'ملغاة', replaced: 'مستبدلة', sample: 'نموذج' };
@@ -25,7 +25,8 @@ export async function openCertificate(load, status) {
     win.document.body.innerHTML = '';
     const msg = win.document.createElement('p');
     msg.dir = 'rtl'; msg.style.cssText = `font:16px system-ui;padding:40px;color:${BRAND.umber}`;
-    msg.textContent = `تعذّر عرض الشهادة: ${e?.message || e}`;
+    console.error('تعذّر عرض الشهادة:', e);   // eslint-disable-line no-console
+    msg.textContent = 'تعذّر عرض الشهادة الآن. أغلق هذه النافذة وحاول مرة أخرى.';
     win.document.body.appendChild(msg);
   }
 }
@@ -42,6 +43,7 @@ export const previewCertificate = (body, onError) => openCertificate(async () =>
 export function CertPreview({ body, label = 'معاينة الشهادة' }) {
   const [html, setHtml] = React.useState(null);
   const [err, setErr] = React.useState('');
+  const [again, setAgain] = React.useState(0);
   const key = JSON.stringify(body);
   React.useEffect(() => {
     let live = true;
@@ -54,14 +56,18 @@ export function CertPreview({ body, label = 'معاينة الشهادة' }) {
         const doc = certificateHtml(r.certificate, await qrSvgFor(r.certificate.verify_url), { status: STAMP.sample });
         // شريط أزرار الشهادة للنافذة المستقلة؛ داخل الإطار يُخفى
         if (live) { setErr(''); setHtml(doc.replace('</style>', '.toolbar{display:none}body{padding:0}</style>')); }
-      } catch (e) { if (live) setErr(`تعذّرت المعاينة: ${e.message || e}`); }
+      } catch (e) {
+        // السبب التقني للسجل، والمدير يقرأ ما يعنيه وما يفعله
+        console.error('تعذّرت معاينة الشهادة:', e);   // eslint-disable-line no-console
+        if (live) setErr('تعذّرت المعاينة الآن، وما كتبته باقٍ كما هو');
+      }
     }, 500);
     return () => { live = false; clearTimeout(t); };
-  }, [key]);
+  }, [key, again]);
   return (
     <figure className="ce-preview" aria-label={label}>
       <div className="ce-frame">
-        {err ? <div className="la-err" role="alert">{err}</div>
+        {err ? <ActionError lead="" message={err} onRetry={() => { setErr(''); setAgain((n) => n + 1); }} />
           : html ? <iframe title={label} srcDoc={html} sandbox="" />
           : <div className="ce-wait">جارٍ تجهيز المعاينة…</div>}
       </div>

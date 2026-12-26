@@ -4,7 +4,7 @@
 // الثوابت وحقول النماذج وحاسبة التسكين وإعادة الترتيب، مفصولة عن الشاشات
 // لتُختبر وحدها. الاحتساب الرسمي للتسكين على الخادم؛ هنا نسخة العرض.
 import { DIM, DIMS, LVL } from './leaders.js';
-import { CONTENT_LOCK, REPO_EDIT_AR } from '../../supabase/functions/leaders-api/content-lock.js';
+import { CONTENT_LOCK } from '../../supabase/functions/leaders-api/content-lock.js';
 import { VERSION_FLOW_AR, ACTIVITY_CUSTOM_AR, ACTIVITY_KIND_AR, countAr, MODE_AR, PHASE_AR, SESSION_MODE_AR, STAGE_COMPLETE_AR, STAGE_MODE_AR, STAGE_UNLOCK_AR, TIER_AR, VERIFY_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { AUTO_CHECKS, CARD_GATES, CARD_GATE_AR, evaluatePlacement, CODE_FEATURES, DEFAULT_MODEL, hideBreaksMessage, hideBreaksStage, newlyBroken, journeyCtx, renderJourneyText, stageRules, withCandidates, SESSIONS_MAX_LIMIT, LEVEL_MODE_AR, PROJECT_MODE_AR, SUPERVISION_AR, trackKey as trackKeyOf, trackLevels as trackLevelsOf, VERIFIED_KINDS, LAB_ACCEPT_AR } from '../../supabase/functions/leaders-api/logic.js';
 import { READY_MIN } from '../../supabase/functions/leaders-api/capstone.js';
@@ -236,7 +236,7 @@ export const Q_FIELDS = [
 ];
 // D01: نص الفقرة وخياراتها ودرجاتها محتوى مُقاس يُعدَّل من المستودع؛ اللوحة تحرر التلميح وحده (والترتيب بالأسهم)
 export const Q_SAFE = Q_FIELDS.filter((f) => CONTENT_LOCK.questions.editable.includes(f.name));
-export const QUESTIONS_LOCK_AR = `${REPO_EDIT_AR}. تحرر اللوحة التلميح والترتيب، والإصدار والتفعيل بترحيل محروس بعد توقيع لجنة القياس.`;
+export const QUESTIONS_LOCK_AR = 'نص الأسئلة ودرجاتها عند لجنة القياس. هنا يُعدَّل التلميح والترتيب.';
 // رمز المتطلب ثابت بعد إنشائه (D01): الرحلة والتقارير تقرأ التقدم به
 // ── وضع البناء (المرحلة 22، 4.4): اللوحة الجانبية بأقسامها، وإضافة مرحلة بأربعة حقول، ونشاط باختيار النوع ──
 // أقسام لوحة المرحلة: الأساسيات مفتوحة، ثم ما يراه المشارك، ثم الشروط المتقدمة مطوية (أعلاها جملة القاعدة البشرية)
@@ -622,13 +622,20 @@ export const CONTENT_FIELDS = [
   { name: 'dimension', label: 'لمن', type: 'select', empty: 'للجميع', options: DIM, help: 'الوسم يحدد المسارات التي تظهر لها المادة تلقائيًا.' },
   { name: 'min_level', label: 'من مستوى', type: 'select', empty: 'كل المستويات', options: { beginner: 'تأسيسي فأعلى', intermediate: 'متوسط فأعلى', advanced: 'احترافي' }, show: (v) => !!v.dimension && !v.only_level },
   { name: 'only_level', label: 'أو لمستوى واحد فقط', type: 'select', empty: 'لا', options: LVL, show: (v) => !!v.dimension && !v.min_level },
-  { name: 'track_keys', label: 'لمسارات بعينها فقط (اختياري)', dir: 'ltr', help: 'مفاتيح مثل M1I2L3 مفصولة بفواصل. تتقدم على الوسم.' },
-  { name: 'exclude_tracks', label: 'استبعاد مسارات (اختياري)', dir: 'ltr' },
+  { name: 'track_keys', label: 'لمسارات بعينها فقط (اختياري)', type: 'multi', search: true, help: 'تظهر المادة لهذه المسارات وحدها، ويتقدم هذا على الوسم.' },
+  { name: 'exclude_tracks', label: 'استبعاد مسارات (اختياري)', type: 'multi', search: true },
   { name: 'min_pct', label: 'نسبة المشاهدة المطلوبة %', type: 'number', show: (v) => v.kind === 'video' },
   { name: 'required', label: 'إلزامية', type: 'check' },
   { name: 'active', label: 'مفعّلة', type: 'check' },
 ];
-export const contentToForm = (c) => ({ ...c, track_keys: (c.track_keys || []).join(', '), exclude_tracks: (c.exclude_tracks || []).join(', ') });
+// المسارات الـ27 باسمها ورمزها، والمسار بلا اسم برمزه وحده
+export function trackOptions(tracks = []) {
+  const title = Object.fromEntries((tracks || []).map((t) => [t.key, t.title_ar]));
+  const keys = LVLS.flatMap((m) => LVLS.flatMap((i) => LVLS.map((l) => trackKey(m, i, l))));
+  return Object.fromEntries(keys.map((k) => [k, title[k] ? `${title[k]} · ${k}` : k]));
+}
+export const contentFields = (tracks) => { const options = trackOptions(tracks); return CONTENT_FIELDS.map((f) => (f.search ? { ...f, options } : f)); };
+export const contentToForm = (c) => ({ ...c, track_keys: c.track_keys || [], exclude_tracks: c.exclude_tracks || [] });
 // وصف الجمهور بكلمات
 export function audienceLabel(c) {
   const parts = [];

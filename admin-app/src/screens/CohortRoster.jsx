@@ -79,6 +79,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
   // url=false: للتبويب عنوانه (?view=follow)، فلا يكتب فوقه شريط الفلترة ولا يصل نص البحث إلى العنوان أبدًا
   const [f, setF, clearF, replaceF] = useFilters(ROSTER_KEYS, show ? { view: show } : stage ? { stage } : {}, { scope: `cohort-roster-${c.id}`, url: false });
   const [picked, setPicked] = useState(() => new Set());
+  const [more, setMore] = useState(false);
   // سطر من شريط «منذ آخر زيارة» ضُغط: الجدول يُصفّى بأصحابه (بمعرّفاتهم)، فوق الفلاتر لا بدلها
   const [only, setOnly] = useState(null);
   const [nudging, setNudging] = useState(null);
@@ -90,6 +91,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
   const cohorts = useBulkCohorts(canWrite);
 
   useEffect(() => { setOnly(null); }, [r]);
+  useEffect(() => { if (!picked.size) setMore(false); }, [picked.size]);
 
   const map = r?.success ? r.journey_map : null;
   const all = useMemo(() => (r?.success ? rosterOrder(r.journey_map, r.roster || []) : []), [r]);
@@ -167,23 +169,8 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
       {attend && !attend.session && <PickSession c={c} count={attend.ids.length} onPick={(session) => setAttend((a) => ({ ...a, session }))} onClose={() => setAttend(null)} />}
       {attend?.session && <Attendance id={attend.session} cohortId={c.id} canWrite={canWrite} preselect={attend.ids} names={attend.names} onClose={(changed) => { setAttend(null); if (changed) done(); }} />}
       {consult && <GroupSessionCreate c={c} ids={consult} onClose={(saved) => { setConsult(null); if (saved) done(); }} />}
-      {canWrite && picked.size > 0 && (
-        <div className="la-bulk" data-testid="cr-bulk">
-          <span><b>{picked.size}</b> محدد</span>
-          {pickedPending.length > 0 && <button className="btn-sm primary" onClick={() => setBulkApprove(pickedPending.slice(0, BULK_MAX))} title="يُعتمد المتسق بمستواه المحسوب، ويُستبقى من عليه إشارة">اعتماد جماعي ({pickedPending.length})…</button>}
-          <button className="btn-sm ghost" onClick={() => setNudging(pickedIds.slice(0, BULK_MAX))} title={picked.size > BULK_MAX ? `التذكير ${BULK_MAX} في كل مرة: يُذكَّر أول ${BULK_MAX} من المحددين، ثم حدّد الباقين` : 'بريد يسمّي لكل واحد مرحلته وخطوته التالية، بمعاينة قبل الإرسال'}>
-            {picked.size > BULK_MAX ? `ذكّر أول ${BULK_MAX} من المحددين` : `ذكّر المحددين (${picked.size})`}</button>
-          <button className="btn-sm ghost" onClick={startAttend} title={picked.size > BULK_MAX ? `${BULK_MAX} في كل مرة: يُفتح أول ${BULK_MAX} من المحددين في ورقة الحضور` : 'تختار جلسة منعقدة من جلسات الدفعة، ثم تراجع ورقة حضورها وتحفظ مرة واحدة'}>
-            {picked.size > BULK_MAX ? `سجّل حضور أول ${BULK_MAX} في جلسة…` : 'سجّل حضورهم في جلسة…'}</button>
-          <button className="btn-sm ghost" onClick={() => setConsult(pickedIds.slice(0, BULK_MAX))} title={picked.size > BULK_MAX ? `${BULK_MAX} في كل مرة: يُفتح أول ${BULK_MAX} من المحددين` : 'جلسة واحدة مع مستشار من خبراء الدفعة للمحددين، بمعاينة قبل الحفظ'}>
-            {picked.size > BULK_MAX ? `جلسة مع مستشار لأول ${BULK_MAX}…` : 'جلسة مع مستشار…'}</button>
-          <BulkStatus ids={pickedIds} onDone={done} />
-          <BulkEnroll ids={pickedIds} cohorts={cohorts.filter((x) => x.id !== c.id)} onDone={done} />
-          <button className="btn-sm ghost" onClick={() => setPicked(new Set())}>إلغاء التحديد</button>
-        </div>
-      )}
-
       {only && <p className="cs-only" role="status" data-testid="cs-only"><span>يُعرض من الشريط: <b>{only.text}</b></span> <button type="button" className="la-link" onClick={() => setOnly(null)}>اعرض الكل</button></p>}
+      <div className="cr-listed">
       <div className="table-wrap"><table className="data-table la-cards cr-table">
         <caption className="sr-only">أعضاء دفعة {c.name}: مرحلة كل عضو وسبب توقفه وعلى من الدور</caption>
         <thead><tr>
@@ -198,7 +185,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
             const seen = m.last_active_at || m.last_login_at;
             return (
               <tr key={m.id} tabIndex={0} className={m.late ? 'cr-late' : ''} style={{ cursor: 'pointer' }} onClick={() => open(m.id)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(m.id); }}>
-                {canWrite && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`تحديد ${m.name}`} checked={picked.has(m.id)} onChange={() => toggle(m.id)} /></td>}
+                {canWrite && <td onClick={(e) => e.stopPropagation()}><label className="cr-pick"><input type="checkbox" aria-label={`تحديد ${m.name}`} checked={picked.has(m.id)} onChange={() => toggle(m.id)} /></label></td>}
                 <td data-label="العضو"><span className="cr-cell"><b>{m.name}</b>
                   {[m.job_title, m.organization_name, m.group].some(Boolean) && <small className="la-muted">{[m.job_title, m.organization_name, m.group && `مجموعة ${m.group}`].filter(Boolean).join(' · ')}</small>}
                   {/* وُجد برقمه: الرقم ظاهر تحت الاسم، فيُعرف لماذا ظهر الصف */}
@@ -223,6 +210,28 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
           })}
         </tbody>
       </table></div>
+      {/* شريط المحددين آخر القائمة ولاصق بأسفل الشاشة: يُرى أين كان التحديد، وله حيزه بعد آخر صف فلا يغطيه */}
+      {canWrite && picked.size > 0 && (
+        <div className="la-bulk cr-bulk" data-testid="cr-bulk" role="region" aria-label="أفعال المحددين">
+          <div className="cr-bulk-main">
+            <span role="status"><b>{picked.size}</b> محدد</span>
+            <button type="button" className="btn-sm primary" onClick={() => setNudging(pickedIds.slice(0, BULK_MAX))} title={picked.size > BULK_MAX ? `التذكير ${BULK_MAX} في كل مرة: يُذكَّر أول ${BULK_MAX} من المحددين، ثم حدّد الباقين` : 'بريد يسمّي لكل واحد مرحلته وخطوته التالية، بمعاينة قبل الإرسال'}>
+              {picked.size > BULK_MAX ? `ذكّر أول ${BULK_MAX}` : 'ذكّر'}</button>
+            <button type="button" className="btn-sm ghost" aria-expanded={more} aria-controls="cr-bulk-more" onClick={() => setMore((x) => !x)}>{more ? 'أقل' : 'المزيد'}</button>
+            <button type="button" className="btn-sm ghost" onClick={() => setPicked(new Set())}>إلغاء التحديد</button>
+          </div>
+          <div className="cr-bulk-more" id="cr-bulk-more" hidden={!more}>
+            {pickedPending.length > 0 && <button type="button" className="btn-sm ghost" onClick={() => setBulkApprove(pickedPending.slice(0, BULK_MAX))} title="يُعتمد المتسق بمستواه المحسوب، ويُستبقى من عليه إشارة">اعتماد جماعي ({pickedPending.length})…</button>}
+            <button type="button" className="btn-sm ghost" onClick={startAttend} title={picked.size > BULK_MAX ? `${BULK_MAX} في كل مرة: يُفتح أول ${BULK_MAX} من المحددين في ورقة الحضور` : 'تختار جلسة منعقدة من جلسات الدفعة، ثم تراجع ورقة حضورها وتحفظ مرة واحدة'}>
+              {picked.size > BULK_MAX ? `سجّل حضور أول ${BULK_MAX} في جلسة…` : 'سجّل حضورهم في جلسة…'}</button>
+            <button type="button" className="btn-sm ghost" onClick={() => setConsult(pickedIds.slice(0, BULK_MAX))} title={picked.size > BULK_MAX ? `${BULK_MAX} في كل مرة: يُفتح أول ${BULK_MAX} من المحددين` : 'جلسة واحدة مع مستشار من خبراء الدفعة للمحددين، بمعاينة قبل الحفظ'}>
+              {picked.size > BULK_MAX ? `جلسة مع مستشار لأول ${BULK_MAX}…` : 'جلسة مع مستشار…'}</button>
+            <BulkStatus ids={pickedIds} onDone={done} />
+            <BulkEnroll ids={pickedIds} cohorts={cohorts.filter((x) => x.id !== c.id)} onDone={done} />
+          </div>
+        </div>
+      )}
+      </div>
       {list}
       <p className="la-muted small cr-note">صف لكل عضو من رحلته كما يراها هو. «متأخر» {late ? 'من تجاوز موعد نهاية مرحلته على جدول الدفعة بعد مهلة ثلاثة أيام' : 'من تجاوز مدة مرحلته بعد مهلة ثلاثة أيام'}،
         وهو تعريف خريطة الرحلة نفسه.{onJourney && <> <button type="button" className="la-link" onClick={onJourney}>افتح خريطة الرحلة</button></>}{href && <> <a className="la-link" href={href}>افتحهم في قائمة المشاركين</a></>}</p>

@@ -56,7 +56,11 @@ describe('المسار في رأس الملف', () => {
   });
   it('الوثيقة المسلَّمة تُسمى، وما أُعيد له عنده، وبلا رحلة لا مسار', () => {
     const j = [S('a', 1, 'active')];
-    expect(personPath({ journey: j, capstone: { status: 'submitted' }, now: { waiting_on: { who: 'admin' } } })[0].note).toBe('الوثيقة عندك');
+    // تحت مرحلة المبادرة وحدها، ولو كانت غيرها هي الحالية
+    const doc = (journey) => personPath({ journey, capstone: { status: 'submitted' }, now: { waiting_on: { who: 'admin' } } }).map((x) => x.note);
+    expect(doc([S('project', 1, 'active')])).toEqual(['الوثيقة عندك']);
+    expect(doc([S('training', 1, 'active', { window: { to: '2027-03-20' } }), S('project', 2, 'locked', { window: { from: '2027-04-01' } })])).toEqual(['حتى 20 مارس', 'الوثيقة عندك']);
+    expect(doc([S('training', 1, 'active', { items: [{ status: 'submitted' }] }), S('x', 2, 'locked', { items: [{ kind: 'capstone' }] })])).toEqual(['عندك الآن', 'الوثيقة عندك']);
     expect(personPath({ journey: j, now: { waiting_on: { who: 'participant' } } })[0].note).toBe('عند المشارك');
     expect(personPath({ journey: [] })).toEqual([]);
   });

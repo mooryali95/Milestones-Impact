@@ -7,6 +7,7 @@ import React from 'react';
 import { dayOnly, monthName, riyadhDay, riyadhTime, weekDay } from '../dates.js';
 import { attendanceButton } from '../attendance-button.js';
 import { Stage, StagePage } from '../Stage.jsx';
+import { ActionError } from '../ui.jsx';
 import { headSay, lastHeld, monthOf, nextEvent, noteOf, spanAr, undatedAr, whenDay } from '../sessions-now.js';
 import { SESSION_LINK_LATER_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { SESSION_MODE_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -37,7 +38,7 @@ export function SessionsHead({ busy, failed, waiting, events, week, today, now, 
   const first = canWrite && waiting.length > 0;
   const add = canWrite && !busy && !failed && !bare && <button type="button" className={first ? 'stg-go2' : 'stg-go'} aria-expanded={adding} onClick={onAdd}>أضف جلسة</button>;
   return (
-    <Stage className={`ses-stage${tab === 'all' ? ' is-all' : ''}`} title="الحضور والجلسات" busy={busy}
+    <Stage className={`ses-stage${tab === 'all' ? ' is-all' : ''}`} title="الحضور والجلسات" busy={busy} linksClose
       say={busy ? 'تُقرأ الجلسات…' : failed ? 'تعذّرت قراءة الجلسات' : headSay({ waiting: waiting.length, events, today, now })}
       sub={busy || failed ? null : `الأسبوع من ${dayOnly(week[0].day)} إلى ${dayOnly(week[6].day)}`}
       act={first ? <button type="button" className="stg-go" onClick={onFirst}>{waiting.length === 1 ? 'سجّل حضورها' : 'ابدأ بالأقدم'}</button> : add}
@@ -61,7 +62,7 @@ export function SessionsHead({ busy, failed, waiting, events, week, today, now, 
 export function AddSession({ cohorts, coaching, href, onManual, reqTitle }) {
   return (
     <section className="ses-add" aria-labelledby="ses-add-h">
-      <h2 id="ses-add-h">أضف جلسة</h2>
+      <h2 id="ses-add-h" tabIndex={-1}>أضف جلسة</h2>
       <div className="ses-ways">
         <div><h3>جماعية لدفعة</h3><p>تُصمَّم أيامها من رحلة الدفعة.</p>
           {cohorts.length ? <ul>{cohorts.map((c) => <li key={c.id}><a className="stg-act" href={href(c.id)}>{c.name}</a></li>)}</ul> : <p>لا دفعات مفتوحة الآن.</p>}</div>
@@ -143,6 +144,9 @@ function Next({ e, today, now, canWrite, trainers, acts }) {
   );
 }
 
+/** ما لم يُسجَّل يُقال في صف جلسته ويبقى حتى ينجح */
+export const MarkFailed = ({ s }) => <ActionError lead="لم يُسجَّل، أعد المحاولة" message={s?.failed} />;
+
 function Side({ waiting, events, next, now, canWrite, undated, acts, sideRef }) {
   const later = events.filter((e) => Date.parse(e.at) > now && e.key !== next?.key).slice(0, 5);
   return (<>
@@ -156,10 +160,11 @@ function Side({ waiting, events, next, now, canWrite, undated, acts, sideRef }) 
             <small>{joinAr([x.type === 'group' ? x.raw.cohort : '', x.who ? `مع ${x.who}` : ''])}</small>
             <div className="stg-line-acts">{x.type === 'group' ? <button type="button" className="stg-act" onClick={() => acts.sheet(x)}>{canWrite ? 'ورقة الحضور' : 'من حضر'}</button>
               : canWrite && <>
-                <button type="button" className="stg-act" aria-label={`حضر ${x.title}`} onClick={() => acts.mark(x.raw, 'attended')}>حضر</button>
-                <button type="button" className="stg-act quiet" aria-label={`لم يحضر ${x.title}`} onClick={() => acts.mark(x.raw, 'no_show')}>لم يحضر</button>
-                <button type="button" className="stg-act quiet" aria-label={`أُلغيت جلسة ${x.title}`} onClick={() => acts.mark(x.raw, 'cancelled')}>أُلغيت</button>
+                <button type="button" className="stg-act" aria-label={`حضر ${x.title}`} disabled={acts.markState(x.raw)?.busy} onClick={() => acts.mark(x.raw, 'attended')}>حضر</button>
+                <button type="button" className="stg-act quiet" aria-label={`لم يحضر ${x.title}`} disabled={acts.markState(x.raw)?.busy} onClick={() => acts.mark(x.raw, 'no_show')}>لم يحضر</button>
+                <button type="button" className="stg-act quiet" aria-label={`أُلغيت جلسة ${x.title}`} disabled={acts.markState(x.raw)?.busy} onClick={() => acts.mark(x.raw, 'cancelled')}>أُلغيت</button>
               </>}</div>
+            {x.type !== 'group' && <MarkFailed s={acts.markState(x.raw)} />}
           </li>
         ))}</ul>
         {waiting.length > WAIT_MAX && <button type="button" className="stg-act" onClick={() => acts.tab('coaching')}>كل ما ينتظر التأكيد ({waiting.length})</button>}

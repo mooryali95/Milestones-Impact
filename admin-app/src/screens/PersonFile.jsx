@@ -10,7 +10,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { date, dateOnly, L } from '../leaders.js';
 import { ChapterLevel, FinalDocExport, openDoc } from './Capstones.jsx';
 import { Submission } from './Handbook.jsx';
-import { DocLevelMeter, useUI } from '../ui.jsx';
+import { ActionError, DocLevelMeter, useUI } from '../ui.jsx';
+import { useSessionDraft } from '../session-draft.js';
 import { OBS_KIND_AR, OBS_SOURCE_AR } from '../../../supabase/functions/leaders-api/observations.js';
 // تسميات الحالات من مصادرها الوحيدة: جلسات التوجيه من labels.js، ووثيقة المبادرة من capstone.js، ودورة 360 من feedback360.js
 import { COACH_STATUS_ADMIN as SESSION_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -33,23 +34,28 @@ export function FileFlags({ flags, quiet = false }) {
   );
 }
 
-export function Observations({ participantId, list, canWrite, onChanged, action = 'admin.observation-add', call = L }) {
+const NEW_NOTE = Object.freeze({ kind: 'note', title: '', body: '', visible: false });
+export function Observations({ participantId, name = '', list, canWrite, onChanged, action = 'admin.observation-add', call = L }) {
   const { toast, confirm } = useUI();
-  const [v, setV] = useState({ kind: 'note', title: '', body: '', visible: false });
+  // مسودتها باسم صاحب الملف: الانتقال إلى تبويب آخر أو ملف آخر لا يمحو ما كُتب
+  const [v, setDraft, { clear, restored }] = useSessionDraft(`note.${action}.${participantId}`, NEW_NOTE);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const setV = (x) => { setErr(''); setDraft(x); };
   const save = async (e) => {
     e.preventDefault();
     if (v.visible && !(await confirm(`هذه ${OBS_KIND_AR[v.kind]} مرئية للمشارك: تظهر له بطاقة في الموقع ويصله بريد بنصها. متابعة؟`))) return;
-    setBusy(true);
+    setBusy(true); setErr('');
     const r = await call(action, { participant_id: participantId, ...v });
     setBusy(false);
-    toast(r.success ? (v.visible ? 'حُفظت وأُبلغ المشارك' : 'حُفظت في الملف') : r.message);
-    if (r.success) { setV({ kind: 'note', title: '', body: '', visible: false }); onChanged?.(); }
+    if (!r.success) return setErr(r.message || 'تعذّر الاتصال، حاول مرة أخرى');
+    toast(v.visible ? 'حُفظت وأُبلغ المشارك' : 'حُفظت في الملف');
+    clear(); onChanged?.();
   };
   const remove = async (o) => {
-    if (!(await confirm('حذف هذه الملاحظة من الملف؟ يبقى أثر الحذف في السجل.', { danger: true }))) return;
+    if (!(await confirm(`حذف ${OBS_KIND_AR[o.kind] || 'الملاحظة'} «${o.title || (o.body.length > 60 ? `${o.body.slice(0, 60)}…` : o.body)}»${name ? ` من ملف ${name}` : ' من الملف'}؟ يبقى أثر الحذف في السجل.`, { danger: true, ok: 'احذف الملاحظة' }))) return;
     const r = await L('admin.observation-remove', { id: o.id });
-    toast(r.success ? 'حُذفت' : r.message);
+    toast(r.success ? 'حُذفت' : r.message, !r.success && 'error');
     if (r.success) onChanged?.();
   };
   return (
@@ -68,6 +74,8 @@ export function Observations({ participantId, list, canWrite, onChanged, action 
             <label className="pf-check"><input type="checkbox" checked={v.visible} onChange={(e) => setV({ ...v, visible: e.target.checked })} /> يراها المشارك (بطاقة في الموقع، ومعها بريد ما لم يُطفأ في «تنبيهات المشارك»)</label>
             <button className="btn-sm primary" disabled={busy}>{busy ? 'لحظة…' : 'أضف إلى الملف'}</button>
           </div>
+          {restored && !err && <p className="la-muted small" role="status">استعدنا مسودتك</p>}
+          <ActionError message={err} />
         </form>
       )}
       {list?.length ? (
@@ -81,7 +89,7 @@ export function Observations({ participantId, list, canWrite, onChanged, action 
               <p>{o.body}</p>
               <small className="la-muted">
                 {o.visible ? (o.acknowledged_at ? `مرئية للمشارك، واطّلع عليها ${date(o.acknowledged_at)}` : 'مرئية للمشارك، ولم يطّلع عليها بعد') : 'داخلية: لا يراها المشارك'}
-                {canWrite && o.source !== 'system' && action === 'admin.observation-add' && <> · <button type="button" className="la-link" onClick={() => remove(o)}>حذف</button></>}
+                {canWrite && o.source !== 'system' && action === 'admin.observation-add' && <> · <button type="button" className="la-link pf-tap" onClick={() => remove(o)}>حذف</button></>}
               </small>
             </li>
           ))}
@@ -135,6 +143,8 @@ export function InitiativePanel({ participantId, canWrite = false, hidden = fals
   const card = (d.sections || []).find((x) => x.key === CHARTER_KEY);
   const cardKey = card ? cardStateKey(card.status) : null;
   const notes = c.notes || {};
+  // شريط المسار يقول حال البطاقة والوثيقة، فلا يُعاد في سطر الأرقام
+  const strip = Array.isArray(d.path) && d.path.length > 0;
   return (
     <section className="la-card pf-cap" aria-labelledby="pf-cap-h">
       <div className="la-row between">
@@ -146,14 +156,14 @@ export function InitiativePanel({ participantId, canWrite = false, hidden = fals
       </div>
       {/* صفحة المراجعة متاحة دائمًا: تُبنى من حالته الآن ولو لم يُنشأ له صف (admin.capstone لا يكتب عند القراءة) */}
       <div className="la-row between pf-cap-path">
-        {Array.isArray(d.path) && d.path.length > 0 ? <InitiativeStepper path={d.path} compact tracks={initiativeTracks({ card: card ? { status: card.status } : null, doc: c })} /> : <span />}
+        {strip ? <InitiativeStepper path={d.path} compact tracks={initiativeTracks({ card: card ? { status: card.status } : null, doc: c })} /> : <span />}
         <a className="btn-sm ghost" href={`#/leaders/capstones/${encodeURIComponent(participantId)}`} data-testid="pf-open-initiative">صفحة المراجعة</a>
       </div>
       <div className="pf-cap-kpis">
-        <span className="la-chip">الوثيقة: {CAP_AR[c.status] || CAP_AR.draft}</span>
+        {!strip && <span className="la-chip">الوثيقة: {CAP_AR[c.status] || CAP_AR.draft}</span>}
         <DocLevelMeter level={d.doc?.review_levels?.level} />
         {/* حالة البطاقة من cardGate نفسها (cardStateKey) لا من حال الفصل العام: المعتمدة «معتمدة» لا «مقروء» */}
-        <span className={`la-chip ${cardKey === 'approved' ? 'ok' : cardKey === 'returned' ? 'warn' : ''}`} data-testid="pf-card-state">البطاقة: {cardKey ? CARD_STATE_AR[cardKey] : 'ليست من فصوله'}</span>
+        {!strip && <span className={`la-chip ${cardKey === 'approved' ? 'ok' : cardKey === 'returned' ? 'warn' : ''}`} data-testid="pf-card-state">البطاقة: {cardKey ? CARD_STATE_AR[cardKey] : 'ليست من فصوله'}</span>}
         {/* جاهزية التقديم: بعد القرار قيمتها «عند التقديم» (readinessShown)، والاكتمال محور منفصل (قرار المالك 2026-12-09) */}
         <span className={`la-chip ${d.readiness >= (d.ready_min ?? READY_MIN) ? 'ok' : ''}`} title={METRIC_TIP_AR.readiness(d.ready_min ?? READY_MIN)}>{READINESS_AR} {d.readiness ?? 0}%{!readinessShown(c.status) && <small> {READINESS_AT_SUBMIT_AR}</small>}</span>
         {(() => { const comp = docCompleteness(d.sections, { status: c.status }); return comp.total > 0 && <span className="la-chip" title={METRIC_TIP_AR.completeness}>{COMPLETENESS_AR} {comp.done} من {comp.total}{fullyComplete(c.status, comp) ? ` · ${FULLY_COMPLETE_AR}` : ''}</span>; })()}
@@ -172,7 +182,7 @@ export function InitiativePanel({ participantId, canWrite = false, hidden = fals
               <span className={`la-chip ${st === 'reviewed' ? 'ok' : st === 'returned' ? 'warn' : ''}`} title={x.status ? SUBMISSION_STATUS_ADMIN[x.status] : undefined}>{CHAPTER_STATUS_AR[st]}</span>
               <small className="la-muted">{x.updated_at ? `آخر تعديل ${dateOnly(x.updated_at)}` : 'لم يُحفظ بعد'}</small>
               {x.sub_id && ['submitted', 'reviewed', 'returned'].includes(x.status) && (
-                <button type="button" className="la-link" aria-label={`${x.status === 'submitted' && canWrite ? 'اقرأ' : 'اعرض'} فصل ${x.title}`} onClick={() => setSub(x.sub_id)}>{x.status === 'submitted' && canWrite ? 'اقرأ' : 'اعرض'}</button>
+                <button type="button" className="la-link pf-row-tap" aria-label={`${x.status === 'submitted' && canWrite ? 'اقرأ' : 'اعرض'} فصل ${x.title}`} onClick={() => setSub(x.sub_id)}>{x.status === 'submitted' && canWrite ? 'اقرأ' : 'اعرض'}</button>
               )}
             </span>
           </li>
@@ -268,7 +278,7 @@ export function AccountEmails({ participantId, canWrite, suggest = '', onChanged
     setBusy(true);
     const r = await L('admin.participant-link-plan', { participant_id: participantId, other: other.trim() });
     setBusy(false);
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
     setPlan(r); setSure({ on: false, name: '' });
   };
   const apply = async () => {
@@ -276,7 +286,7 @@ export function AccountEmails({ participantId, canWrite, suggest = '', onChanged
     setBusy(true);
     const r = await L('admin.participant-link', { participant_id: participantId, other: other.trim(), plan_hash: plan.plan_hash, ...(plan.same_phone ? {} : { confirm_different: sure.on, confirm_name: sure.name }) });
     setBusy(false);
-    if (!r.success) { toast(r.message); if (r.code === 'stale') setPlan(null); return; }
+    if (!r.success) { toast(r.message, 'error'); if (r.code === 'stale') setPlan(null); return; }
     toast('رُبط الحسابان');
     setPlan(null); setOther('');
     if (r.kept_id !== participantId) { onMoved?.(r.kept_id); return; }
@@ -285,7 +295,7 @@ export function AccountEmails({ participantId, canWrite, suggest = '', onChanged
   const act = async (action, email, done, ask) => {
     if (!(await confirm(ask, { danger: action.endsWith('remove') }))) return;
     const r = await L(action, { participant_id: participantId, email });
-    toast(r.success ? done : r.message);
+    toast(r.success ? done : r.message, !r.success && 'error');
     if (r.success) { load(); onChanged?.(); }
   };
   if (!d) return <section className="la-card" aria-busy="true"><h3>البريد والحسابات المرتبطة</h3><p className="la-muted">لحظة…</p></section>;
@@ -306,7 +316,7 @@ export function AccountEmails({ participantId, canWrite, suggest = '', onChanged
         ) : <span className="la-muted">لا بريد بديل. يُضاف حين يُربط بهذا الحساب حساب آخر للشخص نفسه.</span>}</dd>
       </dl>
       {canWrite && (
-        <form className="la-row" onSubmit={preview}>
+        <form className="la-row pf-link-form" onSubmit={preview}>
           <input aria-label="بريد الحساب الآخر أو معرّفه" dir="ltr" placeholder="بريد الحساب الآخر أو معرّفه" value={other} onChange={(e) => { setOther(e.target.value); setPlan(null); }} required />
           <button className="btn-sm ghost" disabled={busy || !other.trim()}>{busy && !plan ? 'لحظة…' : 'ربط حساب آخر'}</button>
         </form>

@@ -4,7 +4,7 @@
 // الصعوبة والتمييز لكل سؤال، والثبات لكل إطار، وأعلام لما يحتاج مراجعة.
 import React, { useEffect, useState } from 'react';
 import { DIM, L } from '../leaders.js';
-import { Spinner } from '../ui.jsx';
+import { LoadError, Spinner } from '../ui.jsx';
 import TableWrap from '../TableWrap.jsx';
 
 const FLAG = {
@@ -49,14 +49,15 @@ function Evidence({ e }) {
 export default function ItemQuality({ instrumentId }) {
   const [d, setD] = useState(null);
   const [only, setOnly] = useState(true);
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     let live = true;
     setD(null);
     L('admin.item-analysis', { instrument_id: instrumentId }).then((r) => live && setD(r));
     return () => { live = false; };
-  }, [instrumentId]);
+  }, [instrumentId, again]);
   if (!d) return <Spinner />;
-  if (!d.success) return <div className="la-err" role="alert">{d.message}</div>;
+  if (!d.success) return <LoadError message={d.message} onRetry={() => setAgain((n) => n + 1)} />;
   const items = only ? d.items.filter((x) => x.flags.length) : d.items;
   return (
     <section className="la-card iq">

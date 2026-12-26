@@ -42,7 +42,7 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
     setBusy(key);
     const r = await L(action, { cohort_id: cohort.id, ...body });
     setBusy('');
-    if (!r.success) { toast(r.message); return null; }
+    if (!r.success) { toast(r.message, 'error'); return null; }
     if (done) toast(done);
     onChanged();
     await load();
@@ -65,7 +65,7 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
   // member_action لا action: اسم الطلب نفسه حقل action (leaders.js) فيحل محله
   const member = async (action, m) => {
     const ask = { decline: 'يُرفض تطوعه.', remove: 'يُزال من اللجنة، ويعود ما أُسند إليه ولم يسلّمه إلى المجمع، وما سلّمه يبقى.' }[action];
-    if (ask && !(await confirm(`${ask} متابعة؟`, { danger: true }))) return;
+    if (ask && !(await confirm(`${ask} متابعة؟`, { danger: true, ok: action === 'remove' ? 'أزله من اللجنة' : 'ارفض التطوع' }))) return;
     run(`${action}:${m}`, 'admin.panel-member', { member_action: action, expert_id: m }, 'تم');
   };
   const dry = async () => {
@@ -79,7 +79,7 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
   };
   const prepare = async () => {
     const r = await L('admin.panel-export', { cohort_id: cohort.id });
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     setEx(r.rows);
   };
   return (

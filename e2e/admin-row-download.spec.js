@@ -40,14 +40,14 @@ async function setup(page) {
   return { calls, renders };
 }
 const menuOf = async (page, name = 'رقمنة الأرشيف') => {
-  await page.getByRole('button', { name: `تحميل وثيقة ${name}` }).click();
-  return page.getByRole('menu', { name: `خيارات تحميل وثيقة ${name}` });
+  await page.getByRole('button', { name: `تنزيل وثيقة ${name}` }).click();
+  return page.getByRole('menu', { name: `خيارات تنزيل وثيقة ${name}` });
 };
 
 test('قائمة التحميل في الصف: الحالة الآن، ونوعا الوثيقة، وبوسم الحالة أو نظيفة', async ({ page }) => {
   await setup(page);
   await expect(page.getByRole('button', { name: 'عرض وثيقة رقمنة الأرشيف' })).toBeVisible();
-  const trigger = page.getByRole('button', { name: 'تحميل وثيقة رقمنة الأرشيف' });
+  const trigger = page.getByRole('button', { name: 'تنزيل وثيقة رقمنة الأرشيف' });
   await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
   const menu = await menuOf(page);
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
@@ -93,7 +93,7 @@ test('الخيارات تُطلب بـ clean صريح ونوعها، والنظ�
       expect(r.name).toMatch(/-مقدمة$/);
       expect(r.html).toContain(STAGE.stamp);
     }
-    await expect(page.getByRole('button', { name: 'تحميل وثيقة رقمنة الأرشيف' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'تنزيل وثيقة رقمنة الأرشيف' })).toBeEnabled();
   }
   expect(renders).toHaveLength(4);
 });

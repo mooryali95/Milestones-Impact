@@ -58,7 +58,7 @@ test('المدير: يعرض عدد المعتمد وينزّل ملخص الد�
   const xls = page.getByRole('dialog', { name: 'تصدير Excel' });
   await expect(xls).toContainText('عنوان المبادرة');
   await expect(xls).not.toContainText('البريد');
-  const [file] = await Promise.all([page.waitForEvent('download'), xls.getByRole('button', { name: 'صدّر 2 مبادرة' }).click()]);
+  const [file] = await Promise.all([page.waitForEvent('download'), xls.getByRole('button', { name: 'صدّر مبادرتين' }).click()]);
   expect(file.suggestedFilename()).toMatch(/^Milestone-Impact_Cohort-Initiatives_\d{4}-\d{2}-\d{2}\.xlsx$/);
   await dlg.getByRole('button', { name: 'إغلاق' }).click();
   await expect(dlg).toBeHidden();

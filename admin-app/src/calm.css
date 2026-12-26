@@ -42,6 +42,7 @@
 .calm .btn-sm.ghost:hover:not(:disabled) { background: none; color: var(--brand-ink-text); text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 .calm .btn-sm.ghost:disabled { color: var(--brand-muted); }
 .calm :is(.tx-hero, .pay-hero, .ai-hub-head, .cj-hero) .btn-sm.ghost { color: var(--brand-gold-light); }
+.calm :is(.tx-hero, .pay-hero, .ai-hub-head, .cj-hero) .btn-sm.ghost:hover:not(:disabled) { color: var(--ui-on-fill); }
 .calm .la-link { font-size: var(--fs-md); color: var(--brand-gold-deep); text-decoration-thickness: 1px; text-underline-offset: 5px; }
 .calm :is(.icon-btn, .pf-more-btn, .refresh-btn, .page-btn) { border-radius: 0; box-shadow: none; }
 
@@ -124,9 +125,11 @@
 .dash-body.calm :is(.cj-card:focus-visible, .cj-card:target, .cj-card.flash) { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
 
 /* الشارات والعدادات الصغيرة: نص */
-.dash-body.calm :is(.tag, .ats-chip, .ops-pill, .ce-pill, .cj-dur, .cj-tag, .jt-chip, .jt-status, .la-lvl, .ins-n, .ins-key, .cj-days-count, .cj-today, .jt-none, .ats-result, .mc-verdict, .cj-over, .jm-alert, .cs-only, .gs-saved, .gs-conflict, .exp-warn, .demo-links-empty, .pf-empty-next, .eco-ent, .gd-flag, .wiz-notes, .la-form-notes, .la-rule, .k-cohort, .k-chain) {
+.dash-body.calm :is(.tag, .ats-chip, .ops-pill, .ce-pill, .cj-dur, .cj-tag, .jt-chip, .jt-status, .la-lvl, .ins-n, .cj-days-count, .cj-today, .jt-none, .ats-result, .mc-verdict, .cj-over, .jm-alert, .cs-only, .gs-saved, .gs-conflict, .exp-warn, .demo-links-empty, .pf-empty-next, .eco-ent, .gd-flag, .wiz-notes, .la-form-notes, .la-rule, .k-cohort, .k-chain) {
   padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--fs-sm); }
 .dash-body.calm :is(.tag-warn, .cj-over, .jm-alert, .exp-warn, .gs-conflict) { color: var(--st-warn-text); }
+/* زالت تعبئة شارة «احترافي» الداكنة فوقها، فنصها بلون النص لا أبيض */
+.dash-body.calm .la-lvl.advanced { color: var(--brand-ink-text); }
 
 /* ما يُختار بالنقر: نص، والمختار بخط نحاسي تحته */
 .dash-body.calm :is(.flt-preset, .cps-board-step, .cps-board-card, .cs-opt, .pf-tl-chip, .status-btn, .nr-preset, .mj-seg button, .ag-seg button, .ex-kpis span, .hb-seg button, .cv-seg button, .j-mode button, .jt-act, .fb-acts button) {
@@ -250,3 +253,38 @@
 .dash-body.calm .la-campaign input::placeholder { color: color-mix(in srgb, var(--ui-on-fill) 72%, transparent); }
 /* رابط وزر في صف واحد على خط واحد */
 .dash-body.calm .la-row > :is(a, button).btn-sm { display: inline-flex; align-items: center; justify-content: center; }
+
+/* نماذج المحتوى: تبعيات العملية مربعات بالمسار، واسم نص الموقع فوق موضعه، ومسارات المادة قائمة لها تمريرها */
+.dash-body.calm .mx-deps { gap: var(--c2); align-content: start; }
+.mx-deps [role="group"] { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--c4); }
+.mx-deps [role="group"] > b { flex: 1 1 100%; font-size: var(--fs-sm); font-weight: 600; }
+.mx-deps label { display: inline-flex; align-items: center; gap: var(--c2); min-height: var(--c-tap); }
+.mx-text > [title] > :is(b, small) { display: block; font-size: var(--fs-sm); }
+.calm .la-multi-find { display: grid; align-content: start; max-height: 14em; overflow-y: auto; }
+/* المادة الموقوفة: عنوانها مشطوب، وأزرارها كما هي */
+.cb-off .cb-t { color: var(--brand-muted); text-decoration: line-through; }
+/* منح منصة: البريد بعرضه بجانب المنصة */
+.dash-body.calm .eco-grant .search-input { flex: 0 1 20em; }
+.lab-tools .lt-on span { display: none; }
+@media (max-width: 720px) {
+  .cb-acts :is(.la-mv, .la-link) { display: inline-flex; align-items: center; justify-content: center; min-width: var(--c-tap); min-height: var(--c-tap); }
+  .dash-body.calm .eco-grant .search-input { flex: 1 1 100%; }
+  .calm .la-multi-find label.la-check { min-height: var(--c-tap); }
+  /* أدوات المختبر: الاسم، ثم من يراها والتفعيل، ثم الأرقام في سطر، ثم الأفعال */
+  .dash-body.calm .lab-tools, .dash-body.calm .lab-tools tbody { display: block; width: 100%; }
+  .dash-body.calm .lab-tools thead { display: none; }
+  .dash-body.calm .lab-tools tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c1) var(--c4); margin: 0; padding: var(--c4) 0; border: 0; border-bottom: 1px solid var(--brand-line); border-radius: 0; }
+  .dash-body.calm .lab-tools td { display: block; width: auto; padding: 0; border: 0; }
+  .dash-body.calm .lab-tools :is(.lt-name, .lt-acts) { flex: 1 1 100%; }
+  .dash-body.calm .lab-tools .lt-aud { order: 1; flex: 1 1 50%; min-width: 0; }
+  .dash-body.calm .lab-tools .lt-aud select { width: 100%; min-height: var(--c-tap); }
+  .dash-body.calm .lab-tools .lt-on { order: 1; }
+  .lab-tools .lt-on label { display: inline-flex; align-items: center; gap: var(--c2); min-height: var(--c-tap); }
+  .lab-tools .lt-on span { display: inline; }
+  .lab-tools .lt-on input { inline-size: var(--c5); block-size: var(--c5); }
+  .dash-body.calm .lab-tools .lt-num { order: 2; font-size: var(--fs-sm); }
+  .dash-body.calm .lab-tools .lt-num:empty { display: none; }
+  .dash-body.calm .lab-tools .lt-num::before { content: attr(data-label) " "; font-size: var(--fs-sm); color: var(--brand-muted); }
+  .dash-body.calm .lab-tools .lt-acts { order: 3; }
+  .lab-tools .lt-acts .la-link { min-height: var(--c-tap); }
+}

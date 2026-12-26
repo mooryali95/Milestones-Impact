@@ -28,7 +28,7 @@ function Compare({ k, label, weeks, hide }) {
       <div className="stat-sub">
         {c ? (
           <>
-            <span aria-hidden="true" className="pt-delta">{veil ? '·' : <><Icon name={c.dir} size={14} /><bdi dir="ltr">{hide && c.diff && Math.abs(c.diff) < 3 ? '<3' : Math.abs(c.diff)}</bdi></>}</span><span aria-hidden="true" className="pt-delta">{c.pct != null && !hide && <> ({Math.abs(c.pct)}%)</>}</span>
+            <span aria-hidden="true" className="pt-delta">{veil ? '·' : <><Icon name={c.dir} size={14} /><bdi dir="ltr">{hide && c.diff && Math.abs(c.diff) < 3 ? '<3' : Math.abs(c.diff)}</bdi></>}</span>{c.pct != null && !hide && <>{' '}<span aria-hidden="true" className="pt-delta"><bdi dir="ltr">({Math.abs(c.pct)}%)</bdi></span></>}
             <span className="sr-only">{hide ? `${maskSmall(c.cur, hide)} في آخر أسبوع مكتمل` : compareText(c)}</span>
             <span aria-hidden="true"> آخر أسبوع مكتمل</span>
           </>

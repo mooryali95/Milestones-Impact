@@ -53,7 +53,7 @@ function AddMember({ d, preset, onDone, onCancel }) {
     if (!role) return setErr('اختر دوره في هذه الدفعة');
     if (scope === 'group' && !groupId) return setErr('اختر المجموعة');
     if (scope === 'advisor' && advisor && advisor.expert_id !== picked?.id
-      && !(await confirm(leadChangeAr(advisor.expert.full_name, picked.full_name, d.cohort.deputy)))) return;
+      && !(await confirm(leadChangeAr(advisor.expert.full_name, picked.full_name, d.cohort.deputy), { ok: 'غيّر المستشار' }))) return;
     setBusy(true);
     const asDeputy = scope === 'cohort' && rolesReady && mode === 'pick' && teamRole === 'deputy';
     const body = { cohort_id: d.cohort.id, role, scope, ...(scope === 'group' ? { group_id: groupId } : {}), ...(asDeputy ? { team_role: 'deputy' } : {}),
@@ -195,7 +195,7 @@ function ApprovalPolicy({ d, cohortId, canWrite, onSaved }) {
     setBusy(true);
     const x = await L('admin.cohort-approval-policy', { cohort_id: cohortId, signers: k, ...extras });
     setBusy(false);
-    toast(x.success ? 'حُفظ من يعتمد قرار الشهادة' : x.message);
+    toast(x.success ? 'حُفظ من يعتمد قرار الشهادة' : x.message, !x.success && 'error');
     if (x.success) onSaved();
   };
   // المرحلة 2د: الفصل والحد الأدنى يُحفظان مع القاعدة المختارة نفسها، ويسريان على ما يُرفع بعد الحفظ
@@ -205,7 +205,7 @@ function ApprovalPolicy({ d, cohortId, canWrite, onSaved }) {
     setBusy(true);
     const x = await L('admin.cohort-approval-policy', { cohort_id: cohortId, signers: cur, ...extras, ...patch });
     setBusy(false);
-    toast(x.success ? 'حُفظت سياسة الاعتماد' : x.message);
+    toast(x.success ? 'حُفظت سياسة الاعتماد' : x.message, !x.success && 'error');
     if (x.success) onSaved();
   };
   const cohortPolicy = !!ap.policy && cur !== 'program';
@@ -258,17 +258,17 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
     const also = [r.advisor && 'مستشار الدفعة', r.groups.length && `خبيرًا لـ${r.groups.map((g) => g.name).join('، ')}`].filter(Boolean);
     // سؤال واحد: المعاينة من الخادم أولًا (كم يفقد مستشاره وإلى أين ينتقل)، ثم تأكيد واحد بالعدد
     const pv = also.length ? await L('admin.team-remove', { cohort_id: cohortId, expert_id: r.expert_id, preview: true }) : { success: true, moving: 0 };
-    if (!pv.success) { toast(pv.message); return; }
+    if (!pv.success) { toast(pv.message, 'error'); return; }
     const where = pv.moving ? ` ${pv.warning}.` : also.length ? ' ويتبع المشاركون المستوى الأعم.' : '';
     const dep = deputyState(r) === 'approved' ? ' هو نائب قائد الفريق المعتمد، ويسقط بإزالته من يقرّر معه.' : '';
     if (!(await confirm(`إزالة ${r.expert.full_name} من فريق الدفعة؟${also.length ? ` يُزال معه بصفته ${also.join(' و')}.` : ''}${where}${dep}`, { danger: true, ok: pv.moving ? 'أزل وانقلهم' : 'إزالة' }))) return;
     const x = await L('admin.team-remove', { cohort_id: cohortId, expert_id: r.expert_id, confirm: true });
     // confirm:true يشمل تأكيد إزالة النائب المعتمد (confirm_deputy)، والسؤال أعلاه يذكره
-    toast(x.success ? `أُزيل ${r.expert.full_name} من الفريق` : x.message);
+    toast(x.success ? `أُزيل ${r.expert.full_name} من الفريق` : x.message, !x.success && 'error');
     if (x.success) { onChanged(); load(); }
   };
   // ── أدوار الفريق (المرحلة 1): الخادم هو المرجع، وكل فعل يعيد قراءة الفريق ──
-  const after = (x, ok) => { setRoleBusy(false); toast(x.success ? (x.info ? `${ok}. ${x.info}` : ok) : x.message); if (x.success) { onChanged(); load(); } };
+  const after = (x, ok) => { setRoleBusy(false); toast(x.success ? (x.info ? `${ok}. ${x.info}` : ok) : x.message, !x.success && 'error'); if (x.success) { onChanged(); load(); } };
   const enable = async (on) => {
     // الإطفاء يوقف قرار النائب المعتمد (القرار للنائب يشترط التفعيل): تنبيه قبله
     if (!on && d.cohort.deputy?.approved && !(await confirm('إطفاء اطلاع الفريق يوقف قرار النائب المعتمد حتى يُعاد التفعيل. إطفاء؟', { ok: 'أطفئ' }))) return;
@@ -306,10 +306,10 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
   };
   const noAdvisor = async () => {
     const pv = await L('admin.team-remove', { cohort_id: cohortId, expert_id: advisor.expert_id, preview: true, advisor_only: true });
-    if (!pv.success) { toast(pv.message); return; }
-    if (!(await confirm(`ترك الدفعة بلا مستشار؟ ${pv.moving ? `${pv.warning}.` : 'لا يتغير مستشار أحد من مشاركيها.'} يبقى ${advisor.expert.full_name} في الفريق.`, { danger: true }))) return;
+    if (!pv.success) { toast(pv.message, 'error'); return; }
+    if (!(await confirm(`ترك الدفعة بلا مستشار؟ ${pv.moving ? `${pv.warning}.` : 'لا يتغير مستشار أحد من مشاركيها.'} يبقى ${advisor.expert.full_name} في الفريق.`, { danger: true, ok: 'اتركها بلا مستشار' }))) return;
     const x = await L('admin.cohort-save', { id: cohortId, advisor_expert_id: null, confirm_clear: true });
-    toast(x.success ? 'الدفعة بلا مستشار الآن' : x.message);
+    toast(x.success ? 'الدفعة بلا مستشار الآن' : x.message, !x.success && 'error');
     if (x.success) { onChanged(); load(); }
   };
 
@@ -328,7 +328,7 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
         <span className={`la-chip ${badge.tone}`}>{badge.text}</span>
         {d.fallback?.full_name && badge.tone === 'warn' && <small className="la-muted">المشرف الافتراضي: {d.fallback.full_name}</small>}
       </div>}
-      {notes.length > 0 && <ul className="ct-notes" role="status">{notes.map((n) => <li key={n}>⚠ {n}</li>)}</ul>}
+      {notes.length > 0 && <div role="status"><ul className="ct-notes">{notes.map((n) => <li key={n}>⚠ {n}</li>)}</ul></div>}
       <section className="stack ct-sec" aria-labelledby="ct-adv">
         <div className="la-row between"><h4 id="ct-adv">مستشار الدفعة</h4>
           {canWrite && !d.cohort.is_default && <span className="la-row">

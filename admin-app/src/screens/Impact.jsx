@@ -6,11 +6,12 @@
 // الحكم. لا يُعرض فرق خام دون هامش خطأ القياس.
 // «قياس الأثر» و«التحليل العام» في القائمة بابان لصفحة واحدة بتبويباتها (اعتماد المالك 2026-12-24)، ولكل تبويب رابطه.
 import { countAr, DOC_EXPORT_FAILED_AR, REPORT_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { DEFAULT_MODEL, IMPACT_DEFAULTS } from '../../../supabase/functions/leaders-api/logic.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DIM, DIMS, L, LVL, placementLockAr, withRunningReason } from '../leaders.js';
-import { Empty, LoadError, useUI } from '../ui.jsx';
+import { ActionError, Empty, LoadError, useUI } from '../ui.jsx';
 import { dash } from '../display.js';
-import { navigate, readQuery } from '../route.js';
+import { navigate, parseRoute, readQuery, writeQuery } from '../route.js';
 import { StagePage } from '../Stage.jsx';
 import Outcomes from './Outcomes.jsx';
 import SusPanel from './SusPanel.jsx';
@@ -20,37 +21,59 @@ import { MetricLabel, MetricsGlossary, metricValue } from '../MetricInfo.jsx';
 import { ImpactHead, RULES, sign, TABS, tabOf, VERDICT, verdictOf, Verdicts, Loading } from './ImpactStage.jsx';
 
 const SOURCE = { test: 'الاختبار', self: 'الذاتي', rater: 'المدير', evidence: 'دليل المشروع' };
+// المدى كما تقبله القاعدة (قيود placement_model)، والقيمة الافتراضية كما يحسب بها الخادم حين لا تُحفظ قيمة
 const SETTINGS = [
-  ['rci_reliability', 'الثبات الافتراضي (0 إلى 1)', 0.01],
-  ['rci_sd', 'الانحراف المعياري الافتراضي للمؤشر', 0.1],
-  ['impact_min_n', 'أقل عدد لاعتماد قيم الدفعة الفعلية', 1],
-  ['rater_threshold', 'أقل فرق يُعد تغيرًا في تقدير المدير والذاتي (نقاط)', 0.5],
-  ['min_behavior_items', 'أقل عدد لعبارات الممارسة المجابة', 1],
-  ['rci_practice', 'أثر تكرار الأسئلة على المواقف (نقاط، يُقدَّر من البيانات حين تكفي)', 0.5],
+  { k: 'rci_reliability', label: 'الثبات الافتراضي (0 إلى 1)', step: 0.01, def: IMPACT_DEFAULTS.rci_reliability, ok: (n) => n >= 0.01 && n <= 0.99, say: 'اكتب رقمًا بين 0 و1، مثل 0.75' },
+  { k: 'rci_sd', label: 'الانحراف المعياري الافتراضي للمؤشر', step: 0.1, def: IMPACT_DEFAULTS.rci_sd, ok: (n) => n >= 0.1 && n <= 100, say: 'اكتب رقمًا بين 0.1 و100' },
+  { k: 'impact_min_n', label: 'أقل عدد لاعتماد قيم الدفعة الفعلية', step: 1, def: IMPACT_DEFAULTS.min_n, ok: (n) => Number.isInteger(n) && n >= 5 && n <= 10000, say: 'اكتب عددًا صحيحًا، 5 فأكثر' },
+  { k: 'rater_threshold', label: 'أقل فرق يُعد تغيرًا في تقدير المدير والذاتي (نقاط)', step: 0.5, def: IMPACT_DEFAULTS.rater_threshold, ok: (n) => n >= 0 && n <= 50, say: 'اكتب رقمًا بين 0 و50' },
+  { k: 'min_behavior_items', label: 'أقل عدد لعبارات الممارسة المجابة', step: 1, def: DEFAULT_MODEL.min_behavior_items, ok: (n) => Number.isInteger(n) && n >= 0 && n <= 10, say: 'اكتب عددًا صحيحًا بين 0 و10' },
+  { k: 'rci_practice', label: 'أثر تكرار الأسئلة على المواقف (نقاط، يُقدَّر من البيانات حين تكفي)', step: 0.5, def: IMPACT_DEFAULTS.rci_practice, ok: (n) => n >= 0 && n <= 30, say: 'اكتب رقمًا بين 0 و30' },
 ];
+const blank = (v) => v == null || String(v).trim() === '';
 
-function Settings({ model, running, onSaved, canWrite }) {
+export function Settings({ model, running, onSaved, canWrite }) {
   const { toast, prompt } = useUI();
-  const [f, setF] = useState(() => Object.fromEntries(SETTINGS.map(([k]) => [k, model?.[k] ?? ''])));
+  // المحفوظ، والمكتوب فوقه: يُرسل ما تغيّر وحده، والحقل المفرَّغ يُرفض ولا يصير صفرًا
+  const [saved, setSaved] = useState(() => Object.fromEntries(SETTINGS.map(({ k }) => [k, model?.[k] ?? ''])));
+  const [f, setF] = useState(saved);
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+  const form = useRef(null);
+  const changed = SETTINGS.filter(({ k }) => (blank(f[k]) || blank(saved[k]) ? blank(f[k]) !== blank(saved[k]) : Number(f[k]) !== Number(saved[k])));
   const save = async () => {
+    const bad = Object.fromEntries(changed.filter((x) => blank(f[x.k]) || !x.ok(Number(f[x.k]))).map((x) => [x.k, x.say]));
+    setErrors(bad);
+    const first = SETTINGS.find((x) => bad[x.k]);
+    if (first) { form.current?.querySelector(`[name="${first.k}"]`)?.focus(); return; }
+    if (!changed.length) return;
+    const values = Object.fromEntries(changed.map(({ k }) => [k, Number(f[k])]));
+    const row = { id: 1, ...values };
+    setBusy(true);
     // الإعدادات في صف معيار التسكين نفسه، فتُقفل معه أثناء دفعة جارية
-    const row = { id: 1, ...Object.fromEntries(Object.entries(f).map(([k, v]) => [k, Number(v)])) };
     const r = await withRunningReason((extra) => L('admin.save', { entity: 'placement_model', row, ...extra }), prompt);
+    setBusy(false);
     if (r.cancelled) return;
-    toast(r.success ? 'حُفظت الإعدادات' : r.message); if (r.success) onSaved();
+    toast(r.success ? 'حُفظت الإعدادات' : r.message, !r.success && 'error');
+    if (r.success) { setSaved((cur) => ({ ...cur, ...values })); onSaved(); }
   };
   return (
     <section className="im-rules">
       <h2>إعدادات الحكم بالتغير</h2>
       <p className="stg-m">التغير يُعد حقيقيًا بعد 1.96 من خطأ الفرق المعياري.</p>
       {running && <p className="stg-late" role="note">{placementLockAr(running)}</p>}
-      <div className="im-form">
-        {SETTINGS.map(([k, label, step]) => (
-          <label key={k}><span>{label}</span>
-            <input type="number" step={step} value={f[k]} disabled={!canWrite} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>
+      <div className="im-form" ref={form}>
+        {SETTINGS.map(({ k, label, step, def }) => (
+          <div key={k}>
+            <label><span>{label}</span>
+              <input type="number" name={k} step={step} value={f[k]} disabled={!canWrite} aria-invalid={errors[k] ? 'true' : undefined} aria-describedby={errors[k] ? `im-e-${k}` : blank(f[k]) ? `im-d-${k}` : undefined}
+                onChange={(e) => { setF({ ...f, [k]: e.target.value }); if (errors[k]) setErrors({ ...errors, [k]: '' }); }} /></label>
+            {errors[k] && <small id={`im-e-${k}`} className="stg-late" role="alert">{errors[k]}</small>}
+            {blank(f[k]) && <small id={`im-d-${k}`} className="stg-m">القيمة الافتراضية {def}</small>}
+          </div>
         ))}
       </div>
-      {canWrite && <button type="button" className="stg-do" onClick={save}>احفظ الإعدادات</button>}
+      {canWrite && <button type="button" className="stg-do" disabled={busy || !changed.length} onClick={save}>{busy ? 'لحظة…' : 'احفظ الإعدادات'}</button>}
       <details className="im-how"><summary>كيف يعمل؟</summary><p>التغير الموثوق = الفرق مقسومًا على خطأ الفرق المعياري (Jacobson و Truax)، ولا يُعدّ حقيقيًا قبل 1.96 بعد خصم أثر التكرار (Chelune). حين تبلغ الدفعة العدد الأدنى يحل ثبات الأداة الفعلي (ألفا كرونباخ) وانحرافها المعياري محل القيم الافتراضية تلقائيًا.</p></details>
     </section>
   );
@@ -175,8 +198,9 @@ function People({ list, onPerson, raterOff }) {
       <TableWrap><table className={`im-people${why ? ' is-why' : ''}`} tabIndex={0} aria-label="أثر كل مشارك">
         <thead><tr><th>المشارك</th><th>الكلي</th>{DIMS.map((d) => <th key={d}>{DIM[d]}</th>)}<th>صيغة البعدي</th><th>المقيّمون{raterOff && <RaterOff />}</th></tr></thead>
         <tbody>{shown.map((p) => (
-          <tr key={p.id} className="la-click" tabIndex={0} onClick={() => onPerson(p.id)} onKeyDown={(e) => { if (e.key === 'Enter') onPerson(p.id); }}>
-            <td className="im-who"><b>{p.full_name}</b>{p.organization && <small>{p.organization}</small>}{why && p.forms?.[0] && <small>نموذج {p.forms[0]}{p.forms[1] ? ` ← ${p.forms[1]}` : ''}</small>}</td>
+          <tr key={p.id} className="la-click" onClick={() => onPerson(p.id)}>
+            {/* الفتح بزر صريح للوحة المفاتيح وقارئ الشاشة، ونقرة الصف كما كانت */}
+            <td className="im-who"><button type="button" onClick={(e) => { e.stopPropagation(); onPerson(p.id); }}>{p.full_name}</button>{p.organization && <small>{p.organization}</small>}{why && p.forms?.[0] && <small>نموذج {p.forms[0]}{p.forms[1] ? ` ← ${p.forms[1]}` : ''}</small>}</td>
             {p.post_at || p.overall || p.dimensions?.length ? <>
               <td data-label="الكلي">{p.overall ? <Change x={p.overall} why={why} /> : '·'}</td>
               {/* زوج أداتاه غير متطابقتين: لا أرقام، وسبب واحد مكان الأطر الثلاثة */}
@@ -208,17 +232,20 @@ export function RatersQueue({ canWrite, onPerson }) {
   const [rejecting, setRejecting] = useState(null);
   const [reason, setReason] = useState('');
   const ref = useRef(null);
-  const load = useCallback(() => L('admin.raters-awaiting').then((r) => setList(r?.success ? r.raters : [])).catch(() => setList([])), []);
+  // تعذّر القراءة غير خلو الطابور: يُقال، وما قُرئ من قبل يبقى
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => L('admin.raters-awaiting').catch(() => null).then((r) => { setFailed(!r?.success); if (r?.success) setList(r.raters || []); }), []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (list?.length && /view=raters/.test(window.location.hash)) ref.current?.scrollIntoView({ block: 'start' }); }, [list]);
-  if (!list?.length) return null;
+  const lost = failed && <ActionError lead="" message="تعذّرت قراءة المقيّمين المنتظرين" onRetry={load} />;
+  if (!list?.length) return lost || null;
   const act = async (r, decision) => {
     const why = decision === 'reject' ? reason.trim() : '';
     if (decision === 'reject' && !why) return;
     setBusy(r.id);
     const out = await L('admin.rater-confirm', { id: r.id, decision, ...(why ? { reason: why } : {}) }).catch(() => null);
     setBusy(null);
-    if (!out?.success) { toast(out?.message || 'تعذّر الحفظ، حاول بعد قليل'); return; }
+    if (!out?.success) { toast(out?.message || 'تعذّر الحفظ، حاول بعد قليل', 'error'); return; }
     toast(decision === 'reject' ? 'لم يُعتمد المقيّم، وأُبلغ المشارك' : 'أُكّد المقيّم وأُرسلت دعوته');
     setRejecting(null); setReason('');
     load();
@@ -226,6 +253,7 @@ export function RatersQueue({ canWrite, onPerson }) {
   return (
     <section className="im-raters" ref={ref} data-raters-queue aria-label="مقيّمون ينتظرون التأكيد">
       <h2>{countAr(list.length, 'مقيّم واحد ينتظر التأكيد', 'مقيّمان ينتظران التأكيد', 'مقيّمين ينتظرون التأكيد', 'مقيّمًا ينتظرون التأكيد')}</h2>
+      {lost}
       <ul className="stg-rows" role="list">
         {list.map((r) => (
           <li key={r.id}>
@@ -261,14 +289,24 @@ function Counts({ r }) {
 }
 
 const GLOSSARY_ID = 'metrics-glossary';
+const orgInUrl = () => new URLSearchParams(readQuery()).get('org') || '';
+const putOrg = (id) => { const q = new URLSearchParams(readQuery()); if (id) q.set('org', id); else q.delete('org'); writeQuery(q.toString()); };
 
 export default function Impact({ section = 'impact', orgs, onPerson, onCapstone, onTrack, onStatus, onOrg, onTab, catalog, reload, canWrite, f360 }) {
   // false صراحة وحده يُظهر الشارة: مفاتيح لم تُقرأ بعد (null) لا تُعلَّم بها الأعمدة
   const raterOff = f360 === false;
   const { toast } = useUI();
-  const [org, setOrg] = useState('');
+  // الجهة المختارة في العنوان بمعرّفها، وتبقى بالتنقل بين التبويبات. رابط يحمل جهة يسبق ما اختير قبله
+  const [org, setOrgState] = useState(orgInUrl);
+  const setOrg = (id) => { putOrg(id); setOrgState(id); };
+  useEffect(() => {
+    if (!['impact', 'analytics'].includes(parseRoute(window.location.hash).tab)) return;
+    const u = orgInUrl();
+    if (u === org) return;
+    if (u) setOrgState(u); else putOrg(org);
+  });
   const [r, setR] = useState(null);
-  // التبويب من الرابط نفسه، والجهة المختارة تبقى بالتنقل بين التبويبات
+  // التبويب من الرابط نفسه
   const on = tabOf(section, readQuery());
   const load = useCallback(() => {
     let live = true;
@@ -279,7 +317,7 @@ export default function Impact({ section = 'impact', orgs, onPerson, onCapstone,
   useEffect(() => load(), [load]);
   const post = (catalog?.instruments || []).filter((i) => i.kind === 'post');
   const postOff = !!catalog?.success && !post.some((i) => i.active);
-  const go = (key) => { const [, , tab, query] = [...TABS, RULES].find((t) => t[0] === key); navigate({ ctx: 'leaders', tab, query }); };
+  const go = (key) => { const [, , tab, query] = [...TABS, RULES].find((t) => t[0] === key); navigate({ ctx: 'leaders', tab, query: tab === 'certs' || !org ? query : [query, `org=${encodeURIComponent(org)}`].filter(Boolean).join('&') }); };
   const glossary = () => {
     const el = document.getElementById(GLOSSARY_ID);
     if (!el) return;
@@ -329,7 +367,7 @@ export default function Impact({ section = 'impact', orgs, onPerson, onCapstone,
         {on === 'rules' && !catalog && <Loading />}
         {on === 'rules' && catalog && !catalog.success && <LoadError message={catalog.message} onRetry={reload} />}
         {on === 'rules' && catalog?.success && <Settings model={catalog.placement_model?.[0]} running={catalog.running_cohort} canWrite={canWrite} onSaved={() => { reload(); load(); }} />}
-        <MetricsGlossary />
+        <MetricsGlossary board={on === 'path'} />
       </StagePage>
     </>
   );

@@ -4,6 +4,7 @@
 // عرض آخر لنموذج القرار الواحد (shared/ui/DecisionForm.jsx، خاصية view): الحالة والتحقق والإرسال والمسودة والاختصارات منه كما هي.
 // التقييم يظهر أولًا، والإعادة وطلب التعديل فعلان بجوار الاعتماد يفتحان ملاحظتيهما، ويعودان إلى التقييم بلا ضياع ما كُتب.
 import React, { useRef, useState } from 'react';
+import { ActionError } from './ui.jsx';
 import { AiPanel, ChangeRequestFields } from '../../shared/ui/DecisionForm.jsx';
 import { useRadioKeys } from '../../shared/ui/RubricLevels.jsx';
 import NoteTemplates from '../../shared/ui/NoteTemplates.jsx';
@@ -132,6 +133,7 @@ export default function DecisionStage(x) {
       {rate ? <Rate x={x} /> : <Back x={x} />}
       {x.progress && x.busy && <p className="stg-m" role="status" data-testid="decision-progress">{x.progress}</p>}
       {x.err && <p className="stg-late" role="alert">{x.err}</p>}
+      <ActionError lead="لم يصل قرارك" message={x.unsent && `${x.unsent.replace(/[.\s]+$/, '')}. ما كتبته محفوظ، أرسله مرة أخرى`} />
       <div className="cdz-acts">
         {!x.check.ready && x.check.why && <p id={`dz-why-${x.pid}`} data-testid="decision-why">{missing ? leftAr(missing) : x.check.why}</p>}
         <button type="button" className="stg-do" disabled={off || !x.check.ready} aria-keyshortcuts="Control+Enter" aria-describedby={!x.check.ready ? `dz-why-${x.pid}` : undefined}

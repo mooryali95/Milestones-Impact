@@ -57,7 +57,7 @@ function Board({ tracks, onOpen }) {
         <div className="tx-hero-head">
           <div><span className="tx-eyebrow" lang="en">Leadership Tracks</span><h2>المسارات السبعة والعشرون</h2>
             <p>كل مسار تركيبة فريدة من مستويات الأطر الثلاثة، له هويته وكتابه ورحلته. افتح أي مسار لترى مشاركيه وكتابه كاملًا.</p></div>
-          <button className="la-btn" data-testid="open-track-cards" onClick={() => onOpen(CARDS_ROUTE)}>بطاقات المسارات</button>
+          <button className="btn-sm ghost" data-testid="open-track-cards" onClick={() => onOpen(CARDS_ROUTE)}>بطاقات المسارات</button>
         </div>
         <div className="tx-kpis">
           <div><b>{used}<small>/{TRACK_COUNT}</small></b><span>مسار به مشاركون</span></div>
@@ -303,7 +303,7 @@ export function TrackCards({ onOpen }) {
   const rows = ALL_TRACKS.map(cardRow);
   return (
     <section className="la-card tx-cards" data-testid="track-cards">
-      <div className="row between"><h2>بطاقات المسارات الـ{TRACK_COUNT}</h2><button className="la-btn ghost" onClick={() => onOpen(null)}>→ لوحات المسارات</button></div>
+      <div className="row between"><h2>بطاقات المسارات الـ{TRACK_COUNT}</h2><button className="btn-sm ghost" onClick={() => onOpen(null)}>→ لوحات المسارات</button></div>
       <p className="la-note">ما يصل كل مسار في الكتاب والوثيقة والرحلة والدعم، محلولًا من بطاقته (supabase/content/tracks/v2/cards.json وslices.json). عرض فقط: يُحرَّر في ملفات المحتوى.</p>
       <div className="la-table-wrap"><table className="la-table">
         <thead><tr><th>المسار</th><th>ملف التعريف</th><th>الكتاب</th><th>الوثيقة</th><th>حد المطلوب</th><th>الرحلة</th><th>مختبرات</th><th>الدعم</th><th>جسور</th></tr></thead>

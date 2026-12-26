@@ -27,7 +27,7 @@ export default function CohortPass({ cohortId, canWrite }) {
   const [busy, setBusy] = useState('');
   const load = (preview = false) => L('admin.cohort-pass', { cohort_id: cohortId, preview }).then((r) => {
     // قبل نشر الخادم الجديد أو ردٍّ بلا صيغة: لا تُعرض اللوحة، ولا يتعطل المحرر
-    if (!r?.success || r.formula == null) { if (r && !r.success && r.message) toast(r.message); setD(false); return; }
+    if (!r?.success || r.formula == null) { if (r && !r.success && r.message) toast(r.message, 'error'); setD(false); return; }
     const st = r.settings || {};
     setD(r); setF({ formula: st.formula ?? '', doc_threshold: st.doc_threshold ?? '', rubric: st.rubric || null, floor: st.floor === false ? false : true });
   });
@@ -41,7 +41,7 @@ export default function CohortPass({ cohortId, canWrite }) {
     const r = await withRubricReason((more) => L('admin.cohort-pass-save', { cohort_id: cohortId, pass: f, confirm: needsConfirm && !!d.preview, ...more }), prompt, d.rubric_lock?.reason_min);
     setBusy('');
     if (r.cancelled) return;
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast('حُفظت صيغة الاجتياز للدفعة'); setD(r);
   };
   return (

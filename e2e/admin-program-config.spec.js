@@ -64,7 +64,7 @@ test.describe('تمديد معلم لمشارك (admin-program-6)', () => {
     const calls = await open(page, '#/leaders/participants/p1?tab=journey', { 'admin.participant': person(true), 'admin.participant-milestone': { success: true } });
     await expect(page.getByRole('button', { name: 'عدّل التمديد' })).toBeVisible();
     await page.getByRole('button', { name: 'ألغِ التمديد' }).click();
-    await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'ألغِ التمديد' }).click();
     await expect.poll(() => calls.find((c) => c.action === 'admin.participant-milestone')).toMatchObject({ milestone_id: 'm1', due_override: null });
   });
 });
@@ -119,6 +119,7 @@ test.describe('معيار التسكين أثناء دفعة جارية (admin-p
   test('القفل ظاهر قبل التعديل، والمدير العام يحفظ بتعليل يُرسل مع الطلب', async ({ page }) => {
     const calls = await open(page, '#/leaders/levels', { 'admin.catalog': catalog, 'admin.save': save }, { name: 'مدير', email: 'a@x', role_id: 'super_admin' });
     await expect(page.getByRole('note').filter({ hasText: 'دفعة «دفعة نوفمبر» جارية، فمعيار التسكين وإعدادات الحكم بالتغير مقفلة أثناءها' })).toBeVisible();
+    await page.getByLabel('المؤشر للمتوسط من 100').fill('60');
     await page.getByRole('button', { name: 'حفظ المعيار' }).click();
     const ask = page.getByRole('dialog').filter({ hasText: 'بصفتك المدير العام اكتب تعليل التعديل' });
     await ask.getByRole('textbox').fill('خفض الحد بعد مراجعة لجنة القياس');
@@ -128,8 +129,9 @@ test.describe('معيار التسكين أثناء دفعة جارية (admin-p
   });
   test('مدير النظام يرى رسالة الخادم ولا يُسأل عن تعليل لا يُقبل منه', async ({ page }) => {
     const calls = await open(page, '#/leaders/levels', { 'admin.catalog': catalog, 'admin.save': save });
+    await page.getByLabel('المؤشر للمتوسط من 100').fill('60');
     await page.getByRole('button', { name: 'حفظ المعيار' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'مقفل أثناءها إلا للمدير الأعلى' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'مقفل أثناءها إلا للمدير الأعلى' })).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect.poll(() => calls.filter((c) => c.action === 'admin.save').length).toBe(1);
   });

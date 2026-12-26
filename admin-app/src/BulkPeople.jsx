@@ -33,7 +33,7 @@ export function BulkStatus({ ids, onDone }) {
       if (String(reason).trim().length < STATUS_REASON_MIN) return toast('اكتب السبب بوضوح');
     }
     const r = await L('admin.status', { participant_ids: ids, status: statusTo, ...(reason ? { reason } : {}) });
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     toast(`غُيّرت حالة ${r.done ?? ids.length}${r.skipped ? `، وتُخطّي ${r.skipped} على الحالة نفسها` : ''}`);
     setStatusTo('');
     onDone();
@@ -59,7 +59,7 @@ export function BulkEnroll({ ids, cohorts, onDone, orgOf }) {
     const c = cohorts.find((x) => x.id === cohortTo);
     if (!c) return toast('اختر الدفعة');
     if (ids.length > BULK_MAX) return toast(overMax());
-    if (!asksOrg(c, ids, orgOf) && !(await confirm(`نقل ${participantsAr(ids.length)} إلى دفعة «${c.name}»؟ لا حاجة لهذا لمن انضم برابط جهة الدفعة: يدخلها تلقائيًا. من كان ملحقًا يدويًا بدفعة أخرى يُسحب منها.`))) return;
+    if (!asksOrg(c, ids, orgOf) && !(await confirm(`نقل ${participantsAr(ids.length)} إلى دفعة «${c.name}»؟ لا حاجة لهذا لمن انضم برابط جهة الدفعة: يدخلها تلقائيًا. من كان ملحقًا يدويًا بدفعة أخرى يُسحب منها.`, { ok: 'انقلهم' }))) return;
     setEnrolling(true);
     const r = await enrollCohort({ cohort_id: c.id, participant_ids: ids }, confirm).finally(() => setEnrolling(false));
     await tellEnroll(r, c.name, { toast, confirm });

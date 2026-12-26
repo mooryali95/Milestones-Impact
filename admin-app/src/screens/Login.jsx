@@ -2,7 +2,6 @@
 // الدخول: البريد ← رمز البريد ← رمز تطبيق المصادقة لمن فعّله، أو مفتاح المرور
 // ════════════════════════════════════════════════════════════════
 import React, { useEffect, useRef, useState } from 'react';
-import Ico from '../../../shared/ui/Ico.jsx';
 import { call, validEmail } from '../api.js';
 import { passkeyCancelled, passkeyGet, passkeySupported } from '../passkey.js';
 import { codeDigits } from '../../../supabase/functions/leaders-api/logic.js';
@@ -28,7 +27,7 @@ const PARTNERS = [
   { href: 'https://manzoma.sa', logo: '/assets/partners/manzoma-white.svg', alt: 'منظومة Manzoma', label: 'منظومة Manzoma (يفتح في نافذة جديدة)' },
   { href: 'https://sunkvalue.com', logo: '/assets/partners/sunkvalue-white.svg', wordmark: 'Sunk Value', label: 'Sunk Value (يفتح في نافذة جديدة)' },
 ];
-const Err = ({ msg }) => (msg ? <div className="login-error show" role="alert">{msg}</div> : null);
+const Err = ({ msg }) => (msg ? <div className="login-error show" id="login-err" role="alert">{msg}</div> : null);
 
 // مهلة إعادة إرسال الرمز، وهي مهلة الخادم نفسها (OTP_COOLDOWN_MS في admin-api): قبلها يرد 429
 const RESEND_WAIT = 60;
@@ -43,7 +42,11 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
   const [needTotp, setNeedTotp] = useState(false);
   const totpRef = useRef(null);
   const [busy, setBusy] = useState('');
-  const [error, setError] = useState('');
+  const [error, showError] = useState('');
+  // الخانة التي يخصها الخطأ: تُعلَّم ويُربط بها ويُنقل التركيز إليها
+  const [bad, setBad] = useState('');
+  const setError = (text, at = '') => { showError(text); setBad(at); if (at) document.getElementById(at)?.focus(); };
+  const marks = (id) => (bad === id ? { 'aria-invalid': true, 'aria-describedby': 'login-err' } : {});
   // رد الخادم على الإرسال كما هو: لا يرسل رمز البريد لمن جعل دخوله بمفتاح المرور وحده،
   // فلا تقول الواجهة «تم الإرسال» (تدقيق الجاهزية admin-core-7)
   const [info, setInfo] = useState('');
@@ -67,7 +70,7 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
     if (busy) return;
     setError('');
     const v = email.trim();
-    if (!validEmail(v)) return setError('يرجى إدخال بريد إلكتروني صحيح');
+    if (!validEmail(v)) return setError('يرجى إدخال بريد إلكتروني صحيح', 'loginEmail');
     setBusy('send');
     const d = await call('login-send', { email: v });
     setBusy('');
@@ -89,16 +92,16 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
     e?.preventDefault();
     if (busy) return;
     setError('');
-    if (!/^\d{6}$/.test(code.trim())) return setError('الرمز 6 أرقام');
-    if (needTotp && !/^\d{6}$/.test(totp.trim())) return setError('رمز التطبيق 6 أرقام');
+    if (!/^\d{6}$/.test(code.trim())) return setError('الرمز 6 أرقام', 'loginCode');
+    if (needTotp && !/^\d{6}$/.test(totp.trim())) return setError('رمز التطبيق 6 أرقام', 'loginTotp');
     setBusy('verify');
     const d = await call('login-verify', { email: email.trim(), code: code.trim(), ...(needTotp ? { totp: totp.trim() } : {}) });
     setBusy('');
     if (d.code === 'need_totp') { setNeedTotp(true); setInfo(d.message || ''); return undefined; }
     if (!d.success || !d.user || !d.token) {
       // بعد ظهور حقل التطبيق يبقى رمز البريد صالحًا في مدته، فيُمسح رمز التطبيق وحده
-      if (needTotp) { setTotp(''); totpRef.current?.focus(); } else { setCode(''); codeRef.current?.focus(); }
-      return setError(d.message || 'الرمز غير صحيح أو منتهي الصلاحية');
+      if (needTotp) setTotp(''); else setCode('');
+      return setError(d.message || 'الرمز غير صحيح أو منتهي الصلاحية', needTotp ? 'loginTotp' : 'loginCode');
     }
     onSignedIn(d.token, { ...d.user, email: d.user.email || email.trim() });
   };
@@ -166,7 +169,7 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
               <div className="form-group">
                 <label className="form-label" htmlFor="loginEmail">البريد الإلكتروني</label>
                 <EmailInput className="form-input" type="email" id="loginEmail" placeholder="your@email.com" autoComplete="email"
-                  value={email} onChange={(e) => setEmail(e.target.value)} autoFocus={!phoneUi} />
+                  value={email} onChange={(e) => { setEmail(e.target.value); setBad(''); }} autoFocus={!phoneUi} {...marks('loginEmail')} />
               </div>
               <button className="login-btn" type="submit" disabled={!!busy}>{busy === 'send' ? 'جارٍ إرسال الرمز...' : 'أرسل رمز الدخول'}</button>
               {!passkeyFirst && passkeySupported() && (
@@ -191,32 +194,28 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
                 <label className="form-label" htmlFor="loginCode">الرمز المكوّن من 6 أرقام</label>
                 <input ref={codeRef} className="form-input code-input" type="text" id="loginCode" placeholder="• • • • • •"
                   maxLength={6} inputMode="numeric" autoComplete="one-time-code" value={code}
-                  onChange={(e) => setCode(codeDigits(e.target.value))} />
+                  onChange={(e) => { setCode(codeDigits(e.target.value)); setBad(''); }} {...marks('loginCode')} />
               </div>
               {needTotp && (
                 <div className="form-group">
                   <label className="form-label" htmlFor="loginTotp">رمز تطبيق المصادقة</label>
                   <input ref={totpRef} className="form-input code-input" type="text" id="loginTotp" placeholder="• • • • • •"
                     maxLength={6} inputMode="numeric" autoComplete="one-time-code" value={totp}
-                    onChange={(e) => setTotp(codeDigits(e.target.value))} />
+                    onChange={(e) => { setTotp(codeDigits(e.target.value)); setBad(''); }} {...marks('loginTotp')} />
                 </div>
               )}
-              <div className="code-hint">
-                <span>الدخول:</span>
-                <span className="code-hint-badge otp">✉️ رمز البريد</span>
-                <span className="code-hint-badge totp"><Ico name="lock" /> ثم رمز التطبيق إن فعّلته</span>
-              </div>
               <button className="send-code-btn" type="button" onClick={resendCode} disabled={!!busy || wait > 0}>
-                {busy === 'resend' ? 'جارٍ الإرسال...' : wait > 0 ? `إعادة إرسال رمز البريد بعد ${wait} ثانية` : 'أعد إرسال رمز البريد ←'}
+                {busy === 'resend' ? 'جارٍ الإرسال...' : wait > 0 ? `إعادة إرسال رمز البريد بعد ${wait} ثانية` : 'أعد إرسال رمز البريد'}
               </button>
               <button className="login-btn" type="submit" disabled={!!busy} style={{ marginTop: 14 }}>{busy === 'verify' ? 'جارٍ التحقق...' : 'تأكيد الدخول'}</button>
               <Err msg={error} />
               <div style={{ textAlign: 'center', marginTop: 14, display: 'grid', gap: 8, justifyItems: 'center' }}>
-                <button type="button" className="btn-ghost-small" onClick={() => { setStep('email'); setCode(''); setTotp(''); setNeedTotp(false); setError(''); setInfo(''); }}>← تغيير البريد الإلكتروني</button>
+                <button type="button" className="btn-ghost-small" onClick={() => { setStep('email'); setCode(''); setTotp(''); setNeedTotp(false); setError(''); setInfo(''); }}>تغيير البريد الإلكتروني</button>
                 <button type="button" className="btn-ghost-small" disabled={!!busy} onClick={async () => {
                   setBusy('recover'); setError(''); setInfo('');
                   const r = await call('recovery-request', { email });
-                  setBusy(''); setError(r.message || '');
+                  setBusy('');
+                  if (r.success) setInfo(r.message || 'وصل طلب الاستعادة'); else setError(r.message || 'تعذّر إرسال طلب الاستعادة. حاول مرة أخرى.');
                 }}>فقدت مفتاح المرور أو تطبيق المصادقة؟</button>
               </div>
             </form>

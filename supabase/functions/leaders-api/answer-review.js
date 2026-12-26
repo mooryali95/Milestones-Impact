@@ -103,7 +103,7 @@ export function estimateTimes(ordered, startedAt = null, timing = TIMING_DEFAULT
 // المرجع: أدبيات الاستجابة المتعجلة (rapid guessing) وقلة الجهد (insufficient effort responding).
 export const EFFORT_MIN_TIMED = 10;       // أقل عدد أزمنة صالحة للحكم
 export const STRAIGHT_SHARE = 0.85;       // الخيار نفسه في هذه النسبة من عبارات الممارسة نمط واحد
-export const EFFORT_AR = { ok: 'جهد طبيعي', watch: 'يُراجع', low: 'جهد منخفض' };
+export const EFFORT_AR = { ok: 'جهد طبيعي', watch: 'يُراجع', low: 'أجاب باستعجال' };
 export function effortOf(items, timing = TIMING_DEFAULTS) {
   const t = { ...TIMING_DEFAULTS, ...(timing || {}) };
   const timed = (items || []).filter((x) => x.seconds != null);

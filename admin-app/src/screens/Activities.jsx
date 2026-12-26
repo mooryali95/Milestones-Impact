@@ -13,9 +13,9 @@ import { L, weekTime as when } from '../leaders.js';
 import Form from '../Form.jsx';
 import { Empty, LoadError, Spinner, useEscape, useUI } from '../ui.jsx';
 import { StagePage } from '../Stage.jsx';
-import { eventsOf, monthShift, readNote, undatedOf, waitingOf, weekDays, weekOf } from '../sessions-now.js';
-import { riyadhDay } from '../dates.js';
-import { AddSession, AllSessions, SessionsHead } from './SessionsStage.jsx';
+import { eventsOf, monthShift, readNote, undatedOf, viewOf, viewQuery, waitingOf, weekDays, weekOf } from '../sessions-now.js';
+import { riyadhDay, riyadhWhen } from '../dates.js';
+import { AddSession, AllSessions, MarkFailed, SessionsHead } from './SessionsStage.jsx';
 import { withRubricReason } from '../rubric-reason.js';
 import { attendanceButton } from '../attendance-button.js';
 import { readQuery, writeQuery } from '../route.js';
@@ -99,7 +99,7 @@ export function Attendance({ id, cohortId = null, canWrite, preselect, names, on
 export async function inviteSession(s, { confirm, toast }) {
   if (!(await confirm(s.invited_at ? `أُرسلت دعوة «${s.title_ar}» من قبل. إرسالها مرة أخرى لكل أعضاء الدفعة${s.expert_id ? ' ومدربها' : ''}؟` : `تُرسل دعوة «${s.title_ar}» بالبريد إلى كل أعضاء الدفعة${s.expert_id ? ' ومدربها' : ''}، ومعها ملف تقويم. متابعة؟`))) return false;
   const r = await L('admin.workshop-invite', { id: s.id, again: !!s.invited_at });
-  if (!r.success) { toast(r.message); return false; }
+  if (!r.success) { toast(r.message, 'error'); return false; }
   toast((r.failed ? `أُرسلت ${r.sent} دعوة، وتعذّرت ${r.failed}` : `أُرسلت الدعوة إلى ${r.sent} مشاركًا`) + queuedAr(r) + trainerAr(r));
   return true;
 }
@@ -135,6 +135,14 @@ function useSessionForm({ data, reload }) {
   return { edit, addSession, node };
 }
 
+// لا متطلب بعد: الجملة، وتحتها الفعل نفسه. وبلا برنامج لا رحلة يُضاف إليها، فالخطوة الأولى إنشاؤه
+function EmptyReq({ say, canWrite, programs, act }) {
+  return <>
+    <p className="la-muted">{say}</p>
+    {canWrite && ((programs || []).length ? act : <a className="la-link" href="#/leaders/programs">أنشئ برنامجًا</a>)}
+  </>;
+}
+
 function Workshops({ data, reload, canWrite }) {
   const formOn = sessionFormOn();
   // ‎?cohort=<الدفعة>‎ (من عمود الحضور في صف النتائج): جلسات تلك الدفعة وحدها، كما يحسبها العمود
@@ -168,7 +176,7 @@ function Workshops({ data, reload, canWrite }) {
     el.scrollIntoView({ block: 'center' });
     (el.querySelector('.ws-add') || el).focus?.({ preventScroll: true });
   }, []);
-  if (!groups.length) return <>{addBar}<p className="la-muted">لا متطلب حضور نشط بعد. أضفه بـ«+ متطلب حضور»، ثم أضف مواعيده هنا. {hiddenToggle}</p></>;
+  if (!groups.length) return <><EmptyReq say="لا متطلب حضور نشط بعد." canWrite={canWrite} programs={programs} act={addBar} />{hiddenToggle && <p>{hiddenToggle}</p>}</>;
   return (
     <>
       {cohortQ && <p className="la-muted ws-cohort-filter">جلسات دفعة «{cohortNameOf(data.cohorts || [], cohortQ)}» وحدها. <button className="la-link" onClick={() => setCohortQ('')}>أظهر كل الدفعات</button></p>}
@@ -230,33 +238,49 @@ function Workshops({ data, reload, canWrite }) {
 }
 
 // سطر جلسة فردية: صاحبها ومن معه، وموعدها، وحالها، وأفعالها
-function Person({ s, state = true, by = '', more = null, children }) {
+function Person({ s, marked, state = true, by = '', more = null, children }) {
   return (
     <li id={`cs-${s.id}`} tabIndex={-1}>
       <p className="stg-n">{s.participants?.full_name}{s.experts?.full_name && <small>مع {s.experts.full_name}</small>}{more}</p>
       <p>{when(s.starts_at)}{by && <small>أكّدها {by}</small>}</p>
       <p>{state && <span className={`la-chip ${COACH_ST[s.status][1]}`}>{COACH_ST[s.status][0]}</span>}</p>
       <div className="ses-acts">{children}</div>
+      <MarkFailed s={marked} />
     </li>
   );
 }
 
-// تأكيد جلسة فردية: واحد لعمود «تأكيد الحضور» ولتبويب الفردية
+// تأكيد جلسة فردية: واحد لعمود «تأكيد الحضور» ولتبويب الفردية. of(الجلسة): جارٍ إرسالها، أو سبب أنها لم تُسجَّل
 function useCoachMark(reload) {
   const { toast, prompt } = useUI();
-  return async (s, status) => {
+  const [states, setStates] = useState({});
+  // ما كُتب ثم فشل إرساله يعود في المحاولة التالية
+  const kept = useRef({});
+  const put = (id, x) => setStates((all) => ({ ...all, [id]: x }));
+  const mark = async (s, status) => {
+    if (states[s.id]?.busy) return;
     // ملاحظة الجلسة المحفوظة تبقى ما لم تُكتب غيرها
     let note = s.note || null;
-    if (status === 'no_show') { note = await prompt('ملاحظة (اختيارية)', s.note || ''); if (note === null) return; }
+    if (status === 'no_show') {
+      const who = [s.participants?.full_name, riyadhWhen(s.starts_at)].filter(Boolean).join('، ');
+      note = await prompt(`لم يحضر ${who}`, kept.current[s.id] ?? s.note ?? '', { lines: ['ملاحظة، اختيارية'], ok: 'سجّل الغياب' });
+      if (note === null) return;
+      kept.current[s.id] = note;
+    }
+    put(s.id, { busy: true });
     const r = await L('admin.coaching-mark', { id: s.id, status, note });
-    if (!r.success) return toast(r.message);
+    if (!r?.success) { put(s.id, { failed: r?.message || 'تعذّر الاتصال' }); return; }
+    delete kept.current[s.id];
     const said = markedAr(r, status);
     if (said) toast(said);
-    reload();
+    await reload();
+    put(s.id, null);
   };
+  return { mark, of: (s) => states[s.id] };
 }
 
-function Coaching({ data, reload, canWrite, manual = null, onManual, openId = '' }) {
+const PICK_PERSON = 'اختر المشارك';
+function Coaching({ data, reload, canWrite, marks, manual = null, onManual, openId = '' }) {
   const { toast, confirm } = useUI();
   // الجلسة التي جاء إليها «افتح»: تبقى في القائمة ولو كانت أقدم من آخر 15
   const [kept] = useState(openId);
@@ -266,7 +290,7 @@ function Coaching({ data, reload, canWrite, manual = null, onManual, openId = ''
   const [people, setPeople] = useState(null);
   const reqs = data.requirements.filter((r) => r.kind === 'coaching');
   const now = Date.now();
-  const mark = useCoachMark(reload);
+  const { mark, of } = marks;
   const cancel = async (s) => { if (await confirm(cancelAskAr(s), { ok: 'ألغِ الجلسة', danger: true })) mark(s, 'cancelled'); };
   const goalForm = (s) => setForm({
     title: 'الهدف والالتزام',
@@ -279,7 +303,7 @@ function Coaching({ data, reload, canWrite, manual = null, onManual, openId = ''
   });
   const avail = async (r, minutes) => {
     const res = await L('admin.coach-available', { requirement_id: r.id, minutes });
-    if (!res.success) toast(res.message); else { toast(minutes ? `متاح للاتصال الفوري ${minutes} دقيقة` : 'أُغلق الاتصال الفوري'); reload(); }
+    if (!res.success) toast(res.message, 'error'); else { toast(minutes ? `متاح للاتصال الفوري ${minutes} دقيقة` : 'أُغلق الاتصال الفوري'); reload(); }
   };
   const addManual = async (r) => {
     const [list, ex] = await Promise.all([people || L('admin.participants', { brief: true }).then((x) => x.participants || []), L('admin.experts')]);
@@ -289,7 +313,7 @@ function Coaching({ data, reload, canWrite, manual = null, onManual, openId = ''
     setForm({
       title: `جلسة يدوية: ${reqTitle(r)}`,
       fields: [
-        { name: 'participant_id', label: 'المشارك', type: 'select', options: Object.fromEntries(list.map((p) => [p.id, `${p.full_name} · ${p.email}`])) },
+        { name: 'participant_id', label: 'المشارك', type: 'select', empty: PICK_PERSON, required: PICK_PERSON, options: Object.fromEntries(list.map((p) => [p.id, `${p.full_name} · ${p.email}`])) },
         ...(coaches.length ? [{ name: 'expert_id', label: 'الموجّه', type: 'select', empty: 'أنا (بريد حسابي)', options: Object.fromEntries(coaches.map((e) => [e.id, e.full_name])) }] : []),
         { name: 'starts_at', label: 'الموعد', type: 'datetime' },
         { name: 'status', label: 'الحالة', type: 'select', options: { attended: `${COACH_STATUS_ADMIN.attended} (منعقدة)`, booked: `${COACH_STATUS_ADMIN.booked} (قادمة)` } },
@@ -306,7 +330,8 @@ function Coaching({ data, reload, canWrite, manual = null, onManual, openId = ''
     const r = manual && reqs.find((x) => x.id === manual);
     if (r) { onManual?.(); addManual(r); }
   }, [manual]);
-  const none = <p className="la-muted">لا متطلب من نوع «جلسات فردية بحجز». أضفه في أي مرحلة من «الرحلة والمتطلبات».</p>;
+  const none = <EmptyReq say="لا متطلب من نوع «جلسات فردية بحجز» بعد." canWrite={canWrite} programs={data.programs}
+    act={<a className="la-link" href="#/leaders/journey?mode=build">أضف متطلبًا في الرحلة</a>} />;
   if (!reqs.length) return (data.coaching_groups || []).length ? <><GroupSessions data={data} reload={reload} canWrite={canWrite} />{none}</> : none;
   return (
     <>
@@ -332,11 +357,11 @@ function Coaching({ data, reload, canWrite, manual = null, onManual, openId = ''
             {pending.length > 0 && <>
               <h4 className="la-phase">بانتظار تأكيدك ({pending.length})</h4>
               <ul className="ses-people">{pending.map((s) => (
-                <Person key={s.id} s={s}>
+                <Person key={s.id} s={s} marked={of(s)}>
                   {canWrite && <>
-                    <button className="la-link" onClick={() => mark(s, 'attended')}>حضر</button>
-                    <button className="la-link quiet" onClick={() => mark(s, 'no_show')}>لم يحضر</button>
-                    <button className="la-link quiet" onClick={() => mark(s, 'cancelled')}>أُلغيت</button>
+                    <button className="la-link" disabled={of(s)?.busy} onClick={() => mark(s, 'attended')}>حضر</button>
+                    <button className="la-link quiet" disabled={of(s)?.busy} onClick={() => mark(s, 'no_show')}>لم يحضر</button>
+                    <button className="la-link quiet" disabled={of(s)?.busy} onClick={() => mark(s, 'cancelled')}>أُلغيت</button>
                   </>}
                 </Person>
               ))}</ul>
@@ -344,19 +369,19 @@ function Coaching({ data, reload, canWrite, manual = null, onManual, openId = ''
             {upcoming.length > 0 && <>
               <h4 className="la-phase">القادمة ({upcoming.length})</h4>
               <ul className="ses-people">{upcoming.map((s) => (
-                <Person key={s.id} s={s} state={s.status !== 'booked'} more={outsideNoteAr(s) && <small className="la-chip warn">{outsideNoteAr(s)}</small>}>
+                <Person key={s.id} s={s} marked={of(s)} state={s.status !== 'booked'} more={outsideNoteAr(s) && <small className="la-chip warn">{outsideNoteAr(s)}</small>}>
                   {s.join_url && <a className="la-link" href={s.join_url} target="_blank" rel="noopener noreferrer">رابط الجلسة</a>}
-                  {canWrite && <button className="la-link quiet" onClick={() => cancel(s)}>ألغِ الجلسة</button>}
+                  {canWrite && <button className="la-link quiet" disabled={of(s)?.busy} onClick={() => cancel(s)}>ألغِ الجلسة</button>}
                 </Person>
               ))}</ul>
             </>}
             {done.length > 0 && <>
               <h4 className="la-phase">آخر الجلسات</h4>
               <ul className="ses-people">{done.map((s) => (
-                <Person key={s.id} s={s} by={s.confirmed_by} more={(s.goal || s.commitment) && <small data-testid="coaching-goal">{[s.goal && `الهدف: ${s.goal}`, s.commitment && `الالتزام: ${s.commitment}`].filter(Boolean).join('، ')}</small>}>
+                <Person key={s.id} s={s} marked={of(s)} by={s.confirmed_by} more={(s.goal || s.commitment) && <small data-testid="coaching-goal">{[s.goal && `الهدف: ${s.goal}`, s.commitment && `الالتزام: ${s.commitment}`].filter(Boolean).join('، ')}</small>}>
                   {/* المرحلة هـ: «الهدف» و«الالتزام» لجلسة منعقدة، سطر لكل منهما */}
                   {canWrite && s.status === 'attended' && <button className="la-link" onClick={() => goalForm(s)}>الهدف والالتزام</button>}
-                  {canWrite && <button className="la-link quiet" onClick={() => mark(s, 'booked')}>تراجع</button>}
+                  {canWrite && <button className="la-link quiet" disabled={of(s)?.busy} onClick={() => mark(s, 'booked')}>تراجع</button>}
                 </Person>
               ))}</ul>
             </>}
@@ -384,14 +409,15 @@ export default function Activities({ canWrite }) {
   const load = useCallback(async () => { setAgain(true); const r = await L('admin.activities'); setAgain(false); setData((d) => (r?.success || !d?.success ? r || { success: false } : d)); return r; }, []);
   useEffect(() => { load(); }, [load]);
   const { toast, confirm } = useUI();
-  const reload = useCallback(async () => { const r = await load(); if (r && !r.success) toast(r.message); }, [load, toast]);
+  const reload = useCallback(async () => { const r = await load(); if (r && !r.success) toast(r.message, 'error'); }, [load, toast]);
   const [, tick] = useState(0);
   const q = readQuery();
   const tab = subOf(q);
-  const go = (k, more = '') => { writeQuery([k === 'all' ? '' : `sub=${k}`, more].filter(Boolean).join('&')); tick((n) => n + 1); };
-  const [shift, setShift] = useState(0);
-  const [month, setMonth] = useState(null);
-  const [picked, setPicked] = useState(null);
+  // الأسبوع واليوم والشهر في الرابط، فيبقى المختار بعد التحديث ويُرسل كما هو
+  const now = Date.now();
+  const today = riyadhDay(now);
+  const { shift, day: picked, month } = viewOf(q, today);
+  const go = (k, view = { shift, day: picked, month }) => { writeQuery([k === 'all' ? '' : `sub=${k}`, viewQuery(view, today)].filter(Boolean).join('&')); tick((n) => n + 1); };
   const [adding, setAdding] = useState(false);
   const [manual, setManual] = useState(null);
   const [focus, setFocus] = useState('');
@@ -399,11 +425,9 @@ export default function Activities({ canWrite }) {
   const [att, setAtt] = useState(null);
   const [group, setGroup] = useState(null);
   const sideRef = useRef(null);
-  const mark = useCoachMark(reload);
+  const marks = useCoachMark(reload);
   const { edit, node: formNode } = useSessionForm({ data: data?.success ? data : {}, reload });
 
-  const now = Date.now();
-  const today = riyadhDay(now);
   const ok = !!data?.success;
   const events = useMemo(() => (ok ? eventsOf(data) : []), [data, ok]);
   const waiting = useMemo(() => (ok ? waitingOf(data) : []), [data, ok]);
@@ -418,13 +442,23 @@ export default function Activities({ canWrite }) {
     el.focus({ preventScroll: true });
     setFocus('');
   }, [focus, tab, data]);
-  const show = (fn) => { fn(); setAdding(false); go('all'); };
+  const show = (view) => { setAdding(false); go('all', view); };
+  // اللوحة تُفتح تحت الرأس، وقد تكون تحت حافة شاشة الهاتف: التركيز على عنوانها، والتمرير حين لا يظهر ما تحته
+  useEffect(() => {
+    const h = adding && document.getElementById('ses-add-h');
+    if (!h) return;
+    const top = h.getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight * 0.6) h.scrollIntoView({ block: 'center' });
+    h.focus({ preventScroll: true });
+  }, [adding]);
+  const onAdd = (e) => { if (adding) e.currentTarget.focus(); setAdding(!adding); };
   const reqOf = (s) => (data.requirements || []).find((r) => r.id === s.requirement_id) || {};
   const acts = {
     tab: (k) => go(k),
     qr: (e) => setQr(e.raw.id),
     sheet: (e) => (e.type === 'group' ? setGroup(e.raw) : setAtt(e.raw.id)),
-    mark,
+    mark: marks.mark,
+    markState: marks.of,
     edit: (e, field) => edit(reqOf(e.raw), e.raw, field),
     invite: async (e) => { if (await inviteSession(e.raw, { confirm, toast })) reload(); },
     open: (e) => { setFocus(e.type === 'workshop' ? `ws-s-${e.raw.id}` : e.type === 'group' ? `gs-${e.raw.id}` : `cs-${e.raw.id}`); go(e.type === 'workshop' ? 'workshops' : 'coaching'); },
@@ -439,9 +473,9 @@ export default function Activities({ canWrite }) {
   const bare = ok && canWrite && tab === 'all' && !events.length && !undatedOf(data);
   const head = (
     <SessionsHead busy={!data} failed={!!data && !ok} waiting={waiting} events={events} week={week} today={today} now={now} tab={tab} canWrite={canWrite}
-      counts={{ coaching: waiting.length }} bare={bare} onTab={(k) => go(k)} shift={shift} onShift={(n) => show(() => { setShift(n); setMonth(null); setPicked(null); })}
-      month={month} onMonth={(m) => show(() => { setMonth(m); setPicked(null); })} picked={picked} onPick={(d) => show(() => { setPicked(d); setMonth(null); })}
-      onFirst={onFirst} adding={adding} onAdd={() => setAdding((x) => !x)} />
+      counts={{ coaching: waiting.length }} bare={bare} onTab={(k) => go(k)} shift={shift} onShift={(n) => show({ shift: n })}
+      month={month} onMonth={(m) => show({ shift, month: m })} picked={picked} onPick={(d) => show({ shift, day: d })}
+      onFirst={onFirst} adding={adding} onAdd={onAdd} />
   );
   if (!data) return head;
   if (!ok) return <>{head}<StagePage><LoadError message={data.message} onRetry={again ? undefined : load} /></StagePage></>;
@@ -454,12 +488,12 @@ export default function Activities({ canWrite }) {
     <>
       {head}
       {tab === 'all' ? (
-        <AllSessions data={data} events={events} waiting={waiting} today={today} now={now} week={week} shift={shift} month={month} onMonthMove={(n) => setMonth((m) => monthShift(m, n))}
+        <AllSessions data={data} events={events} waiting={waiting} today={today} now={now} week={week} shift={shift} month={month} onMonthMove={(n) => go('all', { shift, month: monthShift(month, n) })}
           picked={picked} undated={undatedOf(data)} canWrite={canWrite} acts={acts} sideRef={sideRef} note={note} top={addPanel} />
       ) : (
         <StagePage className="ses-in">
           {addPanel}
-          {tab === 'workshops' ? <Workshops key={q} data={data} reload={reload} canWrite={canWrite} /> : <Coaching data={data} reload={reload} canWrite={canWrite} openId={focus} manual={manual} onManual={() => setManual(null)} />}
+          {tab === 'workshops' ? <Workshops key={q} data={data} reload={reload} canWrite={canWrite} /> : <Coaching data={data} reload={reload} canWrite={canWrite} marks={marks} openId={focus} manual={manual} onManual={() => setManual(null)} />}
           {how}
         </StagePage>
       )}

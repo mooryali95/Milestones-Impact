@@ -83,9 +83,11 @@
 .ses-people li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) var(--e-time) var(--c-acts); align-items: center; gap: 0 var(--s5); min-height: 58px; padding: var(--s1) 0; border-bottom: 1px solid var(--s-hair); }
 .ses-people li:last-child { border-bottom: 0; }
 .ses-people li p { min-width: 0; }
+.ses-people li > .act-err { grid-column: 1 / -1; }
 .ses-people small { display: block; color: var(--brand-muted); font-weight: 400; }
-.ses-in :is(.btn-sm, .la-link) { display: inline-flex; align-items: center; min-height: var(--s-tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; text-decoration: none; }
-.ses-in :is(.btn-sm, .la-link):hover:not(:disabled) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+/* أزرار النوافذ المفتوحة من هنا بشكلها: الفعل الرئيسي ممتلئ و«إلغاء» نص */
+.ses-in :is(.btn-sm, .la-link):not(:where(.mi-form *)) { display: inline-flex; align-items: center; min-height: var(--s-tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; text-decoration: none; }
+.ses-in :is(.btn-sm, .la-link):not(:where(.mi-form *)):hover:not(:disabled) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
 .ses-in .la-link.quiet { color: var(--brand-muted); font-weight: 400; }
 .ses-in .la-link[aria-disabled="true"] { color: var(--brand-muted); font-weight: 400; }
 .ses-in .gs-card-acts { gap: 0 var(--s5); }

@@ -24,6 +24,7 @@ import { publishLine, versionState } from '../program-state.js';
 import { date as fmtDate } from '../dates.js';
 import { keepSpot, saveQueue, takeSpot } from '../review-queue.js';
 import { navigate, readQuery, writeQuery } from '../route.js';
+import { useLeaveGuard } from '../leave-guard.js';
 import JourneyTimeline from '../../../shared/ui/JourneyTimeline.jsx';
 // أيقونات أنواع النشاط من مجموعة تطبيق leaders نفسها: shared/ui/Ico.jsx
 import Ico, { ACTIVITY_KIND_ICO } from '../../../shared/ui/Ico.jsx';
@@ -60,7 +61,7 @@ function RowMove({ catalog, entity, id, name, reload, canWrite, keysRef }) {
     const ids = reorderIds(catalog[entity], entity, id, dir);
     if (!ids) return null;
     const r = await L('admin.reorder', { entity, ids, program_id: catalog.program_id });
-    if (!r.success) { toast(r.message); return null; }
+    if (!r.success) { toast(r.message, 'error'); return null; }
     saveQueue(ids, name, { scope: 'method' });
     keepSpot(typeof window === 'undefined' ? 0 : window.scrollY, id, SPOT_SCOPE);
     spotDir = dir;
@@ -380,13 +381,13 @@ export function Journey({ catalog, reload, canWrite, onProgram, onPatch }) {
     const j = i + dir;
     if (j < 0 || j >= list.length) return;
     const res = await moveReqTo(r, r.stage_key, j + 1);
-    if (!res.success && res.message) toast(res.message);
+    if (!res.success && res.message) toast(res.message, 'error');
   };
   const moveStage = async (s, dir) => {
     const ids = reorderIds(stagesIn, 'journey_stages', s.key, dir);
     if (!ids) return;
     const r = await L('admin.reorder', { entity: 'journey_stages', ids, program_id: pid });
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
     setSaid(`«${s.title_ar}» صارت في الموضع ${ids.indexOf(s.key) + 1} من ${ids.length}`);
     keepSpot(typeof window === 'undefined' ? 0 : window.scrollY, s.key, SPOT_SCOPE);
     reload();
@@ -398,7 +399,7 @@ export function Journey({ catalog, reload, canWrite, onProgram, onPatch }) {
   // الإخفاء بدل الحذف: active=false عبر admin.save، فيبقى تقدم المشاركين والنسخ المحفوظة
   const toggle = async (entity, base, on, name) => {
     const r = await save(entity, base)({ active: on });
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
     setSaid(on ? `أُظهر ${name}` : `أُخفي ${name}، ويبقى تقدم المشاركين محفوظًا`);
     reload();
   };
@@ -516,9 +517,20 @@ export function Assessment({ catalog, reload, canWrite }) {
   const [edit, editor] = useEditor(reload);
   useSpot(catalog);
   const insts = [...catalog.instruments].sort((a, b) => (a.kind + b.version).localeCompare(b.kind + a.version));
-  const [instId, setInstId] = useState(() => (insts.find((i) => i.active && i.kind === 'baseline') || insts[0])?.id);
-  const [dim, setDim] = useState('milestone');
-  const [quality, setQuality] = useState(false);
+  // الأداة والإطار و«جودة الأسئلة» في العنوان، فالتحديث والرجوع والرابط المنسوخ تعود إلى المكان نفسه
+  const [asked] = useState(() => new URLSearchParams(readQuery()));
+  const first = insts.find((i) => i.active && i.kind === 'baseline') || insts[0];
+  const [instId, setInstId] = useState(() => (insts.find((i) => i.key === asked.get('tool')) || first)?.id);
+  const [dim, setDim] = useState(() => (DIMS.includes(asked.get('dim')) ? asked.get('dim') : 'milestone'));
+  const [quality, setQuality] = useState(() => asked.get('view') === 'quality');
+  useEffect(() => {
+    const q = new URLSearchParams();
+    const tool = insts.find((i) => String(i.id) === String(instId));
+    if (tool && tool !== first) q.set('tool', tool.key);
+    if (dim !== 'milestone') q.set('dim', dim);
+    if (quality) q.set('view', 'quality');
+    writeQuery(q.toString());
+  }, [instId, dim, quality]); // eslint-disable-line
   const inst = insts.find((i) => i.id === instId) || insts[0];
   if (!inst) return <p className="la-muted">لا أدوات قياس.</p>;
   const locked = catalog.locked_instruments.includes(inst.id);
@@ -556,7 +568,7 @@ export function Assessment({ catalog, reload, canWrite }) {
                     {canWrite && <button className="la-link" onClick={() => edit({
                       title: `سؤال ${q.code}`, fields: Q_SAFE, values: q,
                       onSave: save('questions', { id: q.id }), onDelete: null,
-                    })}>تحرير</button>}
+                    })}>التلميح</button>}
                   </span>
                 </div>
                 <div className="la-qopts">{(q.options || []).map((o, i) => <span key={i} className={Number(o.score) > 0 ? 'good' : ''}>{o.label} <b>{o.score}</b></span>)}</div>
@@ -572,24 +584,33 @@ export function Assessment({ catalog, reload, canWrite }) {
 
 // ══ معيار التسكين وحاسبته ══
 function PlacementModel({ model, running, reload, canWrite }) {
-  const { toast, prompt } = useUI();
+  const { toast, prompt, confirm } = useUI();
   const [m, setM] = useState(() => ({ ...MODEL_DEFAULT, ...model }));
+  // المحفوظ للمقارنة: يتقدم مع الحفظ الناجح، فلا يُسأل من غادر قبل وصول الكتالوج الجديد
+  const [kept, setKept] = useState(m);
+  const dirty = Object.keys(MODEL_DEFAULT).some((k) => String(m[k]) !== String(kept[k]));
+  useLeaveGuard(dirty, confirm, 'في معيار التسكين');
+  const [bad, setBad] = useState('');
+  const advanced = useRef(null);
   const [p, setP] = useState({ knowledge: 75, skill: 25, behavior: 69 });
   const [out, setOut] = useState(null);
-  const f = (k, label, hint) => (
+  // error: خطأ الحد يبقى تحت خانته حتى يتغير أحد الحدين
+  const f = (k, label, hint, error = '', ref = null) => (<>
     <label className="la-mf">
       <span>{label}</span>
-      <input type="number" min="0" max="100" step="1" value={m[k]} disabled={!canWrite} onChange={(e) => setM({ ...m, [k]: e.target.value === '' ? '' : Number(e.target.value) })} />
+      <input ref={ref} type="number" min="0" max="100" step="1" value={m[k]} disabled={!canWrite} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? `pm-err-${k}` : undefined}
+        onChange={(e) => { if (k === 'min_advanced' || k === 'min_intermediate') setBad(''); setM({ ...m, [k]: e.target.value === '' ? '' : Number(e.target.value) }); }} />
       <small>{hint}</small>
     </label>
-  );
+    {error && <p className="act-err" id={`pm-err-${k}`} role="alert">{error}</p>}
+  </>);
   const store = async () => {
-    if (+m.min_advanced <= +m.min_intermediate) return toast('حد الاحترافي يجب أن يكون أعلى من حد المتوسط');
+    if (+m.min_advanced <= +m.min_intermediate) { setBad('حد الاحترافي يجب أن يكون أعلى من حد المتوسط'); advanced.current?.focus(); return; }
     const row = { id: 1, ...Object.fromEntries(Object.keys(MODEL_DEFAULT).map((k) => [k, Number(m[k])])) };
     const r = await withRunningReason((extra) => L('admin.save', { entity: 'placement_model', row, ...extra }), prompt);
     if (r.cancelled) return;
-    toast(r.success ? 'حُفظ معيار التسكين. يسري على القياسات القادمة ويظهر مقترحه لكل مشارك' : r.message);
-    if (r.success) reload();
+    toast(r.success ? 'حُفظ معيار التسكين. يسري على القياسات القادمة ويظهر مقترحه لكل مشارك' : r.message, !r.success && 'error');
+    if (r.success) { setKept(m); reload(); }
   };
   const calc = () => setOut(evaluate(p, m) || 'bad');
   return (
@@ -599,10 +620,10 @@ function PlacementModel({ model, running, reload, canWrite }) {
       <><p className="la-muted">المستوى بالمؤشر المركّب، بشرط حد أدنى لكل جانب.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>لكل إطار مؤشر مركّب من 100 = متوسط موزون لجوانبه الثلاثة. يُمنح المستوى بالمؤشر، بشرط ألا يقل أي جانب عن حد أدنى، فلا تُخفي قوة جانب فجوة في آخر. والحالة الحدّية تظهر لك لتحسمها بحكمك. يسري التعديل على القياسات القادمة، ويظهر مقترحه فورًا في صفحة كل مشارك.</p></details></>
       <div className="la-model-grid">
         <div><h4>1. أوزان الجوانب</h4>{f('w_skill', 'المواقف', 'الأصدق تنبؤًا بالأداء')}{f('w_knowledge', 'المعرفة', 'الفهم والمفاهيم')}{f('w_behavior', 'الممارسة', 'تقدير ذاتي يميل للتضخم')}</div>
-        <div><h4>2. حدود المستويات</h4>{f('min_intermediate', 'المؤشر للمتوسط من 100', 'الحد الأدنى')}{f('min_advanced', 'المؤشر للاحترافي من 100', 'الحد الأدنى')}{f('borderline', 'هامش الحالة الحدّية', 'نقاط تحت الحد')}</div>
+        <div><h4>2. حدود المستويات</h4>{f('min_intermediate', 'المؤشر للمتوسط من 100', 'الحد الأدنى')}{f('min_advanced', 'المؤشر للاحترافي من 100', 'الحد الأدنى', bad, advanced)}{f('borderline', 'هامش الحالة الحدّية', 'نقاط تحت الحد')}</div>
         <div><h4>3. الحد الأدنى للمعرفة والمواقف</h4>{f('floor_intermediate', 'للمتوسط', 'فوق نسبة التخمين 25%')}{f('floor_advanced', 'للاحترافي', 'الممارسة الذاتية ليست بوابة، وتُعلَّم إن قلّت')}</div>
       </div>
-      {canWrite && <button className="btn-sm primary" onClick={store}>حفظ المعيار</button>}
+      {canWrite && <div className="la-row"><button className="btn-sm primary" disabled={!dirty} onClick={store}>حفظ المعيار</button>{dirty && <small className="la-muted">تعديلات لم تُحفظ</small>}</div>}
       <div className="la-calc">
         <h4>جرّب المعيار</h4>
         <div className="la-row">
@@ -614,7 +635,7 @@ function PlacementModel({ model, running, reload, canWrite }) {
         <div className="la-muted" role="status">
           {!out ? 'أدخل نسبًا واضغط احسب. القيم الافتراضية مثال من مشارك حقيقي.'
             : out === 'bad' ? 'أدخل نسبًا صحيحة'
-              : <>المؤشر المركّب <b>{out.composite}</b> · أضعف اختبار {out.low ?? '·'}% ·{(out.flags || []).map((f) => <span key={f.key}> <span className="la-chip warn">{f.reason_ar}</span></span>)} · المستوى: <span className={`la-lvl ${out.level}`}>{LVL[out.level]}</span></>}
+              : <>المؤشر المركّب <b>{out.composite}</b> · أضعف اختبار {out.low ?? '·'}%{out.flags?.length > 0 && ' ·'}{(out.flags || []).map((f) => <span key={f.key}> <span className="la-chip warn">{f.reason_ar}</span></span>)} · المستوى: <span className={`la-lvl ${out.level}`}>{LVL[out.level]}</span></>}
         </div>
       </div>
     </section>

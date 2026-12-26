@@ -155,7 +155,7 @@ test('الإعدادات: الملف والجلسات والمستخدمون، �
   await page.getByRole('alertdialog').getByRole('button', { name: 'إلغاء' }).click();
   expect(calls.some((c) => c.action === 'sessions-revoke-others')).toBe(false);
   await dlg.getByRole('button', { name: 'إنهاء الجلسات الأخرى' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أنهِ الجلسات' }).click();
   await expect(page.locator('.toast[role=status]')).toContainText('أُنهيت الجلسات');   // رسالة الإشعار نفسها: مكتب اليوم خلف النافذة فيه سطور حال أخرى
   await page.keyboard.press('Escape');
   await expect(dlg).toBeHidden();

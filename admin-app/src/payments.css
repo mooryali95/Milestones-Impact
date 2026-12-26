@@ -75,7 +75,7 @@
 .pay-set .la-check input { width: 20px; height: 20px; flex: none; margin: var(--y1) 0 0; accent-color: var(--brand-graphite); }
 .pay-set .pay-notify { gap: 0; margin: var(--y3) 0 var(--y4); }
 .pay-set .pay-notify label { display: flex; align-items: flex-start; gap: var(--y3); padding: var(--y3) 0; border-bottom: 1px solid var(--s-hair); }
-.pay-set .stg-do { margin-top: var(--y6); }
+.pay-set .pay-save { display: flex; flex-wrap: wrap; align-items: center; gap: var(--y3) var(--y5); margin-top: var(--y6); }
 .pay-set .stg-side .pay-health { gap: 0; }
 .pay-set .stg-side .pay-health li { grid-template-columns: var(--y5) minmax(0, 1fr); gap: 0 var(--y3); padding: var(--y3) 0; border-bottom: 1px solid var(--s-hair); }
 .pay-set .stg-side .pay-health small { grid-column: 2; overflow-wrap: anywhere; }

@@ -4,7 +4,7 @@
 // قسم هادئ تحت «ينتظرني» في الشاشة نفسها: من عنده البند، ومنذ متى، ومتى يصل الإدارة. لا يدخل عددًا ولا عدّاد تبويب ولا
 // تأخرًا (inbox-ladder.js على الخادم يقسم بـ ownerOf). والفتح هو فتح بنود «ينتظرني» نفسه، فتقرر الإدارة فيه متى شاءت.
 import React, { useEffect, useRef, useState } from 'react';
-import { INBOX_LADDER_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
+import { INBOX_LADDER_AR as T, QUEUE_KIND_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ageAr, INBOX_KINDS } from '../../../supabase/functions/leaders-api/inbox.js';
 import { daysToAdmin, ELSEWHERE_MAX } from '../../../supabase/functions/leaders-api/inbox-ladder.js';
 
@@ -29,14 +29,14 @@ export default function InboxElsewhere({ box, onOpen, open = false }) {
       <p className="la-muted small">{T.hint} {['reviewer', 'supervisor'].filter((o) => box.by_owner?.[o]).map((o) => T.by[o](box.by_owner[o])).join('، ')}.</p>
       {all && kinds.length > 1 && (
         <div className="la-pills" role="group" aria-label={T.kinds}>
-          {kinds.map((k) => <button key={k} type="button" className={`la-pill${picked === k ? ' on' : ''}`} aria-pressed={picked === k} onClick={() => setKind(picked === k ? '' : k)}>{INBOX_KINDS[k].label} <b>{counts[k]}</b></button>)}
+          {kinds.map((k) => <button key={k} type="button" className={`la-pill${picked === k ? ' on' : ''}`} aria-pressed={picked === k} onClick={() => setKind(picked === k ? '' : k)}>{QUEUE_KIND_AR[k] || INBOX_KINDS[k].label} <b>{counts[k]}</b></button>)}
         </div>
       )}
       <ul className="inbox-list">
         {shown.map((i) => (
           <li key={`${i.kind}-${i.id}`}>
             <button type="button" className="la-link" onClick={() => onOpen(i)}>{i.title || i.kind_ar}</button>
-            <span className="la-chip">{INBOX_KINDS[i.kind]?.label || i.kind_ar}</span>
+            <span className="la-chip" title={i.kind_ar || undefined}>{QUEUE_KIND_AR[i.kind] || INBOX_KINDS[i.kind]?.label || i.kind_ar}</span>
             <small className="la-muted">{[i.holder_ar, i.overdue ? T.overdue : '', T.reaches(daysToAdmin(i.reaches_at))].filter(Boolean).join(' · ')}</small>
             <small className="inbox-age">{ageAr(i.days)}</small>
           </li>

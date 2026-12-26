@@ -352,7 +352,7 @@ export function primaryStateAr(x) {
   return DOC_STATE_AR[st] || '';
 }
 // أعمدة جدول المبادرات بالمفردات الموحدة
-export const JOURNEY_COL_AR = Object.freeze({ reviewer: 'المراجع المكلَّف', decided: 'آخر قرار', score: 'الدرجة', next: 'الخطوة التالية', nextDays: 'الخطوة التالية (يوم)' });
+export const JOURNEY_COL_AR = Object.freeze({ reviewer: 'المراجع', decided: 'آخر قرار', score: 'الدرجة', next: 'الخطوة التالية', nextDays: 'الخطوة التالية (يوم)' });
 /** «82 من 100» @param {unknown} score */
 export const scoreOfAr = (score) => (score == null || score === '' ? '' : `${score} من 100`);
 /** «عند المراجع» للخطوة التالية (الخلية والتصدير) @param {string} who */
@@ -365,7 +365,7 @@ export const JOURNEY_VOCAB_HELP_AR = Object.freeze({
   items: [
     'الحالة: حالة رئيسية واحدة تسمّي مجالها («البطاقة معتمدة، والوثيقة لم تبدأ»، «الوثيقة بانتظار المراجع»، «الوثيقة معتمدة»).',
     'الشارات الصغيرة بجوارها ثانوية، ويسبق كلًّا منها مجالها: «المتابعة: …»، «الراعي: …»، «الإشعار: لم يصل».',
-    'المراجع المكلَّف: من تصله الوثيقة ليقرر. آخر قرار: من قرر وصفته وتاريخه.',
+    'المراجع: من تصله الوثيقة ليقرر. آخر قرار: من قرر وصفته وتاريخه.',
     'الدرجة من 100، والخطوة التالية: عند من الوثيقة ومنذ متى.',
     'جاهزية التقديم تهم قبل القرار وحده، ثم تظهر «·».',
   ],
@@ -1971,7 +1971,6 @@ export const ADMIN_NAV_AR = Object.freeze({
   ops: 'التشغيل',
   platforms: 'المنصات الأخرى',
   analytics: 'التحليل العام',
-  analyticsMoved: 'التحليل العام (الأرقام والتوزيع والمسارات والقمع) صار قسمًا مستقلًا في «كل الأقسام».',
   analyticsOpen: 'افتح التحليل العام',
 });
 
@@ -1982,7 +1981,8 @@ export const PROGRESS_TABLE_AR = Object.freeze({
   cohort: 'الدفعة',
   pickCohort: 'اختر دفعة لعرض تقدم أعضائها',
   empty: 'لا أعضاء في هذه الدفعة',
-  noMatch: 'لا صفوف تطابق هذه التصفية',
+  noMatch: 'لا أحد بهذه التصفية',
+  uncounted: 'لم يُحسب بعد',
   more: 'اعرض المزيد',
   export: 'تصدير',
   exporting: 'جارٍ التصدير',
@@ -2052,7 +2052,7 @@ export const METRICS_GLOSSARY_AR = Object.freeze({
 export const SCORECARD_AR = Object.freeze({
   title: 'نتائج الدفعات',
   aria: 'نتائج الدفعات، صف لكل دفعة',
-  cols: Object.freeze({ cohort: 'الدفعة', stage: 'المرحلة', completion: 'في موعدهم', initiatives: 'المبادرات', impact: 'فرق الأثر (قبلي وبعدي)', rater: 'تقدير المقيّمين (360)', attendance: 'الحضور', stuck: 'المتعثرون' }),
+  cols: Object.freeze({ cohort: 'الدفعة', stage: 'المرحلة', completion: 'في موعدهم', initiatives: 'المبادرات', impact: 'فرق الأثر (قبلي وبعدي)', rater: 'تقدير المقيّمين (360)', attendance: 'الحضور', stuck: 'المتوقفون' }),
   defs: Object.freeze({
     stage: 'المرحلة التي يقف فيها أكثر أعضاء الدفعة الآن، من خط «أين توقفوا» نفسه.',
     completion: 'نسبة من لم يتأخر عن المراحل المستحقة حتى اليوم، من آخر لقطة يومية للدفعة.',
@@ -2067,7 +2067,7 @@ export const SCORECARD_AR = Object.freeze({
   noSnap: 'لا لقطة بعد', inMap: 'في خريطة الرحلة',
   of: (a, b) => `${a} من ${b}`,
   initiatives: (sub, ok) => `${sub} مقدَّمة · ${ok} معتمدة`,
-  points: (d) => `${d > 0 ? '+' : ''}${d} نقطة`,
+  points: (d) => `${d > 0 ? '+' : ''}${d} ${COORD_COHORTS_AR.pointUnit(d)}`,
   n: (n) => `من ${n}`,
   empty: 'لا دفعات جارية بعد.',
   failed: 'تعذّرت قراءة نتائج الدفعات',
@@ -2088,19 +2088,26 @@ export const STUCK_NEXT_AR = Object.freeze({
 });
 export const STUCK_OWNER_AR = Object.freeze({ participant: ROLE_AR.participant, admin: ROLE_AR.admin, expert: ROLE_AR.expert });
 export const STUCK_AR = Object.freeze({
-  title: 'قائمة التعثر',
+  title: 'المتوقفون',
   cols: Object.freeze({ who: 'المشارك', cohort: 'الدفعة', reason: 'السبب', since: 'منذ', owner: 'عليه الخطوة', next: 'الخطوة التالية' }),
   stage: 'السبب',
   allStages: 'كل الأسباب',
   cohort: 'الدفعة',
   allCohorts: 'كل الدفعات',
   pick: (name) => `اختر ${name}`,
-  pickAll: 'اختر كل من يُذكَّر',
+  pickAll: (n) => `حدد من يُذكَّر (${n})`,
+  /** مكان المربع حين لا يُذكَّر صاحب الصف: عند من خطوته */
+  heldBy: Object.freeze({ admin: 'عند الإدارة', expert: 'عند الخبير' }),
   remind: (n) => (n ? `ذكّر المحددين (${n})` : 'ذكّر المحددين'),
   remindStage: 'ذكّر كل أصحاب هذا السبب',
   sent: (n, k) => `أُرسل ${n}${k ? `، وتُخطّي ${k} (ذُكّروا مؤخرًا أو لا تذكير يناسبهم)` : ''}.`,
   onlyParticipant: 'التذكير لما عليه المشارك وحده؛ ما على الإدارة يُقرَّر مما ينتظرك في الرئيسية، وما على الخبير من طابوره.',
-  empty: 'لا متعثرين الآن.',
+  empty: 'لا أحد متوقف الآن.',
+  /** لا نتيجة مع تصفية: يُسمّى ما صُفّي به */
+  emptyFor: (cohort, reason) => (cohort && reason ? 'لا أحد توقف لهذا السبب في هذه الدفعة.' : cohort ? 'لا أحد توقف في هذه الدفعة.' : 'لا أحد توقف لهذا السبب.'),
+  showAll: 'اعرض الكل',
+  reviewApproval: 'راجع قبوله',
+  sendFailed: 'لم يُرسل التذكير',
   more: (n) => `و${n} آخرون`,
   days: (d) => (d == null ? 'غير معروف' : d === 0 ? 'اليوم' : d === 1 ? 'يوم' : d === 2 ? 'يومان' : d <= 10 ? `${d} أيام` : `${d} يومًا`),
 });
@@ -2319,7 +2326,7 @@ export const LOCAL_MOMENT_AR = Object.freeze({ riyadh: 'بتوقيت الريا�
 // وصف القائمة التي فُتح منها ملف المشارك في شريط التنقل (المرحلة 4 من ملف الرحلة الموحد، admin-app/src/review-queue.js openFromList)
 export const PERSON_QUEUE_AR = Object.freeze({
   progress: 'جدول التقدم',
-  stuck: (cohort) => (cohort ? `المتعثرون · ${cohort}` : 'المتعثرون'),
+  stuck: (cohort) => (cohort ? `المتوقفون · ${cohort}` : 'المتوقفون'),
   pending: 'بانتظار الاعتماد',
   requests: 'طلبات الخبراء',
   track: (name) => (name ? `مسار ${name}` : 'أعضاء المسار'),

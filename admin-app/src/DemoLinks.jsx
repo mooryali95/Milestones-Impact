@@ -46,17 +46,17 @@ export function DemoLinks({ state, load, cohort = null }) {
     setBusy(true);
     const r = await L('admin.demo-link-create', { label, days, ...(cohort ? { cohort_id: cohort.id } : {}) });
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) return toast(r.message, 'error');
     setFresh({ label: r.link.label, url: r.url });
     setLabel('');
     load();
   };
   const revoke = async (l) => {
-    if (!(await confirm(`إلغاء رابط «${l.label}»؟ يتوقف الرابط الآن، وتنتهي تجربة من يستعمله.`, { danger: true }))) return;
+    if (!(await confirm(`إلغاء رابط «${l.label}»؟ يتوقف الرابط الآن، وتنتهي تجربة من يستعمله.`, { danger: true, ok: 'ألغِ الرابط' }))) return;
     setBusy(true);
     const r = await L('admin.demo-link-revoke', { id: l.id });
     setBusy(false);
-    toast(r.success ? 'أُلغي الرابط' : r.message);
+    toast(r.success ? 'أُلغي الرابط' : r.message, !r.success && 'error');
     load();
   };
   return (

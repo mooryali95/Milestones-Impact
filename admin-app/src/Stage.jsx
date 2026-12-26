@@ -2,9 +2,10 @@
 // رأس الصفحة في لوحة الإدارة: مشهد داكن بجملة واحدة أو رقم واحد، وفعل ذهبي واحد، وتبويبات بأعدادها
 // ════════════════════════════════════════════════════════════════
 // تصميم اعتمده المالك في 2026-12-24. العنوان المسموع h1 يبقى في PageHeader (التركيز وعنوان المستند) ويُخفى بصريًا
-// (‎.stg-body في stage.css)، فاسم الصفحة هنا للعين وحدها.
+// (‎.stg-body في stage.css)، فاسم الصفحة هنا للعين وحدها. وفي ملف سجل مفتوح جملته اسم السجل، فهي العنوان الأول (useRecordName).
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from './nav-icons.jsx';
+import { useRecordName } from './PageHeader.jsx';
 
 const Facets = () => (
   <svg className="stg-fx" viewBox="0 0 1204 420" preserveAspectRatio="xMinYMin slice" aria-hidden="true">
@@ -13,7 +14,8 @@ const Facets = () => (
 );
 
 // روابط الرأس الهادئة: سطر على العريض، وعلى الهاتف خلف «المزيد» فلا تزاحم الجملة
-function Links({ children }) {
+// closeOnPick: روابطها تغيّر ما تحتها لا تفتح نافذة، فتُغلق القائمة بعد الاختيار ليُرى أثره
+function Links({ children, closeOnPick = false }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const id = useId();
@@ -25,10 +27,15 @@ function Links({ children }) {
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc); };
   }, [open]);
+  const pick = (e) => {
+    if (!open || !closeOnPick || !e.target.closest('button, a')) return;
+    setOpen(false);
+    box.current?.querySelector('.stg-more')?.focus();
+  };
   return (
     <div className="stg-links" ref={box}>
       <button type="button" className="stg-more" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} aria-label="المزيد"><Icon name="dots" /></button>
-      <div id={id} className={`stg-links-in${open ? ' open' : ''}`}>{children}</div>
+      <div id={id} className={`stg-links-in${open ? ' open' : ''}`} onClick={pick}>{children}</div>
     </div>
   );
 }
@@ -75,25 +82,27 @@ export function StageTabs({ tabs, on, onTab, label, aria }) {
 }
 
 /**
- * @param {{ title: string, back?: { label: string, onClick: () => void }, links?: any, num?: any, unit?: string, say?: any, sub?: any,
+ * @param {{ title: string, back?: { label: string, onClick: () => void }, links?: any, linksClose?: boolean, num?: any, unit?: string, say?: any, sub?: any,
  *   nav?: any, more?: any, aria?: string, act?: any, act2?: any, fig?: any, low?: boolean, plain?: boolean, tabs?: any[], on?: string, onTab?: Function, tabsLabel?: string, busy?: boolean }} p
  * nav: ما يحل محل زر الرجوع (تنقل في طابور)، وmore: سطر تحت الوصف، وaria: بادئة معرّفات اللوحات (StageTabs).
  * headRef: مرجع العنوان لمن ينقل التركيز إليه (التنقل بين السجلات).
  * num وunit: الرقم الكبير واسمه، وsay: جملة بدله. low: مشهد قصير فعله بجوار جملته. plain: بلا خطوط الأوجه
  */
-export function Stage({ title, back, nav, more, aria, links, num, unit, say, sub, act, act2, fig, low, plain, tabs, on, onTab, tabsLabel, busy, headRef, id = 'stg-h', className = '' }) {
+export function Stage({ title, back, nav, more, aria, links, linksClose, num, unit, say, sub, act, act2, fig, low, plain, tabs, on, onTab, tabsLabel, busy, headRef, id = 'stg-h', className = '' }) {
+  // اسم السجل: جملة مشهد له رجوع، بعد وصول بياناته. والرقم أو عنصر مركب ليس اسمًا
+  const level = useRecordName((back || nav) && !busy && num == null && typeof say === 'string' ? say : null) ? 1 : undefined;
   return (
     <section className={`stg${low ? ' is-low' : ''}${tabs ? ' has-tabs' : ''}${className ? ` ${className}` : ''}`} aria-labelledby={id} aria-busy={busy || undefined}>
       {!plain && <Facets />}
       <div className="stg-in">
         <div className="stg-top">
           {nav || (back ? <button type="button" className="stg-back" onClick={back.onClick}><Icon name="back" />{back.label}</button> : <p className="stg-name" aria-hidden="true">{title}</p>)}
-          {links && <Links>{links}</Links>}
+          {links && <Links closeOnPick={linksClose}>{links}</Links>}
         </div>
         <div className={`stg-hero${fig ? ' has-fig' : ''}`}>
           <div className="stg-say">
             <div>
-              {num != null ? <h2 id={id} className="stg-num"><bdi dir="ltr">{num}</bdi> <span>{unit}</span></h2> : <h2 id={id} ref={headRef} tabIndex={headRef ? -1 : undefined} className="stg-line" role={busy ? 'status' : undefined}>{say}</h2>}
+              {num != null ? <h2 id={id} className="stg-num"><bdi dir="ltr">{num}</bdi> <span>{unit}</span></h2> : <h2 id={id} ref={headRef} aria-level={level} tabIndex={headRef ? -1 : undefined} className="stg-line" role={busy ? 'status' : undefined}>{say}</h2>}
               {sub && <p className="stg-sub">{sub}</p>}
               {more}
             </div>

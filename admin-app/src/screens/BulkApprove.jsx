@@ -8,7 +8,7 @@
 import React, { useEffect, useState } from 'react';
 import { L, LVL, isSuperAdminUser } from '../leaders.js';
 import { session } from '../api.js';
-import { Spinner, useEscape } from '../ui.jsx';
+import { ActionError, LoadError, Spinner, useEscape } from '../ui.jsx';
 import { DIM_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { OVERRIDE_REASON_MIN } from '../../../supabase/functions/leaders-api/logic.js';
 import { etaAr } from '../../../supabase/functions/leaders-api/mail-center.js';
@@ -26,6 +26,9 @@ export function mailLine(mail, read = true) {
   return `سيصل ${total} بريدًا: ${mail.now} الآن، والباقي ${mail.queued} ينتظر في صندوق «لم يُرسل» لامتلاء حصة الإشعارات، ويخرج آليًّا${ahead}${when}، آخره ${etaAr(mail.clear_at)}. ${app}`;
 }
 
+/** خلاصة التنفيذ نصًا: من اعتُمد، ومن تعذّر، ومن بقي للمراجعة من ملفه */
+export const resultAr = (ok, bad, held) => `${[ok ? `اعتُمد ${ok}` : 'لم يُعتمد أحد', bad && `تعذّر ${bad}`, held && `بقي ${held} للمراجعة`].filter(Boolean).join('. ')}.`;
+
 const DIMS = ['milestone', 'impact', 'leadership'];
 const levelsLine = (lv) => DIMS.map((d) => `${DIM_AR[d]}: ${LVL[lv?.[d]] || '·'}`).join(' · ');
 const changesLine = (ch) => ch.map((c) => `${DIM_AR[c.dim]}: ${LVL[c.from]} ← ${LVL[c.to]}`).join(' · ');
@@ -39,6 +42,9 @@ export default function BulkApprove({ ids, onClose, onPerson }) {
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
+  // لم يصل التنفيذ: المعاينة والتحديد باقيان، والزر نفسه يعيد المحاولة
+  const [fail, setFail] = useState('');
+  const [tries, setTries] = useState(0);
   useEscape(() => !busy && onClose(!!done), true);
 
   const chosen = Object.fromEntries(Object.entries(levels).filter(([, l]) => l));
@@ -46,18 +52,22 @@ export default function BulkApprove({ ids, onClose, onPerson }) {
   // المعاينة تُعاد كلما تغيّر الوضع أو المستوى المفروض (لا التعليل: لا يغيّر من يُعتمد)
   const key = JSON.stringify([mode, chosen]);
   useEffect(() => {
-    setPreview(null);
+    setPreview(null); setFail('');
     const [m, lv] = JSON.parse(key);
     if (m === 'set' && !Object.keys(lv).length) return;
-    L('admin.approve-bulk', { participant_ids: ids, dry_run: true, ...(m === 'set' ? { mode: 'set', levels: lv } : {}) }).then(setPreview);
-  }, [ids, key]);
+    L('admin.approve-bulk', { participant_ids: ids, dry_run: true, ...(m === 'set' ? { mode: 'set', levels: lv } : {}) }).then(setPreview, () => setPreview({ success: false }));
+  }, [ids, key, tries]);
 
   const reasonShort = preview?.needs_reason && reason.trim().length < OVERRIDE_REASON_MIN;
+  const left = done ? done.results.filter((x) => !x.ok) : [];
+  // المحاولة التالية لمن لم يُعتمد وحده، ونتيجتها تُضم إلى ما قبلها
   const run = async () => {
     setBusy(true);
-    const r = await L('admin.approve-bulk', body);
+    const r = await L('admin.approve-bulk', left.length ? { ...body, participant_ids: left.map((x) => x.id) } : body).catch(() => null);
     setBusy(false);
-    setDone(r);
+    if (!r?.success) { setFail(r?.message || 'تعذّر الاتصال بالخادم'); return; }
+    setFail('');
+    setDone(done ? { ...r, results: [...done.results.filter((x) => x.ok), ...r.results], held: [...done.held, ...(r.held || [])], sample: [...(done.sample || []), ...(r.sample || [])] } : { ...r, held: r.held || [] });
   };
   const open = (id) => { onClose(!!done); onPerson(id); };
   const held = done?.held || preview?.held || [];
@@ -112,7 +122,7 @@ export default function BulkApprove({ ids, onClose, onPerson }) {
           )}
 
           {mode === 'set' && !Object.keys(chosen).length && !done ? <p className="la-muted">اختر مستوى لبُعد واحد على الأقل لتظهر المعاينة.</p>
-            : !preview ? <Spinner /> : !preview.success ? <p className="la-err" role="alert">{preview.message}</p> : !done ? (
+            : !preview ? <Spinner /> : !preview.success ? <LoadError message={preview.message} onRetry={() => setTries((n) => n + 1)} /> : !done ? (
             <>
               <div className="ba-sum">
                 <span className="la-chip ok">سيُعتمد {preview.ready.length}</span>
@@ -134,22 +144,17 @@ export default function BulkApprove({ ids, onClose, onPerson }) {
               )}
             </>
           ) : (
-            <div className="ba-sum">
-              <span className="la-chip ok">اعتُمد {done.success ? done.results.filter((x) => x.ok).length : 0}</span>
-              {done.success && done.results.some((x) => !x.ok) && <span className="la-chip bad">تعذّر {done.results.filter((x) => !x.ok).length}</span>}
-              <span className={`la-chip ${held.length ? 'warn' : ''}`}>استُبقي {held.length}</span>
-              {!done.success && <p className="la-err" role="alert">{done.message}</p>}
-            </div>
+            <p className="ba-sum" role="status">{resultAr(done.results.length - left.length, left.length, held.length)}</p>
           )}
-          {done?.success && done.sample?.length > 0 && (
+          {done?.sample?.length > 0 && (
             <div className="ba-sample">
               <h4>عيّنة للتحقق ({done.sample.length})</h4>
               <p className="la-muted">اختيرت عشوائيًا مما اعتُمد آليًا (10%). راجع ملفاتها: إن وجدت فيها خطأ فالقاعدة نفسها تحتاج ضبطًا، لا هؤلاء وحدهم.</p>
               <ul className="ba-list">{done.sample.map((x) => <li key={x.id}><button type="button" className="la-link" onClick={() => open(x.id)}><b>{x.full_name}</b></button></li>)}</ul>
             </div>
           )}
-          {done?.success && done.results.some((x) => !x.ok) && (
-            <ul className="ba-list">{done.results.filter((x) => !x.ok).map((x) => <li key={x.id} className="bad"><button type="button" className="la-link" onClick={() => open(x.id)}><b>{x.full_name}</b></button><small>{x.error}</small></li>)}</ul>
+          {left.length > 0 && (
+            <ul className="ba-list">{left.map((x) => <li key={x.id} className="bad"><button type="button" className="la-link" onClick={() => open(x.id)}><b>{x.full_name}</b></button><small>{x.error}</small></li>)}</ul>
           )}
           {done && heldBlock}
 
@@ -159,12 +164,14 @@ export default function BulkApprove({ ids, onClose, onPerson }) {
         </div>
 
         <div className="la-row between ba-foot">
+          <ActionError lead={left.length ? 'لم يُعتمد من بقي' : 'لم يُعتمد أحد'} message={fail} />
           <button className="btn-sm ghost" onClick={() => onClose(!!done)} disabled={busy}>{done ? 'إغلاق' : 'إلغاء'}</button>
           {!done && preview?.success && (
             <button className="btn-sm primary" onClick={run} disabled={busy || !preview.ready.length || reasonShort} title={reasonShort ? 'اكتب التعليل أولًا' : undefined}>
-              {busy ? 'يُعتمد…' : `اعتمد ${preview.ready.length}`}
+              {busy ? 'يُعتمد…' : fail ? 'حاول مرة أخرى' : `اعتمد ${preview.ready.length}`}
             </button>
           )}
+          {left.length > 0 && <button className="btn-sm primary" onClick={run} disabled={busy}>{busy ? 'يُعتمد…' : 'حاول مرة أخرى'}</button>}
         </div>
       </div>
     </div>

@@ -479,7 +479,7 @@ function ImpactDialog({ r, busy, canSave, lock, onSave, onClose, opts, setOpts }
 
 /** @param {{ c: any, canWrite?: boolean, on?: Record<string, any>, onSaved?: () => void }} props
  *  on: أزرار ملف الدفعة نفسها (edit وjourney)، فلا مدخل ثانٍ لأي إعداد. onSaved: بعد حفظ الخطة أو التراجع (تحديث قائمة الدفعات) */
-export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = () => {}, src }) {
+export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = () => {}, src, onDirty }) {
   const { toast, confirm, prompt } = useUI();
   const [d, setD] = useState(null);
   const [retry, setRetry] = useState(0);
@@ -533,6 +533,10 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
   const defShown = useMemo(() => (d?.def && wsList ? { ...d.def, sessions: wsList } : d?.def), [d, wsList]);
   const cohort = useMemo(() => planCohort(c, cp), [c, cp]);
   const draft = useMemo(() => (d?.def ? planDraft({ def: d.def, cohort, edit }) : null), [d, cohort, edit]);
+  // مسودة فيها تعديل: صفحة الدفعة تسأل قبل أن تُغادر، وتنسى بعد الحفظ أو الإلغاء أو إغلاق التبويب
+  const unsaved = !!(edit && draft?.edits);
+  useEffect(() => { onDirty?.(unsaved); }, [unsaved, onDirty]);
+  useEffect(() => () => onDirty?.(false), [onDirty]);
   // المعاينة الحية: الخط والبطاقات من المسودة نفسها، فيُرى أثر كل نقرة قبل الحفظ
   const shown = draft ? draft.cohort : cohort;
   const jm = map?.success ? map.journey_map : null;
@@ -764,7 +768,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
     setBusy(true);
     const pv = await L('admin.days-generate', { ...body, preview: true });
     setBusy(false);
-    if (!pv?.success) { toast(pv?.message || 'تعذّرت المعاينة'); return; }
+    if (!pv?.success) { toast(pv?.message || 'تعذّرت المعاينة', 'error'); return; }
     if (!(pv.days || []).some((x) => x.op !== 'keep')) { toast('هذه الأيام لا تُنقل آليًا: بدأت، أو فيها حضور، أو لا مجموعة لها، أو لا تتسع لها المدة. عدّلها من بطاقاتها'); return; }
     if (!(await confirm(`سيحدث: ${pv.summary}.`, { ok: 'احفظ', lines: ['ما بدأ أو فيه حضور يبقى كما هو، ولا يُحذف يوم أبدًا. لا يُرسل بريد.'] }))) return;
     let extra = {};
@@ -776,7 +780,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
     setBusy(true);
     const r = await L('admin.days-generate', { ...body, ...extra });
     setBusy(false);
-    toast(r?.success ? `حُفظت الأيام: ${r.summary}` : r?.message || 'تعذّر حفظ الأيام');
+    toast(r?.success ? `حُفظت الأيام: ${r.summary}` : r?.message || 'تعذّر حفظ الأيام', !r?.success && 'error');
     if (r?.success) setWsRetry((n) => n + 1);
   };
   const dayAct = {
@@ -803,14 +807,14 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
     cancel: async (r) => {
       const row = { ...dayRow(r), active: false, id: r.id };
       const pv = await L('admin.workshop-save', { row, preview: true });
-      if (!pv.success) { toast(pv.message || 'تعذّرت معاينة الإلغاء، فلم يُلغَ شيء'); return; }
+      if (!pv.success) { toast(pv.message || 'تعذّرت معاينة الإلغاء، فلم يُلغَ شيء', 'error'); return; }
       // خادم أقدم من اللوحة لحظة النشر لا يعيد المعاينة: لا بريد منه، فيُقال ذلك
       const ask = leaveAsk(pv.leave || { kind: 'cancel', notify: null, skipped: null }, r.title);
       const all = r.general ? '\nوهو جلسة عامة، فيُلغى لكل دفعات البرنامج.' : '';
       const yes = await confirm(`${ask.text}${all}`, { danger: true, ok: ask.ok, lines: ask.lines, check: ask.check || null });
       if (!yes) return;
       const res = await L('admin.workshop-save', { row, ...(ask.check && yes.checked === false ? { notify_cancel: false } : {}) });
-      if (!res.success) toast(res.message); else savedDay('أُلغي اليوم')(res);
+      if (!res.success) toast(res.message, 'error'); else savedDay('أُلغي اليوم')(res);
     },
     // الإعادة: يوم أُعلن ثم أُلغي يسأل قبلها هل يُدعى أعضاؤه من جديد (بالعدد)، وغيره يعود بنقرته كما كان
     restore: async (r) => {
@@ -818,7 +822,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
       let again = false;
       if (r.raw.invited_at) {
         const pv = await L('admin.workshop-save', { row, preview: true });
-        if (!pv.success) { toast(pv.message || 'تعذّرت معاينة الإعادة، فلم يتغير شيء'); return; }
+        if (!pv.success) { toast(pv.message || 'تعذّرت معاينة الإعادة، فلم يتغير شيء', 'error'); return; }
         const ask = leaveAsk(pv.leave, r.title);
         if (ask) {
           const yes = await confirm(ask.text, { ok: ask.ok, lines: ask.lines, check: ask.check });
@@ -827,7 +831,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
         }
       }
       const res = await L('admin.workshop-save', { row, ...(again ? { reinvite: true } : {}) });
-      if (!res.success) toast(res.message); else savedDay('أُعيد اليوم ويظهر للمشاركين')(res);
+      if (!res.success) toast(res.message, 'error'); else savedDay('أُعيد اليوم ويظهر للمشاركين')(res);
     },
     invite: async (r) => { if (await inviteSession(r.raw, { confirm, toast })) setWsRetry((n) => n + 1); },
     qr: (r) => setQr(r.id),
@@ -884,7 +888,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
     setBusy(true);
     const r = await L('admin.cohort-plan', { cohort_id: c.id, op: 'undo', ...(cohort.updated_at ? { base_updated_at: cohort.updated_at } : {}) });
     setBusy(false);
-    if (!r.success) { toast(r.message); return; }
+    if (!r.success) { toast(r.message, 'error'); return; }
     setSavedNote(false);
     applySaved(r, 'تراجعت الخطة إلى ما كانت عليه قبل آخر حفظ');
   };

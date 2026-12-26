@@ -18,6 +18,7 @@ import {
 import Md from '../Md.jsx';
 import ExportButton from '../ExportButton.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
+import { pathOf, readQuery, writeQuery } from '../route.js';
 import { applyFilters, sortRows } from '../filters.js';
 import { Empty, Move, moveKeys, NoMatch, Spinner, StatusChip, useBackClose, useBeforeUnload, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { ScreenHead } from '../PageHeader.jsx';
@@ -40,7 +41,7 @@ function RowMove({ rows, entity, id, kind, name, index, total, reload, canWrite,
     const ids = reorderIds(rows, entity, id, dir);
     if (!ids) return null;
     const r = await L('admin.reorder', { entity, ids });
-    if (!r.success) { toast(r.message); return null; }
+    if (!r.success) { toast(r.message, 'error'); return null; }
     saveQueue(ids, `${kind} ${name}`, { scope: 'handbook' });
     keepSpot(typeof window === 'undefined' ? 0 : window.scrollY, id, SPOT_SCOPE);
     spotDir = dir;
@@ -503,7 +504,7 @@ export function Submission({ id, canWrite, onClose }) {
   const close = useGuardedClose(!!x && (rating !== (x.rating || 0) || feedback !== (x.feedback_ar || '') || String(bonus) !== String(x.bonus || 0)), () => onClose(), { back: false }); // الرجوع يتولاه إطار Studio
   useEffect(() => {
     L('admin.submission', { id }).then((r) => {
-      if (!r.success) { toast(r.message); return onClose(); }
+      if (!r.success) { toast(r.message, 'error'); return onClose(); }
       setX(r.submission); setRating(r.submission.rating || 0); setKeep(false); setFeedback(r.submission.feedback_ar || ''); setBonus(r.submission.bonus || 0);
     });
   }, [id]); // eslint-disable-line
@@ -768,9 +769,17 @@ const REVIEW_SORTS = {
   who: (x) => x.participants?.full_name, model: (x) => x.learning_models?.title_ar, at: (x) => x.submitted_at,
   status: (x) => SUB_ST[x.status]?.[0] || x.status, rating: (x) => x.rating,
 };
+// التبويب المفتوح في الرابط (?tab=)، والأبواب افتراضه بلا سؤال. ورابط بمرشحات التقييم وحدها يفتح تبويبه
+const viewOfQuery = () => {
+  const q = new URLSearchParams(readQuery());
+  if (HB_VIEWS.some(([k]) => k === q.get('tab'))) return q.get('tab');
+  return ['q', 'status', 'model', 'sort'].some((k) => q.has(k)) ? 'reviews' : 'chapters';
+};
+const writeView = (k) => { const q = new URLSearchParams(readQuery()); if (k === 'chapters') q.delete('tab'); else q.set('tab', k); writeQuery(q.toString()); };
 // الأعمال كلها مرة واحدة والفلترة في المتصفح (شريط الفلترة الموحد)، وتبدأ بما ينتظر التقييم
 function Reviews({ catalog, canWrite, model, onSaved }) {
   const [f, setF, clearF, replaceF] = useFilters(['q', 'status', 'model', 'sort'], model ? { status: 'submitted', model } : {}, { scope: 'reviews', defaults: { status: 'submitted' } });
+  useEffect(() => { writeView('reviews'); }, [f]);   // المرشحات تكتب سؤال الرابط كله، فيعود معها اسم التبويب
   const [r, setR] = useState(null);
   const [sub, setSub] = useState(null);
   const load = () => { setR(null); L('admin.submissions', {}).then(setR); };
@@ -823,7 +832,7 @@ function ReadingList({ items, noAdvisor, canWrite, open, onDone }) {
     setBusy(g.id);
     const res = await L('admin.review-bulk', { participant_id: g.id });
     setBusy('');
-    if (!res.success) return toast(res.message);
+    if (!res.success) return toast(res.message, 'error');
     toast(`عُلّم ${countAr(res.marked || 0, 'نموذج واحد', 'نموذجان', 'نماذج', 'نموذجًا')} مقروءًا`);
     onDone();
   };
@@ -846,7 +855,10 @@ function ReadingList({ items, noAdvisor, canWrite, open, onDone }) {
 }
 
 export default function Handbook({ catalog, reload, canWrite }) {
-  const [view, setView] = useState('chapters');
+  const [view, setView] = useState(viewOfQuery);
+  useEffect(() => { writeView(view); }, [view]);
+  const home = useRef(pathOf());
+  useEffect(() => { const on = () => { if (pathOf() === home.current) setView(viewOfQuery()); }; addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   const [editing, setEditing] = useState(null);
   const [subModel, setSubModel] = useState('');
   const mods = catalog.handbook_modules || [];

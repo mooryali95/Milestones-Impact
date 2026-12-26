@@ -102,9 +102,9 @@ test('بنك المحتوى: وسم المادة لمن هي ومعاينة مس
   await form.getByLabel('العنوان').fill('دليل القائد الميداني');
   await form.getByLabel('الرابط (https)').fill('https://example.com/guide');
   await form.getByLabel('أو لمستوى واحد فقط').selectOption('beginner');
-  await form.getByLabel('استبعاد مسارات (اختياري)').fill('M1I1L1');
+  await form.getByRole('group', { name: 'استبعاد مسارات (اختياري)' }).getByRole('checkbox', { name: /M1I1L1/ }).check();
   await form.getByRole('button', { name: 'حفظ' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.save')?.row).toMatchObject({
-    kind: 'link', title_ar: 'دليل القائد الميداني', dimension: 'leadership', only_level: 'beginner', exclude_tracks: 'M1I1L1',
+    kind: 'link', title_ar: 'دليل القائد الميداني', dimension: 'leadership', only_level: 'beginner', exclude_tracks: ['M1I1L1'],
   });
 });

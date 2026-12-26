@@ -90,7 +90,7 @@ function AddViewer({ orgId, onDone, onCancel }) {
     setBusy(true);
     const r = await L('admin.coordinator-save', { organization_id: orgId, new: true, ...v, expires_at: v.expires_at || null });
     setBusy(false);
-    toast(r.success ? (r.invited ? 'أُضيف مسؤول الجهة وأُرسلت دعوته' : 'أُضيف مسؤول الجهة') : r.message);
+    toast(r.success ? (r.invited ? 'أُضيف مسؤول الجهة وأُرسلت دعوته' : 'أُضيف مسؤول الجهة') : r.message, !r.success && 'error');
     if (r.success) onDone(r.coordinator.id);
   };
   return (
@@ -121,7 +121,7 @@ export default function CoordinatorPanel({ org, canWrite, onEdit }) {
 
   const act = async (action, body, ok) => {
     const r = await L(action, { organization_id: org.id, id: d?.coordinator?.id, ...body });
-    toast(r.success ? ok : r.message);
+    toast(r.success ? ok : r.message, !r.success && 'error');
     if (r.success) load();
   };
   const head = (n) => (
@@ -176,7 +176,7 @@ export default function CoordinatorPanel({ org, canWrite, onEdit }) {
               {c.id === list[0]?.id && <button className="stg-act" onClick={onEdit} title="أول مسؤول هو جهة التواصل في بطاقة الجهة">تعديل البيانات</button>}
               {c.id !== list[0]?.id && <button className="stg-act" onClick={async () => { if (await confirm(`حذف مسؤول الجهة ${c.full_name || c.email}؟ تُنهى جلساته فورًا.`, { danger: true, ok: 'حذف' })) { await act('admin.coordinator-remove', {}, 'حُذف مسؤول الجهة'); setPick(null); } }}>حذف مسؤول الجهة</button>}
               {c.status !== 'suspended' && <button className="stg-act" onClick={() => act('admin.coordinator-invite', {}, 'أُرسلت الدعوة')}>إعادة إرسال الدعوة</button>}
-              {live.length > 0 && <button className="stg-act" onClick={async () => { if (await confirm(`إنهاء ${live.length} جلسة مفتوحة لمسؤول الجهة؟ سيحتاج للدخول من جديد.`, { danger: true })) act('admin.coordinator-revoke', {}, 'أُنهيت الجلسات'); }}>إنهاء الجلسات</button>}
+              {live.length > 0 && <button className="stg-act" onClick={async () => { if (await confirm(`إنهاء ${live.length} جلسة مفتوحة لمسؤول الجهة؟ سيحتاج للدخول من جديد.`, { danger: true, ok: 'أنهِ الجلسات' })) act('admin.coordinator-revoke', {}, 'أُنهيت الجلسات'); }}>إنهاء الجلسات</button>}
               {c.status === 'suspended'
                 ? <button className="stg-act" onClick={() => act('admin.coordinator-status', { suspended: false }, 'أُعيد تفعيل الحساب')}>إعادة التفعيل</button>
                 : <button className="stg-act og-stop" onClick={async () => { if (await confirm('إيقاف حساب مسؤول الجهة؟ تُنهى جلساته فورًا ويتوقف ملخصه الأسبوعي.', { danger: true, ok: 'إيقاف' })) act('admin.coordinator-status', { suspended: true }, 'أُوقف الحساب'); }}>إيقاف الحساب</button>}

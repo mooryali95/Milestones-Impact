@@ -21,7 +21,7 @@ async function open(page) {
   await page.reload();
   await expect(page.locator('.ctx-bar')).toBeVisible();
 }
-const screen = (page) => page.locator('#screen-dashboard > .ctx-bar + *');
+const screen = (page) => page.locator('#screen-dashboard > .adm-main > :first-child');
 
 test('تبديل السياق: تلاشٍ وحده بلا تحويل', async ({ page }) => {
   await open(page);

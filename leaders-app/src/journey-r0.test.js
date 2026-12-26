@@ -163,7 +163,7 @@ describe('R0: خريطة الرحلة في ملف الدفعة', () => {
     expect(c).toContain("cohort: def.cohort, program, list: true, activity: true,");
     expect(read('supabase/functions/leaders-api/programs.ts')).toContain('export async function cohortMemberIds(cohortId: string)');
     // منذ R1 الخريطة في تبويب «الرحلة» بملف الدفعة (CohortJourney.jsx)، والتبويب في CohortPage
-    expect(read('admin-app/src/screens/CohortPage.jsx')).toContain('<CohortJourney c={c} canWrite={canWrite} on={on} onSaved={on.reload} src={jm} />');
+    expect(read('admin-app/src/screens/CohortPage.jsx')).toContain('<CohortJourney c={c} canWrite={canWrite} on={on} onSaved={on.reload} src={jm} onDirty={planDirty} />');
     const ui = read('admin-app/src/screens/CohortJourney.jsx');
     // قراءة الخريطة واحدة في ملف الدفعة (useCohortMap)، يأخذها التبويب جاهزة
     const page = read('admin-app/src/screens/CohortPage.jsx');
