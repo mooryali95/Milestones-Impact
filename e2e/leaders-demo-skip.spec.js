@@ -340,7 +340,7 @@ for (const width of [390, 1440]) {
     await page.reload();
     // الحساب التجريبي في «بيئة التجربة» المطوية في «الإعداد › صحة المنصة» (تصور تبويبات الإدارة 2026-11-24)
     await page.locator('#ph-demo > summary').click();
-    const card = page.locator('.la-demo');
+    const card = page.locator('.hx-demo');
     await expect(card).toContainText('الحساب التجريبي');
     await expect(card).toContainText('«تخطَّ هذه المرحلة» و«افتح كل المراحل»');
     await expect(card).not.toContainText('حساب العرض');
