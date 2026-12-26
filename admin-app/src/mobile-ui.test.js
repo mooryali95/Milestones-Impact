@@ -65,6 +65,9 @@ describe('علم طبقة الهاتف', () => {
     const el = { a: {}, setAttribute(k, v) { this.a[k] = v; }, removeAttribute(k) { delete this.a[k]; } };
     applyMobileUi(true, el); expect(el.a['data-mobile-ui']).toBe('on');
     applyMobileUi(false, el); expect(el.a['data-mobile-ui']).toBeUndefined();
+    // الحاسوب والعلم مشغّل: بلا السمة، فقواعده المكتوبة :not([data-mobile-ui="on"]) تبقى عاملة
+    applyMobileUi(true, el, { matches: false }); expect(el.a['data-mobile-ui']).toBeUndefined();
+    applyMobileUi(true, el, { matches: true }); expect(el.a['data-mobile-ui']).toBe('on');
   });
   it('سلوك الطبقة في JSX يعمل بالعلم وعرض الهاتف معًا، وبغيرهما الشجرة القديمة', () => {
     const doc = (on) => ({ documentElement: { getAttribute: (k) => (k === 'data-mobile-ui' && on ? 'on' : null) } });

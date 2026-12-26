@@ -25,9 +25,13 @@ export function writeMobileUi(user, on, store = globalThis.localStorage) {
 // العلم الفعلي: علم الحساب بعد الدخول، وتلميح الجهاز قبله (شاشة الدخول)
 export const mobileUiFor = (user, store = globalThis.localStorage) => (user ? readMobileUi(user, store) : readMobileUiDevice(store));
 
-export function applyMobileUi(on, root = globalThis.document?.documentElement) {
+// السمة على <html> تعني أن الطبقة عاملة الآن: علم الحساب وشاشة هاتف معًا. فقواعد الحاسوب المكتوبة :not([data-mobile-ui="on"])
+// (تمرير الجداول العريضة وثبات أعمدتها) تبقى له بعد أن صار العلم مشغّلًا لكل الحسابات
+export const PHONE_MQ = '(max-width: 640px), (max-device-width: 640px)';
+const phoneMedia = (win = globalThis.window) => win?.matchMedia?.(PHONE_MQ) || null;
+export function applyMobileUi(on, root = globalThis.document?.documentElement, mq = phoneMedia()) {
   if (!root) return;
-  if (on) root.setAttribute(MOBILE_UI_ATTR, 'on'); else root.removeAttribute(MOBILE_UI_ATTR);
+  if (on && (!mq || mq.matches)) root.setAttribute(MOBILE_UI_ATTR, 'on'); else root.removeAttribute(MOBILE_UI_ATTR);
 }
 
 const listeners = new Set();
@@ -37,7 +41,13 @@ export function useMobileUi(user) {
   // السمة توضع مع أول رسم لا بعده، فتقرأ الشاشات الأولى (الدخول وتركيزه التلقائي) العلم الصحيح من البداية
   const [on, setOn] = useState(() => { const v = mobileUiFor(user); applyMobileUi(v); return v; });
   useEffect(() => { setOn(mobileUiFor(user)); }, [!!user, user?.email]);
-  useEffect(() => { applyMobileUi(on); }, [on]);
+  useEffect(() => {
+    const upd = () => applyMobileUi(on);
+    upd();
+    const mq = phoneMedia();
+    mq?.addEventListener?.('change', upd);
+    return () => mq?.removeEventListener?.('change', upd);
+  }, [on]);
   useEffect(() => { const f = (v) => setOn(v); listeners.add(f); return () => listeners.delete(f); }, []);
   const toggle = useCallback((next) => {
     const v = writeMobileUi(user, next);
@@ -49,7 +59,6 @@ export function useMobileUi(user) {
 // سلوك طبقة الهاتف في JSX (ترتيب الأقسام، وأزرار الطي، وزر «تحرير» الظاهر): يعمل حين يكون العلم مشغّلًا وعرض الشاشة عرض هاتف معًا،
 // كقواعد mobile-ui.css تمامًا، فالحاسوب ومن أطفأ العلم يرون الشجرة نفسها التي كانت قبل الطبقة
 // والشرط الثاني لشاشة الهاتف الفعلية حين يعرض المتصفح الصفحة بعرض أكبر (تصغير أو «طلب موقع سطح المكتب»)
-export const PHONE_MQ = '(max-width: 640px), (max-device-width: 640px)';
 export function phoneUiNow(doc = globalThis.document, win = globalThis.window) {
   try { return doc?.documentElement?.getAttribute(MOBILE_UI_ATTR) === 'on' && !!win?.matchMedia?.(PHONE_MQ)?.matches; } catch { return false; }
 }
