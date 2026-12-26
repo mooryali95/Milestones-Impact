@@ -588,7 +588,7 @@ export function SponsorRequests({ canWrite, onPerson, onChange, onRead, startOrg
   return (
     <section className="la-card">
       <div className="la-row between"><p className="la-muted small">لا يرى المشارك قائمة الجهات: الاقتراحات أدناه لك وحدك، مرتبة بقرب الاسم ونطاق بريده.</p>
-        <span className="la-row">
+        <span className="la-row pay-org">
           <select aria-label="الجهة" value={org} onChange={(e) => setOrg(e.target.value)}>
             <option value="">كل الجهات</option>
             {d.orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
@@ -600,22 +600,22 @@ export function SponsorRequests({ canWrite, onPerson, onChange, onRead, startOrg
       <SponsorBulk rows={chosen} orgName={nameOf(heldOrg)} onClear={() => setPicked([])}
         onDone={(r) => { setPicked(r.failed.map((f) => f.id)); setOpen(null); load(); onChange?.(); window.dispatchEvent(new Event('leaders:sponsor-decided')); }} />
       {list.length ? (
-        <TableWrap><table className="la-table">
+        <TableWrap><table className="la-table la-cards pay-reqs">
           <thead><tr>{pickable && <th><span className="sr-only">تحديد</span></th>}<th>المشارك</th><th>الجهة كما كتبها</th><th>أقرب الجهات المسجلة</th><th>الحالة</th><th /></tr></thead>
           <tbody>{list.map((x) => (
             <tr key={x.id}>
               {pickable && <td>{canPick(x) && <input type="checkbox" aria-label={`حدد ${x.participants?.full_name || ''}`} checked={ids.includes(x.id)} disabled={!sameOrg(ids, x, list)}
                 title={sameOrg(ids, x, list) ? undefined : 'القرار الواحد لجهة واحدة'} onChange={() => setPicked(togglePick(ids, x, list))} />}</td>}
-              <td><button className="la-link" onClick={() => onPerson?.(x.participant_id)}>{x.participants?.full_name}</button><br /><small className="la-muted" dir="ltr">{x.participants?.email}</small></td>
-              <td><b>{x.typed_name}</b>{x.contact_email && <><br /><small className="la-muted" dir="ltr">مسؤول الجهة: {x.contact_email}</small></>}<br /><small className="la-muted">{when(x.created_at)}</small></td>
-              <td>{x.kind === 'seats' || x.kind === 'contract' ? <span className="la-chip warn">{x.status === 'pending' ? (heldWhy(x)?.chip || '') : x.kind === 'seats' ? 'اكتملت مقاعد العقد' : 'خارج مدة العقد'}</span> : x.status === 'pending' ? (
-                <select value={pick[x.id] || x.suggestions[0]?.id || ''} disabled={!canWrite} onChange={(e) => setPick({ ...pick, [x.id]: e.target.value })}>
+              <td><span><button className="la-link" onClick={() => onPerson?.(x.participant_id)}>{x.participants?.full_name}</button><br /><small className="la-muted" dir="ltr">{x.participants?.email}</small></span></td>
+              <td data-label="كتب"><span><b>{x.typed_name}</b>{x.contact_email && <><br /><small className="la-muted">مسؤول الجهة: <bdi>{x.contact_email}</bdi></small></>}<br /><small className="la-muted">{when(x.created_at)}</small></span></td>
+              <td data-label={x.status === 'pending' ? 'الجهة' : 'السبب'}>{x.kind === 'seats' || x.kind === 'contract' ? <span className="la-chip warn">{x.status === 'pending' ? (heldWhy(x)?.chip || '') : x.kind === 'seats' ? 'اكتملت مقاعد العقد' : 'خارج مدة العقد'}</span> : x.status === 'pending' ? (
+                <select aria-label={`الجهة التي يُربط بها ${x.participants?.full_name || ''}`} value={pick[x.id] || x.suggestions[0]?.id || ''} disabled={!canWrite} onChange={(e) => setPick({ ...pick, [x.id]: e.target.value })}>
                   <option value="">اختر جهة…</option>
                   {x.suggestions.length > 0 && <optgroup label="الأقرب">{x.suggestions.map((g) => <option key={g.id} value={g.id}>{g.name} · {Math.round(g.score * 100)}%</option>)}</optgroup>}
                   <optgroup label="كل الجهات">{d.orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</optgroup>
                 </select>
               ) : x.reason || ''}</td>
-              <td><span className={`la-chip ${reqStatus(x)[1]}`}>{reqStatus(x)[0]}</span></td>
+              <td data-label="الحالة"><span className={`la-chip ${reqStatus(x)[1]}`}>{reqStatus(x)[0]}</span></td>
               <td>{x.status === 'pending' && canWrite && !ids.length && (open === x.id
                 ? <ApproveHeld x={x} onSubmit={(why) => decide(x, true, why)} onCancel={() => setOpen(null)} />
                 : <div className="la-row">

@@ -149,6 +149,7 @@ const sheets = [];
 const orphans = new Set();
 let sheetSeq = 0;
 let ignorePops = 0;
+const pageOf = () => window.location.hash.split('?')[0];
 const markSheet = (id) => {
   try {
     const st = window.history.state || {};
@@ -160,6 +161,9 @@ const onSheetPop = () => {
   if (ignorePops) { ignorePops -= 1; return; }
   const top = sheets[sheets.length - 1];
   if (!top || window.history.state?.adminSheet === top.id) return;
+  // قيد الورقة بعنوان صفحتها، فالرجوع لا يغيّر الصفحة. وصفحة أخرى انتقال من داخل الورقة (أنشأت برنامجًا ففُتحت لوحته) لا رجوع:
+  // المتصفح يعلنه قبل أن تُفكَّك الورقة، فلا يُسأل صاحبها عن تعديل حُفظ
+  if (pageOf() !== top.page) return;
   markSheet(top.id);
   top.fn.current?.();
 };
@@ -172,7 +176,7 @@ export function useBackClose(onClose, active = true) {
     const id = `s${++sheetSeq}`;
     markSheet(id);
     if (!sheets.length) window.addEventListener('popstate', onSheetPop);
-    const me = { id, fn };
+    const me = { id, fn, page: pageOf() };
     sheets.push(me);
     return () => {
       sheets.splice(sheets.lastIndexOf(me), 1);

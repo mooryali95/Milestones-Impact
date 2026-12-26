@@ -1,4 +1,5 @@
 // لوحة الإدارة الجديدة: الروابط، وما ينتظر القرار، وحماية التعديل. الخلفية مُحاكاة.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -35,7 +36,7 @@ async function setup(page, hash = '', inbox = INBOX, extra = {}) {
 test('لكل شاشة رابط: التحديث يبقيك فيها، وزر الرجوع يعيد السابقة', async ({ page }) => {
   await setup(page);
   await page.getByRole('button', { name: /تطبيق القادة/ }).click();
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: /^المشاركون/ }).click();
+  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: /^المشاركون/ }).click();
   await page.getByText('سارة الأحمد').first().click();
   await expect(page).toHaveURL(/#\/leaders\/participants\/p1$/);
   await page.reload();
@@ -303,7 +304,7 @@ test('الدخول يفتح رئيسية تطبيق القادة، وخطأ في
   });
   await page.goto(`${BASE}#/leaders/participants`);
   await expect(page.getByRole('alert').filter({ hasText: 'تعذّر عرض هذه الشاشة' })).toBeVisible();
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الرئيسية' }).click();
+  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الرئيسية' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'تعذّر عرض هذه الشاشة' })).toHaveCount(0);
 });
 

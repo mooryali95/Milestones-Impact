@@ -47,7 +47,7 @@ for (const [kind, { width, height, scale }] of Object.entries(SIZES)) test.descr
 
     // أنشئ
     const fresh = page.getByRole('button', { name: 'برنامج جديد', exact: true });
-    if (kind === 'm') await page.getByRole('button', { name: 'المزيد', exact: true }).click();
+    if (kind === 'm') await page.locator('.stg-more').click();
     await frame('new', fresh);
     await fresh.click();
     const dlg = page.getByTestId('new-program');
@@ -149,7 +149,7 @@ for (const [kind, { width, height, scale }] of Object.entries(SIZES)) test.descr
     await page.setViewportSize({ width, height });
     const open = page.getByRole('button', { name: 'شاهد كيف تُبنى رحلة' });
     await expect(page.getByRole('heading', { name: 'البرامج', exact: true })).toBeVisible();
-    if (kind === 'm') await page.getByRole('button', { name: 'المزيد', exact: true }).click();
+    if (kind === 'm') await page.locator('.stg-more').click();
     await open.click();
     const demo = page.getByTestId('build-demo');
     const calls = st.calls.length;

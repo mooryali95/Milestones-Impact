@@ -1,6 +1,7 @@
 // الدفعة من إنشائها إلى تحريرها: وراثة برنامج الجهة في المعالج (P4)، والجدول من تعريف الدفعة (P5)،
 // ومحرر الدفعة بأقسامه الأربعة والرحلة المرئية (P6). الخلفية مُحاكاة.
 // COHORT_SHOTS: مجلد تُحفظ فيه اللقطات بعرضي 1440 و390 وكثافة 2.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -79,7 +80,7 @@ async function setup(page, opts = {}) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await openLaNav(page); await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
   return calls;
 }
 const shot = async (page, name, target = page) => {

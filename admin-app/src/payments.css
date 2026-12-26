@@ -124,5 +124,23 @@
   .payf .payf-stg .stg-hero { min-height: 0; }
   .payf-fig { --y-big: 44px; }
   .pay-set .stg-do { width: 100%; }
+  .pay-pg .pay-org { flex: 1 1 100%; min-width: 0; }
+  .pay-pg .pay-org select { flex: 1 1 100%; width: 100%; min-width: 0; }
+  .pay-pg .la-row > .btn-sm { max-width: 100%; white-space: normal; text-align: start; }
   .pay-pg .pay-all { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--y4) var(--y5); }
+}
+
+/* طلبات الرعاية على الهاتف (تخطيط la-cards): من طلب، ثم ما كتبه والجهة التي يُربط بها، ثم القرار كاملًا داخل الشاشة */
+.pay-pg :is(.pay-org, .pay-reqs) select { min-height: var(--y-tap); border: 0; border-bottom: 1px solid var(--s-rule); border-radius: 0; background-color: transparent; color: inherit; font: inherit; }
+@media (max-width: 640px) {
+  .pay-pg .la-table.pay-reqs tbody td { padding: var(--y1) 0; border: 0; }
+  .pay-pg .la-table.pay-reqs tbody tr { position: relative; padding: var(--y4) 0; border-bottom: 1px solid var(--s-hair); }
+  .pay-reqs tr:has(> td > input) { padding-inline-start: var(--y7); }
+  .pay-pg .la-table.pay-reqs td:has(> input) { position: absolute; inset-block-start: var(--y3); inset-inline-start: 0; display: grid; place-items: center start; width: var(--y-tap); height: var(--y-tap); }
+  .pay-reqs td[data-label] { justify-content: start; }
+  .pay-reqs td[data-label]::before { min-width: 52px; }
+  .pay-reqs td > :is(span, select, form) { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+  .pay-reqs td:empty { display: none; }
+  .pay-reqs td .la-link { text-align: start; }
+  .pay-reqs td .btn-sm { min-height: var(--y-tap); }
 }

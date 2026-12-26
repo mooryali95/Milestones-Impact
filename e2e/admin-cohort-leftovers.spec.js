@@ -1,6 +1,7 @@
 // بقايا محرر رحلة الدفعة (الجولة الخامسة): تنبيه «يوم ورشة خارج نافذة مرحلته» في رأس تبويب «الرحلة» وفي «الحضور والجلسات»
 // من علامة الخط نفسه، وزر «اجعل نهاية الدفعة …» يضع نهاية السلسلة في المسودة ويحفظها بنافذة الأثر (admin.cohort-plan) وحده،
 // ولا زر للقراءة فقط. الخلفية مُحاكاة، واليوم 16 نوفمبر 2026. SHOTS_DIR: لقطات 1440 و390.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 import { planImpact } from '../supabase/functions/leaders-api/cohort-plan.js';
 
@@ -69,7 +70,7 @@ async function admin(page, width, { readOnly = false } = {}) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   await expect(page.getByRole('tab', { name: 'الرحلة' })).toHaveAttribute('aria-selected', 'true');
@@ -130,7 +131,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByTestId('cj-ends')).toHaveCount(0);
 
     // «الحضور والجلسات»: السطر تحت موعد اليوم الخارج وحده
-    await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click(); await page.getByRole('button', { name: 'الجلسات الجماعية' }).click();
+    await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click(); await page.getByRole('button', { name: 'الجلسات الجماعية' }).click();
     const ws = page.locator(`#ws-${R}`);
     await expect(ws.locator('tr', { hasText: 'اليوم 2' }).locator('.ws-out')).toHaveText('خارج نافذة «التدريب» (5 نوفمبر إلى 18 نوفمبر). الحضور يُحسب، وراجع الموعد أو مدة المرحلة');
     await expect(ws.locator('tr', { hasText: 'اليوم 1' }).locator('.ws-out')).toHaveCount(0);

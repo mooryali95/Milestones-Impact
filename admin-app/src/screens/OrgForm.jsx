@@ -140,7 +140,7 @@ function Domains({ list, onChange }) {
 
 // قسم نادر الاستعمال مطوي بملخص قيمته (المرحلة 5 من تصور الهاتف): يبقى محتواه في الصفحة فلا تضيع تعديلاته،
 // ويُفتح وحده إن كان فيه خطأ بعد محاولة الحفظ فلا يُخفى خطأ عن صاحبه
-// fold=false (خارج طبقة الهاتف التجريبية): قسم عادي مفتوح كما كان على الحاسوب، بلا طي ولا ملخص
+// fold=false (خارج طبقة الهاتف): قسم عادي مفتوح كما كان على الحاسوب، بلا طي ولا ملخص
 function Fold({ title, summary, force = false, fold = true, children }) {
   const [open, setOpen] = useState(false);
   const shown = open || force;
@@ -353,7 +353,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
   const preview = inviteUrl({ invite_code: v.invite_code || 'يُولَّد-تلقائيًا' });
   const mark = (v.short_name || v.name || '؟').slice(0, 2);
 
-  // ترتيب الأقسام وطيّ النادرة منها في طبقة الهاتف التجريبية وحدها (العلم مشغّل وعرض الهاتف)؛ ما سواها ترتيب الحاسوب كما هو
+  // ترتيب الأقسام وطيّ النادرة منها في طبقة الهاتف وحدها (العلم مشغّل وعرض الهاتف)؛ ما سواها ترتيب الحاسوب كما هو
   const secCoord = (
           <section className="of-sec">
             <h4>مسؤول الجهة</h4>

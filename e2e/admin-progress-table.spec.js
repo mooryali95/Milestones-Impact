@@ -45,7 +45,7 @@ async function setup(page, { width = 1280, phoneUi = false } = {}) {
   await page.evaluate((on) => {
     localStorage.clear();
     sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't'.repeat(40), user: { name: 'مدير', email: 'a@x.sa', role_id: 'admin', totp_enabled: true, is_owner: on }, ts: Date.now() }));
-    if (on) localStorage.setItem('mi_admin_mobile_ui:a@x.sa', 'on');
+    if (!on) localStorage.setItem('mi_admin_mobile_ui:a@x.sa', 'off');
   }, phoneUi);
   return calls;
 }

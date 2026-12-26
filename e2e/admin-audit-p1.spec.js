@@ -1,6 +1,7 @@
 // تدقيق لوحة الإدارة 2026-11-23، المرحلة 1 (مكاسب سريعة): الشريط الجانبي لا يُقص ولا تلتف أسماؤه، وأهداف الجدول 24×24
 // على الأقل (WCAG 2.2 معيار 2.5.8)، ولمحة الرحلة لا تطبع «undefined»، ورأس الصفحة سطر واحد، وفعل أساسي واحد لكل صف دفعة.
 // ترتيب الرئيسية (القرارات أولًا) في admin-today.spec.js. الخلفية مُحاكاة.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -87,7 +88,7 @@ test('رأس الصفحة سطر واحد مضغوط، ومبدّل المنتج
   await expect(head).not.toContainText('sunkvalue');
   await expect(page).toHaveTitle(/^المشاركون \(leaders\.sunkvalue\.com\)/);
   // العنوان يتبع القسم (المرحلة 7)
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الجهات', exact: true }).click();
+  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الجهات', exact: true }).click();
   await expect(page.locator('.page-header').first().getByRole('heading', { level: 1, name: 'الجهات' })).toBeVisible();
   await expect(page).toHaveTitle(/^الجهات \(leaders\.sunkvalue\.com\)/);
   await expect(page.locator('.ctx-tab').first()).toBeVisible();

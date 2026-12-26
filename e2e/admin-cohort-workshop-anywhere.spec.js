@@ -4,6 +4,7 @@
 // باسم مدربها. وخارج الوضع نقرة الشريط تفتح بطاقته وحدها. والمرحلة بلا نشاط حضور تقول جملتها وتعرض طريقيها (المسار الموجّه في admin-workshop-counting.spec.js).
 // الخلفية مُحاكاة بحالة واحدة يقرؤها الطرفان، واليوم 16 نوفمبر 2026، والمتصفح بتوقيت UTC (فالتاسعة بالرياض 06:00 في الحقل).
 // SHOTS_DIR: مجلد اللقطات (1440 و390): الزر والعلامة على المحور، النموذج بالمدرب والدعوة، الورشة على الخط، رحلة المشارك.
+import { openLaNav } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 import { workshopStatus } from '../supabase/functions/leaders-api/logic.js';
 
@@ -96,7 +97,7 @@ async function admin(page, width, state, { readOnly = false } = {}) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   await expect(page.getByRole('tab', { name: 'الرحلة' })).toHaveAttribute('aria-selected', 'true');
@@ -219,7 +220,7 @@ for (const width of [1440, 390]) {
     expect(await noOverflow(page)).toBe(true);
 
     // وفي «الحضور والجلسات» من القراءة نفسها
-    await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
+    await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
     await page.getByRole('button', { name: 'الجلسات الجماعية' }).click();
     const row = page.locator(`#ws-${R}`).locator('tr', { hasText: 'ورشة التفاوض' });
     await expect(row).toContainText('مع د. منى القحطاني');

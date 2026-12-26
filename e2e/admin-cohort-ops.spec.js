@@ -141,7 +141,7 @@ for (const width of [1440, 390]) {
     await admin(page, width);
     await open(page, '#/leaders/overview');
     // اللوحة جاهزة قبل الاختصار: المستمع يُسجَّل بعد رسمها
-    await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: width < 641 ? 'التنقل السريع' : 'أقسام تطبيق القادة' })).toBeVisible();
     await page.keyboard.press('Control+k');
     const pal = page.getByRole('dialog', { name: 'البحث الشامل' });
     await pal.getByRole('combobox').fill('055 123 4567');
