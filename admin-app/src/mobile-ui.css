@@ -72,6 +72,7 @@
   /* شريط الحفظ يقف فوق الشريط السفلي، ولوحة تفاصيل النشاط تعلوه */
   :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .cj-savebar { inset-block-end: calc(var(--adm-nav-h) + var(--adm-gap-m)); }
   :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .cr .la-bulk.cr-bulk { inset-block-end: var(--adm-nav-h); }
+  :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .dy-dock { inset-block-end: var(--adm-nav-h); }
   :root[data-mobile-ui="on"] .jt-popmode .jt-pop { z-index: 29; }
   :root[data-mobile-ui="on"] .adm-side > .dash-header { border-bottom: 1px solid rgba(var(--rgb-brand-gold-pale), .16); }
   :root[data-mobile-ui="on"] .adm-side .side-mark { width: 44px; height: 34px; }
