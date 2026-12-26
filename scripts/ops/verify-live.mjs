@@ -10,6 +10,8 @@
 // 4) الموقع الأم (home/) ثابت بلا version.json: يُنتظر حتى تُخدم ملفاته النصية (CSS وJS وXML وTXT) بمحتواها المودع حرفًا،
 //    وكل صفحة HTML فيه 200. أُضيف في 2026-12-07 بعد أن تأخر بناء mi-home ربع ساعة عن الترقية ولم يره فحص (صفحة جديدة بقيت 404).
 //    والصفحات تُقارن بعد نزع وسوم script من الطرفين: Cloudflare تحقن نصًا برمجيًا فيها على النطاق.
+//    والانتظار يطلب كل ملف برابط فريد (probe=): طلب رابط الصفحة قبل وصول البناء يثبّت النسخة السابقة في الحافة سنة تحت immutable
+//    (حدث في 2026-12-26). ورابط الصفحة نفسه يُطلب بعد أن يطابق الموقع كله، فإن قدّم غيرَ المودع فنسخة عالقة تُسمّى باسمها.
 // 5) المنصات التي تبنيها Cloudflare من مصدرها أو من مستودع آخر (SSPDF والمخطِّط والمصفوفة) لا بصمة لها هنا: يُفحص اتساقها،
 //    أي أن كل ملف JS وCSS تشير إليه صفحتها الحية يُخدم 200 بنوعه. تُطلب بالاسم (--site=sspdf,planner,matrix) من المسبار الدوري
 //    (probe.yml) لا من وظيفة النشر، فنشرها لا يمر بها. ملف سليم بعلامة استعلام وفاسد بدونها نسخة عالقة في الحافة: تحذير لا فشل.
@@ -183,35 +185,33 @@ export function unversionedImmutable(refs, rules) {
   return problems.sort();
 }
 
-/** ملفات exact تُطلب بالرابط الذي تطلبه به الصفحات: كل نسخة مربوطة، والمسار المجرد إن رُبط بلا نسخة أو لم يُربط */
+/** لكل ملف exact روابطه كما تطلبه الصفحات (urls: كل نسخة مربوطة). ما لا تربطه صفحة بلا روابط: يُفحص محتواه وحده */
 export function withVersions(files, refs) {
-  const exact = [];
-  for (const f of files.exact) {
-    const qs = refs.get(f.path);
-    if (!qs || !qs.size) { exact.push(f); continue; }
-    for (const q of [...qs].sort()) exact.push({ ...f, path: f.path + q });
-  }
-  return { ...files, exact };
+  return { ...files, exact: files.exact.map((f) => ({ ...f, urls: [...(refs.get(f.path) || [])].sort().map((q) => f.path + q) })) };
 }
 
-/** جولة واحدة على الموقع الأم: يعيد قائمة ما لم يطابق بعد */
-export async function checkHome(site, files, { fetchImpl = fetch, state = {}, parallel = 6 } = {}) {
-  const problems = [];
-  const queue = [...files.exact.map((f) => ({ ...f, exact: true })), ...files.pages];
-  const worker = async () => {
-    for (let f = queue.shift(); f; f = queue.shift()) {
-      try {
-        const { r } = await fetchSite(site, f.path, { fetchImpl, state });
-        if (r.status !== 200) { problems.push(`${f.path}: HTTP ${r.status}`); await r.arrayBuffer?.().catch(() => {}); continue; }
-        const body = Buffer.from(await r.arrayBuffer());
-        if (f.exact) { if (shaOf(body) !== f.sha) problems.push(`${f.path}: محتواه غير المودع`); }
-        else if (!/^text\/html\b/i.test(r.headers?.get?.('content-type') || '')) problems.push(`${f.path}: ليس صفحة HTML`);
-        else if (shaOf(pageText(body.toString('utf8'))) !== f.sha) problems.push(`${f.path}: محتواها غير المودع`);
-      } catch (e) { problems.push(`${f.path}: ${e?.message || e}`); }
-    }
+/** جولة واحدة على الموقع الأم: يعيد قائمة ما لم يطابق بعد. رابط الصفحة لا يُطلب قبل أن يطابق كل شيء برابط فريد */
+export async function checkHome(site, files, { fetchImpl = fetch, state = {}, parallel = 6, rand = () => Math.random().toString(36).slice(2, 10) } = {}) {
+  const run = async (list) => {
+    const problems = [], queue = [...list];
+    const worker = async () => {
+      for (let f = queue.shift(); f; f = queue.shift()) {
+        try {
+          const { r } = await fetchSite(site, f.url || f.path, { fetchImpl, state });
+          if (r.status !== 200) { problems.push(`${f.path}: HTTP ${r.status}`); await r.arrayBuffer?.().catch(() => {}); continue; }
+          const body = Buffer.from(await r.arrayBuffer());
+          if (f.exact) { if (shaOf(body) !== f.sha) problems.push(`${f.path}: ${f.why}`); }
+          else if (!/^text\/html\b/i.test(r.headers?.get?.('content-type') || '')) problems.push(`${f.path}: ليس صفحة HTML`);
+          else if (shaOf(pageText(body.toString('utf8'))) !== f.sha) problems.push(`${f.path}: محتواها غير المودع`);
+        } catch (e) { problems.push(`${f.path}: ${e?.message || e}`); }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(parallel, queue.length || 1) }, worker));
+    return problems.sort();
   };
-  await Promise.all(Array.from({ length: Math.min(parallel, queue.length || 1) }, worker));
-  return problems.sort();
+  const early = await run([...files.exact.map((f) => ({ path: f.path, sha: f.sha, url: `${f.path}?probe=${rand()}`, exact: true, why: 'محتواه غير المودع' })), ...files.pages]);
+  if (early.length) return early;
+  return run(files.exact.flatMap((f) => (f.urls || []).map((u) => ({ path: u, sha: f.sha, exact: true, why: 'نسخة سابقة عالقة في ذاكرة الحافة والملف نفسه سليم؛ نظّف عنوانه من Cloudflare (Caching ثم Purge)' }))));
 }
 
 /** ينتظر حتى يطابق الموقع الأم المودع. يعيد { ok, problems, base } */
@@ -286,13 +286,13 @@ async function main() {
       const stale = unversionedImmutable(refs, immutableRules(readFileSync(join(tree, HOME.out, '_headers'), 'utf8')));
       for (const p of stale) console.log(`::error::home: ${p}`);
       if (stale.length) failed = true;
-      // الصفحات تطلب ملفاتها برقم نسخة؛ الرابط المجرد قد تخدمه ذاكرة immutable بنسخة سابقة وهو ليس ما يراه الزائر
+      // الصفحات تطلب ملفاتها برقم نسخة؛ الرابط المجرد الذي لا تربطه صفحة قد تخدمه ذاكرة immutable بنسخة سابقة ولا يراه زائر
       const files = withVersions(homeFiles(join(tree, HOME.out)), refs), state = {};
       console.log(`home: ينتظر ${files.exact.length} ملفًا بمحتواه و${files.pages.length} صفحة`);
       const w = await waitForHome(HOME, files, { waitMs, state });
       if (state.useFallback) console.log(`::warning::home: ${HOME.origin} حُجب بـ403 من Cloudflare لعنوان المشغّل (ليس تعطلًا)؛ فُحص النشر على ${w.base}`);
       if (w.ok) console.log(`home: الموقع الأم يطابق المودع من ${w.base}`);
-      else { for (const p of w.problems) console.log(`::error::home: ${p}`); console.log(`::error::home: لم يقدّم الموقع الأم الإصدار الجديد خلال ${waitMs / 60000} دقيقة. هل تأخر أو فشل بناء mi-home في Cloudflare Pages؟`); failed = true; }
+      else { for (const p of w.problems) console.log(`::error::home: ${p}`); if (!w.problems.every((p) => p.includes('ذاكرة الحافة'))) console.log(`::error::home: لم يقدّم الموقع الأم الإصدار الجديد خلال ${waitMs / 60000} دقيقة. هل تأخر أو فشل بناء mi-home في Cloudflare Pages؟`); failed = true; }
       continue;
     }
     if (SHELLS[key]) {
