@@ -66,6 +66,11 @@ for (const width of [1440, 390]) {
     const st = await boardScene(page, { hash: '#/leaders/programs', width, extra: { 'admin.programs': LIST } });
     await page.getByRole('button', { name: 'أنشئ دفعة', exact: true }).click();
     const wiz = page.getByRole('dialog', { name: 'دفعة جديدة' });
+    // زر الاختيار بجانب نصه في سطره الأول، لا في وسط السطر فوقه
+    const org = wiz.locator('.wiz-choice').first();
+    const [dot, name] = [await org.getByRole('radio').boundingBox(), await org.locator('b').boundingBox()];
+    expect(dot.x).toBeGreaterThanOrEqual(name.x + name.width);
+    expect(Math.abs(dot.y + dot.height / 2 - (name.y + name.height / 2))).toBeLessThan(8);
     await wiz.getByRole('combobox', { name: 'الجهة' }).selectOption('o1');
     await wiz.getByRole('button', { name: 'التالي' }).click();
     await expect(wiz.getByRole('combobox', { name: 'البرنامج' })).toHaveValue('pa');
