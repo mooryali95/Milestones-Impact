@@ -65,8 +65,10 @@ test('علّمه مقروءًا: الفصل والعداد يتحدثان بلا
   const r = await read(page, 'raid');
   await r.getByTestId('mark-read').scrollIntoViewIfNeeded();
   await page.evaluate(() => window.scrollBy(0, 40));
-  const y0 = await page.evaluate(() => window.scrollY);
-  expect(y0).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  // الموضع كما تراه العين: مكان سطر ظاهر في الشاشة، لا مقدار التمرير (المتصفح يعوّض سطرًا زاد فوق الشاشة في دليل الشريط)
+  const seenAt = () => row(page, 'wbs').evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  const y0 = await seenAt();
   await expect(page.getByTestId('read-counter')).toContainText('ولم تقرأ');
   await r.getByTestId('mark-read').click();
   await expect(r.getByTestId('mark-read')).toHaveCount(0);
@@ -74,7 +76,7 @@ test('علّمه مقروءًا: الفصل والعداد يتحدثان بلا
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.review-submission')).toMatchObject({ id: 's-raid', mark_read: true, slice: true });
   await page.waitForTimeout(500);
   expect(srv.n('admin.capstone')).toBe(before);
-  expect(Math.abs((await page.evaluate(() => window.scrollY)) - y0)).toBeLessThanOrEqual(2);
+  await expect.poll(async () => Math.abs((await seenAt()) - y0)).toBeLessThanOrEqual(2);
   // ملاحظة جديدة على فصل آخر: تظهر من الشريحة، ولا إعادة جلب
   const w = await read(page, 'wbs');
   await w.getByTestId('note-edit').click();
