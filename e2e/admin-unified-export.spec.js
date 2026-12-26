@@ -45,7 +45,7 @@ async function setup(page, role = 'admin') {
   return calls;
 }
 const openUx = async (page) => {
-  await page.getByRole('button', { name: 'تصدير مبادرات الدفعة «سفراء 2026»' }).click();
+  await page.getByRole('button', { name: 'تصدير المبادرات: الدفعة «سفراء 2026»' }).click();
   return page.getByRole('dialog', { name: 'تصدير المبادرات' });
 };
 
