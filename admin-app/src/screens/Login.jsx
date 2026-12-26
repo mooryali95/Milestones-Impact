@@ -31,6 +31,18 @@ const Err = ({ msg }) => (msg ? <div className="login-error show" id="login-err"
 // البريد الطويل ينكسر قبل النقطة و@ لا في وسط الكلمة
 const breakable = (v) => v.split(/(?=[@.])/).map((x, i) => <React.Fragment key={i}>{i > 0 && <wbr />}{x}</React.Fragment>);
 
+// المساعدة المطوية مصدر واحد للخطوتين: قبل الرمز تدل على شاشته، وعندها زر الاستعادة ظاهر تحتها فلا يُعاد ذكره.
+// الاستعادة في الخادم لمفتاح المرور وتطبيق المصادقة وحدهما، وبعدها يدخل صاحبها برمز بريده، فمن فقد بريده يدله النص على المالك
+const Help = ({ atCode = false }) => (
+  <details className="lgn-help">
+    <summary>{atCode ? 'لم يصلك الرمز؟' : 'تعذّر الدخول؟'}</summary>
+    <p>تأكد أن البريد هو المسجّل لك في لوحة الإدارة، وابحث عن رسالة الرمز في الوارد والرسائل غير المرغوبة. ومن فعّل تطبيق المصادقة يُدخل رمزه بعد رمز البريد، ومن جعل دخوله بمفتاح المرور وحده لا يصله رمز. {!atCode && 'وإن فقدت مفتاح المرور أو تطبيق المصادقة فاطلب الاستعادة من شاشة الرمز بعد إدخال بريدك. '}وإن فقدت بريدك نفسه فتواصل مع مالك اللوحة.</p>
+  </details>
+);
+
+// معدود المهلة: ثانيتين، ثم 3 إلى 10 ثوانٍ، ثم ثانية
+const secondsAr = (n) => (n === 1 ? 'ثانية' : n === 2 ? 'ثانيتين' : <><bdi>{n}</bdi> {n <= 10 ? 'ثوانٍ' : 'ثانية'}</>);
+
 // مهلة إعادة إرسال الرمز، وهي مهلة الخادم نفسها (OTP_COOLDOWN_MS في admin-api): قبلها يرد 429
 const RESEND_WAIT = 60;
 
@@ -47,11 +59,18 @@ export default function Login({ onSignedIn, title = 'تسجيل الدخول', n
   const [error, showError] = useState('');
   // الخانة التي يخصها الخطأ: تُعلَّم ويُربط بها ويُنقل التركيز إليها
   const [bad, setBad] = useState('');
-  const setError = (text, at = '') => { showError(text); setBad(at); if (at) document.getElementById(at)?.focus(); };
+  // خطأ مفتاح المرور تحت زره، فلا يُقرأ خطأً في خانة البريد
+  const [keyError, setKeyError] = useState('');
+  const setError = (text, at = '') => { showError(text); setKeyError(''); setBad(at); if (at) document.getElementById(at)?.focus(); };
   const marks = (id) => (bad === id ? { 'aria-invalid': true, 'aria-describedby': 'login-err' } : {});
   // رد الخادم كما هو، في سطر واحد تحت العنوان. لا يرسل رمز البريد لمن جعل دخوله بمفتاح المرور وحده، ورده واحد لكل بريد،
   // فلا تقول الواجهة «أرسلناه» من عندها أبدًا (تدقيق الجاهزية admin-core-7)
   const [info, setInfo] = useState('');
+  // ينتظر ردًا جديدًا: السطر يحفظ ارتفاعه فلا يقفز النموذج، ثم يُمرَّر الرد (أو خطؤه) إلى الشاشة لأن الزر قد يكون بعيدًا تحته
+  const noteRef = useRef(null);
+  const [held, setHeld] = useState(0);
+  const awaited = useRef(false);
+  const awaitReply = (what) => { setHeld(noteRef.current?.offsetHeight || 0); setBusy(what); setError(''); setInfo(''); awaited.current = true; };
   const [wait, setWait] = useState(0);
   const codeRef = useRef(null);
   // طبقة الهاتف (العلم وعرض الهاتف، وتلميح الجهاز قبل الدخول في mobile-ui.js): مفتاح المرور أولًا لأنه أسرع دخول على الهاتف
@@ -60,6 +79,11 @@ export default function Login({ onSignedIn, title = 'تسجيل الدخول', n
   const passkeyFirst = phoneUi && passkeySupported();
 
   useEffect(() => { if (step === 'code') codeRef.current?.focus(); }, [step]);
+  useEffect(() => {
+    if (!awaited.current || !(info || error)) return;
+    awaited.current = false;
+    (error ? document.getElementById('login-err') : noteRef.current)?.scrollIntoView?.({ block: 'nearest' });
+  }, [info, error]);
   useEffect(() => { if (needTotp) totpRef.current?.focus(); }, [needTotp]);
   useEffect(() => {
     if (!wait) return undefined;
@@ -84,7 +108,7 @@ export default function Login({ onSignedIn, title = 'تسجيل الدخول', n
 
   const resendCode = async () => {
     if (busy || wait) return;
-    setBusy('resend'); setError(''); setInfo('');
+    awaitReply('resend');
     const d = await call('login-send', { email: email.trim() });
     setBusy('');
     if (d.success) { setInfo(d.message || ''); setWait(RESEND_WAIT); } else setError(d.message);
@@ -120,11 +144,11 @@ export default function Login({ onSignedIn, title = 'تسجيل الدخول', n
       if (!d.success || !d.token) throw new Error(d.message || 'تعذّر الدخول');
       onSignedIn(d.token, d.user);
     } catch (err) {
-      if (!passkeyCancelled(err)) setError(err.message || 'تعذّر الدخول بمفتاح المرور');
+      if (!passkeyCancelled(err)) setKeyError(err.message || 'تعذّر الدخول بمفتاح المرور');
     } finally { setBusy(''); }
   };
 
-  const passkeyBtn = (cls) => <button className={cls} type="button" onClick={withPasskey} disabled={!!busy}><PasskeyIcon />{busy === 'passkey' ? 'بانتظار مفتاح المرور…' : 'ادخل بمفتاح المرور'}</button>;
+  const passkeyBtn = (cls) => <><button className={cls} type="button" onClick={withPasskey} disabled={!!busy}><PasskeyIcon />{busy === 'passkey' ? 'بانتظار مفتاح المرور…' : 'ادخل بمفتاح المرور'}</button><Err msg={keyError} /></>;
   return (
     <div id="screen-login" className="lgn">
       <aside className="lgn-scene" aria-label="لوحة الإدارة">
@@ -150,16 +174,13 @@ export default function Login({ onSignedIn, title = 'تسجيل الدخول', n
             <Err msg={error} />
             <button className={passkeyFirst ? 'lgn-alt' : 'lgn-go'} type="submit" disabled={!!busy}>{busy === 'send' ? 'نرسل الرمز…' : 'أرسل رمز الدخول'}</button>
             {!passkeyFirst && passkeySupported() && passkeyBtn('lgn-alt')}
-            <details className="lgn-help">
-              <summary>تعذّر الدخول؟</summary>
-              <p>تأكد أن البريد هو المسجّل لك في لوحة الإدارة، وابحث عن رسالة الرمز في الوارد والرسائل غير المرغوبة. ومن جعل دخوله بمفتاح المرور وحده لا يصله رمز. وإن فقدت بريدك أو مفتاحك فاطلب الاستعادة من شاشة الرمز أو من المدير الأعلى.</p>
-            </details>
+            <Help />
           </form>
         ) : (
           <form className="lgn-form" onSubmit={verify} noValidate>
             <h2>أدخل الرمز</h2>
             <p className="lgn-sub">من بريدك <bdi dir="ltr">{breakable(email.trim())}</bdi> <button type="button" onClick={() => { setStep('email'); setCode(''); setTotp(''); setNeedTotp(false); setError(''); setInfo(''); }}>غيّر البريد</button></p>
-            <p className="lgn-note" role="status">{info}</p>
+            <p className="lgn-note" role="status" ref={noteRef} style={busy && held ? { minHeight: held } : undefined}>{info}</p>
             <div className="lgn-field lgn-code"><label htmlFor="loginCode">الرمز من 6 أرقام</label>
               <input ref={codeRef} type="text" id="loginCode" maxLength={6} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => { setCode(codeDigits(e.target.value)); setBad(''); }} {...marks('loginCode')} />
             </div>
@@ -170,9 +191,10 @@ export default function Login({ onSignedIn, title = 'تسجيل الدخول', n
             )}
             <Err msg={error} />
             <button className="lgn-go" type="submit" disabled={!!busy}>{busy === 'verify' ? 'نتحقق…' : 'ادخل'}</button>
-            <button className="lgn-alt" type="button" onClick={resendCode} disabled={!!busy || wait > 0}>{busy === 'resend' ? 'نرسل الرمز…' : wait > 0 ? <>أعد الإرسال بعد <bdi>{wait}</bdi> ثانية</> : 'أعد إرسال الرمز'}</button>
+            <button className="lgn-alt" type="button" onClick={resendCode} disabled={!!busy || wait > 0}>{busy === 'resend' ? 'نرسل الرمز…' : wait > 0 ? <>أعد الإرسال بعد {secondsAr(wait)}</> : 'أعد إرسال الرمز'}</button>
+            <Help atCode />
             <button type="button" className="lgn-lost" disabled={!!busy} onClick={async () => {
-              setBusy('recover'); setError(''); setInfo('');
+              awaitReply('recover');
               const r = await call('recovery-request', { email });
               setBusy('');
               if (r.success) setInfo(r.message || 'وصل طلب الاستعادة'); else setError(r.message || 'تعذّر إرسال طلب الاستعادة. حاول مرة أخرى.');

@@ -2,12 +2,14 @@
    كل أنماط الشاشة هنا بمقاسات محلية، ولها حدودها هي (860، والهاتف العرضي) لأن علم طبقة الهاتف يخص حسابًا لم يُعرف بعد.
    والداكن على الهاتف يتبع رموز admin-phone-dark.mjs، والمشهد لونه ثابت في الوضعين */
 .lgn { --g1: 8px; --g2: 12px; --g3: 16px; --g4: 24px; --g5: 32px; --g6: 40px; --g7: 56px; --g8: 72px; --lg-tap: 44px; --lg-pull: -10px; --lg-go: 54px;
-  --lf-line: 60px; --lf-sub: 21px; --lf-h: 38px; --lf-in: 21px; --lf-code: 34px; --lf-in-h: 52px; --lf-code-h: 66px; --lf-gap: 12px;
+  --lf-line: clamp(50px, 6vw, 60px); --lf-sub: 21px; --lf-h: 38px; --lf-in: 21px; --lf-code: 34px; --lf-in-h: 52px; --lf-code-h: 66px; --lf-gap: 12px;
   --lg-rule: color-mix(in srgb, var(--ui-text-graphite) 22%, transparent);
+  /* سطور خانات الرمز الفارغة هي حدود الحقل كله، فتباينها 3 إلى 1 فأكثر */
+  --lg-rule-code: color-mix(in srgb, var(--ui-text-graphite) 58%, transparent);
   min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 44fr) minmax(0, 56fr); font-family: var(--font-ar); color: var(--brand-ink-text); background: var(--brand-cream-faint); }
 .lgn :where(h1, h2, p) { margin: 0; }
 .lgn :where(button) { font: inherit; cursor: pointer; }
-.lgn-scene { position: relative; overflow: hidden; display: flex; flex-direction: column; padding: var(--g7) var(--g8) var(--g6); color: var(--ui-on-fill);
+.lgn-scene { position: relative; overflow: hidden; display: flex; flex-direction: column; padding: var(--g7) clamp(var(--g6), 6.5vw, var(--g8)) var(--g6); color: var(--ui-on-fill);
   background: radial-gradient(900px 620px at 12% -10%, var(--brand-teal), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--brand-night) 65%, var(--brand-teal)), var(--brand-night)); }
 .lgn-scene > :not(.lgn-fx) { position: relative; }
 .lgn-fx { position: absolute; inset-block: 0; left: -34%; width: 134%; height: 100%; fill: none; }
@@ -28,25 +30,25 @@
 .lgn-form { width: 100%; max-width: 372px; display: grid; grid-template-columns: minmax(0, 1fr); }
 .lgn-form h2 { font-size: var(--lf-h); font-weight: 300; line-height: 1.5; }
 .lgn-sub, .lgn-note { color: var(--brand-muted); font-size: var(--fs-body); line-height: 1.9; text-wrap: pretty; }
-/* بريد طويل ينكسر في سطره ولا يوسّع الصفحة */
-.lgn-sub bdi { color: var(--brand-ink-text); overflow-wrap: anywhere; }
+/* البريد كلمة واحدة تنزل كاملة إلى سطر جديد، ولا تنكسر إلا إن كانت أطول من السطر */
+.lgn-sub bdi { display: inline-block; max-width: 100%; text-align: right; color: var(--brand-ink-text); overflow-wrap: anywhere; }
 .lgn-sub button { display: inline-flex; align-items: center; min-height: var(--lg-tap); margin-block: var(--lg-pull); margin-inline-start: var(--g1); padding: 0; border: 0; background: none; color: var(--gold-text); font-weight: 600; }
-/* رد الخادم: سطر هادئ، وموضعه قائم قبل الكلام فيُقرأ حين يأتي */
-.lgn-note { font-size: var(--fs-md); }
+/* رد الخادم: سطر هادئ، وموضعه وارتفاعه قائمان قبل الكلام فيُقرأ حين يأتي ولا يقفز ما تحته */
+.lgn-note { min-height: 1.9em; scroll-margin-block: var(--g4); font-size: var(--fs-md); }
 .lgn-field { display: grid; gap: var(--g1); margin-block-start: var(--g6); color: var(--brand-muted); font-size: var(--fs-md); }
 /* --adm-fs-self: طبقة الهاتف تفرض حد 16 على خط الحقول، وتأخذ منه الأكبر */
-.lgn .lgn-field input { --adm-fs-self: var(--lf-in); width: 100%; height: var(--lf-in-h); box-sizing: border-box; padding: 0; border: 0; border-bottom: 1px solid var(--lg-rule); border-radius: 0; background: none; color: var(--brand-ink-text); font: inherit; font-size: var(--lf-in) !important; direction: ltr; text-align: right; caret-color: var(--brand-gold); }
+.lgn .lgn-field input { --adm-fs-self: var(--lf-in); --lg-line: var(--lg-rule); --lg-b: 1px; --lg-b-max: 3px; width: 100%; height: var(--lf-in-h); box-sizing: border-box; padding: 0 0 calc(var(--lg-b-max) - var(--lg-b)); border: 0; border-bottom: var(--lg-b) solid var(--lg-line); border-radius: 0; background: none; color: var(--brand-ink-text); font: inherit; font-size: var(--lf-in) !important; direction: ltr; text-align: right; caret-color: var(--brand-gold); }
 .lgn-field input::placeholder { color: var(--brand-muted); opacity: .92; }
-/* التركيز سطر أثخن بلون آخر بدل الإطار، والإطار الشفاف يظهر وحده في وضع التباين العالي */
-.lgn .lgn-field input:focus { border-bottom-color: var(--brand-gold); box-shadow: 0 1px 0 var(--brand-gold); outline: 2px solid transparent !important; outline-offset: -2px; }
-.lgn .lgn-field input[aria-invalid="true"] { border-bottom-color: var(--st-bad); box-shadow: 0 1px 0 var(--st-bad); }
+/* التركيز سطر أثخن بلون آخر بدل الإطار، وثخنه يأخذ من الحشوة فلا يتحرك النص، والإطار الشفاف يظهر وحده في وضع التباين العالي */
+.lgn .lgn-field input:focus { --lg-line: var(--brand-gold); --lg-b: 2px; box-shadow: none; outline: 2px solid transparent !important; outline-offset: -2px; }
+/* والخطأ بلونه، ويثخن سطره عند التركيز */
+.lgn .lgn-field input[aria-invalid="true"] { --lg-line: var(--st-bad); }
+.lgn .lgn-field input[aria-invalid="true"]:focus { --lg-b: 3px; }
 .lgn .email-ar-hint { color: var(--st-bad) !important; font-size: var(--fs-sm) !important; }
 /* ست خانات بستة أسطر، وهي حقل واحد فيملؤه الجهاز من الرسالة. والحقل أعرض من سطوره ومقصوص عندها، فلا ينزلق النص عند الرقم السادس */
-.lgn-code { --w: 56px; --cells: calc(var(--w) * 6 - var(--lf-gap)); --lg-dash: var(--lg-rule); container-type: inline-size; grid-template-columns: minmax(0, 1fr); overflow: clip; }
-.lgn .lgn-code input { --adm-fs-self: var(--lf-code); justify-self: end; width: calc(var(--w) * 7); max-inline-size: none !important; height: var(--lf-code-h); border: 0; box-shadow: none; padding-left: calc((var(--w) - var(--lf-gap) - 1ch) / 2); font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: var(--lf-code) !important; font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: calc(var(--w) - 1ch); text-align: left;
-  background: repeating-linear-gradient(90deg, var(--lg-dash) 0 calc(var(--w) - var(--lf-gap)), transparent calc(var(--w) - var(--lf-gap)) var(--w)) left bottom / var(--cells) var(--lg-dash-h, 1px) no-repeat; }
-.lgn .lgn-code input:focus { --lg-dash: var(--brand-gold); --lg-dash-h: 2px; box-shadow: none; }
-.lgn .lgn-code input[aria-invalid="true"] { --lg-dash: var(--st-bad); --lg-dash-h: 2px; box-shadow: none; }
+.lgn-code { --w: 56px; --cells: calc(var(--w) * 6 - var(--lf-gap)); container-type: inline-size; grid-template-columns: minmax(0, 1fr); overflow: clip; }
+.lgn .lgn-code input { --adm-fs-self: var(--lf-code); --lg-line: var(--lg-rule-code); justify-self: end; width: calc(var(--w) * 7); max-inline-size: none !important; height: var(--lf-code-h); padding-bottom: 0; border: 0; box-shadow: none; padding-left: calc((var(--w) - var(--lf-gap) - 1ch) / 2); font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: var(--lf-code) !important; font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: calc(var(--w) - 1ch); text-align: left;
+  background: repeating-linear-gradient(90deg, var(--lg-line) 0 calc(var(--w) - var(--lf-gap)), transparent calc(var(--w) - var(--lf-gap)) var(--w)) left bottom / var(--cells) var(--lg-b) no-repeat; }
 @supports (width: 1cqw) { .lgn .lgn-code input { --w: calc((100cqw + var(--lf-gap)) / 6); --cells: 100cqw; } }
 .lgn-go { display: flex; align-items: center; justify-content: center; gap: var(--g2); min-height: var(--lg-go); margin-block-start: var(--g5); border: 0; border-radius: 0; background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); font-weight: 600; }
 .lgn-go:hover:not(:disabled) { background: color-mix(in srgb, var(--brand-copper) 84%, var(--ui-on-fill)); }
@@ -55,11 +57,13 @@
 .lgn button:disabled { cursor: default; }
 .lgn-go:disabled { opacity: .6; }
 .lgn-alt:disabled { color: var(--brand-muted); }
-.lgn .login-error { margin: var(--g2) 0 0; padding: 0; border: 0; background: none; color: var(--st-bad); font-size: var(--fs-md); text-align: start; }
+.lgn .login-error { scroll-margin-block: var(--g4); margin: var(--g2) 0 0; padding: 0; border: 0; background: none; color: var(--st-bad); font-size: var(--fs-md); text-align: start; }
 .lgn-help, .lgn-lost { margin-block-start: var(--g5); color: var(--brand-muted); font-size: var(--fs-md); text-align: center; }
 .lgn-help summary { display: inline-flex; align-items: center; min-height: var(--lg-tap); cursor: pointer; list-style: none; }
 .lgn-help summary::-webkit-details-marker { display: none; }
 .lgn-help p { line-height: 1.9; text-align: start; }
+/* سؤالان متجاوران في خطوة الرمز، فالفراغ بينهما أضيق مما قبلهما */
+.lgn .lgn-help + .lgn-lost { margin-block-start: 0; }
 .lgn-lost { min-height: var(--lg-tap); padding: 0; border: 0; background: none; }
 .lgn :is(button, summary):focus-visible { outline: 2px solid var(--gold-text) !important; outline-offset: 3px; }
 .lgn-partner:focus-visible { outline-offset: 4px; }
@@ -97,9 +101,14 @@
   .lgn-go { margin-block-start: var(--g4); }
   .lgn-help, .lgn-lost, .lgn-alt { margin-block-start: var(--g1); }
 }
+/* وأضيقها: «بالشراكة مع» في سطر والشعار واسمه تحته، فلا يُقص الاسم عند حد المشهد */
+@media (min-width: 560px) and (max-width: 620px) and (max-height: 520px) {
+  .lgn-partner { flex-wrap: wrap; row-gap: 0; }
+  .lgn-partner span { flex-basis: 100%; }
+}
 /* وضع التباين العالي: الخلفيات تسقط، فالحدود والسطور بلون النص. والمشهد يبقى داكنًا كما هو، فلا يغيب الشعاران الأبيضان */
 @media (forced-colors: active) {
   .lgn-go { border: 1px solid ButtonText; }
-  .lgn .lgn-code input { border-bottom: 1px solid CanvasText; }
+  .lgn .lgn-code input { border-bottom: var(--lg-b) solid CanvasText; }
   .lgn-scene { forced-color-adjust: none; }
 }

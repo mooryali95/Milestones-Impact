@@ -359,6 +359,35 @@ describe('الدخول (45 و46)', () => {
     expect(host.querySelector('.lgn-sub').textContent).toContain('a@x.sa');
     expect(host.textContent).not.toMatch(/أرسلناه|تم الإرسال|تم إرسال/);
   });
+  it('الرد أو الخطأ بعد طلب الاستعادة يُمرَّر إلى الشاشة، وخطأ الرمز لا يحرّكها', async () => {
+    const seen = [], was = window.HTMLElement.prototype.scrollIntoView;
+    window.HTMLElement.prototype.scrollIntoView = function to() { seen.push(this.id || this.className); };
+    try {
+      net.reply['login-send'] = { success: true, message: 'رد' };
+      await show(<Login onSignedIn={() => {}} initialEmail="a@x.sa" />);
+      await submit(); await submit();
+      expect(seen).toEqual([]);
+      net.reply['recovery-request'] = { success: true, message: 'أُبلغ المالك' };
+      await click('فقدت مفتاح المرور أو تطبيق المصادقة؟');
+      expect(seen).toEqual(['lgn-note']);
+      net.reply['recovery-request'] = { success: false, message: 'محاولات كثيرة' };
+      await click('فقدت مفتاح المرور أو تطبيق المصادقة؟');
+      expect(seen).toEqual(['lgn-note', 'login-err']);
+    } finally { window.HTMLElement.prototype.scrollIntoView = was; }
+  });
+  it('المساعدة تدل كل حالة على ما ينفعها في الخطوتين، ومن فقد بريده إلى المالك لا إلى الاستعادة', async () => {
+    net.reply['login-send'] = { success: true };
+    await show(<Login onSignedIn={() => {}} initialEmail="a@x.sa" />);
+    const help = () => host.querySelector('.lgn-help p').textContent;
+    expect(help()).toContain('وإن فقدت مفتاح المرور أو تطبيق المصادقة فاطلب الاستعادة من شاشة الرمز بعد إدخال بريدك.');
+    expect(help()).toMatch(/وإن فقدت بريدك نفسه فتواصل مع مالك اللوحة\.$/);
+    await submit();
+    expect(host.querySelector('.lgn-help summary').textContent).toBe('لم يصلك الرمز؟');
+    expect(help()).toContain('الرسائل غير المرغوبة');
+    expect(help()).toContain('ومن فعّل تطبيق المصادقة يُدخل رمزه بعد رمز البريد');
+    expect(help()).not.toContain('شاشة الرمز');
+    expect(help()).toMatch(/وإن فقدت بريدك نفسه فتواصل مع مالك اللوحة\.$/);
+  });
   it('عنوان الشاشة وسببها ممن فتحها كما هما، وبلا سبب يبقى عنوان الدخول بلا تنبيه', async () => {
     await show(<Login onSignedIn={() => {}} title="انتهت جلستك" notice="نص السبب كما هو." />);
     const alert = host.querySelector('[role="alert"]');

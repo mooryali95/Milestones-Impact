@@ -42,7 +42,12 @@ for (const [width, height] of [[1280, 800], [390, 844]]) {
     // المساعدة مطوية ثم تُفتح بنصها
     await expect(page.getByText(/ابحث عن رسالة الرمز/)).toBeHidden();
     await page.getByText('تعذّر الدخول؟').click();
-    await expect(page.getByText(/ابحث عن رسالة الرمز/)).toBeVisible();
+    const help = page.locator('.lgn-help p');
+    await expect(help).toBeVisible();
+    // كل حالة إلى ما ينفعها: المفتاح والتطبيق إلى الاستعادة في شاشة الرمز، ومن فقد بريده إلى المالك لأن الاستعادة لا تعمل له
+    await expect(help).toContainText('ومن فعّل تطبيق المصادقة يُدخل رمزه بعد رمز البريد، ومن جعل دخوله بمفتاح المرور وحده لا يصله رمز.');
+    await expect(help).toContainText('وإن فقدت مفتاح المرور أو تطبيق المصادقة فاطلب الاستعادة من شاشة الرمز بعد إدخال بريدك.');
+    await expect(help).toContainText('وإن فقدت بريدك نفسه فتواصل مع مالك اللوحة.');
     await noHScroll(page);
     await page.getByText('تعذّر الدخول؟').click();
     // النموذج في المنتصف عموديًا بجانب المشهد على الحاسوب، وعلى الهاتف بعرض الشاشة تحته
@@ -85,6 +90,12 @@ for (const [width, height] of [[1280, 800], [390, 844]]) {
     await expect(page.getByText(/أرسلناه|تم إرسال/)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'فقدت مفتاح المرور أو تطبيق المصادقة؟' })).toBeVisible();
     await expect(page.getByLabel('الرمز من 6 أرقام')).toBeFocused();
+    // المساعدة نفسها هنا، بلا إعادة ما يقوله زر الاستعادة الظاهر تحتها
+    await page.getByText('لم يصلك الرمز؟').click();
+    await expect(page.locator('.lgn-help p')).toContainText('الرسائل غير المرغوبة');
+    await expect(page.locator('.lgn-help p')).toContainText('ومن جعل دخوله بمفتاح المرور وحده لا يصله رمز.');
+    await expect(page.locator('.lgn-help p')).not.toContainText('شاشة الرمز');
+    await page.getByText('لم يصلك الرمز؟').click();
     // ستة أرقام بستة أسطر: لا ينزلق النص داخل الحقل عند السادس
     await page.getByLabel('الرمز من 6 أرقام').pressSequentially('482731');
     await expect(page.getByLabel('الرمز من 6 أرقام')).toHaveValue('482731');
@@ -196,11 +207,158 @@ test('التركيز ظاهر: سطر الخانة يثخن ويتغير لون�
   await answer(page);
   await page.goto(BASE);
   const mail = page.getByLabel('البريد الإلكتروني');
-  const line = () => mail.evaluate((el) => { const s = getComputedStyle(el); return `${s.borderBottomColor} ${s.boxShadow}`; });
+  const line = () => mail.evaluate((el) => { const s = getComputedStyle(el); return `${s.borderBottomColor} ${s.borderBottomWidth} ${s.boxShadow}`; });
   await expect(mail).toBeFocused();
-  await expect.poll(line).toMatch(/^rgb\(169, 122, 46\) rgb\(169, 122, 46\) 0px 1px 0px 0px$/);
+  await expect.poll(line).toBe('rgb(169, 122, 46) 2px none');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'أرسل رمز الدخول' })).toBeFocused();
-  await expect.poll(line).toMatch(/ none$/);
+  await expect.poll(line).toMatch(/ 1px none$/);
   await expect.poll(() => page.locator('.lgn-go').evaluate((el) => { const s = getComputedStyle(el); return `${s.outlineStyle} ${s.outlineWidth}`; })).toBe('solid 2px');
+  // الخانة الخاطئة: لون الخطأ في الحالين، ويثخن سطرها عند التركيز
+  await mail.fill('bad');
+  await mail.press('Enter');
+  await expect(mail).toHaveAttribute('aria-invalid', 'true');
+  await expect.poll(line).toBe('rgb(168, 50, 45) 3px none');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'أرسل رمز الدخول' })).toBeFocused();
+  await expect.poll(line).toBe('rgb(168, 50, 45) 1px none');
+  // وخانات الرمز كذلك
+  await toCode(page);
+  const code = page.getByLabel('الرمز من 6 أرقام');
+  const dash = () => code.evaluate((el) => { const s = getComputedStyle(el); return `${/rgb\([^)]+\)/.exec(s.backgroundImage)?.[0]} ${s.backgroundSize.split(' ').pop()}`; });
+  await expect.poll(dash).toBe('rgb(169, 122, 46) 2px');
+  await code.press('Enter');
+  await expect.poll(dash).toBe('rgb(168, 50, 45) 3px');
+  await page.keyboard.press('Tab');
+  await expect.poll(dash).toBe('rgb(168, 50, 45) 1px');
+});
+
+// نصف شاشة 1920 (960) وما حولها: كانت «لوحة الإدارة» تنكسر سطرين فيلاصق المعيّن سطرها الثاني
+for (const [width, height] of [[861, 700], [900, 700], [960, 1000], [1000, 800]]) {
+  test(`عرض ${width}: العنوان والشراكة في سطر واحد داخل المشهد، والمعيّن تحت العنوان`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(BASE);
+    await expect(page.getByLabel('البريد الإلكتروني')).toBeVisible();
+    const rows = (sel) => page.locator(sel).evaluate((el) => { const x = document.createRange(); x.selectNodeContents(el.firstChild); return x.getClientRects().length; });
+    await expect.poll(() => rows('.lgn-line')).toBe(1);
+    await expect.poll(() => rows('.lgn-partner span')).toBe(1);
+    await expect.poll(() => rows('.lgn-partner b')).toBe(1);
+    const scene = await page.locator('.lgn-scene').boundingBox();
+    expect((await page.locator('.lgn-partner b').boundingBox()).x).toBeGreaterThan(scene.x + 24);
+    const small = await page.locator('.lgn-line small').boundingBox();
+    await expect.poll(async () => (await page.locator('.lgn-dot').boundingBox()).y - small.y - small.height).toBeGreaterThan(24);
+    await noHScroll(page);
+  });
+}
+
+for (const [width, height] of [[568, 320], [560, 500], [620, 400], [621, 400]]) {
+  test(`الهاتف العرضي ${width}×${height}: اسم الشريك كامل داخل المشهد`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(BASE);
+    const b = page.locator('.lgn-partner b');
+    await expect(b).toBeInViewport({ ratio: 1 });
+    const scene = await page.locator('.lgn-scene').boundingBox();
+    expect((await b.boundingBox()).x).toBeGreaterThanOrEqual(scene.x + 12);
+    await noHScroll(page);
+  });
+}
+
+test('هاتف عرضي 667×375: رد طلب الاستعادة يُرى بعد الضغط، ولا يقفز النموذج في انتظاره', async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await page.route(/supabase\.co\/functions\/v1\//, async (route) => {
+    const { action } = route.request().postDataJSON();
+    if (action === 'recovery-request') await held;
+    await route.fulfill({ json: action === 'login-verify' ? { success: false, code: 'need_totp', message: 'أدخل الرمز من تطبيق المصادقة لإكمال الدخول' }
+      : { success: true, message: action === 'recovery-request' ? 'أُبلغ المالك ليعيد وصولك' : SENT } });
+  });
+  await page.goto(BASE);
+  await toCode(page);
+  await page.getByLabel('الرمز من 6 أرقام').fill('111111');
+  await page.getByRole('button', { name: 'ادخل', exact: true }).click();
+  await expect(page.getByLabel('رمز تطبيق المصادقة')).toBeFocused();
+  const note = page.locator('.lgn-note[role="status"]');
+  const gap = () => page.evaluate(() => document.getElementById('loginCode').getBoundingClientRect().top - document.querySelector('.lgn-form').getBoundingClientRect().top);
+  const before = await gap();
+  await page.getByRole('button', { name: 'فقدت مفتاح المرور أو تطبيق المصادقة؟' }).click();
+  await expect(note).toHaveText('');
+  await expect.poll(async () => Math.abs(await gap() - before)).toBeLessThan(1);
+  await expect(note).not.toBeInViewport();
+  release();
+  await expect(note).toHaveText('أُبلغ المالك ليعيد وصولك');
+  await expect(note).toBeInViewport({ ratio: 1 });
+});
+
+test('البريد القصير على 320 يبقى كلمة واحدة، وسطور الرمز الفارغة بتباين 3 إلى 1 في الفاتح والداكن', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await answer(page);
+  await page.goto(BASE);
+  await toCode(page, 'you@example.com');
+  await expect.poll(async () => (await page.locator('.lgn-sub bdi').boundingBox()).height).toBeLessThan(40);
+  await page.getByRole('heading', { name: 'أدخل الرمز' }).click();
+  await expect(page.getByLabel('الرمز من 6 أرقام')).not.toBeFocused();
+  // اللون كما يرسمه المتصفح: يُدهن على لوحة فوق لون الورقة ثم يُقرأ
+  const ratio = () => page.evaluate(() => {
+    const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const lum = (...layers) => {
+      layers.forEach((c) => { paint.fillStyle = c; paint.fillRect(0, 0, 1, 1); });
+      const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const paper = getComputedStyle(document.querySelector('.lgn')).backgroundColor;
+    const dash = /gradient\(90deg, ((?:color|rgba?)\([^)]+\))/.exec(getComputedStyle(document.getElementById('loginCode')).backgroundImage)[1];
+    const [a, b] = [lum(paper), lum(paper, dash)].sort((x, y) => y - x);
+    return (a + 0.05) / (b + 0.05);
+  });
+  await expect.poll(ratio).toBeGreaterThanOrEqual(3);
+  const light = await page.locator('.lgn').evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(() => page.locator('.lgn').evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(light);
+  await expect.poll(ratio).toBeGreaterThanOrEqual(3);
+});
+
+for (const width of [390, 1280]) {
+  test(`خطأ مفتاح المرور على ${width}: تحت زره لا تحت خانة البريد`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await answer(page, { success: false, message: 'تعذّر بدء مفتاح المرور' });
+    await page.goto(BASE);
+    const key = page.getByRole('button', { name: 'ادخل بمفتاح المرور' });
+    await key.click();
+    await expect(page.getByRole('alert')).toHaveText('تعذّر بدء مفتاح المرور');
+    await expect(page.getByRole('alert')).toHaveCount(1);
+    const [k, a] = [await key.boundingBox(), await page.getByRole('alert').boundingBox()];
+    expect(a.y - k.y - k.height).toBeGreaterThanOrEqual(0);
+    expect(a.y - k.y - k.height).toBeLessThan(20);
+    await expect(page.getByLabel('البريد الإلكتروني')).not.toHaveAttribute('aria-invalid', 'true');
+  });
+}
+
+test('مهلة الإعادة بمعدود صحيح، وانتظار رد الإعادة لا يحرّك النموذج', async ({ page }) => {
+  await page.clock.install();
+  let hold = Promise.resolve();
+  await page.route(/supabase\.co\/functions\/v1\//, async (route) => { await hold; await route.fulfill({ json: { success: true, message: SENT } }); });
+  await page.goto(BASE);
+  await toCode(page);
+  const down = async (n) => { for (let i = 0; i < n; i += 1) await page.clock.runFor(1000); };
+  const btn = page.locator('.lgn-alt');
+  await expect(btn).toHaveText('أعد الإرسال بعد 60 ثانية');
+  await down(49); await expect(btn).toHaveText('أعد الإرسال بعد 11 ثانية');
+  await down(1); await expect(btn).toHaveText('أعد الإرسال بعد 10 ثوانٍ');
+  await down(7); await expect(btn).toHaveText('أعد الإرسال بعد 3 ثوانٍ');
+  await down(1); await expect(btn).toHaveText('أعد الإرسال بعد ثانيتين');
+  await down(1); await expect(btn).toHaveText('أعد الإرسال بعد ثانية');
+  await down(1); await expect(btn).toHaveText('أعد إرسال الرمز');
+  await expect(btn).toBeEnabled();
+  const top = async () => (await page.locator('.lgn-go').boundingBox()).y;
+  const before = await top();
+  let release;
+  hold = new Promise((r) => { release = r; });
+  await btn.click();
+  await expect(btn).toHaveText('نرسل الرمز…');
+  await expect(page.locator('.lgn-note')).toHaveText('');
+  await expect.poll(async () => Math.abs(await top() - before)).toBeLessThan(1);
+  release();
+  await expect(page.locator('.lgn-note')).toHaveText(SENT);
+  await expect.poll(async () => Math.abs(await top() - before)).toBeLessThan(1);
 });
