@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>دليل بناء الرحلة</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+@page { size: 297mm 210mm; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; font-size: 10pt; line-height: 1.75; color: #1F3340; background: #FDFCF8; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { position: relative; width: 297mm; height: 210mm; padding: 13mm 15mm 14mm; overflow: hidden; break-after: page; background: #FDFCF8; }
+.page:last-child { break-after: auto; }
+h1 { font-size: 27pt; font-weight: 300; line-height: 1.35; color: #07131A; }
+h2 { font-size: 18pt; font-weight: 300; line-height: 1.4; color: #07131A; display: flex; align-items: baseline; gap: 4mm; }
+h2 .n { color: #8A6424; font-weight: 400; }
+h3 { font-size: 10.5pt; font-weight: 700; color: #07131A; }
+b { color: #07131A; }
+.lead { font-size: 11pt; color: #4A5A66; margin-top: 1mm; max-width: 200mm; }
+.foot { position: absolute; inset-inline: 15mm; bottom: 6mm; display: flex; justify-content: space-between; font-size: 8pt; color: #4A5A66; }
+.d { display: inline-grid; place-items: center; width: 6mm; height: 6mm; position: relative; font-size: 8.5pt; font-weight: 700; color: #FDFCF8; line-height: 1; flex: none; }
+.d::before { content: ""; position: absolute; inset: .55mm; background: #8A6424; transform: rotate(45deg); }
+.d i { position: relative; font-style: normal; }
+ol { list-style: none; display: grid; gap: 2.6mm; }
+ol li { display: grid; grid-template-columns: 6mm 1fr; gap: 3mm; align-items: start; }
+img { display: block; width: 100%; }
+figure { position: relative; }
+figcaption { font-size: 8.5pt; color: #4A5A66; margin-top: 1.5mm; }
+.terms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7mm; margin-top: 4mm; font-size: 9pt; line-height: 1.6; }
+.terms dt { font-weight: 700; color: #07131A; }
+/* المسار */
+.way { display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 5mm; padding-bottom: 4mm; border-bottom: 1px solid #E3DCCB; }
+.way div { display: grid; grid-template-columns: 6mm 1fr; gap: 2.5mm; align-items: center; }
+.way small { display: block; font-size: 8.5pt; line-height: 1.5; color: #4A5A66; }
+.way p { line-height: 1.45; }
+.p1 { display: grid; grid-template-columns: 84mm 78mm 1fr; gap: 9mm; margin-top: 5mm; align-items: start; }
+.board { margin-top: 5mm; }
+.board .crop { height: 116mm; overflow: hidden; position: relative; }
+/* حافة النافذة وظلها خارج اللقطة */
+.win { clip-path: inset(.7mm); }
+.board .d { position: absolute; transform: translate(100%, -50%); width: 7mm; height: 7mm; z-index: 2; }
+.fade { position: absolute; inset-inline: 0; bottom: 0; height: 12mm; background: linear-gradient(transparent, #FDFCF8); }
+.six { grid-template-columns: repeat(3, 1fr); gap: 3mm 9mm; margin-top: 4mm; }
+.six p { line-height: 1.65; font-size: 9.4pt; }
+.p3 { display: grid; grid-template-columns: 1fr 1fr; gap: 14mm; margin-top: 5mm; }
+.p3 section { display: grid; gap: 4mm; align-content: start; }
+.states { display: grid; grid-template-columns: auto 1fr; gap: 1.2mm 5mm; font-size: 9.4pt; }
+.states dt { font-weight: 700; color: #07131A; }
+.p4 { display: grid; grid-template-columns: 100mm 1fr; gap: 14mm; margin-top: 4mm; align-items: start; }
+table { width: 100%; border-collapse: collapse; font-size: 9pt; line-height: 1.6; margin-top: 1.5mm; }
+th { text-align: right; font-weight: 700; color: #07131A; }
+td, th { padding: 1.35mm 0 1.35mm 4mm; border-bottom: 1px solid #E3DCCB; vertical-align: top; }
+.ref { display: grid; gap: 5mm; }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <h1>دليل بناء الرحلة</h1>
+  <p class="lead">من شاشة فارغة إلى رحلة منشورة ودفعة تبدأ عليها، بمثال واحد كامل: برنامج «قادة المبادرات» لمشاركين متفاوتي المستوى، وعندهم نحو 10 أسابيع.</p>
+  <div class="way">
+    <div><span class="d"><i>1</i></span><p><b>أنشئ</b><small>ثلاثة أسئلة وقالب</small></p></div>
+    <div><span class="d"><i>2</i></span><p><b>اقرأ اللوحة</b><small>الرحلة كلها في شاشة</small></p></div>
+    <div><span class="d"><i>3</i></span><p><b>عدّل واحفظ</b><small>ما يلزم وحده</small></p></div>
+    <div><span class="d"><i>4</i></span><p><b>راجع وانشر</b><small>نسخة تبدأ عليها الدفعات</small></p></div>
+    <div><span class="d"><i>5</i></span><p><b>أنشئ الدفعة</b><small>لمن ومتى</small></p></div>
+  </div>
+  <dl class="terms">
+    <div><dt>البرنامج</dt><dd>ما يمر به المشارك من القبول إلى الأثر.</dd></div>
+    <div><dt>السبرنت</dt><dd>مرحلة تعلم في البرنامج، أسبوعان عادة، لها سؤال ومحتوى.</dd></div>
+    <div><dt>النسخة</dt><dd>صورة البرنامج يوم نشره، وعليها تبدأ الدفعة.</dd></div>
+    <div><dt>الدفعة</dt><dd>مشاركون يمرون بالبرنامج معًا في مواعيد محددة.</dd></div>
+  </dl>
+  <div class="p1">
+    <section>
+      <h2><span class="n">1</span>أنشئ البرنامج</h2>
+      <ol style="margin-top:4mm">
+        <li><span class="d"><i>أ</i></span><p>من «البرامج والدفعات» اضغط <b>«+ برنامج جديد»</b> واكتب اسمه.</p></li>
+        <li><span class="d"><i>ب</i></span><p>اضغط <b>«ساعدني أختار»</b> وأجب عن الأسئلة الثلاثة. تظهر توصية واحدة بسببها، ومعها بديل.</p></li>
+        <li><span class="d"><i>ج</i></span><p><b>«اختر هذا»</b> يملأ القالب والعدد. لا يُنشأ شيء بعد، ولك أن تغيّرهما.</p></li>
+        <li><span class="d"><i>د</i></span><p><b>«أنشئ وافتح اللوحة»</b>. يولد البرنامج منشورًا بنسخته الأولى فيصلح كما هو، إلا قالب «فارغ» فتملؤه ثم تنشره.</p></li>
+      </ol>
+    </section>
+    <figure><img src="/shots/help.png" alt="أسئلة «ساعدني أختار» والتوصية بقالب «قيادي متكامل»"><figcaption>الأسئلة الثلاثة ثم التوصية بسببها</figcaption></figure>
+    <figure><img class="win" src="/shots/new.png" alt="نافذة «برنامج جديد» بعد اختيار التوصية"><figcaption>بعد «اختر هذا»: القالب والعدد والمدة جاهزة</figcaption></figure>
+  </div>
+  <div class="foot"><span>دليل بناء الرحلة</span><span>1 من 4</span></div>
+</div>
+
+<div class="page">
+  <h2><span class="n">2</span>اقرأ اللوحة بترتيب الأرقام</h2>
+  <figure class="board">
+    <div class="crop"><img src="/shots/board.png" alt="لوحة السبرنتات لبرنامج «قادة المبادرات» بخمسة سبرنتات"><div class="fade"></div></div>
+    <span class="d" data-at="set"><i>1</i></span><span class="d" data-at="view"><i>2</i></span><span class="d" data-at="iss"><i>3</i></span>
+    <span class="d" data-at="lib"><i>4</i></span><span class="d" data-at="col"><i>5</i></span><span class="d" data-at="top"><i>6</i></span>
+  </figure>
+  <ol class="six">
+    <li><span class="d"><i>1</i></span><p><b>الأرقام الحاكمة.</b> تغيير العدد يوزع المحتوى نفسه من جديد. والمدة هنا من 6 إلى 10 أسابيع لأن عدد السبرنتات التي يتلقاها المشارك يتبع مستواه.</p></li>
+    <li><span class="d"><i>2</i></span><p><b>عين المشارك.</b> للمشارك مستوى في المشروعات والأثر والقيادة، واجتماعها <b>مساره</b>، والمسارات 27. اختر المستويات فترى ما يصل صاحبها: التأسيسي في الثلاثة يتلقى 3 من 5، والاحترافي فيها يتلقى 5 من 5.</p></li>
+    <li><span class="d"><i>3</i></span><p><b>سطر الحكم.</b> أخضر: جاهز للنشر. وإلا ذكر ما يمنع الحفظ وما يحسن الانتباه إليه، وبجانب أكثره زر يصلحه.</p></li>
+    <li><span class="d"><i>4</i></span><p><b>المكتبة.</b> ما لم يوضع بعد، ومكوّنات جديدة مثل يوم حي أو فيديو أو استبانة. اسحب منها إلى السبرنت، أو اضغط «+ أضف» أسفله.</p></li>
+    <li><span class="d"><i>5</i></span><p><b>السبرنت.</b> اسمه وسؤاله، ومن يتلقاه، ومدته، وساعاته مقابل السقف، ثم محتواه. وزيادة حتى 10 دقائق على السقف مقبولة، كما في «الجدوى».</p></li>
+    <li><span class="d"><i>6</i></span><p><b>التراجع والحفظ والنشر</b> أعلى اللوحة. وإن احترت فاضغط «اشرح القرارات» أو «الجولة» تحتها.</p></li>
+  </ol>
+  <div class="foot"><span>دليل بناء الرحلة</span><span>2 من 4</span></div>
+</div>
+
+<div class="page">
+  <div class="p3" style="margin-top:0">
+    <section>
+      <h2><span class="n">3</span>عدّل ما يلزم واحفظ</h2>
+      <p>في المثال تعديلان: سؤال السبرنت الأول، ومكان أداة واحدة.</p>
+      <ol>
+        <li><span class="d"><i>أ</i></span><p>انقر سؤال «الجدوى» واكتب: <b>ما المشكلة التي نحلها، ولمن؟</b></p></li>
+        <li><span class="d"><i>ب</i></span><p>في «البناء» تحت «تدرّب»: اسحب «مصفوفة المسؤوليات والتفويض» إلى «الضبط»، أو انقرها ثم <b>«انقل»</b> واختره.</p></li>
+        <li><span class="d"><i>ج</i></span><p>أخطأت؟ سهم <b>التراجع</b> أعلى اللوحة يلغي خطواتك واحدة بعد أخرى، ما لم تحفظ.</p></li>
+        <li><span class="d"><i>د</i></span><p>اضغط <b>«حفظ»</b>. المحفوظ مسودة لا تصل المشاركين.</p></li>
+      </ol>
+      <figure style="width:92mm"><img class="win" src="/shots/move.png" alt="نافذة «انقل» ووجهات العنصر"><figcaption>كل الوجهات في نافذة واحدة، وما لا يصلح يُذكر سببه تحته</figcaption></figure>
+    </section>
+    <section>
+      <h2><span class="n">4</span>راجع وانشر</h2>
+      <p>«راجع وانشر» يعرض قبل أن تؤكد: ما تغيّر منذ آخر نسخة، وكم يتلقى كل مسار، وما يحسن الانتباه إليه، وأثره على كل دفعة قائمة إن وُجدت.</p>
+      <figure><img class="win" src="/shots/publish.png" alt="نافذة «راجع وانشر» بما تغيّر وعدد كل مسار"><figcaption>التعديلان ظاهران بالاسم، وزر واحد ينشر النسخة 2</figcaption></figure>
+      <h3>حال البرنامج بجانب اسمه</h3>
+      <dl class="states">
+        <dt>تعديلات لم تُحفظ</dt><dd>على شاشتك وحدك. احفظ قبل أن تخرج.</dd>
+        <dt>محفوظ ولم يُنشر</dt><dd>مسودة يراها فريق الإدارة، ولا تصل المشاركين.</dd>
+        <dt>منشور، النسخة 1</dt><dd>لا تعديل بعد آخر نشر. على هذه النسخة تبدأ الدفعات الجديدة.</dd>
+      </dl>
+      <p><b>والدفعات القائمة؟</b> تنتقل إلى النسخة الجديدة تلقائيًا إن كان التعديل آمنًا، إلا دفعة ثبّتها على نسختها. وما فيه خلاف، أو يغيّر سبرنتات دفعة بدأت، ينتظر مراجعتك من ملفها. ولا يضيع تقدم أحد.</p>
+    </section>
+  </div>
+  <div class="foot"><span>دليل بناء الرحلة</span><span>3 من 4</span></div>
+</div>
+
+<div class="page">
+  <div class="p4" style="margin-top:0">
+    <section style="display:grid;gap:4mm">
+      <h2><span class="n">5</span>أنشئ الدفعة</h2>
+      <p>من <b>«أنشئ دفعة»</b> بعد النشر، أو <b>«+ دفعة جديدة»</b> في «البرامج والدفعات»: لمن، ثم البرنامج، ثم المواعيد، ثم المراجعة. ودفعة الجهة تحتاج جهتها مضافة قبلها في «الجهات».</p>
+      <p>النهاية تتسع للتأهيل وما بعده من ختام ودعم وقياس: في المثال 10 أسابيع للتأهيل، والباقي لما بعده.</p>
+      <figure><img class="win" src="/shots/cohort.png" alt="مراجعة الدفعة وما يبقى بعد إنشائها"></figure>
+      <p>بعد <b>«أنشئ الدفعة»</b> يُفتح ملفها، فعيّن المستشار منه. ودفعة الجهة: شارك رابط التسجيل من الملف نفسه، فيدخلها من يسجّل به ما دام تسجيلها مفتوحًا أو كانت جارية. ودفعة الأفراد بلا رابط: ألحق مشاركيها يدويًا من «المشاركون».</p>
+    </section>
+    <section class="ref">
+      <div>
+        <h3>كم سبرنتًا أختار؟</h3>
+        <table>
+          <tr><th>المشاركون</th><th>نحو 6 أسابيع</th><th>نحو 10 أسابيع</th><th>12 أسبوعًا أو أكثر</th></tr>
+          <tr><td>أغلبهم تأسيسي</td><td data-advice="start-6">«مكثف»: 3 سبرنتات في 6 أسابيع</td><td data-advice="start-10">«مكثف»: 3 سبرنتات في 6 أسابيع</td><td data-advice="start-12">«مكثف»: 3 سبرنتات في 6 أسابيع</td></tr>
+          <tr><td>متفاوتون</td><td data-advice="mixed-6">«مكثف»: 3 سبرنتات في 6 أسابيع</td><td data-advice="mixed-10">«قيادي متكامل»: 5 سبرنتات في 10 أسابيع</td><td data-advice="mixed-12">«قيادي متكامل»: 5 سبرنتات في 10 أسابيع</td></tr>
+          <tr><td>أغلبهم احترافي</td><td data-advice="senior-6">«مكثف»: 3 سبرنتات في 6 أسابيع</td><td data-advice="senior-10">«قيادي متكامل»: 5 سبرنتات في 10 أسابيع</td><td data-advice="senior-12">«قيادي متكامل»: 6 سبرنتات في 12 أسبوعًا</td></tr>
+        </table>
+        <p style="font-size:8.5pt;color:#4A5A66;margin-top:1.5mm">«مكثف» خفيف على من مستواه تأسيسي، وتزيد ساعاته على السقف المعتاد عند أغلب من فوقه. فتظهر في اللوحة ملاحظة ثقل لا تمنع الحفظ ولا النشر.</p>
+      </div>
+      <div>
+        <h3>ابدأ بالموصى به، وغيّر لسبب</h3>
+        <table>
+          <tr><td><b>سقف الساعات: 4.5</b></td><td>منه يُحسب كم سبرنتًا يتلقى كل مشارك</td></tr>
+          <tr><td><b>أقل عدد للمشارك: 3</b></td><td>لا ينزل عنه من كان محتواه قليلًا</td></tr>
+          <tr><td><b>مدة السبرنت: أسبوعان</b></td><td>منها تُحسب مواعيد الدفعة</td></tr>
+          <tr><td><b>من يتلقاه: تلقائي</b></td><td>بالساعات، والتحديد باليد يوقف الحساب</td></tr>
+        </table>
+      </div>
+      <div>
+        <h3>إن توقفت</h3>
+        <table>
+          <tr><td><b>الحفظ لا يعمل</b></td><td>في سطر الحكم ملاحظة تمنعه: سبرنت فارغ أو بلا اسم، أو محتوى في مكانين</td></tr>
+          <tr><td><b>سبرنت ثقيل</b></td><td>اضغط «وازن التوزيع» بجانب ملاحظته، فيوزع المحتوى أو يقترح عددًا أو سقفًا</td></tr>
+          <tr><td><b>عدّل غيرك البرنامج</b></td><td>«حمّل الأحدث» يضيّع تعديلاتك، و«اعتمد نسختي فوقها» يُخرج ما أضافه غيرك</td></tr>
+          <tr><td><b>لم يصل التعديل دفعةً</b></td><td>انشر أولًا، ثم افتح ملف الدفعة: قد تكون مثبّتة أو تنتظر مراجعتك</td></tr>
+        </table>
+      </div>
+    </section>
+  </div>
+  <div class="foot"><span>دليل بناء الرحلة، ديسمبر 2026. اللقطات من المنصة ببيانات مثال.</span><span>4 من 4</span></div>
+</div>
+</body>
+</html>
