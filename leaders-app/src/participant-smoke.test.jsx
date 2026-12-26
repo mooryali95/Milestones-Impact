@@ -77,7 +77,9 @@ describe('تقديم الوثيقة', () => {
   it('نجاح التقديم رسالة واحدة في الأعلى، والصفحة تصعد إليها', () => {
     expect(cap).toContain('data-testid="submit-ok-top"');
     expect(cap).not.toContain('data-testid="submit-ok"');
-    expect(cap).toMatch(/role="status" data-testid="submit-ok-top" ref=\{\(el\) => el\?\.scrollIntoView/);
+    // مرجع ثابت: يصعد مرة حين تظهر الرسالة، لا مع كل رسم
+    expect(cap).toMatch(/role="status" data-testid="submit-ok-top" ref=\{toCenter\}/);
+    expect(cap).toMatch(/^const toCenter = \(el\) => el\?\.scrollIntoView/m);
   });
   it('خطوة البناء بلا لبس، و«التوجيه والإرشاد» مقروء على الرأس الداكن', () => {
     expect(cap).not.toContain("'ابنِ الفصول'");

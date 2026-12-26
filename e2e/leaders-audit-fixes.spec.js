@@ -2,6 +2,7 @@
 // ورمز الحضور الممسوح قبل الدخول يبقى محفوظًا لما بعده.
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 test.use({ viewport: { width: 390, height: 844 } });
@@ -16,7 +17,7 @@ async function open(page, state) {
   await page.route(/functions\/v1\/leaders-api/, (route) => route.fulfill({ json: srv.reply(JSON.parse(route.request().postData() || '{}')) }));
   await page.route(/cloudflareinsights|challenges\.cloudflare/, (r) => r.abort());
   await page.goto(APP);
-  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  await openRow(page, 'stages');
 }
 
 test('زر الرجوع في المتصفح يعيد إلى القسم السابق ولا يخرج من المنصة', async ({ page }) => {
@@ -25,7 +26,7 @@ test('زر الرجوع في المتصفح يعيد إلى القسم السا�
   await bar.getByRole('button', { name: 'ملفي' }).click();
   await expect(page.getByRole('heading', { name: 'ملفي الشخصي' })).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  await expect(page.locator('.j-home')).toBeVisible();
   await expect(page).toHaveURL(APP);
   await page.goForward();
   await expect(page.getByRole('heading', { name: 'ملفي الشخصي' })).toBeVisible();
@@ -37,7 +38,7 @@ test('القسم المقفل يقول سبب قفله عند لمسه', async (
   await expect(locked).toHaveAttribute('aria-disabled', 'true');
   await locked.click({ force: true })   // aria-disabled: Playwright يعدّه معطّلًا، والمستخدم يلمسه فعلًا;
   await expect(page.locator('nav.tabbar .nav-hint')).toContainText('يُفتح');
-  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  await expect(page.locator('.j-home')).toBeVisible();
 });
 
 // وقبل ترحيل إيصال المسح (W1) يرد workshop.scan بـnot_migrated، فيُحفظ الرمز نفسه كما كان (checkin.js)

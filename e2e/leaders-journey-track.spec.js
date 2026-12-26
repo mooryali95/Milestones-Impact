@@ -7,6 +7,7 @@ import { createMockServer } from '../shared/video/mock-server.js';
 import { resolveStages } from '../supabase/functions/leaders-api/journey.js';
 import { trackWindows } from '../supabase/functions/leaders-api/stage-windows.js';
 import { journeyProgress } from '../supabase/functions/leaders-api/logic.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const SHOTS = process.env.T1_SHOTS || '';
@@ -50,8 +51,9 @@ for (const [name, viewport] of [['الهاتف', { width: 390, height: 844 }], [
     const page = await ctx.newPage();
     await open(page);
     // الرأس: المرحلة الحالية الدعم لا المسار، وأنجزت 3 من 6 مراحل (بلا التوجيه)
-    await expect(page.locator('.hero')).toContainText('المرحلة الحالية: الدعم والتمكين');
-    await expect(page.locator('.hero')).toContainText('أنجزت 3 من 6 مراحل');
+    await expect(page.locator('.stp-head')).toContainText(/المرحلة \d+ من \d+: الدعم والتمكين/);
+    await expect(page.locator('details[data-row="stages"] > summary')).toContainText('أنجزت 3 من 6 مراحل');
+    await openRow(page, 'stages');
     const t = page.getByTestId('track');
     await expect(t).toHaveCount(1);
     await expect(t.locator('.track-badge')).toHaveText('مسار مستمر');
@@ -79,9 +81,10 @@ test('بعد إنجاز المتتابعة كلها والتقرير ينتظر 
   expect(Object.fromEntries(end.map((s) => [s.key, s.status]))).toMatchObject({ evaluation: 'done', ojt_coaching: 'active', report: 'locked' });
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, end);
-  const hero = page.locator('.hero');
+  const hero = page.locator('.stp-head');
   await expect(hero).toContainText('بقي لك المسار المستمر: «التوجيه على رأس العمل»، وبنوده مطلوبة قبل «التقرير النهائي»');
-  await expect(hero).toContainText('أنجزت 5 من 6 مراحل');
+  await expect(page.locator('details[data-row="stages"] > summary')).toContainText('أنجزت 5 من 6 مراحل');
+  await openRow(page, 'stages');
   // التأهيل منجز (المسار لا يُعد فيه)، والأثر جارٍ لأن التقرير لم يُنجز بعد ولا شيء فيه نشط، فلا طور يضيء خطأ
   await expect(page.locator('.phase-rail > div.on')).toHaveCount(0);
   await expect(page.locator('.phase-rail > div.done')).toHaveCount(2);
@@ -93,6 +96,7 @@ test('بعد إنجاز المتتابعة كلها والتقرير ينتظر 
 
 test('منتصف الرحلة: التأهيل منجز والمسار فيه جارٍ، والأثر وحده يضيء', async ({ page }) => {
   await open(page);
+  await openRow(page, 'stages');
   await expect(page.locator('.phase-rail > div.on')).toHaveCount(1);
   await expect(page.locator('.phase-rail > div.on')).toContainText('الأثر');
   await expect(page.locator('.phase-rail > div.done')).toHaveCount(2);
@@ -102,5 +106,5 @@ test('برنامج بلا مسار لا يتغير: لا كتلة مسار، و�
   const plain = JOURNEY.map(({ lane: _l, track: _t, ...s }) => (s.key === 'ojt_coaching' ? { ...s, rules: {} } : s));
   await open(page, plain);
   await expect(page.getByTestId('track')).toHaveCount(0);
-  await expect(page.locator('.hero')).toContainText('من 7 مراحل');
+  await expect(page.locator('details[data-row="stages"] > summary')).toContainText('من 7 مراحل');
 });

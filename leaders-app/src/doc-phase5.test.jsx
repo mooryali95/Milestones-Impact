@@ -154,7 +154,7 @@ describe('التقييم الذاتي الاختياري', () => {
     const file = read('supabase/functions/leaders-api/file.ts');
     expect(file).toMatch(/const self = decides && doc\?\.meta\?\.status === 'submitted' \? await selfAssessmentFor\(pid\)/);
     const ui = read('leaders-app/src/screens/Capstone.jsx');
-    expect(ui).toMatch(/\{d\.self_assessment && <SelfAssess /);
+    expect(ui).toMatch(/\{editable && d\.can_submit && d\.self_assessment && <SelfAssess /);
     expect(ui).toMatch(/\{d\.self_gap && <SelfGap gap=\{d\.self_gap\} \/>\}/);
     // صفحة المشارك تحمل مستويات المعيار وحدها، لا نموذج القرار كله
     expect(ui).toMatch(/import \{ RubricLevels \} from '..\/..\/..\/shared\/ui\/RubricLevels\.jsx';/);

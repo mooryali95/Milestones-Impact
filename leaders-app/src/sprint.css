@@ -114,6 +114,7 @@
 .spr-map .spr-here { color: var(--gold-text); font-weight: 600; }
 
 /* ما بعد الخريطة: مجموعتك وما يُطوى، بمسافة تفصله عن خطواتك. والذهبي للموضع وحده، فبطاقات الأدوات وأزرارها هادئة */
+.page.spr-page { max-width: 860px; }
 .spr-more { padding-top: var(--spr-5); }
 .spr-more .j-people { margin: 0 0 var(--spr-3); padding-inline: 0; }
 .spr-page .tool-card { border-top: 1px solid var(--line); box-shadow: none; background: none; padding-inline: 0; border-radius: 0; }
@@ -141,11 +142,8 @@
 @media (min-width: 1120px) {
   .hero.spr-hero { padding: var(--spr-6); }
   .spr-hero h1 { font-size: var(--fs-hero); }
-  .j-side .spr-map { padding-top: 0; }
   .spr-page .next-bar { background: var(--bg); border-top-color: var(--line); }
   .spr-page .next-bar .btn:not(.ghost) { flex: 0 1 320px; }
-  .j-side .spr-map li > :is(button, div) { min-height: 48px; padding-block: var(--spr-2); }
-  .j-side .spr-map li > i { top: calc(var(--spr-5) - var(--spr-1) - var(--spr-node) / 2); }
 }
 :root[data-theme="dark"] .spr-page .next-bar { background: var(--bg); }
 /* البنود داخل الخطوة سطور بخط شعري لا بطاقات داخل بطاقات */
@@ -168,5 +166,7 @@
 /* شارة «متاحة عند الحاجة»: لون نصها العام 2.5:1 على خلفيتها، فيُقرأ هنا باللون الأساسي للحالة */
 .spr-page .chip.blue { color: var(--st-info); }
 :root[data-theme="dark"] .spr-page .chip.blue { background: rgba(var(--rgb-brand-mist), .12); color: var(--fg); }
-:root[data-theme="dark"] .spr-page .j-side .next-card { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .spr-page .journey-initiative { gap: var(--spr-2) var(--spr-4); }
+.stp .spr-map { padding-top: 0; } .stp .spr-map > h2 { display: none; }
+/* طي يوم الختام في رحلة السبرنتات: سطر بلا إطار  */
+.spr-page .j-main > .j-fold > summary { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding-inline: 0; }

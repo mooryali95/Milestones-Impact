@@ -1,6 +1,7 @@
 // متابعة المبادرة بعد اعتمادها: مراجعة الأثر التي اعترض عليها الراعي أو لم يعد رابطه صالحًا
 // تعود إلى القائد في أي شهر ليصححها ويرسلها من جديد. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const D90 = 'مراجعة الأثر بعد 90 يومًا';
@@ -67,6 +68,7 @@ async function open(page, verify, saveReply, { current = null, extra = {} } = {}
   await page.setViewportSize({ width: 1100, height: 1400 });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await openRow(page, 'tracking');
   await expect(page.getByRole('heading', { name: 'متابعة التنفيذ والأثر' })).toBeVisible();
   return calls;
 }
@@ -103,7 +105,9 @@ test('رابط الراعي لم يعد صالحًا: يُعاد الإرسال�
 });
 
 test('تحديث الشهر الجاري والمراجعة معادة من شهر سابق: تحديث عادي بلا تأكيد ولا تلميح المراجعة', async ({ page }) => {
-  const calls = await open(page, 'disputed', { success: true, tracking: tracking('disputed'), current: null, invited: false, mail_failed: false });
+  // بعد الحفظ لا يبقى ما يلزم: السطر لا يُطوى على نتيجته
+  const after = JSON.parse(JSON.stringify(tracking('disputed')).replace(/"due":\{[^}]*\}/, '"due":{"update":false,"checkpoint":null,"resubmit":false}'));
+  const calls = await open(page, 'disputed', { success: true, tracking: after, current: null, invited: false, mail_failed: false });
   await page.getByRole('button', { name: /^حدّث متابعة / }).click();
   await expect(page.locator('.tr-form .alert.info')).toHaveCount(0);
   await expect(page.getByText('ما جرى هذا الشهر')).toBeVisible();

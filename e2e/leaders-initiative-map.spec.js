@@ -2,6 +2,7 @@
 // وتلميح المصطلح، والإحالة إلى الكتاب والعودة إلى الفصل نفسه.
 // التصور: docs/content/2026-11-15-تصور-فهم-المبادرة-وإخراج-وثيقتها-v1.md
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const S = (id, key, title, dimension, extra = {}) => ({ id, key, title, icon: '◆', dimension, level: 'beginner', complete: false, missing: 2, status: null, ...extra });
@@ -66,23 +67,26 @@ async function open(page, srv) {
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
 }
 
-test('«ما المبادرة؟» مفتوحة لمن لم يسمّ مبادرته، بالفرق بين المبادرة والمشروع والبرنامج والمحفظة ونطاقه معلَّم', async ({ page }) => {
+test('«ما المبادرة؟» سطر يُفتح في «المزيد» لمن لم يسمّ مبادرته، بالفرق بين المبادرة والمشروع والبرنامج والمحفظة ونطاقه معلَّم', async ({ page }) => {
   await open(page, server({ initiative: null }));
   const m = page.locator('[data-meaning]');
-  await expect(m).toHaveAttribute('open', '');
+  await openRow(page, 'more');
+  await expect(m).not.toHaveAttribute('open', '');
+  await m.locator('> summary').click();
   for (const t of ['المبادرة', 'المشروع', 'البرنامج', 'المحفظة']) await expect(m.getByRole('listitem').filter({ hasText: t }).first()).toBeVisible();
   await expect(m.locator('.im-level.mine')).toContainText('نطاقك');
   await expect(m).toContainText('اختبار سريع');
 });
 
-test('من سمّى مبادرته: البطاقة مطوية، وخط الوثيقة بمراحله وحالاته وسطر رأسه والتالي، وبوابة البطاقة على الخط', async ({ page }) => {
+test('من سمّى مبادرته: البطاقة مطوية، وخط الوثيقة بمراحله وحالاته، والعدّ والتالي في رأس الصفحة، وبوابة البطاقة على الخط', async ({ page }) => {
   await open(page, server());
   await expect(page.locator('[data-meaning]')).not.toHaveAttribute('open', '');
+  await expect(page.getByTestId('cp-progress')).toContainText('أنجزت 0 من 4');
+  await expect(page.getByRole('heading', { name: 'الفصل التالي: بطاقة المبادرة' })).toBeVisible();
+  await openRow(page, 'chapters');
   const sp = page.getByRole('complementary', { name: 'خط الوثيقة' });
   await expect(sp.locator('.sp-phase')).toHaveCount(3);
   await expect(sp.locator('.sp-phase').first()).toContainText('لماذا هذه المبادرة؟');
-  await expect(sp.locator('[data-spine-line]')).toContainText('أنجزت 0 من 4');
-  await expect(sp.locator('[data-spine-line]')).toContainText('التالي: بطاقة المبادرة');
   // الفصول الأربعة، والملخص التنفيذي فصلًا بعدها (المرحلة 2) لا يدخل عدّها
   await expect(sp.locator('.sp-node:not([data-chapter="summary"])')).toHaveCount(4);
   await expect(sp.locator('.sp-node[data-chapter="summary"]')).toHaveCount(1);
@@ -98,6 +102,7 @@ test('من سمّى مبادرته: البطاقة مطوية، وخط الوث�
 
 test('داخل الفصل: الخط نفسه بالفصل الحالي، و«الفصل N من M · المرحلة»، والتنقل من الخط، وتلميح المصطلح', async ({ page }) => {
   await open(page, server());
+  await openRow(page, 'chapters');
   await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /المبرر والبدائل/ }).click();
   const sp = page.getByRole('complementary', { name: 'خط الوثيقة' });
   await expect(page.locator('[data-chapter-where]')).toContainText('الفصل 2 من 4 · لماذا هذه المبادرة؟');
@@ -125,6 +130,7 @@ test('داخل الفصل: الخط نفسه بالفصل الحالي، و«ا�
 test('«اقرأ في الكتاب» يفتح الباب نفسه وفوقه القسم المطلوب، و«عد» يعيد إلى الفصل الذي خرج منه', async ({ page }) => {
   const srv = server();
   await open(page, srv);
+  await openRow(page, 'chapters');
   await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
   // الزر في رأس الفصل نفسه، لا في لوحة الفصول (المرحلة 1ب)
   await page.locator('[data-chapter-book]').getByRole('button', { name: /اقرأ في الكتاب: أساسيات الضبط حول المعلم/ }).click();
@@ -139,6 +145,7 @@ test('«اقرأ في الكتاب» يفتح الباب نفسه وفوقه ا�
 
 test('باب ليس في كتاب المشارك: تقول الإحالة ذلك صراحة، ولا تفتح بابًا آخر بصمت', async ({ page }) => {
   await open(page, server({ chapters: [{ id: 'other', dimension: 'impact', chapter_key: 'ch1', title: 'باب آخر', done: null }] }));
+  await openRow(page, 'chapters');
   await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
   await page.locator('[data-chapter-book]').getByRole('button', { name: /اقرأ في الكتاب/ }).click();
   await expect(page.locator('[data-seek="missing"]')).toContainText('ليس في كتابك في مستواك الحالي');
@@ -146,6 +153,7 @@ test('باب ليس في كتاب المشارك: تقول الإحالة ذلك
 
 // صفحات الأدوات (تصور استقبال الأدوات v2، T3): زر في دليل الحقل يفتح الأداة على «كيف تبنيها»، و«عد» إلى الفصل نفسه
 async function openToolLink(page) {
+  await openRow(page, 'chapters');
   await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
   const guide = page.locator('details.mf-guide').filter({ has: page.locator('[data-tool-open]') }).first();
   await guide.locator('summary').click();
@@ -170,6 +178,7 @@ test('صفحة الأداة من دليل الحقل: تهبط على بندها
 test('ملحق الأدوات في فهرس الكتاب يفتح الأداة، ولا يظهر لدفعة غير مفعّلة', async ({ page }) => {
   const srv = server({ appendix: true });
   await open(page, srv);
+  await openRow(page, 'chapters');
   await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
   await page.locator('[data-chapter-book]').getByRole('button', { name: /اقرأ في الكتاب/ }).click();
   await page.getByRole('button', { name: 'الفهرس' }).click();
@@ -185,6 +194,7 @@ test('ملحق الأدوات في فهرس الكتاب يفتح الأداة،
 });
 test('بلا تفعيل الملحق: لا قسم له في فهرس الكتاب', async ({ page }) => {
   await open(page, server());
+  await openRow(page, 'chapters');
   await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
   await page.locator('[data-chapter-book]').getByRole('button', { name: /اقرأ في الكتاب/ }).click();
   await expect(page.locator('[data-seek="found"]')).toBeVisible();
@@ -194,6 +204,7 @@ test('بلا تفعيل الملحق: لا قسم له في فهرس الكتا�
 test('والميزة مطفأة: لا زر أداة ولا طلب للفهرس', async ({ page }) => {
   const srv = server();
   await open(page, srv);
+  await openRow(page, 'chapters');
   await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
   await expect(page.getByRole('heading', { name: 'سجل المخاطر والافتراضات والاعتماديات' })).toBeVisible();
   await expect(page.locator('[data-tool-open]')).toHaveCount(0);
@@ -205,7 +216,7 @@ test.describe('السابق والتالي على iPhone 14', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
   test('السابق والتالي بترتيب الفصول، والأول بلا سابق، والأخير يعود إلى الوثيقة، ولا تراكب', async ({ page }) => {
     await open(page, server());
-    await page.getByRole('button', { name: /الفصول/ }).first().click();
+    await openRow(page, 'chapters');
     await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /بطاقة المبادرة/ }).first().click();
     const nav = page.getByTestId('chapter-nav');
     await expect(nav.getByTestId('ch-prev')).toBeDisabled();
@@ -225,7 +236,8 @@ test.describe('السابق والتالي على iPhone 14', () => {
   // المرحلة 1ب من تنضيج الكتاب: إحالة الفصل في رأسه، تُرى على الهاتف دون فتح لوحة الفصول المطوية
   test('زر الإحالة إلى الكتاب ظاهر في رأس الفصل على الهاتف، واللوحة مغلقة', async ({ page }) => {
     await open(page, server());
-    await page.getByRole('button', { name: /الفصول/ }).first().click();
+    await openRow(page, 'chapters');
+    await openRow(page, 'chapters');
     await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
     await expect(page.locator('#sp-panel.open')).toHaveCount(0);
     await expect(page.locator('[data-chapter-book]').getByRole('button', { name: /اقرأ في الكتاب/ })).toBeVisible();
@@ -238,14 +250,15 @@ test.describe('السابق والتالي على iPhone 14', () => {
   };
   test('الهبوط على القسم المحال إليه على الهاتف: العلامة في الشاشة', async ({ page }) => {
     await open(page, server());
-    await page.getByRole('button', { name: /الفصول/ }).first().click();
+    await openRow(page, 'chapters');
+    await openRow(page, 'chapters');
     await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
     await page.locator('[data-chapter-book]').getByRole('button', { name: /اقرأ في الكتاب/ }).click();
     await inView(page);
   });
   test('الهبوط على بند الأداة على الهاتف: العلامة في الشاشة', async ({ page }) => {
     await open(page, server({ tools: true }));
-    await page.getByRole('button', { name: /الفصول/ }).first().click();
+    await openRow(page, 'chapters');
     await openToolLink(page);
     await expect(page.locator('[data-tool-reader="M-T-risks"]')).toBeVisible();
     await inView(page);
@@ -253,7 +266,7 @@ test.describe('السابق والتالي على iPhone 14', () => {
   // تقرير المالك 2026-12-06: الشارة تحت حالة الفصل في اللوحة الضيقة، فلا تعصر العنوان كلمةً في كل سطر
   test('شارة الملاحظة تحت حالة الفصل في لوحة الفصول، والعنوان بعرض السطر', async ({ page }) => {
     await open(page, server());
-    await page.getByRole('button', { name: /الفصول/ }).first().click();
+    await openRow(page, 'chapters');
     const node = page.getByRole('complementary', { name: 'خط الوثيقة' }).locator('[data-chapter="options-analysis"]');
     const t = await node.locator('.sp-t').boundingBox();
     const st = await node.locator('.sp-st').boundingBox();
@@ -267,7 +280,7 @@ test.describe('السابق والتالي على iPhone 14', () => {
   test('ما كُتب يُحفظ قبل الانتقال إلى الفصل التالي', async ({ page }) => {
     const srv = server();
     await open(page, srv);
-    await page.getByRole('button', { name: /الفصول/ }).first().click();
+    await openRow(page, 'chapters');
     await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /بطاقة المبادرة/ }).first().click();
     await page.locator('form textarea, form input[type="text"], form input:not([type])').first().fill('بند مكتوب');
     const nav = page.getByTestId('chapter-nav');
@@ -281,7 +294,7 @@ test.describe('السابق والتالي على iPhone 14', () => {
   test('فشل الحفظ يبقي المشارك في الفصل ويقول له ذلك مع إعادة المحاولة', async ({ page }) => {
     const srv = server({ saveFail: true });
     await open(page, srv);
-    await page.getByRole('button', { name: /الفصول/ }).first().click();
+    await openRow(page, 'chapters');
     await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /بطاقة المبادرة/ }).first().click();
     await page.locator('form textarea, form input[type="text"], form input:not([type])').first().fill('بند مكتوب');
     await page.getByTestId('chapter-nav').getByTestId('ch-next').click();
@@ -296,7 +309,7 @@ test.describe('السابق والتالي على iPhone 14', () => {
 test('شريط العودة إلى الوثيقة على الهاتف: اسم فصل طويل لا يقع زره فوق نصه', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, server());
-  await page.locator('.sp-bar-btn').first().click();
+  await openRow(page, 'chapters');
   await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
   await page.locator('[data-chapter-book]').getByRole('button', { name: /اقرأ في الكتاب/ }).click();
   const seek = page.locator('[data-seek="found"]');
@@ -326,7 +339,7 @@ test('«مبادرتك الآن» في «رحلتي» قبل فتح صفحة ا�
 test('صفحة الأداة على الهاتف: البند المقصود يهبط تحت الشريط الثابت لا خلفه', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 640 });
   await open(page, server({ tools: true }));
-  await page.locator('.sp-bar-btn').first().click();
+  await openRow(page, 'chapters');
   await openToolLink(page);
   const mark = page.locator('[data-seek-mark]'), strip = page.locator('[data-seek="tool"]');
   await expect(mark).toBeAttached();

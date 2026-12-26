@@ -1,6 +1,7 @@
 // تعلّم المشارك (تدقيق الجاهزية 2026-11-11): القاعة الحية، والكتاب، والحضور، والمختبر. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 
@@ -218,6 +219,7 @@ test('الحضور: الجلسة الجارية «جارية الآن» لا «�
   });
   await page.setViewportSize({ width: 1100, height: 1400 });
   await page.goto(APP);
+  await openRow(page, 'stages');
   await expect(page.locator('.act-list li', { hasText: 'اليوم الأول' })).toContainText('جارية الآن');
   await expect(page.locator('.act-list li', { hasText: 'اليوم الثاني' })).toContainText('قادمة');
   await expect(page.getByText('يُحتسب حضورك تلقائيًا بانتهاء الجلسة.')).toBeVisible();

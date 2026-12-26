@@ -41,7 +41,7 @@ export function CommitmentAsk({ sessionId }) {
 }
 
 // في الرحلة: ما حان مراجعته، وما طُبّق ولم يُضف إلى الوثيقة بعد
-export function CommitmentCard() {
+export function CommitmentCard({ row: R = null }) {
   const [state, setState] = useState(null);
   const load = () => call('commitment.mine').then((r) => setState(r.success ? r : null));
   useEffect(() => { load(); }, []);
@@ -49,13 +49,14 @@ export function CommitmentCard() {
   const due = state.items.filter((x) => x.review_open && Date.now() - Date.parse(x.created_at) >= COMMITMENT_REVIEW_DAYS * 864e5);
   const toAdd = state.items.filter((x) => !x.review_open && ['yes', 'partial'].includes(x.outcome) && !x.added_at);
   if (!due.length && !toAdd.length) return null;
-  return (
-    <section className="card commit-card">
-      <p className="eyebrow">التزاماتك بعد الورش</p>
+  const list = (
+    <>
       {due.map((x) => <CommitmentReview key={x.id} item={x} texts={state} onDone={load} />)}
       {toAdd.map((x) => <CommitmentAdd key={x.id} item={x} onDone={load} />)}
-    </section>
+    </>
   );
+  if (R) return <R id="commit" title="التزاماتك بعد الورش" value="بانتظار ردك">{list}</R>;
+  return <section className="card commit-card"><p className="eyebrow">التزاماتك بعد الورش</p>{list}</section>;
 }
 
 function CommitmentReview({ item, texts, onDone }) {

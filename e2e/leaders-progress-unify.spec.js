@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { openRow } from './doc-rows.js';
 
 const APP = process.env.LEADERS_URL || 'http://localhost:4304/';
 const SHOTS = process.env.PROGRESS_SHOTS || '';
@@ -56,9 +57,11 @@ for (const w of WIDTHS) {
 
     test('ملخصك: رقم الإنجاز هو رقم الحلقة، والمراحل والخطوة التالية وسطر الوثيقة', async ({ page }) => {
       await open(page, { pass_checklist: F2, doc_summary: DOC });
+      await openRow(page, 'summary');
+      await openRow(page, 'doc');
       const card = page.getByTestId('summary-card');
       await expect(card).toBeVisible();
-      const ring = page.locator('.hero .ring[role="progressbar"]');
+      const ring = card.locator('.ring[role="progressbar"]');
       const now = await ring.getAttribute('aria-valuenow');
       await expect(card).toContainText(`إنجاز رحلتك ${now}٪`);
       await expect(page.getByTestId('summary-doc')).toHaveText(DOC.line);
@@ -69,7 +72,8 @@ for (const w of WIDTHS) {
 
     test('طريقك إلى الشهادة، الصيغة 2: X من Y بعلامات مقروءة', async ({ page }) => {
       await open(page, { pass_checklist: F2, doc_summary: DOC });
-      const fold = page.locator('details', { hasText: 'طريقك إلى الشهادة' }).first();
+      await openRow(page, 'summary');
+      const fold = page.locator('[data-fold="pass"]');
       await expect(fold).toContainText('1 من 3');
       await fold.locator('summary').click();
       const list = page.getByTestId('pass-checklist');
@@ -83,7 +87,8 @@ for (const w of WIDTHS) {
 
     test('طريقك إلى الشهادة، الصيغة 1: المكونات بأوزانها، وما لم يُحتسب يُسمى، بلا مجموع', async ({ page }) => {
       await open(page, { pass_checklist: F1, doc_summary: DOC });
-      const fold = page.locator('details', { hasText: 'طريقك إلى الشهادة' }).first();
+      await openRow(page, 'summary');
+      const fold = page.locator('[data-fold="pass"]');
       await fold.locator('summary').click();
       const list = page.getByTestId('pass-checklist');
       await expect(list).toContainText('مؤشر أدائك المستمر (40٪)');
@@ -97,10 +102,12 @@ for (const w of WIDTHS) {
     test('صفحة المبادرة: «قبل التقديم» يسمي ما بقي، والجاهزية سطر ثانوي لا يقيس الجودة', async ({ page }) => {
       await open(page, { pass_checklist: F2, doc_summary: DOC });
       await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+      await openRow(page, 'tasks');
       const card = page.getByTestId('task-list');
       await expect(card).toBeVisible();
       await expect(card.getByTestId('before-submit')).toBeVisible();
       await expect(page.getByTestId('cp-progress')).toContainText('فصول أساسية');
+      await openRow(page, 'about');
       await expect(page.locator('.cp-meter')).toContainText('58٪');
       await expect(page.locator('.cp-meter')).toContainText('80٪');
       await expect(page.getByTestId('readiness-note')).toHaveText('لا تقيس جودة المحتوى');

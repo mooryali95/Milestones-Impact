@@ -21,13 +21,17 @@ const OPTS = [
 const optsFor = (readinessEnabled) => OPTS.filter(([k]) => k !== 'show_readiness' || readinessEnabled !== false);
 
 /** ملخص في صفحة المبادرة: عدد الروابط النشطة والملاحظات الجديدة، وزر يفتح اللوحة */
+/** ملاحظات القراء التي لم تُقرأ، وصيغتها: على بطاقة المشاركة وعلى سطر «المزيد» المطوي فوقها */
+export const unreadNotesOf = (data) => (data?.success && data.ready && data.enabled ? data.notes.filter((n) => !n.read_at).length : 0);
+export const unreadNotesAr = (n) => countAr(n, 'ملاحظة جديدة', 'ملاحظتان جديدتان', 'ملاحظات جديدة', 'ملاحظة جديدة');
+
 export function ShareCard({ data, onOpen }) {
   if (!data?.success || !data.ready || !data.enabled) return null;
   const active = data.shares.filter((s) => s.state === 'active').length;
-  const unread = data.notes.filter((n) => !n.read_at).length;
+  const unread = unreadNotesOf(data);
   return (
     <section className="card sh-card" aria-labelledby="sh-card-h">
-      <h3 id="sh-card-h">المشاركة والملاحظات {unread > 0 && <span className="chip gold" data-unread>{countAr(unread, 'ملاحظة جديدة', 'ملاحظتان جديدتان', 'ملاحظات جديدة', 'ملاحظة جديدة')}</span>}</h3>
+      <h3 id="sh-card-h">المشاركة والملاحظات {unread > 0 && <span className="chip gold" data-unread>{unreadNotesAr(unread)}</span>}</h3>
       <p className="muted small">شارك وثيقتك برابط خاص لمن تشاء: مديرك، أو لجنة، أو زميل. تختار ما يراه ويفعله، وتلغيه متى شئت.</p>
       <p className="small">{active ? countAr(active, 'رابط نشط واحد', 'رابطان نشطان', 'روابط نشطة', 'رابطًا نشطًا') : 'لا رابط نشط بعد'}</p>
       <button type="button" className="btn ghost block" onClick={onOpen}>{active || data.notes.length ? 'إدارة المشاركة والملاحظات' : 'شارك مبادرتك'}</button>

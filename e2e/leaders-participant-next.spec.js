@@ -2,6 +2,7 @@
 // يطابق المكتوب، و«قدّم» لا يُضغط دون رؤية ما ينقص، والتصدير في «المزيد»، وعداد «سؤال x من N».
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { openRow } from './doc-rows.js';
 
 const APP = process.env.LEADERS_URL || 'http://localhost:4304/';
 test.use({ viewport: { width: 360, height: 740 } });
@@ -32,24 +33,25 @@ test('الرئيسية: زر أساسي واحد فوق الطية، ورقم ا
   // الأزرار الأساسية (غير الثانوية) الظاهرة في الشاشة الأولى: زر الشريط وحده
   const primaries = await page.locator('main .btn:not(.ghost):not(.sm):visible').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).length);
   expect(primaries).toBe(1);
-  const line = await page.getByTestId('return-state').innerText();
-  const m = line.match(/أنجزت (\d+) من (\d+) مراحل، وبقيت (\d+) مراحل/);
+  const line = await page.locator('details[data-row="stages"] > summary').innerText();
+  const m = line.match(/أنجزت (\d+) من (\d+) مراحل/);
   expect(m, line).not.toBeNull();
   const pct = Math.round((Number(m[1]) / Number(m[2])) * 100);
   // الحلقة «إنجاز رحلتك» من journeyProgress في الخادم (me.progress)
-  const ring = page.locator('.hero .ring[role="progressbar"]');
+  await openRow(page, 'summary');
+  const ring = page.getByTestId('summary-card').locator('.ring[role="progressbar"]');
   await expect(ring).toHaveAttribute('aria-label', 'إنجاز رحلتك');
   await expect.poll(async () => Number(await ring.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(0);
   // ورقمها هو رقم «ملخصك» نفسه من الخادم (توحيد التقدم): لا رقم ثانٍ من عدّ المراحل
   await expect(page.getByTestId('summary-card')).toContainText(`إنجاز رحلتك ${await ring.getAttribute('aria-valuenow')}٪`);
   expect(pct).toBeGreaterThan(0);
-  await expect(page.locator('.section-title', { hasText: 'مراحل الرحلة' })).not.toContainText('%');
-  // الزر يصل إلى البند نفسه ويعطيه التركيز، ولا يحجبه الشريط
+  await expect(page.locator('details[data-row="stages"] > summary')).not.toContainText('%');
+  // الزر يصل إلى البند نفسه ويعطيه التركيز، ولا يحجبه شيء ثابت
   await go.click();
   const focused = page.locator(':focus');
   await expect(focused).toHaveAttribute('id', /^item-/);
-  const barTop = (await bar.boundingBox()).y;
-  await expect.poll(async () => (await focused.boundingBox()).y).toBeLessThan(barTop);
+  await expect(focused).toBeInViewport({ ratio: 0.5 });
+  await expect.poll(() => focused.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + 12)); })).toBe(true);
 });
 
 test('قبل الاعتماد: الشريط سطر حالة لا زر معطل، وسببه مقروء', async ({ page }) => {
@@ -70,14 +72,13 @@ test('قبل الاعتماد: الشريط سطر حالة لا زر معطل،
 test('المبادرة: «قدّم» يُري ما ينقص، والملفات في «المزيد» باقية', async ({ page }) => {
   await open(page, APPROVED);
   await page.getByRole('button', { name: 'مبادرتي' }).click();
-  const submit = page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' });
-  await expect(submit).toHaveAttribute('aria-disabled', 'true');
-  await expect(submit).toHaveAccessibleDescription(/فصول لم تكتمل/);
-  // ضغطه (لوحة المفاتيح، فـ Playwright لا يضغط aria-disabled) لا يفتح التأكيد بل يبقى السبب أمامه
-  await submit.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('submit-ask')).toHaveCount(0);
+  // الفصل ناقص: زر الصفحة يفتحه، ولا زر تقديم معطل، وما ينقص مسمّى في سطره
+  await expect(page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' })).toHaveCount(0);
+  await expect(page.getByTestId('cp-sticky-act')).toHaveAttribute('data-act', 'next');
+  await openRow(page, 'tasks');
+  await expect(page.getByTestId('submit-blocker')).toContainText('فصول لم تكتمل');
   await expect(page.getByTestId('submit-blocker')).toBeVisible();
+  await openRow(page, 'more');
   const more = page.getByTestId('export-more');
   await expect(more.getByRole('button', { name: 'ملف العمل الكامل' })).toBeHidden();
   await more.locator('summary').click();

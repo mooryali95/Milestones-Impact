@@ -1,6 +1,7 @@
 // فحوص بطاقة المبادرة عند الإرسال للاعتماد (N5 إلى N9، card-checks.js): الملخص بروابط والخطأ بجانب الحقل، وعدّاد الاسم،
 // و«مطلوب للإرسال»، وتاريخ الأسبوع من بداية الدفعة، وتنبيه إعادة الإرسال بلا تعديل. الخلفية مُحاكاة
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 import { CARD_CHECKS_AR } from '../supabase/functions/leaders-api/labels.js';
 
 const APP = 'http://localhost:4304/';
@@ -37,7 +38,8 @@ async function openCard(page, srv) {
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-cardchk-0000000000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
-  // على الحاسوب من خط الوثيقة الجانبي، وعلى الهاتف من زر «تابع» في رأس الوثيقة
+  // على الحاسوب من «كل الفصول»، وعلى الهاتف من زر «تابع» في رأس الوثيقة
+  if (page.viewportSize().width > 900) await openRow(page, 'chapters');
   const side = page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /بطاقة المبادرة/ }).first();
   await (page.viewportSize().width > 900 ? side : page.getByRole('button', { name: 'تابع: بطاقة المبادرة' })).click();
   await expect(page.getByRole('heading', { name: 'بطاقة المبادرة' })).toBeVisible();

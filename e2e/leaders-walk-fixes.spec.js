@@ -3,6 +3,7 @@
 // البعدي، وبطاقات الخبراء، وعد المراحل، والمعدود العربي، والاستبانة، و«اذهب إليها»، وصغائر الجدول. الخلفية خادم المحاكاة.
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 // عامل الخدمة يجلب الملفات بنفسه فلا يراها page.route (version.json)
@@ -53,7 +54,8 @@ async function open(page, { journey = HOME(), patch = {}, state = {}, replies = 
   await page.addInitScript((kv) => { for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v); },
     { mi_leaders_session: 'tok-walk-fixes-00000000000000', mi_leaders_welcome_seen: 'true', mi_leaders_next_seen: 'true', ...store });
   await page.goto(APP);
-  await expect(page.locator('.hero')).toBeVisible();
+  await openRow(page, 'stages');
+  await page.evaluate(() => window.scrollTo(0, 0));
 }
 const rect = (loc) => loc.evaluate((e) => { const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, width: b.width, height: b.height }; });
 
@@ -126,7 +128,7 @@ const cert = (b) => (b.action === 'certificate' ? { success: true, certificate: 
 
 test('3: «لم يجتز»: الرأس لا يهنئ، والنتيجة في الشاشة الأولى ومعها «التالي»', async ({ page }) => {
   await open(page, { journey: ENDED('done', 'done'), patch: { progress: 100, final: final('fail', 'لم يجتز', 41), final_policy: POLICY }, replies: cert });
-  const hero = page.locator('.hero');
+  const hero = page.locator('.j-home');
   await expect(hero.getByRole('heading', { level: 1 })).toHaveText('سارة، صدرت نتيجة تقييمك الختامي');
   await expect(hero).toContainText('أنهيت مراحل الرحلة، وقرار تقييمك الختامي: لم يجتز.');
   await expect(hero).not.toContainText('رحلتك مفتوحة');
@@ -147,8 +149,8 @@ test('3: «لم يجتز»: الرأس لا يهنئ، والنتيجة في ا�
 
 test('3: «تمديد» و«اجتاز» و«لم تصدر بعد»: الرأس وسطر «التالي» بحسب القرار', async ({ page }) => {
   await open(page, { journey: ENDED('done', 'active'), patch: { progress: 92, final: final('extend', 'تمديد', 64, 'ينقصك دليل الأثر لمبادرتك.'), final_policy: POLICY }, replies: cert });
-  await expect(page.locator('.hero h1')).toHaveText('سارة، مُدّدت مرحلتك لتستكمل ما ينقص');
-  await expect(page.locator('.hero')).toContainText('المرحلة الحالية: التقرير النهائي');
+  await expect(page.locator('.stp-head h1')).toHaveText('سارة، مُدّدت مرحلتك لتستكمل ما ينقص');
+  await expect(page.locator('.stp-head')).toContainText(/المرحلة \d+ من \d+: التقرير النهائي/);
   let res = page.getByTestId('final-result');
   await expect(res).toContainText('نتيجة تقييمك الختامي: تمديد (64٪).');
   await expect(res).toContainText('ملاحظات خبيرك: «ينقصك دليل الأثر لمبادرتك.»');
@@ -156,8 +158,8 @@ test('3: «تمديد» و«اجتاز» و«لم تصدر بعد»: الرأس 
 
   const p2 = await page.context().newPage();
   await open(p2, { journey: ENDED('done', 'done'), patch: { progress: 100, final: final('pass', 'اجتاز', 86), final_policy: POLICY, participant: { status: 'completed', name_confirmed: true } }, replies: cert });
-  await expect(p2.locator('.hero h1')).toHaveText('مبارك سارة، اجتزت التقييم الختامي');
-  await expect(p2.locator('.hero')).toContainText('أكملت الرحلة كاملة. أثرك الآن موثّق.');
+  await expect(p2.locator('.stp-head h1')).toHaveText('مبارك سارة، اجتزت التقييم الختامي');
+  await expect(p2.locator('.j-home')).toContainText('أكملت الرحلة كاملة. أثرك الآن موثّق.');
   res = p2.getByTestId('final-result');
   await expect(res.getByTestId('final-next')).toHaveText('التالي: شهادتك في بطاقة «شهادة الإتمام بنجاح» أدناه.');
   await expect(p2.locator('.cert-card')).toBeVisible();
@@ -166,9 +168,9 @@ test('3: «تمديد» و«اجتاز» و«لم تصدر بعد»: الرأس 
 
   const p3 = await page.context().newPage();
   await open(p3, { journey: ENDED('done', 'done'), patch: { progress: 100, final: null, final_policy: POLICY }, replies: cert });
-  await expect(p3.locator('.hero h1')).toHaveText('سارة، أنهيت مراحل رحلتك');
-  await expect(p3.locator('.hero')).toContainText('تقييمك الختامي لم يُعتمد بعد، وتظهر نتيجته هنا حين يُعتمد.');
-  await expect(p3.locator('.hero')).not.toContainText('أثرك الآن موثّق');
+  await expect(p3.locator('.stp-head h1')).toHaveText('سارة، أنهيت مراحل رحلتك');
+  await expect(p3.locator('.j-home')).toContainText('تقييمك الختامي لم يُعتمد بعد، وتظهر نتيجته هنا حين يُعتمد.');
+  await expect(p3.locator('.j-home')).not.toContainText('أثرك الآن موثّق');
   await expect(p3.getByTestId('final-result')).toHaveCount(0);
   await p3.close();
 });
@@ -195,7 +197,7 @@ test('5: بطاقة الخبير المرشح: الاسم ثم المسمى ثم
     roles: [{ key: 'coach', title: 'موجّه', hint: 'جلسات التوجيه' }], dimensions: { milestone: 'Milestone' }, contexts: { program: 'خلال البرنامج' },
     candidates: [{ id: 'e1', full_name: 'د. ريم الشهري', title: 'خبيرة إدارة مشاريع صحية', years: 12 }, { id: 'e2', full_name: 'م. فهد القحطاني', title: 'مستشار تحول', years: 15 }] } : undefined) });
   // م2 «توحيد المداخل»: «التوجيه والإرشاد» في «رحلتي» سطر يفتح المدخل الواحد «استشارة» (ورقة سفلية على الهاتف)، وطلب الخبير فيه مفتوحًا
-  await page.locator('[data-consult-entry="journey"]').getByRole('button').click();
+  await page.locator('[data-consult-entry="journey"]').click();
   const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
   await drawer.locator('[data-path="expert"]').click();
   const card = drawer.locator('.cx-card').first();
@@ -211,7 +213,7 @@ test('5: بطاقة الخبير المرشح: الاسم ثم المسمى ثم
 
 test('6: عدد المراحل واحد: مجموع عناوين الأطوار يساوي «أنجزت 3 من 8 مراحل» في الرأس', async ({ page }) => {
   await open(page);
-  await expect(page.locator('.hero')).toContainText('أنجزت 3 من 8 مراحل');
+  await expect(page.locator('details[data-row="stages"] > summary')).toContainText('أنجزت 3 من 8 مراحل');
   const tallies = await page.locator('.j-fold > summary', { hasText: /^\d\. / }).locator('.small').allInnerTexts();
   const here = await page.locator('.phase-head:not(.fold-h) > .small').allInnerTexts();
   const all = [...tallies, ...here].map((t) => t.match(/(\d+) من (\d+)/)).filter(Boolean);
@@ -258,9 +260,10 @@ test('8: الاستبانة: سؤال النص مربوط بحقله، والن�
 
 test('9: زر الخطوة التالية يمرر إلى البند نفسه ويعطيه التركيز، ولا يتكرر في البطاقة', async ({ page }) => {
   await open(page);
-  const card = page.locator('.j-next .next-card', { hasText: 'مطلوب تعديله' });
-  await expect(card).toContainText('تحليل أصحاب المصلحة');
-  await expect(card.getByRole('button', { name: 'اذهب إليها' })).toHaveCount(0);
+  // الخطوة عنوان الصفحة، وزرها واحد لا يتكرر
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('سارة، مطلوب تعديله: تحليل أصحاب المصلحة');
+  await expect(page.getByRole('button', { name: 'اذهب إليها' })).toHaveCount(0);
+  await expect(page.locator('.stp-now .btn.gold:visible')).toHaveCount(1);
   await page.getByTestId('next-bar').getByRole('button').first().click();
   const item = page.locator('#item-r6');
   await expect(item).toBeFocused();
@@ -280,6 +283,7 @@ test('10: «ملفي» لا يعرض بطاقة «ماذا ترى جهتك» و�
 
 test('10: صيغة الوقت واحدة في بطاقة «جلستك الآن» وفي قائمة الجلسات', async ({ page }) => {
   await open(page);
+  await openRow(page, 'meet');
   const card = await page.locator('.j-session .small.muted').first().innerText();
   const row = await page.locator('.act-session', { hasText: 'اليوم الثاني' }).locator('.grow .small').innerText();
   const time = card.match(/\d{1,2}:\d{2}\s*\S+/)?.[0];
@@ -310,9 +314,8 @@ test('10: بند من المسار المستمر في «خطوتك التالي
     stage('support', 'الدعم والتمكين', 'impact', 'active', [req('s1', 'تقرير الأثر', 'pending', { auto: true })]),
     stage('report', 'التقرير النهائي', 'impact', 'locked')];
   await open(page, { journey, patch: { progress: 50 } });
-  await expect(page.locator('.hero')).toContainText('المرحلة الحالية: الدعم والتمكين');
-  const card = page.locator('.j-next .next-card', { hasText: 'خطوتك التالية' });
+  await expect(page.locator('.stp-head')).toContainText(/المرحلة \d+ من \d+: الدعم والتمكين/);
   // البند التالي نفسه كما كان، ومعه أنه من المسار
-  await expect(card.locator('b')).toHaveText('سجل المنافع');
-  await expect(card).toContainText('من مسارك المستمر: التوجيه على رأس العمل');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('سارة، خطوتك الآن: سجل المنافع');
+  await expect(page.getByTestId('home-line')).toHaveText('من مسارك المستمر: التوجيه على رأس العمل');
 });

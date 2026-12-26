@@ -9,8 +9,8 @@ import './calm.css';
 // زر الشاشة التالية يقف مكان زر هذه الشاشة، فالنقرة المزدوجة كانت تقفز عن شاشة لا رجوع إليها (النتيجة مثلًا)
 const HOLD_MS = 350;
 /** إطار الشاشة. at: مفتاح الشاشة، فتغيّره ينقل التركيز إلى ما يحمل data-calm-focus ويعيد القارئ إلى أعلاها.
- *  note: رسالة فوق الزر تبقى ظاهرة مهما طال الكلام. busy: طلب جارٍ، فالزر لا يعمل ويبقى التركيز عليه */
-export function CalmScreen({ at, look, picture, children, note, action, side }) {
+ *  nav: شاشة دخول يبقى معها شريط التنقل. note: رسالة فوق الزر تبقى ظاهرة مهما طال الكلام. busy: طلب جارٍ، فالزر لا يعمل ويبقى التركيز عليه */
+export function CalmScreen({ at, look, picture, children, note, action, side, nav = false }) {
   const root = useRef(null);
   const [held, setHeld] = useState(true);
   useLayoutEffect(() => {
@@ -24,7 +24,7 @@ export function CalmScreen({ at, look, picture, children, note, action, side }) 
     root.current?.querySelector('[data-calm-focus]')?.focus({ preventScroll: true });
   }, [at]);
   return (
-    <div className="calm" data-look={look} ref={root}>
+    <div className="calm" data-look={look} data-nav={nav || undefined} ref={root}>
       {picture && <div className="calm-pic">{picture}</div>}
       <div className="calm-in" key={at}>{children}</div>
       <div className="calm-foot">
@@ -81,11 +81,12 @@ export function CalmChoice({ name, options, value, onChange, labelledby }) {
 
 // واجهة مبنى ليلًا: نافذة تضيء بعد كل خطوة، فتقوم مقام العداد، والرقم مكتوب لقارئ الشاشة. ألوانها في calm.css
 const W = 900;
-export function CalmFacade({ n, total, wide = false }) {
+/** next: النافذة التالية تضيء خافتة. full: ما يقوله قارئ الشاشة حين تكتمل */
+export function CalmFacade({ n, total, wide = false, next = false, full = 'اكتملت القرارات' }) {
   const gap = 796 / Math.max(1, total);
   const k = Math.min(1, gap / 88.5);
   return (
-    <svg className="calm-facade" role="img" aria-label={n >= total ? 'اكتملت القرارات' : `أنجزت ${n} من ${total}`}
+    <svg className="calm-facade" role="img" aria-label={n >= total ? full : `أنجزت ${n} من ${total}`}
       viewBox={wide ? '30 30 840 330' : '40 140 820 132'} preserveAspectRatio={wide ? 'xMidYMax meet' : 'xMidYMid meet'}>
       <path className="f-sky" d="M-900 0h2700v420H-900z" />
       <circle className="f-moon" cx="170" cy="62" r="24" /><circle className="f-sky" cx="181" cy="55" r="22" />
@@ -95,7 +96,7 @@ export function CalmFacade({ n, total, wide = false }) {
       <path className="f-dark" d="M34 126h832v5H34zM406 328v-38h88v38z" />
       <path className="f-trim" d="M448 290h4v38h-4zM380 328h140v8H380zM364 336h172v8H364z" />
       {Array.from({ length: total }, (_, i) => (
-        <g key={i} className={i < n ? 'on' : undefined} transform={`translate(${W - 52 - gap * (i + 0.5)} 0) scale(${k} 1)`}>
+        <g key={i} className={i < n ? 'on' : next && i === n ? 'next' : undefined} transform={`translate(${W - 52 - gap * (i + 0.5)} 0) scale(${k} 1)`}>
           <path className="f-halo" d="M-34 250v-62a34 40 0 0 1 68 0v62z" /><path className="f-glass" d="M-23 246v-56a23 28 0 0 1 46 0v56z" />
           <path className="f-bar" d="M0 162v84M-23 204h46" /><path className="f-trim" d="M-29 247h58v7h-58z" />
         </g>

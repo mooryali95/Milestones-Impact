@@ -1,6 +1,7 @@
 // خريطة عمليات إدارة المشاريع في الرحلة واللوحة (المرحلة الثالثة، قرار المالك 2026-11-11): متطلب «أداة من المختبر»
 // في التدريب يعرض أفضل نتيجة وعتبة الإتقان ويفتح الأداة، ومعاينة الإدارة بأي مستوى، وتحليل البطاقات. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { boardCardStats, publicSpec, validateLab } from '../supabase/functions/leaders-api/lab.js';
 import { ITEMS } from '../scripts/lab/pm-map.mjs';
@@ -34,6 +35,7 @@ test('الرحلة: متطلب الخريطة في التدريب يعرض أف�
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_session', 't'.repeat(40)); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(APP);
+  await openRow(page, 'stages');
   const li = page.locator('li.item', { hasText: 'خريطة عمليات إدارة المشاريع في المختبر' });
   await expect(li).toContainText('أفضل نتيجة 62%، والإتقان 70%. يكتمل حين تبلغ 70% في أفضل محاولة.');
   // يوثَّق من محاولاته لا بنقرة

@@ -5,6 +5,7 @@ import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { resolveStages } from '../supabase/functions/leaders-api/journey.js';
 import { coachingStatus, journeyProgress } from '../supabase/functions/leaders-api/logic.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const SHOTS = process.env.T2_SHOTS || '';
@@ -51,15 +52,17 @@ for (const [name, viewport] of [['الهاتف', { width: 390, height: 844 }], [
     const page = await ctx.newPage();
     await open(page, journey);
     // العد بلا الخدمة: 3 من 6 مراحل (بلا الاستشارة)
-    await expect(page.locator('.hero')).toContainText('المرحلة الحالية: التدريب');
-    await expect(page.locator('.hero')).toContainText('أنجزت 3 من 6 مراحل');
+    await expect(page.locator('.stp-head')).toContainText(/المرحلة \d+ من \d+: التدريب/);
+    await expect(page.locator('details[data-row="stages"] > summary')).toContainText('أنجزت 3 من 6 مراحل');
+    await openRow(page, 'meet');
+    await openRow(page, 'stages');
     const shelf = page.getByTestId('services');
     await expect(shelf).toHaveCount(1);
     await expect(shelf.getByRole('heading', { name: 'خدمات متاحة لك' })).toBeVisible();
     await expect(shelf).toContainText('لمن يريد، ولا تُحسب في تقدمك');
     await expect(shelf).toContainText('متاحة لك حتى نهاية رحلتك، حجزت 1 من جلستين');
     // ليست في تسلسل المراحل
-    await expect(page.locator('.j-main .phase #stage-consulting')).toHaveCount(0);
+    await expect(page.locator('.j-home .phase #stage-consulting')).toHaveCount(0);
     await expect(shelf.locator('#stage-consulting')).toBeVisible();
     await shelf.locator('#stage-consulting .stage-top').click();
     await expect(shelf.getByRole('button', { name: 'احجز موعدًا' })).toBeVisible();
@@ -76,6 +79,7 @@ for (const [name, viewport] of [['الهاتف', { width: 390, height: 844 }], [
 test('عند بلوغ حد الجلسات: يُخفى زر الحجز ويُقال لماذا', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, journeyOf([session('x1', 'attended', '01'), session('x2', 'booked', '09')]));
+  await openRow(page, 'meet');
   const shelf = page.getByTestId('services');
   await expect(shelf).toContainText('حجزت كل جلساتك المتاحة (جلستان)');
   await shelf.locator('#stage-consulting .stage-top').click();
@@ -88,6 +92,7 @@ test('قبل اعتماد المستوى: الخدمة ظاهرة مقفلة ب�
   I.approval = [it('ap', 'اعتماد مسارك')];
   const j = resolveStages(STAGES.map((s) => ({ ...s, items: I[s.key], done: I[s.key].filter((x) => x.status === 'done').length, total: I[s.key].length })), { cohortStart: '2026-11-04', today: '2026-11-25' });
   await open(page, j);
+  await openRow(page, 'meet');
   const shelf = page.getByTestId('services');
   await expect(shelf).toContainText('تُفتح بعد اكتمال: اعتماد المستوى');
 });
@@ -96,5 +101,5 @@ test('برنامج بلا خدمة لا يتغير: لا رف، والاستشا
   const plain = journeyOf([]).map(({ lane: _l, ...s }) => (s.key === 'consulting' ? { ...s, rules: { mode: 'on_demand' }, stage_mode: 'on_demand' } : s));
   await open(page, plain);
   await expect(page.getByTestId('services')).toHaveCount(0);
-  await expect(page.locator('.j-main .phase #stage-consulting')).toHaveCount(1);
+  await expect(page.locator('.j-home .phase #stage-consulting')).toHaveCount(1);
 });

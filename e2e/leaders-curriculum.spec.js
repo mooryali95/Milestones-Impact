@@ -1,6 +1,7 @@
 // منهج المسار في رحلة المشارك، وبنك المحتوى ومعاينة المسار في الإدارة. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 import { goSection } from './support/la-nav.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -43,7 +44,9 @@ test('منهج المسار: مواد مساري، وفتح الملف يُحت�
     localStorage.setItem('mi_leaders_welcome_seen', 'true');
   });
   await page.goto(APP);
+  await openRow(page, 'stages');
   await expect(page.getByText('أنجزت 1 من 2 من مواد مسارك')).toBeVisible();
+  await openRow(page, 'summary');
   // على العمود الواحد (دون 1120) «مسارك» مطوي في سطر بعنوانه، ويُفتح بالضغط
   const track = page.locator('details.j-fold', { hasText: 'مسارك' }).first();
   await expect(track).not.toHaveAttribute('open', '');

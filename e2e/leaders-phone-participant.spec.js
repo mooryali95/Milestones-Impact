@@ -35,7 +35,7 @@ test('رحلتي: زر «خطوتك التالية» يُضغط بلا إجبا�
   const bar = page.getByTestId('next-bar');
   await expect(bar).toBeVisible();
   await expect(page.locator('[data-consult="fab"]')).toBeHidden();
-  await expect(bar.locator('[data-consult-entry="next-bar"]')).toBeVisible();
+  await expect(page.locator('.stp [data-consult-entry="journey"]')).toBeVisible();
   const tab = page.locator('nav.tabbar');
   const [b, t] = [await box(bar), await box(tab)];
   expect(b.y + b.height, 'الشريط ينتهي حيث يبدأ شريط التنقل').toBeLessThanOrEqual(t.y + 0.5);

@@ -7,6 +7,7 @@ import { test, expect, chromium } from '@playwright/test';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { inflateSync, crc32 } from 'node:zlib';
 import { FORMS } from '../supabase/functions/leaders-api/document-forms.js';
+import { openRow } from './doc-rows.js';
 import { DOC_LIVE_HEAD_AR } from '../supabase/functions/leaders-api/labels.js';
 // مطابق لـ SCANNED_NOTE_AR في src/lib/brand/pdf.js (لا يُستورد هنا: pdf.js يستورد أصولًا لا يحملها Node)
 const SCANNED_NOTE_AR = 'نسخة مصورة';
@@ -223,6 +224,7 @@ for (const state of ['live', 'approved']) {
     await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-pdf-0000000000000000000000'); });
     await page.goto(LEADERS);
     await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+    await openRow(page, 'more');
     // الملفات في «المزيد» (المرحلة 1 من تصور سهولة الاستخدام): تُفتح إن كانت مطوية
     await page.getByTestId('export-more').evaluate((e) => { e.open = true; });
     const dl = page.waitForEvent('download', { timeout: 120000 });

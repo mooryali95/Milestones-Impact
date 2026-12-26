@@ -2,6 +2,7 @@
 // وأول رسم بلا حركة، ومن يفضّل تقليل الحركة لا يرى شيئًا منها. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 test.use({ viewport: { width: 390, height: 844 } });
@@ -16,7 +17,7 @@ async function open(page) {
   await page.route(/functions\/v1\/leaders-api/, (route) => route.fulfill({ json: srv.reply(JSON.parse(route.request().postData() || '{}')) }));
   await page.route(/cloudflareinsights|challenges\.cloudflare/, (r) => r.abort());
   await page.goto(APP);
-  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  await openRow(page, 'stages');
 }
 const animation = (page) => page.locator('#main').evaluate((el) => getComputedStyle(el).animationName);
 
@@ -29,7 +30,7 @@ test('التنقل يعيد حركة دخول القسم، وزر الرجوع �
   await expect(main).toHaveAttribute('data-enter', 'a');
   expect(await animation(page)).toBe('mi-view-in-a');
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  await openRow(page, 'stages');
   await expect(main).toHaveAttribute('data-enter', 'b');
   expect(await animation(page)).toBe('mi-view-in-b');
   // بعد انتهاء الحركة لا يبقى على main تحويل ولا شفافية، فلا يتأثر ما هو ثابت الموضع داخله

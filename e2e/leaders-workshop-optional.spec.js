@@ -7,6 +7,7 @@ import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { resolveStages } from '../supabase/functions/leaders-api/journey.js';
 import { buildJourney, coachingStatus, journeyProgress, workshopStatus } from '../supabase/functions/leaders-api/logic.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const SHOTS = process.env.SHOTS_DIR || '';
@@ -65,6 +66,8 @@ for (const width of [1440, 390]) {
     expect([training.done, training.total, training.status]).toEqual([0, 2, 'active']);
     await participant(page, width, journey);
     // الجلسة القادمة الأقرب اختيارية: بطاقتها تقول ذلك
+    await openRow(page, 'meet');
+    await openRow(page, 'stages');
     const next = page.locator('.j-session');
     await expect(next).toContainText('ورشة مهارات العرض');
     await expect(next.getByTestId('session-optional')).toHaveText('اختيارية، لا تُحسب في تقدمك');
@@ -105,6 +108,7 @@ const coachingJourney = (sessions, cfg = CFG) => {
   return resolveStages(STAGES.map((s) => ({ ...s, items: I[s.key], done: I[s.key].filter((x) => x.status === 'done').length, total: I[s.key].length })), { cohortStart: '2026-11-04', today: NOW });
 };
 const openConsulting = async (page) => {
+  await openRow(page, 'meet');
   const shelf = page.getByTestId('services');
   // ما فتحه المشارك يُتذكر على جهازه (رحلة المشارك، البند 1): في التحميل الثاني للصفحة نفسها تكون مفتوحة فلا تُنقر فتُطوى
   const top = shelf.locator('#stage-consulting .stage-top');

@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { guardDesign } from './support/design-guard.js';
+import { openRow } from './doc-rows.js';
 
 guardDesign(test);
 
@@ -184,7 +185,7 @@ test('المشارك: بطاقة «جلستك» في رحلته بموعدها �
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_session', 't'.repeat(40)); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(APP);
-  const card = page.locator('.j-session');
+  const card = await openRow(page, 'meet');
   await expect(card).toContainText('جلستك القادمة');
   await expect(card).toContainText('اليوم التدريبي الأول');
   await expect(card).toContainText('قاعة التدريب');

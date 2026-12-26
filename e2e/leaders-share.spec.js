@@ -2,6 +2,7 @@
 // التصور: docs/content/2026-11-15-تصور-تصدير-المبادرة-ومشاركتها-v1.md
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const T = 'tok-share-abcdefghijklmnopqrstuvwxyz0123';
@@ -71,8 +72,10 @@ async function reader(page, srv) {
 test('صاحب الوثيقة: بطاقة المشاركة بملاحظتها الجديدة، ورابط جديد يظهر مرة واحدة بخياراته', async ({ page }) => {
   const srv = server();
   await owner(page, srv);
+  await openRow(page, 'more');
   const card = page.getByRole('region', { name: /المشاركة والملاحظات/ });
   await expect(card.locator('[data-unread]')).toHaveText('ملاحظة جديدة');
+  await openRow(page, 'more');
   await card.getByRole('button', { name: 'إدارة المشاركة والملاحظات' }).click();
   await expect(page.getByRole('heading', { name: 'شارك «موعد أول أقرب»' })).toBeVisible();
   const form = page.locator('form.sh-new');
@@ -91,6 +94,7 @@ test('صاحب الوثيقة: بطاقة المشاركة بملاحظتها ا
 test('صاحب الوثيقة: يغيّر ما يسمح به الرابط ويلغيه، ويقرأ الملاحظات الخاصة به', async ({ page }) => {
   const srv = server();
   await owner(page, srv);
+  await openRow(page, 'more');
   await page.getByRole('button', { name: 'إدارة المشاركة والملاحظات' }).click();
   const link = page.locator('[data-share="active"]').filter({ hasText: 'لجنة الابتكار' });
   await expect(link).toContainText('4 مشاهدات');

@@ -53,7 +53,8 @@ describe('الأرقام اللاتينية والنصوص', () => {
     expect(k).toMatch(/countAr\(sm\.judged, 'حكم واحد', 'حكمين', 'أحكام', 'حكمًا'\)/);
   });
   it('التنبيهات تُعلن لقارئ الشاشة', () => {
-    expect(src('./screens/Discovery.jsx')).toMatch(/alert err" role="alert"/);
+    expect(src('./screens/Discovery.jsx')).toMatch(/<CalmScreen[\s\S]*?note=\{err\}/);
+    expect(src('./calm.jsx')).toMatch(/className="calm-note" role="alert"/);
     expect(src('./screens/Handbook.jsx').match(/alert err" role="alert"/g).length).toBeGreaterThanOrEqual(2);
   });
 });

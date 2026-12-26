@@ -2,6 +2,7 @@
 // و«تطور وثيقتك» من أول تقديم ونمو القائد بجواره للقراءة، والفارق بين تقديره وتقدير مستشاره بعد الاعتماد. الخلفية مُحاكاة.
 // DOCUX_SHOTS=<مجلد>: يحفظ لقطات المراجعة فيه، وبلاه لا لقطة.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const SHOTS = process.env.DOCUX_SHOTS || '';
@@ -88,13 +89,13 @@ test.describe('الجوال', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   test('المشارك بعد الاعتماد: الفارق بين تقديره وتقدير مستشاره، و«تطور وثيقتك» من أول تقديم ونمو القائد للقراءة', async ({ page }) => {
     await serve(page, approved);
+    await openRow(page, 'more');
     const gap = page.getByTestId('self-gap');
     await expect(gap.locator('summary')).toHaveText('تقديرك وتقدير مستشارك');
     await gap.locator('summary').click();
     await expect(gap.locator('tbody tr').first().locator('td')).toHaveText(['متميز', 'متقن']);
     await expect(gap).not.toContainText(/[0-9]/);
-    // على الهاتف «مسيرة وثيقتك» داخل الطي الواحد «كيف تعمل هذه الصفحة؟» (تدقيق الهاتف 2026-12-18)
-    await page.locator('[data-first-open-fold="capstone"] > summary').click();
+    // «مسيرة وثيقتك» سطر في «المزيد»
     const card = page.getByTestId('doc-journey');
     await card.locator('summary').click();
     await expect(card.getByTestId('journey-growth')).toContainText('تطور وثيقتك');

@@ -2,6 +2,7 @@
 // والمشارك يرى «مستشارك» (الاسم وحده). سطح المكتب و390px. الخلفية مُحاكاة، ولا بريد يُرسل.
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { openRow } from './doc-rows.js';
 
 const PORTAL = 'http://localhost:4304/x';
 const APP = 'http://localhost:4304/';
@@ -85,7 +86,7 @@ async function journey(page, advisor) {
   });
   await page.route(/cloudflareinsights|challenges\.cloudflare/, (r) => r.abort());
   await page.goto(APP);
-  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  await openRow(page, 'meet');
 }
 
 test('المشارك يرى «مستشارك» باسمه وحده، ولا سطر بلا مستشار', async ({ page }) => {

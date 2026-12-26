@@ -1,6 +1,7 @@
 // الفيديو التعريفي ومعالج البداية: المشغّل من شاشة الدخول، ثم ترحيب المشارك الجديد بالفيديو،
 // ثم رأس الخطوات فوق الملف والقياس، ثم بطاقة «ما بعد ذلك» في الرحلة حتى الاعتماد.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 import { PARTICIPANT_VIDEO as VIDEO } from '../shared/video/scenes.js';   // التطبيق يعرض فيديو المشارك
 
 const APP = 'http://localhost:4304/';
@@ -95,6 +96,7 @@ test('مشارك جديد: ترحيب بالفيديو ثم رأس الخطوا�
 
   // الخطوة 4: بطاقة «ما بعد ذلك» في الرحلة بمدة الاعتماد من المرحلة نفسها، وتُغلق مرة واحدة
   await expect(page.getByRole('heading', { name: /نتيجتك قيد المراجعة/ })).toBeVisible();
+  await openRow(page, 'wait');
   const card = page.getByRole('status').filter({ hasText: 'أرسلت قياسك. ما بعد ذلك' });
   await expect(card).toBeVisible();
   await expect(card).toContainText('خلال يومي عمل');

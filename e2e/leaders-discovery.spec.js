@@ -47,34 +47,55 @@ async function open(page, srv) {
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
 }
 
-test('التأسيسي: ثلاث أفكار، فمفاضلة بمعايير البطاقة، فصياغة بأمثلة، وتُملأ مسودة البطاقة دون الكتابة فوق ما فيها', async ({ page }) => {
+const next = (disc, name = 'التالي') => disc.getByRole('button', { name, exact: true }).click();
+// شاشة لكل معيار، بترتيب معايير البطاقة: واقعية، وبحجمها، ولها صاحب قرار، وتُقاس
+const judge = async (disc, answers) => { for (const yes of answers) { await disc.getByText(yes ? 'نعم' : 'ليس بعد', { exact: true }).click(); await next(disc); } };
+
+test('التأسيسي: سؤال في كل شاشة، من أفكاره إلى مسودة البطاقة، دون الكتابة فوق ما فيها', async ({ page }) => {
   const srv = server();
   await open(page, srv);
   const disc = page.getByRole('region', { name: 'ابدأ من فكرة' });
-  await expect(disc).toBeVisible();
-  await disc.getByLabel('فكرة 1').fill('تجديد الترخيص يأخذ أسبوعين ويحتاج زيارة');
-  await disc.getByLabel('فكرة 2 (اختيارية)').fill('تقارير الأداء الشهرية تُجمع يدويًا');
-  await disc.getByRole('button', { name: 'التالي' }).click();
-
-  // تعادل: لا «الأنسب» للأولى، بل سطر التعادل
-  for (const fs of [0, 1]) await disc.locator('fieldset').nth(fs).getByLabel(/يمكن قياسها/).check();
-  await expect(disc.getByText('الأنسب', { exact: true })).toHaveCount(0);
+  await expect(disc.getByRole('heading', { name: 'ما الذي تراه حولك ويستحق أن يتغير؟' })).toBeVisible();
+  await expect(disc.getByText('مثال: تجديد الترخيص')).toBeVisible();
+  // شاشة الدخول وحدها يبقى معها شريط التنقل
+  await disc.getByRole('textbox').fill('تجديد الترخيص يأخذ أسبوعين ويحتاج زيارة');
+  await page.screenshot({ path: test.info().outputPath('disc-1.png'), animations: 'disabled' });
+  await next(disc);
+  await expect(disc.getByRole('button', { name: 'تكفيني واحدة' })).toBeVisible();
+  await disc.getByRole('textbox').fill('تقارير الأداء الشهرية تُجمع يدويًا');
+  await next(disc);
+  await next(disc, 'تكفيني اثنتان');
+  await expect(disc.getByText('هذه معايير المستشار نفسها')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('disc-2.png'), animations: 'disabled' });
+  await judge(disc, [false, false, false, true, false, false, false, true]);
+  // تعادل دون الحد: لا «أنسب»، والسطر يقول ذلك
+  await expect(disc.getByRole('heading', { name: 'أي فكرة تختار؟' })).toBeVisible();
   await expect(disc).toContainText('لم تبلغ أي فكرة 3 معايير بعد');
-  for (const fs of [0, 1]) await disc.locator('fieldset').nth(fs).getByLabel(/يمكن قياسها/).uncheck();
-  const first = disc.locator('fieldset').first();
-  for (const c of ['قائمة اليوم في سياق تعرفه', 'يمكن البدء بها', 'لها صاحب قرار', 'يمكن قياسها']) await first.getByLabel(new RegExp(c)).check();
-  await expect(first).toContainText('4 من 4');
-  await expect(first).toContainText('الأنسب');
-  await first.getByRole('radio').check();
-  await disc.getByRole('button', { name: 'التالي' }).click();
-
-  await expect(disc.getByLabel('اسم مقترح للمبادرة')).toHaveValue('تجديد الترخيص يأخذ أسبوعين ويحتاج زيارة');
-  await disc.getByLabel('اسم مقترح للمبادرة').fill('تجديد الترخيص في يوم واحد');
+  await expect(disc.getByRole('button', { name: 'أختارها' })).toBeDisabled();
+  // «السابق» يعيد إلى المعايير بما أجاب
+  for (let i = 0; i < 8; i += 1) await next(disc, 'السابق');
+  await expect(disc.getByRole('radio', { name: 'ليس بعد' })).toBeChecked();
+  await judge(disc, [true, true, true, true]);
+  for (let i = 0; i < 4; i += 1) await next(disc);
+  await expect(disc.getByRole('heading', { name: 'هذه أنسب أفكارك' })).toBeVisible();
+  await expect(disc.getByRole('radio', { name: /تجديد الترخيص.*4 من 4/ })).toBeChecked();
+  await page.screenshot({ path: test.info().outputPath('disc-3.png'), animations: 'disabled' });
+  await next(disc, 'أختارها');
+  await expect(disc.getByRole('textbox')).toHaveValue('تجديد الترخيص يأخذ أسبوعين ويحتاج زيارة');
+  await disc.getByRole('textbox').fill('تجديد الترخيص في يوم واحد');
+  await next(disc);
+  await expect(disc.getByRole('heading', { name: /من المستفيد أو المتأثر/ })).toBeVisible();
+  await disc.getByRole('textbox').fill('1,200 مستفيد شهريًا');
+  await next(disc);
   await expect(disc.getByText('مثال: متوسط الإنجاز 9 أيام')).toBeVisible();
-  await disc.getByLabel(/من المستفيد أو المتأثر/).fill('1,200 مستفيد شهريًا');
-  await disc.getByLabel(/كيف تعرف حجمها/).fill('9 أيام (نظام الطلبات)');
-  await disc.getByLabel(/ما خطوتك الأولى/).fill('اجتماع مع مالك البيانات');
-  await disc.getByRole('button', { name: 'أنشئ مسودة البطاقة' }).click();
+  await disc.getByRole('textbox').fill('9 أيام (نظام الطلبات)');
+  await next(disc);
+  await expect(disc.getByRole('heading', { name: 'هذه مسودة بطاقتك' })).toBeVisible();
+  // بقية أسئلة مستواه اختيارية هنا، فلا يضيع سؤال قائم
+  await disc.getByText('ما خطوتك الأولى خلال 30 يومًا، ومع من؟').click();
+  await disc.getByRole('textbox', { name: /ما خطوتك الأولى/ }).fill('اجتماع مع مالك البيانات');
+  await page.screenshot({ path: test.info().outputPath('disc-4.png'), animations: 'disabled' });
+  await next(disc, 'افتح بطاقتي');
 
   await expect.poll(() => srv.calls.find((c) => c.action === 'models.save')).toBeTruthy();
   const save = srv.calls.find((c) => c.action === 'models.save');
@@ -88,18 +109,22 @@ test('التأسيسي: ثلاث أفكار، فمفاضلة بمعايير ال
   await expect(page.getByRole('heading', { name: 'بطاقة المبادرة' })).toBeVisible();
 });
 
-test('المتقدم: أسئلة استراتيجية بلا أمثلة، ومن لديه مبادرة يتخطى الاكتشاف', async ({ page }) => {
+test('المتقدم: أسئلة استراتيجية بلا أمثلة، والتنبيه دون ثلاثة معايير، ومن لديه مبادرة يذهب إلى بطاقتها', async ({ page }) => {
   await open(page, server({ level: 'advanced' }));
   const disc = page.getByRole('region', { name: 'ابدأ من فكرة' });
-  await disc.getByLabel('فكرة 1').fill('انتظار العيادات طويل');
-  await disc.getByRole('button', { name: 'التالي' }).click();
-  await disc.locator('fieldset').first().getByRole('radio').check();
+  await disc.getByRole('textbox').fill('انتظار العيادات طويل');
+  await next(disc);
+  await next(disc, 'تكفيني واحدة');
+  await judge(disc, [true, false, false, false]);
   await expect(disc.getByText('أقل من ثلاثة معايير')).toBeVisible();
-  await disc.getByRole('button', { name: 'التالي' }).click();
-  await expect(disc.getByLabel(/ما القرار الذي تريد أن يتخذه صاحب القرار/)).toBeVisible();
+  await next(disc, 'أختارها');
+  await next(disc);
+  await expect(disc.getByRole('heading', { name: /ما القرار الذي تريد أن يتخذه صاحب القرار/ })).toBeVisible();
   await expect(disc.getByText(/^مثال:/)).toHaveCount(0);
-  await disc.getByRole('button', { name: 'لدي مبادرة، اكتب البطاقة مباشرة' }).click();
-  await expect(page.getByRole('region', { name: 'ابدأ من فكرة' })).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await disc.getByRole('button', { name: 'لدي مبادرة، أكتب بطاقتها' }).click();
+  await expect(page.getByRole('heading', { name: 'بطاقة المبادرة' })).toBeVisible();
 });
 
 test('لا اكتشاف بعد تسمية المبادرة أو تسليم البطاقة', async ({ page }) => {
@@ -117,6 +142,7 @@ test('المالك حجب المبادرات المحلولة كاملة: لا �
 test('حجب مثال الصحة: يبقى مثال الخدمات الحكومية وحده', async ({ page }) => {
   await open(page, server({ initiative: 'مبادرة مسماة', card: 'waiting', examples: { field: true, doc: true, sectors: ['gov'] } }));
   // المثال المحلول بين ملحقات الوثيقة المطوية تحت الخط («الوثيقة الحية»)
+  await page.locator('details[data-row="more"] > summary').click();
   await page.locator('.cp-fold > summary').click();
   const ex = page.getByRole('region', { name: 'مبادرة محلولة كاملة' });
   await expect(ex.getByRole('button', { name: 'مثال الخدمات الحكومية' })).toBeVisible();

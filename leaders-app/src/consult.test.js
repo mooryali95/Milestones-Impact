@@ -191,7 +191,7 @@ describe('م2: المداخل القائمة تنادي openConsult، والقد
     const jr = src('Journey.jsx');
     expect(jr).toMatch(/if \(!on \|\| tour\) return <Fold id="guidance"/);
     expect(jr).toContain('tour={!!me.participant?.is_demo}');
-    expect(jr).toMatch(/\{CONSULT_TEXT\.entry\.pointer\}[\s\S]{0,160}openConsult\(\)\}>\{CONSULT_TEXT\.entry\.go\}/);
+    expect(jr).toMatch(/<RowLink title=\{CONSULT_TEXT\.entry\.button\} value=\{news\} aria-haspopup="dialog" data-consult-entry="journey" onClick=\{\(\) => openConsult\(\)\}/);
   });
   it('الاسم الواحد «استشارة» من labels.js، وطريق الخبير يعيد اختيار نوع الحاجة القائم', () => {
     expect(CONSULT_TEXT.entry.button).toBe(CONSULT_TEXT.name);

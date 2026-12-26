@@ -20,7 +20,7 @@ import { roleForNeed } from '../../../supabase/functions/leaders-api/stuck.js';
 import { initialsOf } from '../initials.js';
 import { GUIDANCE_TEXT } from '../../../supabase/functions/leaders-api/guidance.js';
 import { CONSULT_TEXT as T } from '../../../supabase/functions/leaders-api/labels.js';
-import { aiCard, bindConsult, consultChoices, consultDot, consultReady, consultSeen, followUps, useConsultSpotValue, waitingAr, whenShort } from '../consult.js';
+import { aiCard, bindConsult, consultChoices, consultDot, consultNewsAr, consultReady, consultSeen, followUps, tellConsultNews, useConsultSpotValue, waitingAr, whenShort } from '../consult.js';
 
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' };
 const ICON = {
@@ -186,6 +186,10 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
     { key: 'expert', icon: 'expert', ...T.expert, best: !aiBest, meta: `${T.expert.within} ${within}`, to: 'expert' },
     { key: 'team', icon: 'team', ...T.team, meta: waitingAr(dot.waiting), to: 'team' },
   ].filter(Boolean);
+
+  const news = consultNewsAr(dot);
+  useEffect(() => { if (owner) tellConsultNews(news); }, [owner, news]);
+  useEffect(() => () => tellConsultNews(''), []);
 
   if (!owner) return null;
   // العدد على الشارة: ردود جديدة وما ينتظر في أسئلة الفريق (عدّاد زر «مبادرتي» القديم انتقل إلى هنا)

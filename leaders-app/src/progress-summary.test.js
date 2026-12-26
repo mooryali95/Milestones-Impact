@@ -67,7 +67,9 @@ describe('الشاشات', () => {
   const j = readFileSync('leaders-app/src/screens/Journey.jsx', 'utf8');
   const cp = readFileSync('leaders-app/src/screens/Capstone.jsx', 'utf8');
   it('«ملخصك» يقرأ رقم الحلقة نفسه وسطر الخادم', () => {
-    expect(j).toMatch(/summary-card[\s\S]*fmtPct\(ringPercent\(me\)\)[\s\S]*me\.doc_summary/);
+    expect(j).toMatch(/summary-card[\s\S]{0,400}fmtPct\(ringPercent\(me\)\)/);
+    expect(j).toMatch(/<Row id="summary"[^\n]*fmtPct\(ringPercent\(me\)\)/);
+    expect(j).toMatch(/data-testid="summary-doc">\{me\.doc_summary\.line\}/);
   });
   // الجاهزية رقم ثانوي في الحلقة وحدها (المرحلة 2)، و«قبل التقديم» رأس «ما بقي على وثيقتك»
   it('«قبل التقديم» والجاهزية ثانوية لا تقيس الجودة', () => {

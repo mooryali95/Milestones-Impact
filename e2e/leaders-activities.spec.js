@@ -2,6 +2,7 @@
 // الحضور برمز QR، وشاشة الحضور والتوجيه في لوحة الإدارة. الخلفية مُحاكاة.
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -59,6 +60,7 @@ test('الرحلة: الأنشطة الموثقة بلا زر «أنجزته»',
   await page.setViewportSize({ width: 1100, height: 1500 });
   const calls = await participant(page, { 'coaching.instant': { success: false, message: 'الموجّه غير متاح الآن' } });
   await page.goto(APP);
+  await openRow(page, 'stages');
   await expect(page.getByText('قرأت 1 من 3 أبواب')).toBeVisible();
   await expect(page.getByText('تصفّح سريع')).toBeVisible();
   await expect(page.getByText('بقي الاختبار')).toHaveCount(0);
@@ -88,7 +90,8 @@ test('الجوال: بند الورشة لا يوسّع قائمة المرحل�
   await page.setViewportSize({ width: 390, height: 844 });
   await participant(page);
   await page.goto(APP);
-  await expect(page.getByRole('button', { name: 'انضم الآن' })).toBeVisible();
+  await openRow(page, 'stages');
+  await expect(page.locator('.act-list').getByRole('button', { name: 'انضم الآن' })).toBeVisible();
   const out = await page.evaluate(() => {
     const st = document.querySelector('.stage.active').getBoundingClientRect();
     const els = [...document.querySelectorAll('.checklist > li, .checklist button, .checklist a.btn')];
@@ -113,7 +116,7 @@ test('مسح رمز الحضور يسجل الحضور', async ({ page }) => {
   await expect.poll(() => new URL(page.url()).search).toBe('');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/checkin-mobile.png` });
   await page.getByRole('button', { name: '→ رحلتي' }).click();
-  await expect(page.getByText('مراحل الرحلة')).toBeVisible();
+  await openRow(page, 'stages');
 });
 
 test('الإدارة: جلسات الورشة ورمز الحضور وتأكيد جلسات التوجيه', async ({ page }) => {

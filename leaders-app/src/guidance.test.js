@@ -74,8 +74,8 @@ describe('موضع اللوحة: مكان واحد للاستشارة وأسئل
     const cp = read('leaders-app/src/screens/Capstone.jsx');
     // «مبادرتي» (المرحلة 4، 2026-11-30): زر الدرج في الرأس بعدّاد، لا اللوحة المفتوحة ولا نافذة «اسأل خبيرًا» ثانية في الصفحة.
     // م2: زر «استشارة» يفتح المدخل الواحد، والدرج القديم بعدّاده لمن لا يُركَّب له المدخل
-    expect(cp).toMatch(/consultOn && <button type="button" className="btn ghost sm cp-guidance"[^>]*onClick=\{\(\) => openConsult\(\)\}/);
-    expect(cp).toMatch(/!consultOn && <GuidanceButton className="btn ghost sm cp-guidance" badge guidance=\{me\.guidance\} context="capstone"/);
+    expect(cp).toMatch(/consultOn && <RowLink [^>]*data-consult-entry="capstone" onClick=\{\(\) => openConsult\(\)\}/);
+    expect(cp).toMatch(/!consultOn && <GuidanceButton className="stp-row stp-go" badge guidance=\{me\.guidance\} context="capstone"/);
     expect(cp).not.toMatch(/<GuidancePanel|<AskExpert/);
     expect(cp).toContain('focus={ask}');
     const hb = read('leaders-app/src/screens/Handbook.jsx');

@@ -2,11 +2,11 @@
 // بطاقة استبيان سهولة الاستخدام SUS: تظهر بعد أسبوع من أول استعمال، مرة واحدة لكل شخص في دوره
 // ════════════════════════════════════════════════════════════════
 // الخادم يقرر الاستحقاق (sus.js). إن لم تُنشر الدالة أو لم يُطبق ترحيلها فالبطاقة لا تظهر ولا يفشل شيء.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { SUS_ITEMS, SUS_SCALE, susValid } from '../../supabase/functions/leaders-api/sus.js';
 
 // initial: حالة الاستبيان إن جاءت مع طلب اللوحة المجمّع (لوحة الخبير)، فلا يُطلب الخادم مرة ثانية
-export default function SusCard({ call, stateAction = 'sus.state', submitAction = 'sus.submit', initial }) {
+export default function SusCard({ call, stateAction = 'sus.state', submitAction = 'sus.submit', initial, row: R = null }) {
   const [due, setDue] = useState(!!(initial?.success && initial.due));
   const [open, setOpen] = useState(false);
   const [answers, setAnswers] = useState(() => SUS_ITEMS.map(() => 0));
@@ -14,6 +14,9 @@ export default function SusCard({ call, stateAction = 'sus.state', submitAction 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [done, setDone] = useState(false);
+  // في «رحلتي» (row): سؤال في كل مرة، والتالي يظهر بعد الاختيار. at: موضعه، وبعد العاشر الملاحظة والإرسال
+  const [at, setAt] = useState(0);
+  const ask = useRef(null);
 
   useEffect(() => {
     if (initial) return undefined;
@@ -34,6 +37,37 @@ export default function SusCard({ call, stateAction = 'sus.state', submitAction 
   };
   const left = answers.filter((x) => !x).length;
 
+  const scale = (i, onPick) => (
+    <div className="sus-scale" role="radiogroup" aria-labelledby={`sus-q${i}`}>
+      {SUS_SCALE.map((label, k) => (
+        <button key={label} type="button" role="radio" aria-checked={answers[i] === k + 1} aria-label={label} title={label}
+          className={answers[i] === k + 1 ? 'on' : ''} onClick={() => { setAnswers(answers.map((x, j) => (j === i ? k + 1 : x))); onPick?.(); }}>{k + 1}</button>
+      ))}
+    </div>
+  );
+  const note = (
+    <label className="field"><span>ملاحظة إن أردت (اختياري)</span>
+      <textarea className="input" rows={2} maxLength={600} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
+  );
+  const legend = <p className="small muted sus-legend">1 = {SUS_SCALE[0]} · 5 = {SUS_SCALE[4]}</p>;
+  if (R) {
+    const go = (n) => { setAt(n); setTimeout(() => ask.current?.focus({ preventScroll: true }), 0); };
+    const last = at >= SUS_ITEMS.length;
+    return (
+      <R id="sus" title="دقيقتان لرأيك في المنصة">
+        <p className="small muted">{last ? 'إجابتك لا تؤثر في تقييمك، وتُقرأ نتائجها مجمّعة.' : `${at + 1} من ${SUS_ITEMS.length}`}</p>
+        <p ref={ask} tabIndex={-1} id={`sus-q${at}`}><b>{last ? 'شكرًا. بقي الإرسال.' : SUS_ITEMS[at]}</b></p>
+        {last ? note : <>{legend}{scale(at, () => go(at + 1))}</>}
+        {msg && <div className="alert err" role="alert">{msg}</div>}
+        <div className="row">
+          {last && <button type="button" className="btn sm" disabled={busy || !susValid(answers)} onClick={send}>أرسل رأيي</button>}
+          {at > 0 && <button type="button" className="link small" disabled={busy} onClick={() => go(at - 1)}>السابق</button>}
+          <button type="button" className="link small" disabled={busy} onClick={later}>لاحقًا</button>
+        </div>
+      </R>
+    );
+  }
+
   return (
     <section className="card stack sus" aria-labelledby="sus-h">
       <div className="row between">
@@ -47,22 +81,16 @@ export default function SusCard({ call, stateAction = 'sus.state', submitAction 
         </>
       ) : (
         <>
-          <p className="small muted sus-legend">1 = {SUS_SCALE[0]} · 5 = {SUS_SCALE[4]}</p>
+          {legend}
           <ol className="sus-list">
             {SUS_ITEMS.map((text, i) => (
               <li key={text}>
                 <p id={`sus-q${i}`}>{text}</p>
-                <div className="sus-scale" role="radiogroup" aria-labelledby={`sus-q${i}`}>
-                  {SUS_SCALE.map((label, k) => (
-                    <button key={label} type="button" role="radio" aria-checked={answers[i] === k + 1} aria-label={label} title={label}
-                      className={answers[i] === k + 1 ? 'on' : ''} onClick={() => setAnswers(answers.map((x, j) => (j === i ? k + 1 : x)))}>{k + 1}</button>
-                  ))}
-                </div>
+                {scale(i)}
               </li>
             ))}
           </ol>
-          <label className="field"><span>ملاحظة إن أردت (اختياري)</span>
-            <textarea className="input" rows={2} maxLength={600} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
+          {note}
           {msg && <div className="alert err" role="alert">{msg}</div>}
           <div className="row">
             <button className="btn sm" disabled={busy || !susValid(answers)} onClick={send}>{left ? `بقي ${left}` : 'أرسل'}</button>

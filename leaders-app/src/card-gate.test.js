@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { acceptOf, cardGateOf, cleanCardGate, CARD_GATES, CARD_GATE_AR, CARD_WITH_DOCUMENT, modelStatus, milestoneStatuses, cardWaitStages, cardReviewGrace } from '../../supabase/functions/leaders-api/logic.js';
+import { docHead } from './doc-step.js';
 import { canSubmit, cardBoundChapters, cardGate, cardPasses, cardReadLineAr, cardStartLineAr, cardStartTitleAr, cardWaitLineAr, cardWaitTitleAr, cardReviewTask, cardTeamActionOpen, cardGateMailLineAr, cardPendingNote, cardReturnLockedAr, cardSubmittedLineAr, CARD_PENDING_MAIL_AR, CARD_PENDING_REVIEWER_AR, CARD_RETURN_ACCEPTED_AR, CARD_RETURN_LOCKED_AR, CARD_WAIT_LINE_AR, submitTasks, workingDaysSince } from '../../supabase/functions/leaders-api/capstone.js';
 import { MIGRATIONS, MIGRATION_GATES } from '../../supabase/functions/leaders-api/migrations.js';
 
@@ -173,8 +174,9 @@ describe('سطر المشارك وبند «راجع بطاقتك»', () => {
     expect(all).not.toMatch(/قبل أن تبني|[-–—]/);
     // الشاشتان تقرآن من المصدر، والخادم يرسل الإعداد لورقة البطاقة من cardGateOf
     const cap = read('leaders-app/src/screens/Capstone.jsx');
-    expect(cap).toContain('cardStartLineAr(d.card.gate, d.card.sla)');
-    expect(cap).toContain('CARD_GATE_TITLE.none(d.card.gate)');
+    expect(read('leaders-app/src/doc-step.js')).toContain('cardStartLineAr(card.gate, card.sla)');
+    expect(docHead({ c: { status: 'draft' }, act: { kind: 'open' }, next: { key: 'initiative-charter', title: 'بطاقة المبادرة', minutes: 20 }, card: { state: 'none', gate: 'approval', sla: 'ثلاثة أيام' } }).line).toContain(cardStartLineAr('approval', 'ثلاثة أيام'));
+    expect(cap).toContain('CARD_GATE_TITLE.waiting(d.card.gate)');
     expect(cap).not.toContain('قبل أن تبني عليها');
     const mod = read('leaders-app/src/screens/Models.jsx');
     expect(mod).toContain('cardReadLineAr(d.card_gate, who)');

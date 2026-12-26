@@ -1,6 +1,7 @@
 // رابط «دليل بناء الوثيقة خطوة بخطوة» (PDF) في صفحة «مبادرتي»: يظهر للتأسيسي في الأطر الثلاثة بجوار بطاقة البداية وسطر طيها،
 // بنسخة الحاسوب على الشاشة العريضة ونسخة الهاتف على الضيقة، ولا يظهر لمستوى آخر. الخلفية مُحاكاة
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const LABEL = /دليل بناء الوثيقة خطوة بخطوة/;
@@ -34,6 +35,7 @@ async function openInitiative(page, capstone) {
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
+  await openRow(page, 'more');
   return calls;
 }
 

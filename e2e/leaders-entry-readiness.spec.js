@@ -4,6 +4,7 @@
 // p-entry-7 الأخطاء لا يعلنها قارئ الشاشة، والتركيز يضيع بعد الرمز الخاطئ وبعد كل سؤال.
 // p-entry-8 حقول ورقة النموذج بلا اسم وصول، وخيارات الاختيار بلا حالة.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const NET = 'تعذّر الاتصال، تحقّق من الشبكة وحاول مرة أخرى';
@@ -167,6 +168,7 @@ async function openModel(page, srv) {
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-entry-readiness-000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await openRow(page, 'chapters');
   await page.locator('.sp-node').filter({ hasText: 'بطاقة المبادرة' }).click();
 }
 

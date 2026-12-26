@@ -2,6 +2,7 @@
 // (capstoneStage)، وثلاث مراحل بلا راعٍ، ولا تمرير أفقي. الخلفية مُحاكاة، والحالة تُبنى بالدالة نفسها التي يستعملها الخادم
 import { test, expect } from '@playwright/test';
 import { capstoneStage } from '../supabase/functions/leaders-api/capstone-stage.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const sections = [{ id: 'm-charter', key: 'initiative-charter', title: 'بطاقة المبادرة', icon: '◆', dimension: 'milestone', complete: true, missing: 0, status: 'reviewed' }];
@@ -48,12 +49,15 @@ for (const [name, st] of Object.entries(STATES)) {
     await expect(page.locator('.cp-flow li')).toHaveCount(3);
     await expect(page.locator('.cp-flow')).not.toContainText('تأييد الراعي');
     if (!stage.done && !stage.reviewDone) await expect(page.locator('.cp-flow li[aria-current="step"]')).toHaveCount(1);
-    // التحميل ظاهر في رأس البطاقة في كل الحالات، ونصه بحسب الحالة
+    // التحميل في كل الحالات بنص حاله: زر الصفحة بعد الاعتماد، وقبله أول سطر في «المزيد»
+    if (!stage.done) await openRow(page, 'more');
     await expect(page.getByTestId('cp-download')).toHaveText(stage.download);
+    await page.getByTestId('cp-download').scrollIntoViewIfNeeded();
     await expect(page.getByTestId('cp-download')).toBeInViewport();
     if (name === 'appeal') await expect(page.getByTestId('cp-appeal-chip')).toHaveText('تظلم قيد النظر');
     if (name === 'resubmitting') {
-      await expect(page.getByTestId('self-resubmit')).toContainText('طلبتَ إعادة التقديم');
+      await expect(page.getByRole('heading', { name: 'فتحت وثيقتك لتحسينها' })).toBeVisible();
+      await expect(page.getByTestId('self-resubmit')).toContainText('ملاحظات التقييم السابق للاسترشاد');
       await expect(page.getByText('أعاد المستشار الوثيقة إليك')).toHaveCount(0);
     }
     if (name === 'rated') await expect(page.getByTestId('accepted-held')).toContainText('لك إعادة التقديم');
@@ -76,6 +80,7 @@ test('التحميل: الخطأ ظاهر قرب الزر بعرض 390px، وإ�
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-states-00000000000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await openRow(page, 'more');
   await page.getByTestId('cp-download').click();
   await expect(page.getByTestId('download-err')).toHaveText('تعذّر تجهيز الوثيقة الآن');
   await expect(page.getByTestId('download-err')).toBeInViewport();

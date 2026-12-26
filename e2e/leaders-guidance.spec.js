@@ -36,7 +36,7 @@ async function open(page, s) {
 // وفيه ما كان في القسم كله: بطاقة «ابدأ» والمساعد والخبير وأسئلة الفريق
 const DRAWER = (page) => page.getByRole('dialog', { name: 'استشارة', exact: true });
 async function consult(page) {
-  await page.locator('[data-consult-entry="journey"]').getByRole('button', { name: 'استشارة ←' }).click();
+  await page.locator('[data-consult-entry="journey"]').click();
   await expect(DRAWER(page)).toBeVisible();
   return DRAWER(page);
 }

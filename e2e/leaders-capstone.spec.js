@@ -2,6 +2,7 @@
 // والمستشار يقيّم بالمعيار السداسي ويقبل، والراعي يؤيد من رابطه. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 import { capTab } from './support/cap-tabs.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -61,8 +62,9 @@ test('المشارك: الجاهزية تمنع التسليم بسبب واضح
 
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
   await expect(page.locator('.cp-meter b')).toHaveText('58٪');
+  await expect(page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' })).toHaveCount(0);
+  await openRow(page, 'tasks');
   await expect(page.getByText('حزم بلا مالك: WP-2')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' })).toBeDisabled();
   await expect(page.getByText('فصول لم تكتمل: هيكل تجزئة العمل')).toBeVisible();
   // بوابة البطاقة: ما ينتظره من المستشار ومدته، وأنه يكمل الفصول في الأثناء
   await expect(page.locator('[data-card-gate="waiting"]')).toContainText('بطاقة مبادرتك بانتظار الاعتماد');
@@ -73,6 +75,7 @@ test('المشارك: الجاهزية تمنع التسليم بسبب واضح
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
   await expect(page.locator('.cp-meter b')).toHaveText('100٪');
   // الملخص التنفيذي فصل على الخط بالحفظ التلقائي (تقرير خبراء الوثيقة، المرحلة 2): يُكتب ثم يحفظه الرجوع إلى الوثيقة
+  await openRow(page, 'chapters');
   await page.locator('.sp-node[data-chapter="summary"]').click();
   await page.getByRole('textbox', { name: 'الملخص التنفيذي' }).fill('المشكلة والحل والقيمة وما نطلبه.');
   await page.getByRole('button', { name: '→ وثيقة مبادرتك' }).click();
@@ -107,6 +110,7 @@ test('المشارك: يرى المعيار بمستوياته الأربعة م
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
   const rubric = page.getByTestId('doc-rubric');
+  await openRow(page, 'more');
   await expect(rubric).toBeVisible();
   await expect(rubric.getByTestId('rubric-criterion')).toHaveCount(RUBRIC.length);
   await expect(rubric.getByTestId('rubric-criterion').first().locator('li')).toHaveCount(4);
@@ -140,6 +144,7 @@ test('المشارك: مسيرة وثيقته بالتواريخ وأسماء ا
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-capstone-0000000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await openRow(page, 'more');
   const card = page.getByTestId('doc-journey');
   await expect(card).toBeVisible();
   expect(srv.calls.some((c) => c.action === 'capstone.journey')).toBe(false);
@@ -314,14 +319,17 @@ test('المشارك: «مطلوب تعديله قبل» بفصوله وملاح
   await expect(card.getByRole('button', { name: 'هيكل تجزئة العمل' })).toBeVisible();
   await expect(card).toContainText('حدد مالكًا لكل حزمة عمل');
   await expect(card).not.toContainText('سجل المنافع');
-  // تعليمات واحدة: الطلب داخل بطاقة ملاحظات المستشار مكان تذييلها العام
-  const review = page.locator('.cp-review.bad');
+  // تعليمات واحدة: كلام المستشار ثم المطلوب تحته، بلا التذييل العام
+  const review = page.locator('.stp-now');
+  await expect(review.locator('.cp-review')).toContainText('الخطة تحتاج ملكية واضحة');
   await expect(review.getByTestId('change-request')).toBeVisible();
   await expect(review).not.toContainText('عدّل الفصول ثم أعد التقديم');
   await expect(page.getByTestId('change-request')).toHaveCount(1);
   // الفصل خارج الطلب يُوسم مقفلًا على الخط، والملخص خارجه لا يُحرَّر (في الملحقات المطوية)
+  await openRow(page, 'chapters');
   await expect(page.locator('.sp-node[data-chapter="benefits-register"]')).toContainText('مقفل');
   await expect(page.locator('.sp-node[data-chapter="summary"]')).toContainText('مقفل');
+  await openRow(page, 'chapters');
   await page.locator('.sp-node[data-chapter="summary"]').click();
   await expect(page.getByTestId('summary-outside')).toBeAttached();
   await expect(page.locator('textarea[aria-labelledby="cp-summary-h"]')).toBeDisabled();

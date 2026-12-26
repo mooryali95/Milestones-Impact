@@ -69,7 +69,7 @@ describe('B2: مدة الاعتماد يوما عمل في كل موضع (D04)',
     expect(read('leaders-app/src/Onboarding.jsx')).not.toContain('أيام عمل قليلة');
     // الجمل من الموعد المعلن بصيغتها بعد «خلال»، والوسم المرفوع لا يدخل جملة
     expect(welcome(me({ label: 'يوما عمل' }))).not.toContain('خلال يوما عمل');
-    expect(read('leaders-app/src/screens/Journey.jsx')).toContain('const reviewWait = APPROVAL_SLA_AR;');
+    expect(read('leaders-app/src/screens/Journey.jsx')).toContain('تستغرق المراجعة عادةً ${APPROVAL_SLA_AR}');
   });
   it('صفحة الانتظار والخادم على الموعد نفسه', () => {
     const pw = read('leaders-app/src/screens/Paywall.jsx');

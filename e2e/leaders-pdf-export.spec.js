@@ -1,5 +1,6 @@
 // ملف PDF جاهز للمبادرة (src/lib/brand/pdf.js): من نافذة الوثيقة ومن صفحة المبادرة مباشرة، باسم ثابت وصفحات A4 مقسّمة بقواعد الطباعة
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 import { readFileSync } from 'node:fs';
 
 // سياسة CSP كما تُرسل في الإنتاج: الملف يُبنى تحتها (إطار srcdoc، وخطوط المنصة، وصور data:)
@@ -49,6 +50,7 @@ async function open(page) {
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-pdf-0000000000000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await openRow(page, 'more');
   // الملفات في «المزيد» (المرحلة 1 من تصور سهولة الاستخدام): تُفتح إن كانت مطوية
   await page.getByTestId('export-more').evaluate((e) => { e.open = true; });
 }

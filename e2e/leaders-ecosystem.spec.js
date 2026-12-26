@@ -2,6 +2,7 @@
 // والعودة تعيد التطبيق كما كان. قبل ترحيل المنظومة لا يظهر المعيّن. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const SHOT = process.env.ECO_SHOTS || '';
@@ -29,7 +30,7 @@ async function open(page, eco) {
   });
   await page.route(/cloudflareinsights|challenges\.cloudflare/, (r) => r.abort());
   await page.goto(APP);
-  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  await openRow(page, 'stages');
   return calls;
 }
 const NEW = { success: true, ready: true, member: false, joined_at: null, eligible: false, found: { matrix: false, planner: true, sspdf: true }, links: [] };
@@ -94,7 +95,7 @@ test('من لم ينضم: يُسأل ويؤكد ما يُربط، ثم المش�
   if (SHOT) await page.screenshot({ path: `${SHOT}/eco-hub-dark.png` });
   await hub(page).getByRole('button', { name: 'عودة إلى القادة' }).click();
   await expect(page.locator('.eco-root')).toHaveCount(0, { timeout: 8000 });
-  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  await openRow(page, 'stages');
   await expect.poll(async () => await page.evaluate(() => [document.getElementById('root').inert, document.body.style.overflow])).toEqual([false, '']);
   await expect(door(page)).toBeFocused();
 });
@@ -110,7 +111,7 @@ test('العضو يدخل بلا سؤال، وزر الرجوع في المتص�
   await expect(hub(page).locator('.eco-pass')).toContainText('عضو منذ');
   await page.goBack();
   await expect(page.locator('.eco-root')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  await openRow(page, 'stages');
 });
 
 test('الخروج من المنظومة بتأكيد، ويعود التطبيق والمعيّن باقٍ للعودة', async ({ page }) => {

@@ -115,8 +115,8 @@ function ClosingGroup({ items, current, busy, onOpen }) {
 }
 
 // summary: الملخص التنفيذي فصلًا على خط المشارك ({ state: 'done' | 'empty' | 'locked' })، يفتحه onOpen('summary'). خط الخبير بلا هذا
-// action: الإجراء الرئيس اللاصق على الهاتف (صفحة الوثيقة وحدها)، بجوار شريط الفصول في رأس الشاشة
-export function Spine({ sections, checks = [], card = null, status = 'draft', sponsor = false, current = null, busy = false, onOpen, onHandbook = null, expert = false, fresh = [], lensLine = null, checkMap = CHECK_CHAPTERS, summary = null, action = null }) {
+// inline: القائمة وحدها داخل صفحة الوثيقة. action: إجراء بجوار شريط الفصول في رأس الشاشة على الهاتف
+export function Spine({ sections, checks = [], card = null, status = 'draft', sponsor = false, current = null, busy = false, onOpen, onHandbook = null, expert = false, fresh = [], lensLine = null, checkMap = CHECK_CHAPTERS, summary = null, action = null, inline = false }) {
   const [sheet, setSheet] = useState(false);
   const sum = spineSummary(sections);
   const pct = sum.total ? Math.round((sum.done / sum.total) * 100) : 0;
@@ -191,6 +191,16 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', sp
       {/* إحالة الفصل إلى الكتاب انتقلت إلى رأس الفصل نفسه (Capstone.jsx chapterBookNode، المرحلة 1ب)، فتُرى على الهاتف دون فتح لوحة الفصول */}
     </>
   );
+  // داخل سطر «كل الفصول» في صفحة الوثيقة: القائمة وحدها، والعدّ والزر قالهما رأس الصفحة وشريطها
+  if (inline) {
+    return (
+      <aside id="sp-panel" className="sp sp-inline" data-tour="capstone-sections" aria-label="خط الوثيقة">
+        {lensLine && <p className="small muted sp-lens" data-lens-line>{lensLine}</p>}
+        <ol className="sp-list">{rows}</ol>
+        <div className="im-legend small muted">{STATE_ORDER.map((k) => <span key={k}><i className={`sp-dot ${k}`} />{STATE_AR[k]}</span>)}</div>
+      </aside>
+    );
+  }
   // سطر واحد على الهاتف: موضع الفصل وزر الفصول، والسطر الطويل في اللوحة نفسها. الموضع والعدّ من نموذج التقدم الواحد (doc-summary.js)
   const pos = current ? chapterPosition(sections, current) : null;
   return (

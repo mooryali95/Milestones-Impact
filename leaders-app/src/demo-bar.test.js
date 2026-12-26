@@ -58,14 +58,15 @@ describe('شريط الحساب التجريبي', () => {
     for (const t of [DEMO_RESTART_ASK_AR, DEMO_RESTART_ASK_SHARED_AR, DEMO_TRACKING_NOTE_AR]) expect(t).not.toMatch(DASH);
     expect(DEMO_RESTART_ASK_SHARED_AR).toContain('لك ولكل من يجرّبه الآن');
     // متابعة الأثر: تُفتح للحساب التجريبي في شاشة المبادرة، والشاشة تسمها «للعرض» حين يقول الخادم إنها محاكاة
-    expect(read('./screens/Capstone.jsx')).toContain("{(c.status === 'approved' || me.participant.is_demo) && <Tracking owner={me.participant.id} />}");
+    expect(read('./screens/Capstone.jsx')).toMatch(/\{\(done \|\| me\.participant\.is_demo\) && <Row id="tracking" .*<Tracking owner=\{me\.participant\.id\}/);
     const tr = read('./screens/Tracking.jsx');
     expect(tr).toContain('{d.simulated ? <span className="chip demo-skip" data-testid="tracking-demo">{DEMO_FOR_SHOW_AR}</span> : <span className="mg-cap">بعد الاعتماد</span>}');
     expect(bar).toContain("run('demo.skip-stage')");
     expect(bar).toContain("run('demo.open-all')");
     const journey = read('./screens/Journey.jsx');
     expect(journey).toContain('stage.skipped ? (demo ? <span className="chip demo-skip" data-testid="stage-skipped-demo">{DEMO_SKIPPED_AR}</span> : <span className="chip ok">أُعفيت منها</span>)');
-    expect(journey).toContain('{participant.is_demo && opened && <DemoCertificateCard />}');
+    // في سطر «ملخصك وشهاداتك» الذي لا يظهر إلا لمن فُتحت رحلته
+    expect(journey).toMatch(/const summaryRow = opened && \([\s\S]{0,400}\{participant\.is_demo && <DemoCertificateCard \/>\}/);
     // الشريط ثابت تحت الترويسة ولا يُطبع
     const css = read('./styles.css');
     expect(css).toContain('#root > .demo-bar { position: sticky; top: var(--topbar-h, 0px); z-index: 17; }');

@@ -3,6 +3,7 @@
 // p-capstone-7 بطاقة دعوة المدير المخفية كانت تطلب impact.mine (حساب ثبات الدفعة كلها) في كل فتح للرئيسية.// p-entry-7 بعد «أنجزته» يُستبدل الزر بـ«تراجع» فكان التركيز يضيع إلى أول الصفحة.
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const INVITE = 'ادعُ مديرك المباشر ليقدّر ممارستك الآن، قبل البرنامج';
@@ -37,7 +38,7 @@ async function openHome(page, srv, init = () => {}) {
   });
   await page.addInitScript(init);
   await page.goto(APP);
-  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  await openRow(page, 'stages');
 }
 
 test.describe('على الهاتف', () => {
@@ -46,11 +47,14 @@ test.describe('على الهاتف', () => {
   test('p-entry-6: «خطوتك التالية» في الشاشة الأولى فوق دعوة المدير ومفتاح المرور', async ({ page }) => {
     await openHome(page, homeServer({ prompt: true }));
     const invite = page.getByText(INVITE);
+    const top = (await page.getByTestId('next-bar').boundingBox()).y;
+    const row = await openRow(page, 'invite');
     await expect(invite).toBeVisible();
+    await openRow(page, 'more');
     await expect(page.getByText('ادخل المرة القادمة ببصمتك أو وجهك')).toBeVisible();
-    const top = (await page.locator('.j-next').boundingBox()).y;
+    await page.evaluate(() => window.scrollTo(0, 0));
     expect(top).toBeLessThan(844 - 100);
-    expect(top).toBeLessThan((await invite.boundingBox()).y);
+    expect(top).toBeLessThan((await row.boundingBox()).y);
   });
 });
 
@@ -65,6 +69,7 @@ test('p-capstone-7: بطاقة دعوة المدير المخفية لا تطل�
 test('p-capstone-7: البطاقة الظاهرة تطلب حالتها كما كانت', async ({ page }) => {
   const srv = homeServer();
   await openHome(page, srv);
+  await openRow(page, 'invite');
   await expect(page.getByText(INVITE)).toBeVisible();
   expect(srv.calls).toContain('impact.mine');
 });
