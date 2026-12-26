@@ -75,7 +75,7 @@ function PickSession({ c, count, onPick, onClose }) {
 
 export default function CohortRoster({ c, canWrite = false, stage = '', show = '', src, onPerson, onJourney, href = '' }) {
   // القراءة واحدة للرأس و«المتابعة» وهذا الجدول (useCohortMap في CohortPage.jsx)
-  const { want, ask, r, reload } = src;
+  const { want, ask, r, reload, onRead } = src;
   // url=false: للتبويب عنوانه (?view=follow)، فلا يكتب فوقه شريط الفلترة ولا يصل نص البحث إلى العنوان أبدًا
   const [f, setF, clearF, replaceF] = useFilters(ROSTER_KEYS, show ? { view: show } : stage ? { stage } : {}, { scope: `cohort-roster-${c.id}`, url: false });
   const [picked, setPicked] = useState(() => new Set());
@@ -150,7 +150,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
   const late = map?.cohort?.starts_on && !map?.cohort?.is_default;
   return (
     <div className="cr" data-testid="cohort-roster">
-      <CohortSince cohortId={c.id} rows={all} map={map} at={r.at} visit={r.visit} picked={only?.key || ''} onPick={pickLine} />
+      <CohortSince cohortId={c.id} rows={all} map={map} at={r.at} visit={r.visit} picked={only?.key || ''} onPick={pickLine} onRead={onRead} />
       <FilterBar scope={`cohort-roster-${c.id}`} state={f} set={setF} clear={clearF} replace={replaceF} fields={spec.fields} presets={ROSTER_PRESETS} counts={counts}
         shown={shown.length} total={all.length} noun="عضو" placeholder="ابحث بالاسم أو البريد أو الجوال" sorts={ROSTER_SORTS}
         actions={<>

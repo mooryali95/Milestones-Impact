@@ -22,12 +22,13 @@ export const undelivered = (d) => [
   ...(d?.queue || []).filter((m) => m.state === 'gave_up').map((x) => ({ key: `q${x.id}`, kind: 'gave_up', x })),
 ];
 
-function sayOf(b, stopped) {
+// «يعمل» لا يُقال إلا بحكم صحة مقروء: بلا حكم (مراقب، أو لم يُقرأ) يُقال المتبقي وحده، وبعداد غير مقروء لا يُعرف المتبقي
+function sayOf(b, { stopped, works, counted }) {
   if (stopped) return 'البريد متوقف الآن';
   if (b.state === 'full') return 'بلغ البريد سقف اليوم';
-  const left = countAr(b.remaining, 'وبقيت رسالة واحدة', 'وبقيت رسالتان', 'رسائل', 'رسالة');
-  const n = b.remaining > 2 ? `وبقيت ${left}` : left;
-  return b.state === 'share' ? `البريد يعمل، ${n} لرموز الدخول` : `البريد يعمل، ${n} لليوم`;
+  if (!counted) return 'عداد البريد غير مقروء الآن';
+  const left = `بقيت ${countAr(b.remaining, 'رسالة واحدة', 'رسالتان', 'رسائل', 'رسالة')} ${b.state === 'share' ? 'لرموز الدخول' : 'لليوم'}`;
+  return works ? `البريد يعمل، و${left}` : left;
 }
 
 // أربعة عشر يومًا من الأقدم إلى اليوم، واليوم وحده بالذهبي، وما حُجب أو رُفض فوق عموده
@@ -64,7 +65,7 @@ export function MailHead({ d, verdict, canWrite, tab, onView }) {
   return (
     <Stage title="البريد" className="ml" id="ml-h" aria="mc" busy={!d}
       links={<><button type="button" onClick={() => onView('routing')}>قواعد التنبيهات</button><button type="button" onClick={() => navigate({ ctx: 'leaders', tab: 'mail' })}>قوالب الرسائل</button></>}
-      say={!d ? 'لحظة، يُقرأ البريد' : b ? sayOf(b, stopped) : 'البريد'}
+      say={!d ? 'لحظة، يُقرأ البريد' : b ? sayOf(b, { stopped, works: !!verdict, counted: d.counter_ok !== false }) : 'البريد'}
       sub={b ? tight || count || 'لا رسالة تحتاج إصلاحًا' : null} more={tight && count && <p className="stg-sub">{count}</p>}
       act={b && act} fig={b && d.series?.length ? <Days rows={d.series} b={b} /> : null}
       tabs={MAIL_TABS.map(([key, label]) => ({ key, label, n: key === 'lost' && bad ? bad : undefined }))} on={tab} onTab={(k) => onView(k)} tabsLabel="أقسام البريد" />

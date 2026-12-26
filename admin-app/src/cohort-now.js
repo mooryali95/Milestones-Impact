@@ -2,7 +2,7 @@
 // ملف الدفعة: محطاتها في الرأس، ومن لم يكمل مرحلة اليوم، وأرقامها حتى الآن، وما يأتي (منطق خالص بلا واجهة)
 // ════════════════════════════════════════════════════════════════
 // لا حساب لمرحلة ولا تأخر هنا: الأعداد والنوافذ من خريطة الرحلة (admin.cohort-journey)، ومرحلة اليوم today_stage منها، والصفوف roster نفسها.
-import { countAr } from '../../supabase/functions/leaders-api/labels.js';
+import { countAr, PARTICIPANT_STATUS } from '../../supabase/functions/leaders-api/labels.js';
 import { isUndated } from '../../supabase/functions/leaders-api/logic.js';
 import { daysAr, dayOnly, riyadhDay, riyadhTime } from './dates.js';
 
@@ -50,6 +50,12 @@ export function rowAr(m, stage) {
   return { needs: needs || other, where: needs ? other : '', since };
 }
 
+/** لا أحد في الرحلة: من في الدفعة خارجها (منسحب أو موقوف)، فلا يقال إن المرحلة اكتملت. فارغ حين يكون فيها أحد */
+export function nobodyIn(rows) {
+  if ((rows || []).some((m) => m.state !== 'out')) return '';
+  return `لا أحد في رحلة هذه الدفعة الآن.${rows?.length ? ` من فيها حالته «${PARTICIPANT_STATUS.withdrawn}» أو «${PARTICIPANT_STATUS.suspended}».` : ''}`;
+}
+
 /** أرقام الدفعة حتى الآن، ولا يظهر إلا ما له بيانات */
 export function soFar(rows) {
   const inside = (rows || []).filter((m) => m.state !== 'out');
@@ -78,13 +84,14 @@ export function comingUp({ sessions = [], map = null, line = null, today, now = 
   return out.sort((a, b) => a.at.localeCompare(b.at) || String(a.t).localeCompare(String(b.t))).slice(0, max).map((x) => ({ ...x, when: whenAr(x.at, today) }));
 }
 
-/** المواعيد: القادمة بأقربها، وما بلا موعد، وما مضى بأحدثه */
+/** المواعيد: القادمة بأقربها (والجارية منها حتى تنتهي)، وما بلا موعد، وما مضى بأحدثه */
 export function splitDays(sessions = [], now = Date.now()) {
   const at = (s) => Date.parse(s.starts_at);
+  const end = (s) => Date.parse(s.ends_at);
   return {
-    next: sessions.filter((s) => !isUndated(s) && at(s) > now).sort((a, b) => at(a) - at(b)),
+    next: sessions.filter((s) => !isUndated(s) && end(s) > now).sort((a, b) => at(a) - at(b)),
     undated: sessions.filter((s) => isUndated(s)),
-    past: sessions.filter((s) => !isUndated(s) && at(s) <= now).sort((a, b) => at(b) - at(a)),
+    past: sessions.filter((s) => !isUndated(s) && end(s) <= now).sort((a, b) => at(b) - at(a)),
   };
 }
 

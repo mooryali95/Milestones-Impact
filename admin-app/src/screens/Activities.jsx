@@ -13,7 +13,7 @@ import { L, weekTime as when } from '../leaders.js';
 import Form from '../Form.jsx';
 import { Empty, LoadError, Spinner, useEscape, useUI } from '../ui.jsx';
 import { StagePage } from '../Stage.jsx';
-import { eventsOf, monthShift, undatedOf, waitingOf, weekDays, weekOf } from '../sessions-now.js';
+import { eventsOf, monthShift, readNote, undatedOf, waitingOf, weekDays, weekOf } from '../sessions-now.js';
 import { riyadhDay } from '../dates.js';
 import { AddSession, AllSessions, SessionsHead } from './SessionsStage.jsx';
 import { withRubricReason } from '../rubric-reason.js';
@@ -256,8 +256,10 @@ function useCoachMark(reload) {
   };
 }
 
-function Coaching({ data, reload, canWrite, manual = null, onManual }) {
+function Coaching({ data, reload, canWrite, manual = null, onManual, openId = '' }) {
   const { toast, confirm } = useUI();
+  // الجلسة التي جاء إليها «افتح»: تبقى في القائمة ولو كانت أقدم من آخر 15
+  const [kept] = useState(openId);
   const [form, setForm] = useState(null);
   // نتيجة حفظ الجلسة اليدوية كما أعادها الخادم: يقول الإشعار من أُبلغ بالبريد فعلًا
   const added = useRef(null);
@@ -313,8 +315,8 @@ function Coaching({ data, reload, canWrite, manual = null, onManual }) {
       {reqs.map((r) => {
         const list = data.coaching.filter((s) => s.requirement_id === r.id && s.status !== 'cancelled');
         const pending = list.filter((s) => ['booked', 'requested'].includes(s.status) && (!s.ends_at || new Date(s.ends_at).getTime() < now));
-        const upcoming = list.filter((s) => s.status === 'booked' && s.ends_at && new Date(s.ends_at).getTime() >= now);
-        const done = list.filter((s) => ['attended', 'no_show'].includes(s.status)).reverse().slice(0, 15);
+        const upcoming = list.filter((s) => ['booked', 'requested'].includes(s.status) && s.ends_at && new Date(s.ends_at).getTime() >= now);
+        const done = list.filter((s) => ['attended', 'no_show'].includes(s.status)).reverse().filter((s, i) => i < 15 || `cs-${s.id}` === kept);
         const c = r.config || {};
         return (
           <section key={r.id} className="la-card">
@@ -342,7 +344,7 @@ function Coaching({ data, reload, canWrite, manual = null, onManual }) {
             {upcoming.length > 0 && <>
               <h4 className="la-phase">القادمة ({upcoming.length})</h4>
               <ul className="ses-people">{upcoming.map((s) => (
-                <Person key={s.id} s={s} state={false} more={outsideNoteAr(s) && <small className="la-chip warn">{outsideNoteAr(s)}</small>}>
+                <Person key={s.id} s={s} state={s.status !== 'booked'} more={outsideNoteAr(s) && <small className="la-chip warn">{outsideNoteAr(s)}</small>}>
                   {s.join_url && <a className="la-link" href={s.join_url} target="_blank" rel="noopener noreferrer">رابط الجلسة</a>}
                   {canWrite && <button className="la-link quiet" onClick={() => cancel(s)}>ألغِ الجلسة</button>}
                 </Person>
@@ -445,10 +447,8 @@ export default function Activities({ canWrite }) {
   if (!ok) return <>{head}<StagePage><LoadError message={data.message} onRetry={again ? undefined : load} /></StagePage></>;
   const coachReqs = data.requirements.filter((r) => r.kind === 'coaching');
   const addPanel = (adding || bare) && <AddSession cohorts={data.cohorts || []} coaching={coachReqs} href={cohortDaysHref} reqTitle={reqTitle} onManual={(r) => { setAdding(false); setManual(r.id); go('coaching'); }} />;
-  // ما لا تحمله القراءة يُقال: الفردية لآخر 90 يومًا، والجماعية مع المستشار لآخر 120
-  const from = month ? `${month}-01` : days[0];
-  const old = Date.parse(from) < now - 90 * 864e5;
-  const note = [data.groups_failed && 'تعذّرت قراءة الجلسات الجماعية مع المستشار، فليست في هذه القائمة.', old && 'الجلسات الفردية الأقدم من 90 يومًا لا تظهر هنا، وهي في ملف كل مشارك.'].filter(Boolean).join(' ');
+  // ما لا تحمله القراءة يُقال
+  const note = readNote({ from: month ? `${month}-01` : days[0], now, groupsFailed: data.groups_failed });
   const how = <details className="la-more ses-how"><summary>كيف يعمل؟</summary><p>{HOW_AR}</p></details>;
   return (
     <>
@@ -459,7 +459,7 @@ export default function Activities({ canWrite }) {
       ) : (
         <StagePage className="ses-in">
           {addPanel}
-          {tab === 'workshops' ? <Workshops key={q} data={data} reload={reload} canWrite={canWrite} /> : <Coaching data={data} reload={reload} canWrite={canWrite} manual={manual} onManual={() => setManual(null)} />}
+          {tab === 'workshops' ? <Workshops key={q} data={data} reload={reload} canWrite={canWrite} /> : <Coaching data={data} reload={reload} canWrite={canWrite} openId={focus} manual={manual} onManual={() => setManual(null)} />}
           {how}
         </StagePage>
       )}

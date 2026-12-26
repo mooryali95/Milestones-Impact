@@ -1,6 +1,6 @@
 // ملف الدفعة: المحطات والمتابعة والأرقام والقادم والفعل الواحد (cohort-now.js)
 import { describe, expect, it } from 'vitest';
-import { attention, comingUp, leftAr, mainAct, remindable, rowAr, soFar, splitDays, stations } from './cohort-now.js';
+import { attention, comingUp, leftAr, mainAct, nobodyIn, remindable, rowAr, soFar, splitDays, stations } from './cohort-now.js';
 import { COHORT_TABS, cohortTab, followShow, followStage, tabQuery } from './cohort-journey.js';
 
 const T = '2026-12-24';
@@ -41,6 +41,14 @@ describe('من يحتاج النظر', () => {
   });
 });
 
+describe('لا أحد في الرحلة', () => {
+  it('كل من فيها منسحب أو موقوف: جملة تقول ذلك، وفيها أحد أو أتمها أحد: لا شيء', () => {
+    expect(nobodyIn([M('أ', 'out', [], null), M('ب', 'out', [], null)])).toBe('لا أحد في رحلة هذه الدفعة الآن. من فيها حالته «منسحب» أو «موقوف».');
+    expect(nobodyIn([])).toBe('لا أحد في رحلة هذه الدفعة الآن.');
+    expect([nobodyIn(rows), nobodyIn([M('أ', 'finished', [], null)])]).toEqual(['', '']);
+  });
+});
+
 describe('الدفعة حتى الآن', () => {
   it('ثلاثة أرقام من الصفوف نفسها، وما لا بيانات له لا يظهر', () => {
     expect(soFar(rows).map((x) => [x.key, x.n])).toEqual([['attend', 50], ['progress', 52], ['ontime', 3]]);
@@ -65,6 +73,11 @@ describe('القادم والمواعيد', () => {
   it('القادمة بأقربها، وبلا موعد، وما مضى', () => {
     const g = splitDays(ses, now);
     expect([g.next, g.undated, g.past].map((x) => x.map((s) => s.id))).toEqual([['s1', 's3', 's2'], ['s4'], ['s5']]);
+  });
+  it('الجلسة الجارية تبقى في القادمة حتى تنتهي، ثم تمضي', () => {
+    const run = [{ id: 'r', starts_at: '2026-12-24T08:55:00Z', ends_at: '2026-12-24T12:00:00Z' }];
+    expect(splitDays(run, now)).toMatchObject({ next: [{ id: 'r' }], past: [] });
+    expect(splitDays(run, Date.parse('2026-12-24T12:00:00Z'))).toMatchObject({ next: [], past: [{ id: 'r' }] });
   });
 });
 

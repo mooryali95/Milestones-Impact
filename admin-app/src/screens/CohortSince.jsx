@@ -12,8 +12,9 @@ import { cohortChanges, DEFAULT_SINCE_DAYS, SINCE_OPTIONS, sinceFor } from '../.
 
 const EMPTY_AR = { visit: 'لا جديد منذ آخر زيارة', yesterday: 'لا جديد منذ أمس', week: `لا جديد في آخر ${DEFAULT_SINCE_DAYS} أيام` };
 
-/** @param {{ cohortId: string, rows: any[], map: any, at: string, visit: any, picked: string, onPick: (line: any|null) => void }} p */
-export default function CohortSince({ cohortId, rows, map, at, visit, picked, onPick }) {
+/** @param {{ cohortId: string, rows: any[], map: any, at: string, visit: any, picked: string, onPick: (line: any|null) => void, onRead?: (at: string) => void }} p
+ *  onRead: حُفظت «اعتبرها مقروءة»، فيقدّم صاحب القراءة «منذ» فيها */
+export default function CohortSince({ cohortId, rows, map, at, visit, picked, onPick, onRead }) {
   const stored = !!visit && !visit.failed;
   const [opt, setOpt] = useState('visit');
   // «اعتبرها مقروءة» في هذه الجلسة: «منذ» يصير لحظة القراءة المعروضة، فيفرغ الشريط بلا إعادة تحميل
@@ -44,7 +45,7 @@ export default function CohortSince({ cohortId, rows, map, at, visit, picked, on
     const r = await L('admin.cohort-visit', { cohort_id: cohortId, at, op: 'read' });
     setBusy(false);
     if (!r?.success) { setErr(r?.message || 'تعذّر الحفظ، أعد المحاولة'); return; }
-    setReadAt(at); setOpt('visit'); onPick(null);
+    setReadAt(at); setOpt('visit'); onPick(null); onRead?.(at);
   };
 
   const note = !stored ? `تعذّرت قراءة وقت آخر زيارة الآن، فنعرض آخر ${DEFAULT_SINCE_DAYS} أيام. حدّث الصفحة لإعادة المحاولة.`

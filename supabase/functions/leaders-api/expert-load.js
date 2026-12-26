@@ -3,7 +3,7 @@
 import { tallyOnce } from './logic.js';
 
 /**
- * @param {{ requests?: any[], sessions?: any[] }} src requests: المعروض والمقبول وحدهما، وsessions: جلسات الخبراء بأي حالة
+ * @param {{ requests?: any[], sessions?: any[] }} src requests: المعروض والمقبول وحدهما، وsessions: جلسات الخبراء، ولا يُحسب منها إلا القادم المحجوز
  * @returns {{ by: Record<string, { requests: number, upcoming: number, people: number }>, serving: number }} people وserving: مشاركون مختلفون،
  * والمعروض على الخبير يشغله ولا يُعد صاحبه ممن يخدمهم قبل أن يقبل
  */

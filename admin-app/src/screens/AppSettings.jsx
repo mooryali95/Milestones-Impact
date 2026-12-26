@@ -176,9 +176,10 @@ function Group({ group, values, updated, canWrite, onSaved, onDirty, enqueue, sh
   const revert = (k) => { delete tried.current[k]; setEdits((cur) => drop(cur, [k])); setErrors((cur) => drop(cur, [k])); };
 
   // k: السطر الذي طُلب حفظه، وraw: قيمه. ما بقي مكتوبًا في سطر سريع آخر يُرسل معه، فقاعدة بين حقلين تُحل بتعديلهما معًا
-  const save = async (k, input, undo = false) => {
+  // undo: القيم السابقة لكل ما أُرسل في حفظ يُتراجع عنه، تُرسل وحدها ومعًا
+  const save = async (k, input, undo = null) => {
     const more = undo ? {} : Object.fromEntries(Object.entries(edits).filter(([x, v]) => x !== k && QUICK.has(def.fields[x].type) && cleanField(def.fields[x], v).ok));
-    const raw = { ...more, [k]: input };
+    const raw = undo || { ...more, [k]: input };
     // التحقق نفسه الذي يجريه الخادم، قبل الإرسال، فيظهر الخطأ بجوار حقله
     const c = cleanGroup(group, raw, values);
     const fail = (errs, message) => { tried.current[k] = JSON.stringify(input); setErrors((cur) => ({ ...cur, ...drop(errs || {}, ['_']), ...(errs?.[k] ? {} : { [k]: errs?._ || message }) })); };
@@ -208,7 +209,7 @@ function Group({ group, values, updated, canWrite, onSaved, onDirty, enqueue, sh
   };
   const commit = (k, again) => { if (k in edits && busy !== k && (again || tried.current[k] !== JSON.stringify(edits[k]))) save(k, edits[k]); };
   // التراجع يعيد كل ما أُرسل في ذلك الحفظ
-  const undo = () => { const [k, ...rest] = [last.key, ...Object.keys(last.before).filter((x) => x !== last.key)]; return save(k, last.before[k], rest.length ? false : true); };
+  const undo = () => save(last.key, last.before[last.key], last.before);
 
   const rows = Object.entries(def.fields).filter(([k]) => !IN_FEATURES[group]?.has(k));
   const row = ([k, f], label) => (

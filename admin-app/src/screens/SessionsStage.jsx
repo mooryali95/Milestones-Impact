@@ -183,17 +183,19 @@ export function AllSessions({ data, events, waiting, today, now, week, shift, mo
   const inWeek = week.map((d) => ({ day: d.day, list: events.filter((e) => riyadhDay(e.at) === d.day) })).filter((d) => d.list.length);
   const one = picked && inWeek.find((d) => d.day === picked);
   const days = month ? monthOf(events, month) : null;
+  // فترة لم تُقرأ كاملة (note): لا يُقال إنها بلا جلسات، بل إنه لا يظهر منها شيء هنا
+  const none = (when) => <p className="stg-m">{note ? `لا تظهر هنا جلسات في هذا ${when}.` : `لا جلسات في هذا ${when}.`}</p>;
   let main;
   if (month) {
     main = (<section aria-labelledby="ses-m-h">
       <div className="stg-h"><h2 id="ses-m-h">{monthName(month)} {month.slice(0, 4)}</h2>
         <span className="stg-line-acts"><button type="button" className="stg-act" onClick={() => onMonthMove(-1)}>الشهر السابق</button><button type="button" className="stg-act" onClick={() => onMonthMove(1)}>الشهر التالي</button></span></div>
-      {days.length ? <Days days={days} {...list} /> : <p className="stg-m">لا جلسات في هذا الشهر.</p>}
+      {days.length ? <Days days={days} {...list} /> : none('الشهر')}
     </section>);
   } else if (one) {
     main = <section aria-labelledby="ses-o-h"><div className="stg-h"><h2 id="ses-o-h">{weekDay(one.day)}</h2></div><Rows list={one.list} {...list} /></section>;
   } else if (shift !== 0) {
-    main = <section aria-labelledby="ses-w-h"><h2 id="ses-w-h">جلسات الأسبوع</h2>{inWeek.length ? <Days days={inWeek} {...list} /> : <p className="stg-m">لا جلسات في هذا الأسبوع.</p>}</section>;
+    main = <section aria-labelledby="ses-w-h"><h2 id="ses-w-h">جلسات الأسبوع</h2>{inWeek.length ? <Days days={inWeek} {...list} /> : none('الأسبوع')}</section>;
   } else {
     main = (<>
       {next && <Next e={next} today={today} now={now} canWrite={canWrite} trainers={trainers} acts={acts} />}

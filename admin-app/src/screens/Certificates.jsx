@@ -127,6 +127,9 @@ export default function Certificates({ canWrite, onPerson, orgs = [] }) {
   useEffect(() => { if (on === 'model') setSeenModel(true); }, [on]);
   const pick = (t) => setF(t === 'valid' ? { tab: '', view: '' } : t === 'off' ? { tab: '', view: 'off' } : { tab: t });
 
+  // إفراغ الحالة داخل «ملغاة ومستبدلة» يعرضها كلها ويبقى فيها، ولا يقفز إلى السارية
+  const stay = (p) => (on === 'off' && 'view' in p && !p.view ? { ...p, view: 'off' } : p);
+
   const open = (c) => openCertificate(async () => {
     const r = await L('admin.certificate', { id: c.id });
     if (!r.success) { toast(r.message); return null; }
@@ -181,8 +184,8 @@ export default function Certificates({ canWrite, onPerson, orgs = [] }) {
           {list && (!d ? <Spinner /> : !d.success ? <LoadError message={d.message} onRetry={load} />
             : !mine.length ? (on === 'off' ? <p className="stg-m">لا شهادة ملغاة ولا مستبدلة.</p>
               : <Empty title="لا شهادات بعد" hint="تصدر تلقائيًا باعتماد التقييم الختامي بنجاح وتأكيد المشارك اسمه، وتظهر هنا مع رابط تحقق لكل منها." />) : (<>
-              <FilterBar scope="certs" calm state={flt} set={setF} clear={() => { clearF(); setF({ view: on === 'off' ? 'off' : '' }); }}
-                replace={(n) => replaceF(typeof n === 'function' ? (s) => ({ ...n(s), tab: s.tab }) : { ...n, tab: f.tab })}
+              <FilterBar scope="certs" calm state={flt} set={(p) => setF(stay(p))} clear={() => { clearF(); setF({ view: on === 'off' ? 'off' : '' }); }}
+                replace={(n) => replaceF(typeof n === 'function' ? (s) => stay({ ...n(s), tab: s.tab }) : stay({ ...n, tab: f.tab }))}
                 fields={fields} presets={on === 'off' ? presets.filter((p) => p.key !== 'valid') : []} counts={counts}
                 shown={rows.length} total={mine.length} noun="شهادة" placeholder="ابحث بالاسم أو رقم الشهادة" sorts={CERT_ORDER} />
               {rows.length ? <CertRows rows={rows} canWrite={canWrite} onPerson={onPerson} onOpen={open} onCopy={copy} onReissue={setReissue} onRevoke={revoke} />

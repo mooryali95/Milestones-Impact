@@ -251,7 +251,8 @@ function Profile({ id, canWrite, onBack }) {
               <Ratings r={d.ratings} />
             </>}
           </>}
-          {on === 'file' && <ExpertForm key={e.updated_at} initial={e} canWrite={canWrite} onSaved={load} />}
+          {/* النموذج يبقى مرسومًا ومخفيًا خارج تبويبه، فلا يضيع ما كُتب فيه ولم يُحفظ */}
+          <div hidden={on !== 'file'}><ExpertForm key={e.updated_at} initial={e} canWrite={canWrite} onSaved={load} /></div>
           {on === 'log' && <ul className="stg-tl">{d.activity.length ? d.activity.map((x, i) => <li key={i}><time>{date(x.created_at)}</time><span>{ACT[x.action.replace('expert.', '')] || x.action}<small>{x.actor}</small></span></li>) : <li className="stg-m">لا شيء</li>}</ul>}
         </div>
       </StagePage>
@@ -342,7 +343,7 @@ function Network({ canWrite, onOpen, onPerson, d, load, reqs, loadReqs, adding, 
   const elsewhere = list && on !== ALL_VIEW && !rows.length && d?.success ? match({ ...filt, view: '' }).length : 0;
   return (
     <div className="ex">
-      <ExpertHead d={d} attention={attention} reqsFailed={!!reqs && !reqs.success} backlog={waiting} on={on} onTab={pickTab} tabs={expertTabs({ counts, total: all.length, attention, on, known: !!d?.success })}
+      <ExpertHead d={d} attention={attention} reqsReady={!!reqs} reqsFailed={!!reqs && !reqs.success} backlog={waiting} on={on} onTab={pickTab} tabs={expertTabs({ counts, total: all.length, attention, on, known: !!d?.success })}
         onOver={() => toList({ sort: '' })} onLate={() => toList({ view: ALL_VIEW, sort: '-late' })} onAdd={canWrite && !adding ? () => setAdding({}) : null}
         links={<>
           {canWrite && !adding && <button type="button" onClick={() => setAdding({})}>ادعُ خبيرًا</button>}
@@ -362,7 +363,7 @@ function Network({ canWrite, onOpen, onPerson, d, load, reqs, loadReqs, adding, 
                       shown={rows.length} total={on === ALL_VIEW ? all.length : counts[on]} noun="خبير" placeholder="ابحث بالاسم أو البريد أو المسمى أو القطاع" sorts={sortOptions(on)}
                       capped={d.capped ? { limit: d.limit } : null} />
                     <BacklogFailed d={waiting} onRetry={() => setAgain((n) => n + 1)} />
-                    {rows.length ? <ExpertRows rows={rows} backlog={backlog} onOpen={onOpen} sort={f.sort} />
+                    {rows.length ? <ExpertRows rows={rows} backlog={backlog} onOpen={onOpen} sort={f.sort} ratingsFailed={d.ratings_failed} />
                       : elsewhere > 0 ? <p className="xn-none" role="status">لا أحد هنا يطابق ما اخترته. <button type="button" className="stg-act" onClick={() => setF({ view: ALL_VIEW })}>اعرض {countAr(elsewhere, 'خبيرًا واحدًا', 'خبيرين', 'خبراء', 'خبيرًا')} في الكل</button></p>
                         : isFiltered({ ...f, tab: '', view: '', sort: '' }) ? <NoMatch what="خبراء" /> : <p className="xn-none" role="status">{EMPTY_VIEW[on]}</p>}
                     <details className="xn-how"><summary>كيف ينضم الخبير؟</summary><p>ينضم الخبير بدعوة منك أو بطلب من صفحة «انضم كخبير» بمساريها: خبير الرحلة، وخبير المحتوى (طلب عضوية لجنة). لا يُسند إليه شيء ولا يُفتح له الكتاب قبل اعتماده.</p></details>

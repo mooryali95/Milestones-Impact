@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UIProvider } from './ui.jsx';
 import { Funnel, UnassignedTask } from './screens/Orgs.jsx';
-import { orgTabs, Seats } from './screens/OrgStage.jsx';
+import { OrgRows, OrgsHead, orgTabs, Seats } from './screens/OrgStage.jsx';
 import { keepSpot, takeSpot } from './review-queue.js';
 import { trackCounts } from './matrix.js';
 
@@ -87,6 +87,25 @@ describe('تبويبات قائمة الجهات', () => {
     const t = orgTabs({ total: 4, counts: { waiting: 2, full: 0 }, unassigned: 3, on: 'all' });
     expect(t.map((x) => [x.key, x.n])).toEqual([['all', 4], ['none', 3], ['waiting', 2]]);
     expect(orgTabs({ total: 4, counts: {}, unassigned: 0, on: 'full' }).map((x) => x.key)).toEqual(['all', 'full']);
+  });
+});
+
+describe('أرقام القائمة ونصوصها', () => {
+  it('عدد المشاركين والمقاعد من الجهات العاملة وحدها، لا من الموقوفة', () => {
+    const list = [
+      { id: 'a', status: 'active', seats: 20, seats_used: 6, stats: { total: 6 } }, { id: 'b', status: 'active', stats: { total: 4 } },
+      { id: 'c', status: 'inactive', seats: 50, seats_used: 40, stats: { total: 40 } },
+    ];
+    render(<OrgsHead list={list} un={{}} counts={{}} tabs={[]} on="all" onTab={() => {}} />);
+    expect(host.textContent).toContain('جهتان تعملان، فيها 10 مشاركين');
+    expect(host.textContent).toContain('شُغل 6 من 20 مقعدًا في عقودها');
+  });
+  it('سطر الجهة يقول ظاهرًا إن باقي مقاعد العقد المنتهي لا يُمنح، ومن يشغل مقعدًا ورعايته معلقة', () => {
+    const sponsor = { contract: { state: 'ended', ends: '2026-11-30' }, pending: { approvals: 0, sponsorship: 0 }, pending_holding_seat: 1 };
+    render(<OrgRows rows={[{ id: 'o1', name: 'جهة أ', status: 'active', seats: 50, seats_used: 46, stats: { total: 46 }, sponsor }]} onOpen={() => {}} onEdit={() => {}} copy={() => {}} toast={() => {}} />);
+    const t = host.querySelector('.og-seats').textContent;
+    expect(t).toMatch(/العقد منتهٍ منذ .+، 4 مقاعد لا تُمنح إلا بتمديد العقد أو استثناء/);
+    expect(t).toContain('منها 1 يشغل مقعدًا بإلحاقه في دفعة الجهة ورعايته بانتظار القرار');
   });
 });
 

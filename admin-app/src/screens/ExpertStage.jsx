@@ -13,26 +13,31 @@ import '../experts.css';
 const joinAr = (parts) => parts.filter(Boolean).map((p, i) => <React.Fragment key={i}>{i > 0 && '، '}{p}</React.Fragment>);
 
 /** الفعل الذهبي واحد: من بقي بلا خبير أولًا، ثم طلبات الانضمام، ثم الدعوة. والباقي سطر تحت الجملة يفتح مكانه */
-export function ExpertHead({ d, attention, reqsFailed, backlog, tabs, on, onTab, onOver, onLate, onAdd, links }) {
+export function ExpertHead({ d, attention, reqsReady, reqsFailed, backlog, tabs, on, onTab, onOver, onLate, onAdd, links }) {
   if (!d) return <Stage title="الخبراء" busy say="نقرأ الخبراء" />;
-  if (!d.success) return <Stage low title="الخبراء" say="تعذّرت قراءة الخبراء" />;
-  const working = d.experts.filter((e) => e.status === 'active' && !contentOnly(e));
-  const applied = d.experts.filter((e) => e.status === 'applied').length;
+  // تعذّر قائمة الخبراء لا يغلق بقية الصفحة: التبويبات وطلبات الإسناد ودعوة خبير تبقى
+  const experts = d.success ? d.experts : [];
+  const working = experts.filter((e) => e.status === 'active' && !contentOnly(e));
+  const applied = experts.filter((e) => e.status === 'applied').length;
   const over = working.filter(isOver).length, late = lateWork(backlog?.experts);
   const link = (text, onClick, bad = true) => <button type="button" className={`stg-in-link${bad ? ' is-late' : ''}`} onClick={onClick}>{text}</button>;
   const lines = [
     attention > 0 && link(countAr(attention, 'طلب إسناد يحتاج تدخلك', 'طلبا إسناد يحتاجان تدخلك', 'طلبات إسناد تحتاج تدخلك', 'طلب إسناد يحتاج تدخلك'), () => onTab('requests')),
     !attention && applied > 0 && link(countAr(applied, 'طلب انضمام ينتظرك', 'طلبا انضمام ينتظرانك', 'طلبات انضمام تنتظرك', 'طلب انضمام ينتظرك'), () => onTab('applied'), false),
     reqsFailed && link('تعذّرت قراءة طلبات الإسناد', () => onTab('requests')),
+    working.some((e) => !e.load) && 'تعذّرت قراءة حِمل الخبراء',
+    d.success && backlog && !backlog.success && link('تعذّرت قراءة ما ينتظر الخبراء', onLate),
     over > 0 && link(countAr(over, 'خبير واحد فوق طاقته', 'خبيران فوق طاقتهما', 'خبراء فوق طاقتهم', 'خبيرًا فوق طاقتهم'), onOver),
     late > 0 && link(countAr(late, 'عمل متأخر عند خبير', 'عملان متأخران عند الخبراء', 'أعمال متأخرة عند الخبراء', 'عملًا متأخرًا عند الخبراء'), onLate),
   ].filter(Boolean);
+  // «لا شيء يحتاج تدخلك» بعد أن تُقرأ المصادر كلها، لا قبلها
+  const calm = !d.success ? null : reqsReady && backlog ? 'لا شيء يحتاج تدخلك' : 'نقرأ ما يحتاج تدخلك';
   const act = attention > 0 && on !== 'requests' ? ['راجع طلبات الإسناد', () => onTab('requests')]
     : applied > 0 && on !== 'applied' ? ['راجع طلبات الانضمام', () => onTab('applied')]
       : onAdd && !applied && !attention ? ['ادعُ خبيرًا', onAdd] : null;
   return (
-    <Stage low title="الخبراء" className="xpt" aria="ex" links={links} say={expertsSay(working.length, d.serving)}
-      sub={lines.length > 0 ? joinAr(lines) : 'لا شيء يحتاج تدخلك'}
+    <Stage low title="الخبراء" className="xpt" aria="ex" links={links} say={d.success ? expertsSay(working.length, d.serving) : 'تعذّرت قراءة الخبراء'}
+      sub={lines.length > 0 ? joinAr(lines) : calm}
       act={act && <button type="button" className="stg-go" onClick={act[1]}>{act[0]}</button>}
       tabs={tabs} on={on} onTab={onTab} tabsLabel="أقسام الخبراء" />
   );
@@ -77,7 +82,7 @@ function Standing({ e, b }) {
 
 const Num = ({ n, label, hint }) => <p className="xn-n" title={hint}><b><bdi dir="ltr">{n}</bdi></b>{label}</p>;
 
-export function ExpertRows({ rows, backlog, onOpen, sort }) {
+export function ExpertRows({ rows, backlog, onOpen, sort, ratingsFailed }) {
   const scale = Math.max(1, ...rows.map((e) => { const l = loadOf(e); return l ? Math.max(l.used, l.hours) : 0; }));
   return (
     <ul className="stg-rows xn-rows" role="list" aria-label="الخبراء" data-testid="expert-rows">
@@ -94,7 +99,7 @@ export function ExpertRows({ rows, backlog, onOpen, sort }) {
             {/* الترتيب بالساعات المقدّمة يُظهر رقمها، فلا يُرتَّب بما لا يُرى */}
             {working && sort === '-given' ? <Num n={given} label="ساعة قدّمها" />
               : working && l ? <Num n={l.people} label={peopleAr(l.people)} hint="من يخدمهم الآن" /> : <span className="xn-n" />}
-            {e.rating ? <Num n={e.rating.avg} label="التقييم" hint={`من 5، ${countAr(e.rating.count, 'تقييم واحد', 'تقييمان', 'تقييمات', 'تقييمًا')}`} /> : <span className="xn-n">{working && <small>لم يُقيَّم</small>}</span>}
+            {e.rating ? <Num n={e.rating.avg} label="التقييم" hint={`من 5، ${countAr(e.rating.count, 'تقييم واحد', 'تقييمان', 'تقييمات', 'تقييمًا')}`} /> : <span className="xn-n">{working && <small>{ratingsFailed ? 'تعذّرت قراءة تقييمه' : 'لم يُقيَّم'}</small>}</span>}
           </li>
         );
       })}

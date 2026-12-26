@@ -246,12 +246,13 @@ export function SponsorRegister({ o, d, onPerson }) {
   );
 }
 
-function SponsorPanel({ o, d, canWrite, onPerson }) {
+// jump: كل نقرة على جزء من سطر «سجّل» في الرأس تعيد بناء السجل فيقرأ فئته من الرابط من جديد، ولو كانت الفئة نفسها
+function SponsorPanel({ o, d, jump, canWrite, onPerson }) {
   useEffect(() => { document.getElementById(SPONSOR_PART[tabFromUrl()])?.scrollIntoView({ block: 'start' }); }, []);
   return (
     <div>
       <div id="org-finance"><OrgFinance id={o.id} onPerson={onPerson} /></div>
-      <SponsorRegister o={o} d={d} onPerson={onPerson} />
+      <SponsorRegister key={jump} o={o} d={d} onPerson={onPerson} />
       <div id="org-sponsor-codes"><SponsorCodes key={`codes-${o.id}`} org={o} canWrite={canWrite} /></div>
     </div>
   );
@@ -278,6 +279,10 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
     setTabRaw(t);
     const q = new URLSearchParams(readQuery()); q.set('tab', t); writeQuery(q.toString());
   };
+  // جزء من سطر «سجّل» في الرأس: تبويب الرعاية وسجله مصفّى بالفئة، والعنوان عنوان الجزء نفسه
+  const [jump, setJump] = useState(0);
+  const openPart = (cat) => { writeQuery(new URLSearchParams({ tab: 'sponsor', cat }).toString()); setTabRaw('sponsor'); setJump((n) => n + 1); };
+  useEffect(() => { if (jump) document.getElementById('org-sponsor-register')?.scrollIntoView({ block: 'start' }); }, [jump]);
   // التبويب المفتوح (ومنه ما فُتح برابط) هو آخر تبويب في الجلسة
   useEffect(() => { try { sessionStorage.setItem(ORG_TAB_KEY, tab); } catch { /* محجوب */ } }, [tab]);
 
@@ -363,7 +368,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
     <div className="og">
       {ux && <UnifiedExport start="organization" canWrite={canWrite} targets={{ organization: { id: o.id, name: o.name } }} onClose={() => setUx(false)} />}
       <OrgHead o={o} summary={d.sponsor?.summary} fn={fn} members={all.length} seatsUsed={row?.seats_used ?? null} onBack={onBack}
-        tabs={isNone ? undefined : ORG_TABS.map(([key, label]) => ({ key, label, n: badge[key], hint: hint[key] }))} on={tab} onTab={setTab}
+        tabs={isNone ? undefined : ORG_TABS.map(([key, label]) => ({ key, label, n: badge[key], hint: hint[key] }))} on={tab} onTab={setTab} onPart={openPart}
         links={<>
           {!isNone && <button type="button" onClick={() => copy(inviteUrl(o), 'نُسخ رابط الدعوة')}>نسخ رابط الدعوة</button>}
           {/* ما يكتبه المشارك في «رشّحتك جهة؟» رموز الرعاية وحدها (قسم «رموز الرعاية»)، لا رمز رابط الدعوة */}
@@ -382,7 +387,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
           </>)}
           {panel === 'journey' && <div id="org-journey"><OrgJourney key={`journey-${o.id}`} orgId={o.id} canWrite={canWrite} data={journey} /></div>}
           {panel === 'team' && <div id="org-team"><OrgTeam key={`team-${o.id}`} orgId={o.id} canWrite={canWrite} /></div>}
-          {panel === 'sponsor' && <SponsorPanel o={o} d={d.sponsor} canWrite={canWrite} onPerson={onPerson} />}
+          {panel === 'sponsor' && <SponsorPanel o={o} d={d.sponsor} jump={jump} canWrite={canWrite} onPerson={onPerson} />}
           {panel === 'members' && (<>
             <section id="org-members" aria-labelledby="og-mem">
               <h2 id="og-mem" className="sr-only">المشاركون</h2>

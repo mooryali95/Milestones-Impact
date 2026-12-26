@@ -369,6 +369,15 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
   );
 }
 
+// المجموعات تبويبًا في ملف الدفعة: لا نافذة تُغلق حين تتعذر أول قراءة، فيُقال ذلك مع زر الإعادة بدل مؤشر تحميل لا ينتهي.
+// وبعد أن قُرئت (saved) يكفي التنبيه وتبقى المجموعات ظاهرة
+function InlineGroups({ onChanged, ...p }) {
+  const [failed, setFailed] = useState(false);
+  const saved = useRef(false);
+  if (failed) return <p className="la-err" role="alert">تعذّرت قراءة المجموعات <button type="button" className="la-link" onClick={() => setFailed(false)}>أعد المحاولة</button></p>;
+  return <GroupsPanel {...p} onChanged={() => { saved.current = true; onChanged(); }} onFail={() => { if (!saved.current) setFailed(true); }} />;
+}
+
 // initialAdding: يُفتح منتقي المستشار مباشرة (زر «عيّن مستشارًا» في صفحة الجهة)
 // inline: محتواها نفسه تبويبًا في ملف الدفعة بلا نافذة ولا Esc؛ يُبلَّغ الملف بكل حفظ (onChange) وبنمط عمل لم يُحفظ (onDirty) فيسأل قبل المغادرة
 export default function CohortTeam({ cohort, canWrite = true, initialTab = 'team', initialAdding = null, inline = false, onChange, onDirty, onClose = () => {} }) {
@@ -410,7 +419,8 @@ export default function CohortTeam({ cohort, canWrite = true, initialTab = 'team
         {tab === 'team'
           ? <TeamTab cohortId={cohort.id} canWrite={canWrite} onChanged={onChanged} initialAdding={initialAdding} />
           : tab === 'panel' ? <CohortPanel cohort={cohort} canWrite={canWrite} onChanged={onChanged} />
-          : <GroupsPanel cohort={cohort} canWrite={canWrite} onDirty={setDirty} onChanged={onChanged} onFail={inline ? undefined : () => onClose(changed.current)} />}
+          : inline ? <InlineGroups cohort={cohort} canWrite={canWrite} onDirty={setDirty} onChanged={onChanged} />
+          : <GroupsPanel cohort={cohort} canWrite={canWrite} onDirty={setDirty} onChanged={onChanged} onFail={() => onClose(changed.current)} />}
       </div>
     </>
   );

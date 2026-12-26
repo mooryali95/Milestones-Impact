@@ -1,6 +1,6 @@
 // رأس «الحضور والجلسات» وأسبوعها (التصميم المعتمد 2026-12-24)
 import { describe, expect, it } from 'vitest';
-import { dayLines, eventsOf, headSay, lastHeld, monthOf, monthShift, nextEvent, noteOf, undatedAr, undatedOf, waitingOf, weekDays, weekOf, whenDay } from './sessions-now.js';
+import { dayLines, eventsOf, headSay, lastHeld, monthOf, monthShift, nextEvent, noteOf, readNote, undatedAr, undatedOf, waitingOf, weekDays, weekOf, whenDay } from './sessions-now.js';
 
 const NOW = Date.parse('2026-12-24T09:00:00Z');
 const today = '2026-12-24';
@@ -64,6 +64,36 @@ describe('الأسبوع', () => {
     expect(noteOf({ ...ev[0], got: 0 }, NOW).note).toBe('لم يُسجَّل حضور');
     expect(noteOf({ ...ev[0], of: null }, NOW).note).toBe('حضر 22');
     expect(noteOf({ ...ev[0], got: 30 }, NOW).note).toBe('حضر 24 من 24');
+  });
+});
+
+describe('المتطلب الموقوف والبرنامج المؤرشف', () => {
+  const w = (id, requirement_id, starts_at, ends_at) => ({ id, requirement_id, title_ar: id, starts_at, ends_at, attended: 3 });
+  const past = ['2026-12-20T06:00:00Z', '2026-12-20T09:00:00Z'], next = ['2026-12-24T12:00:00Z', '2026-12-24T13:00:00Z'];
+  const hidden = {
+    archived_programs: [{ id: 'old', name: 'قديم' }],
+    requirements: [{ id: 'on', kind: 'workshop', program_id: 'p', active: true }, { id: 'off', kind: 'workshop', program_id: 'p', active: false }, { id: 'arch', kind: 'workshop', program_id: 'old', active: true }],
+    workshops: ['on', 'off', 'arch'].flatMap((r) => [w(`${r}-past`, r, ...past), w(`${r}-next`, r, ...next), w(`${r}-tbd`, r)]),
+  };
+  it('جلساتهما القادمة وما بلا موعد لا تُعد، وما انعقد منها يبقى في الأسبوع', () => {
+    expect(undatedOf(hidden)).toBe(1);
+    const list = eventsOf(hidden, NOW);
+    expect(list.map((e) => e.raw.id).sort()).toEqual(['arch-past', 'off-past', 'on-next', 'on-past']);
+    expect(headSay({ events: list, today, now: NOW })).toBe('جلسة واحدة اليوم');
+  });
+});
+
+describe('ما لا تحمله القراءة', () => {
+  it('الفردية بعد 90 يومًا، ومعها الجماعية مع المستشار بعد 120، ولا يُقال شيء داخل المدة', () => {
+    expect(readNote({ from: '2026-12-01', now: NOW })).toBe('');
+    const mid = readNote({ from: '2026-09-01', now: NOW }), far = readNote({ from: '2026-08-01', now: NOW });
+    expect(mid).toMatch(/الفردية الأقدم من 90 يومًا لا يظهر منها هنا إلا ما ينتظر تأكيد الحضور/);
+    expect(mid).not.toMatch(/120/);
+    expect(far).toMatch(/90 يومًا.*الجماعية مع المستشار الأقدم من 120 يومًا لا تظهر هنا/);
+  });
+  it('تعذّر الجماعية يُقال وحده عنها، بلا جملة المدة', () => {
+    expect(readNote({ from: '2026-12-01', now: NOW, groupsFailed: true })).toMatch(/^تعذّرت قراءة الجلسات الجماعية مع المستشار/);
+    expect(readNote({ from: '2026-08-01', now: NOW, groupsFailed: true })).not.toMatch(/120/);
   });
 });
 

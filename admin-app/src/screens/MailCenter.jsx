@@ -200,6 +200,7 @@ function Lost({ d, a, reload }) {
               : b.items.length === 0 && <Empty compact title="لا عنوان مرتد" hint={hook?.hook ? (hook.last_at ? `آخر حالة وصلت ${dateTime(hook.last_at)}.` : 'لم تصل حالة أي رسالة بعد.') : 'تُقرأ حالة التسليم كل ساعة.'} />}
           {b.ready && b.items.length > 0 && <>
             <p className="stg-m">توقف بريد التنبيهات إليها، وتصل أصحابها في المنصة. رموز الدخول ورسائل الحساب والدفع لا تتوقف.</p>
+            {(hook?.hook || d.provider.readable) && hook?.last_at && <p className="stg-m">آخر حالة وصلت {dateTime(hook.last_at)}.</p>}
             <ul className="stg-rows ml-queue">
               {b.items.map((x) => (
                 <li key={x.id} data-bounced={x.id}>

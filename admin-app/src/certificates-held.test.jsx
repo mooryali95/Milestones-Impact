@@ -71,6 +71,37 @@ describe('الشهادات', () => {
     await tab('model');
     expect(field().value).toBe('برنامج جديد');
   });
+  it('عدد عمليات التحقق ظاهر ولو كان في القائمة من لم تصدر شهادته', async () => {
+    reply['admin.certificates'] = () => ({ success: true, certificates: [cert('1', 'برنامج أ')], checks: 5 });
+    await mount({ canWrite: true });
+    expect(host.querySelector('#ce-tab-held').textContent).toContain('2');
+    expect(host.querySelector('.stg-hero').textContent).toContain('5 عمليات تحقق من الشهادات');
+  });
+  it('«الكل» وإلغاء الحالة المختارة والعرض المحفوظ بلا حالة تبقى في «ملغاة ومستبدلة»', async () => {
+    reply['admin.certificates'] = () => ({ success: true, checks: 0, certificates: [cert('1', 'برنامج أ'), { ...cert('2', 'برنامج أ'), status: 'revoked' }, { ...cert('3', 'برنامج أ'), status: 'replaced' }] });
+    const ask = vi.spyOn(window, 'prompt').mockReturnValue('كل الملغاة');
+    await mount({ canWrite: true });
+    const ids = () => [...host.querySelectorAll('[data-cert]')].map((r) => r.dataset.cert).sort();
+    const chip = (t) => [...host.querySelectorAll('.flt-preset')].find((b) => b.textContent.startsWith(t));
+    const still = () => { expect(host.querySelector('#ce-tab-off').getAttribute('aria-selected')).toBe('true'); expect(ids()).toEqual(['2', '3']); };
+    await tab('off');
+    await click(chip('الكل')); still();
+    await click(chip('ملغاة')); expect(ids()).toEqual(['2']);
+    await click(chip('الكل')); still();
+    await click(chip('ملغاة'));
+    await click(chip('ملغاة')); still();
+    // عرض محفوظ بلا حالة: بحث وحده
+    const q = host.querySelector('.search-input');
+    const type = (v) => act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(q, v); q.dispatchEvent(new Event('input', { bubbles: true })); });
+    await type('سارة');
+    await click([...host.querySelectorAll('button')].find((b) => b.textContent === 'حفظ هذا العرض'));
+    const views = host.querySelector('.flt-views');
+    await act(async () => { views.value = 'get:كل الملغاة'; views.dispatchEvent(new Event('change', { bubbles: true })); });
+    still();
+    await tab('valid');
+    expect(ids()).toEqual(['1']);
+    ask.mockRestore();
+  });
   it('تعذّر السجل يُقال، وبقية الأقسام تعمل', async () => {
     reply['admin.certificates'] = () => ({ success: false, message: 'الخادم مشغول' });
     await mount({ canWrite: true });

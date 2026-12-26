@@ -13,11 +13,11 @@ import { Stage, StagePage } from '../Stage.jsx';
 import { teamCount } from '../team.js';
 import { DEPUTY_PENDING_AR, hubSummary, KIND_AR } from '../cohort-hub.js';
 import { COHORT_TABS, cohortTab, followShow, followStage, tabQuery } from '../cohort-journey.js';
-import { attention, comingUp, leftAr, mainAct, peopleAr, remindable, rowAr, soFar, splitDays, stations } from '../cohort-now.js';
+import { attention, comingUp, leftAr, mainAct, nobodyIn, peopleAr, remindable, rowAr, soFar, splitDays, stations } from '../cohort-now.js';
 import { startsIn, todayIso } from '../cohort-board.js';
 import { readQuery, useRoute, writeQuery } from '../route.js';
 import { countAr, SESSION_MODE_AR, VERSION_LOCK_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { isUndated, SESSION_LINK_LATER_AR, SESSION_TBD_AR } from '../../../supabase/functions/leaders-api/logic.js';
+import { checkinOpen, isUndated, SESSION_LINK_LATER_AR, SESSION_TBD_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { Attendance, QrScreen } from './Activities.jsx';
 import CohortDemo from './CohortDemo.jsx';
 import CohortJourney, { JOURNEY_AUTO_MAX } from './CohortJourney.jsx';
@@ -47,11 +47,14 @@ export function useCohortMap(c) {
     // ردّ دفعة سابقة يصل بعد الانتقال إلى غيرها لا يكتب فوقها
     if (want) L('admin.cohort-journey', { cohort_id: c.id }).then((x) => { if (live) { setR(x || { success: false }); if (x?.success) setLast({ id: c.id, r: x }); } });
     return () => { live = false; };
-  }, [c.id, want, n]);
+    // c نفسها لا معرّفها: كائن الدفعة لا يتبدل إلا بعد إعادة قراءة admin.programs (حفظ التواريخ أو ترقية النسخة أو الفريق)، فتُقرأ الرحلة معها
+  }, [c, want, n]);
   const reload = useCallback(() => setN((x) => x + 1), []);
+  // «اعتبرها مقروءة» حُفظت: «منذ» يتقدم في القراءة المحفوظة هنا، فلا يعود ما قُرئ جديدًا بعد تبديل التبويب
+  const onRead = useCallback((at) => setR((x) => (x?.visit && x.at === at ? { ...x, visit: { ...x.visit, since: at } } : x)), []);
   const ask = useCallback(() => setWant(true), []);
   const kept = r || (last?.id === c.id ? last.r : null);
-  return useMemo(() => ({ want, ask, r, kept, reload }), [want, ask, r, kept, reload]);
+  return useMemo(() => ({ want, ask, r, kept, reload, onRead }), [want, ask, r, kept, reload, onRead]);
 }
 
 // جلسات الدفعة: تعريفها يسمي متطلبات الحضور، ثم أيامها بالمتوقع والحاضر، كما يقرؤها تبويب «الرحلة»
@@ -71,7 +74,8 @@ function useCohortDays(c, on) {
       if (live) setD(r?.success ? { rows: (r.sessions || []).filter((s) => ids.includes(s.requirement_id)) } : { error: r?.message || 'تعذّرت قراءة مواعيد الدفعة' });
     })();
     return () => { live = false; };
-  }, [c.id, on, n]);
+    // ومع كل قراءة جديدة للدفعة كذلك: بنودها المخفية ونسختها تغيّر جلساتها، وما قُرئ يبقى ظاهرًا حتى يصل الجديد
+  }, [c, on, n]);
   return [d, () => setN((x) => x + 1)];
 }
 
@@ -134,7 +138,7 @@ function Side({ c, hub, next, daysError, onDays, onTeam }) {
         <h2 id="co-next">القادم</h2>
         {!next ? <p className="stg-m" role="status">نقرأ المواعيد</p> : next.length ? (
           <ul className="stg-tl">{next.map((x) => <li key={x.key}><span className="stg-at">{x.when}</span><div>{x.title}{x.sub && <small>{x.sub}</small>}</div></li>)}</ul>
-        ) : <p className="stg-m">لا موعد قادم مسجل.</p>}
+        ) : !daysError && <p className="stg-m">لا موعد قادم مسجل.</p>}
         {daysError && <p className="stg-note">{daysError}</p>}
         <button type="button" className="stg-act" onClick={onDays}>كل المواعيد</button>
       </section>
@@ -156,13 +160,15 @@ function DayRow({ s, past, onAtt, onQr }) {
   const undated = isUndated(s);
   const off = s.active === false;
   const known = s.expected != null;
+  // جلسة بدأت ولم تنته: في «القادمة» بمن حضر حتى الآن، ورمزها يبقى ما دام التسجيل مفتوحًا
+  const running = !past && !undated && Date.parse(s.starts_at) <= Date.now();
   return (
     <li data-day={s.id}>
       <div className="co-when">{undated ? <b>{SESSION_TBD_AR}</b> : <><b>{dayOnly(riyadhDay(s.starts_at))}</b><small>{riyadhTime(s.starts_at)}</small></>}</div>
       <div className="stg-n"><b>{s.title_ar}</b><small>{joinAr([s.mode === 'online' ? `${SESSION_MODE_AR.online}${s.join_url ? '' : `، ${SESSION_LINK_LATER_AR}`}` : s.location_ar || 'المكان لم يُحدد بعد', s.trainer && `مع ${s.trainer}`, !s.cohort_id && 'لكل الدفعات'])}</small></div>
-      <p className={off ? 'stg-late' : 'stg-m'}>{off ? 'ملغى لهذه الدفعة' : !known ? '' : past ? `حضر ${s.attended} من ${s.expected}` : `المتوقع ${s.expected}`}</p>
+      <p className={off ? 'stg-late' : 'stg-m'}>{off ? 'ملغى لهذه الدفعة' : !known ? '' : past || running ? joinAr([running && 'جارية الآن', `حضر ${s.attended} من ${s.expected}`]) : `المتوقع ${s.expected}`}</p>
       <div className="co-acts">
-        {!off && s.verify === 'qr' && !past && !undated && <button type="button" className="stg-act quiet" aria-label={`رمز الحضور: ${s.title_ar}`} onClick={() => onQr(s.id)}>رمز الحضور</button>}
+        {!off && s.verify === 'qr' && !undated && (!past || checkinOpen(s)) && <button type="button" className="stg-act quiet" aria-label={`رمز الحضور: ${s.title_ar}`} onClick={() => onQr(s.id)}>رمز الحضور</button>}
         {known && <button type="button" className="stg-act" aria-label={`قائمة الحضور: ${s.title_ar}`} onClick={() => onAtt(s.id)}>قائمة الحضور</button>}
       </div>
     </li>
@@ -288,9 +294,21 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, versio
   const [qr, setQr] = useState(null);
   // نمط عمل لم يُحفظ في «الفريق»: مغادرة التبويب تسأل كما تسأل نافذته
   const dirty = useRef(false);
-  const openTab = async (k, focus = false, st = '') => {
-    if (dirty.current && k !== tab && !(await confirm('لديك تعديلات لم تُحفظ في نمط العمل. المتابعة دون حفظ؟', { danger: true, ok: 'متابعة دون حفظ' }))) return;
+  const leave = async () => {
+    if (dirty.current && !(await confirm('لديك تعديلات لم تُحفظ في نمط العمل. المتابعة دون حفظ؟', { danger: true, ok: 'متابعة دون حفظ' }))) return false;
     dirty.current = false;
+    return true;
+  };
+  // ما يغادر الصفحة من رأسها (الرجوع والجهة والاعتماد والروابط) يسأل السؤال نفسه
+  const leaving = (fn) => async () => { if (await leave()) fn(); };
+  const followLink = async (e) => {
+    if (!dirty.current || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    const to = e.currentTarget.getAttribute('href');
+    if (await leave()) window.location.hash = to;
+  };
+  const openTab = async (k, focus = false, st = '') => {
+    if (k !== tab && !(await leave())) return;
     setTab(k); setStage(k === 'follow' ? st : ''); setShow('');
     writeQuery(tabQuery(k, st));
     if (focus) document.getElementById(`cohort-tab-${k}`)?.focus();
@@ -309,7 +327,7 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, versio
   // دفعة لم تعمل بعد وفي إعدادها نقص: ما بقي منه هو المتابعة نفسها
   const early = missing > 0 && (!members || !!wait);
   const act = mainAct({ missing, pending: Number(c.pending_approval) || 0, members, started: !wait, focus, canWrite, max: BULK_MAX });
-  const run = () => (act.key === 'setup' ? top('setup') : act.key === 'approve' ? on.approve() : setNudge(act.ids));
+  const run = () => (act.key === 'setup' ? top('setup') : act.key === 'approve' ? leaving(on.approve)() : setNudge(act.ids));
   const org = c.is_default ? 'من ليس له جهة' : orgName(c.organization_id) || 'أفراد';
   const span = [dayOnly(c.starts_on), dayOnly(c.ends_on || c.line?.end)].filter(Boolean);
   const tabs = COHORT_TABS.map(([key, label]) => ({ key, label, ...(key === 'follow' ? { n: members } : key === 'setup' && missing ? { n: missing, hint: hubSummary(hub) } : {}) }));
@@ -318,20 +336,20 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, versio
   const demand = members > 0 && !jm.want;
   return (
     <div className="cohort-page">
-      <Stage title="ملف الدفعة" className="co-stage" back={{ label: 'البرامج والدفعات', onClick: onBack }} aria="cohort" tabsLabel="أقسام ملف الدفعة" tabs={tabs} on={tab} onTab={(k) => openTab(k)}
+      <Stage title="ملف الدفعة" className="co-stage" back={{ label: 'البرامج والدفعات', onClick: leaving(onBack) }} aria="cohort" tabsLabel="أقسام ملف الدفعة" tabs={tabs} on={tab} onTab={(k) => openTab(k)}
         say={c.name} fig={path.length > 0 && <Path list={path} onStage={(k) => top('follow', k)} />}
-        sub={<>{kind === 'org' && on.org ? <button type="button" className="stg-in-link" onClick={on.org}>{org}</button> : org}، {members ? peopleAr(members) : 'لا أحد فيها بعد'}{span.length > 0 && <>، <span className="co-span">من {span.join(' إلى ')}</span></>}{!canWrite && '، عرض فقط'}</>}
+        sub={<>{kind === 'org' && on.org ? <button type="button" className="stg-in-link" onClick={leaving(on.org)}>{org}</button> : org}، {members ? peopleAr(members) : 'لا أحد فيها بعد'}{span.length > 0 && <>، <span className="co-span">من {span.join(' إلى ')}</span></>}{!canWrite && '، عرض فقط'}</>}
         act={act && <button type="button" className="stg-go" onClick={run}>{act.label}</button>}
         links={<>
           {link && <button type="button" onClick={() => copy(link, 'نُسخ رابط التسجيل')}>انسخ رابط التسجيل</button>}
           {canWrite && <button type="button" onClick={on.edit}>حرّر الدفعة</button>}
           <button type="button" onClick={on.exports}>صدّر المبادرات</button>
-          <a href={`#/leaders/insight?cohort=${encodeURIComponent(c.id)}`}>أين توقفوا</a>
+          <a href={`#/leaders/insight?cohort=${encodeURIComponent(c.id)}`} onClick={followLink}>أين توقفوا</a>
         </>} />
       {notice && (
         <div className={`co-notice ${notice.kind}`} role="status" data-version-notice={notice.kind}>
           <span>{notice.text}</span>
-          {canWrite && on[notice.action] && <button type="button" className="stg-act" onClick={on[notice.action]}>{notice.button}</button>}
+          {canWrite && on[notice.action] && <button type="button" className="stg-act" onClick={notice.action === 'journey' ? leaving(on.journey) : on[notice.action]}>{notice.button}</button>}
         </div>
       )}
       <div {...panel}>
@@ -343,7 +361,8 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, versio
               : demand ? <p className="stg-m">{c.is_default ? 'الدفعة المفتوحة تضم كل من ليس في دفعة، ' : `في الدفعة ${peopleAr(members)}، `}وتُحسب المتابعة من رحلة كل مشارك. <button type="button" className="stg-act" onClick={jm.ask}>اعرض المتابعة</button></p>
                 : !jm.kept ? <div aria-busy="true"><Spinner /><p className="stg-m co-wait" role="status">نقرأ رحلة كل مشارك</p></div>
                   : !map ? <p className="la-err" role="alert">{jm.kept.message || 'تعذّرت قراءة أعضاء الدفعة'} <button type="button" className="la-link" onClick={jm.reload}>أعد المحاولة</button></p>
-                    : <><Behind focus={focus} canWrite={canWrite} onPerson={on.person} onRemind={setNudge} /><SoFar list={soFar(roster)} /></>}
+                    : nobodyIn(roster) ? <p className="stg-m">{nobodyIn(roster)}</p>
+                      : <><Behind focus={focus} canWrite={canWrite} onPerson={on.person} onRemind={setNudge} /><SoFar list={soFar(roster)} /></>}
           </StagePage>
         ) : (
           <StagePage className={`co-in is-${tab}`}>

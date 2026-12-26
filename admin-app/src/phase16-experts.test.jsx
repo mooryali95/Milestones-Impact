@@ -138,6 +138,52 @@ describe('شاشة الخبراء', () => {
     expect(host.querySelector('#ex-panel-active [role="alert"], #ex-panel-active .la-err').textContent).toContain('عطل');
   });
 
+  // خبير حِمله مقروء ولا شيء ينتظره: الرأس مطمئن بعد قراءة المصادر كلها وحدها
+  const CLEAR = { success: true, serving: 0, committees: [], experts: [{ ...EXPERTS[0], load: { requests: 0, upcoming: 0, people: 0 }, rating: null }] };
+  const head = () => host.querySelector('.stg').textContent;
+  it('«لا شيء يحتاج تدخلك» لا يُقال قبل اكتمال القراءة ولا مع تعذّرها', async () => {
+    reply['admin.experts'] = CLEAR;
+    reply['admin.expert-requests'] = { success: true, requests: CALM };
+    reply['admin.expert-backlog'] = { success: true, experts: [] };
+    await mount(screen());
+    expect(head()).toContain('لا شيء يحتاج تدخلك');
+    const cases = [
+      [{ 'admin.expert-requests': () => new Promise(() => {}) }, 'نقرأ ما يحتاج تدخلك'],
+      [{ 'admin.expert-backlog': () => new Promise(() => {}) }, 'نقرأ ما يحتاج تدخلك'],
+      [{ 'admin.expert-backlog': { success: false, message: 'عطل' } }, 'تعذّرت قراءة ما ينتظر الخبراء'],
+      [{ 'admin.experts': { ...CLEAR, serving: null, experts: [{ ...EXPERTS[0], load: null }] } }, 'تعذّرت قراءة حِمل الخبراء'],
+    ];
+    const base = reply;
+    for (const [over, said] of cases) {
+      reply = { ...base, ...over };
+      await remount(screen());
+      expect(head(), said).toContain(said);
+      expect(head(), said).not.toContain('لا شيء يحتاج تدخلك');
+    }
+  });
+
+  it('تعذّر قائمة الخبراء يُبقي التبويبات وطلبات الإسناد ودعوة خبير', async () => {
+    reply['admin.experts'] = { success: false, message: 'عطل' };
+    await mount(screen());
+    expect(head()).toContain('تعذّرت قراءة الخبراء');
+    expect(head()).not.toContain('لا شيء يحتاج تدخلك');
+    expect(tabs().map((t) => t.id.replace('ex-tab-', ''))).toEqual(['active', 'applied', 'requests', 'committees', 'all']);
+    expect(host.querySelector('#ex-panel-active').textContent).toContain('عطل');
+    expect(button('ادعُ خبيرًا')).toBeTruthy();
+    await click(host.querySelector('.stg-go'));
+    expect(host.querySelectorAll('.xm-rows > li').length).toBe(1);
+  });
+
+  it('تعذّر قراءة التقييمات لا يُقرأ «لم يُقيَّم»', async () => {
+    reply['admin.experts'] = CLEAR;
+    await mount(screen());
+    expect(host.querySelector('.xn-rows').textContent).toContain('لم يُقيَّم');
+    reply['admin.experts'] = { ...CLEAR, ratings_failed: true };
+    await remount(screen());
+    expect(host.querySelector('.xn-rows').textContent).toContain('تعذّرت قراءة تقييمه');
+    expect(host.querySelector('.xn-rows').textContent).not.toContain('لم يُقيَّم');
+  });
+
   it('التبويبات بأعدادها، والقائمة في الرابط، ولكل حالة مكان', async () => {
     await mount(screen());
     expect(tabs().map((t) => t.id.replace('ex-tab-', ''))).toEqual(['active', 'applied', 'requests', 'committees', 'all']);
@@ -216,6 +262,20 @@ describe('ملف الخبير', () => {
     expect(host.querySelector('.stg-go')).toBeNull();
     for (const t of ['إرسال دعوة', 'إيقاف مؤقت', 'إيقاف']) expect(button(t)).toBeTruthy();
     expect(host.querySelector('.ex-service').textContent).toContain('لم يُحدَّد سعر الساعة');
+  });
+  it('التنقل بين أقسام الملف لا يمحو ما كُتب في النموذج ولم يُحفظ', async () => {
+    reply['admin.expert'] = file();
+    await mount(screen({ expertId: 'e2' }));
+    const name = () => [...host.querySelectorAll('.ex-form input')].find((i) => i.value.startsWith('خالد'));
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(name(), 'خالد المعدّل');
+      name().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(host.querySelector('#xf-tab-work'));
+    expect(host.querySelector('.ex-form').closest('[hidden]')).not.toBeNull();
+    await click(host.querySelector('#xf-tab-file'));
+    expect(host.querySelector('.ex-form').closest('[hidden]')).toBeNull();
+    expect(name().value).toBe('خالد المعدّل');
   });
   it('من لا يكتب: لا فعل', async () => {
     reply['admin.expert'] = file();

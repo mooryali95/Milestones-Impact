@@ -20,7 +20,8 @@ const trace = {
   waiting: [], diagnosis: { tone: 'bad', title: 'الرسالة ارتدّت: عنوانه لا يستقبل منا', advice: 'اطلب منه بريدًا آخر، أو أنشئ له رابط دخول وأرسله بواتساب.' },
 };
 
-async function setup(page, role = 'super_admin', over = {}, view = '') {
+// ops: رد صحة البريد. «البريد يعمل» لا يُقال إلا بحكم مقروء، والافتراضي رد بلا حقائق
+async function setup(page, role = 'super_admin', over = {}, view = '', ops = { success: true }) {
   const calls = [];
   await page.route(/functions\/v1\/admin-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
@@ -31,7 +32,7 @@ async function setup(page, role = 'super_admin', over = {}, view = '') {
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b);
     const replies = {
-      'admin.mail-center': center(over), 'admin.mail-trace': trace,
+      'admin.mail-center': center(over), 'admin.ops-health': ops, 'admin.mail-trace': trace,
       'admin.mail-queue-body': { success: true, id: 'q1', to: 's@x.com', subject: 'موعد جلستك غدًا', html: '<p>جلستك غدًا 10:00</p>', text: 'جلستك غدًا 10:00', mailto: 'mailto:s%40x.com?subject=x&body=y' },
       'admin.mail-queue-send': { success: true }, 'admin.mail-queue-cancel': { success: true },
       'admin.mail-login-link': { success: true, url: 'https://leaders.example/verify?e=s%40x.com&t=abc', minutes: 15, full_name: 'سارة الأحمد' },
@@ -49,7 +50,7 @@ async function setup(page, role = 'super_admin', over = {}, view = '') {
 }
 
 test('الحصة: المتبقي والحالة والمؤشرات وحالة المزوّد', async ({ page }) => {
-  await setup(page);
+  await setup(page, 'super_admin', {}, '', { success: true, at: new Date().toISOString(), mail: { key: true, cap: 80, sent: 46, codes: { sent: 6, failed: 0, blocked: 0 }, queue: { waiting: 1, oldest_minutes: 5 } }, slack: { configured: true, missing: [], readable: true }, alerts: { email: true, webhook: false } });
   const head = page.locator('.stg');
   await expect(head.getByRole('heading', { level: 2 })).toHaveText('البريد يعمل، وبقيت 34 رسالة لرموز الدخول');
   await expect(head).toContainText('حصة الإشعارات انتهت');

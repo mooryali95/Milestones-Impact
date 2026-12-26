@@ -866,8 +866,8 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
     const { id: _id, ...cols } = r.cohort;
     setCp((x) => ({ ...(x || {}), ...cols }));
     setEdit(null); setReview(null); setHistory(null);
-    reloadMap();
     toast(msg);
+    // يعيد قراءة الدفعة، فتُقرأ خريطة الناس معها مرة واحدة (useCohortMap)
     onSaved();
   };
   const save = async () => {

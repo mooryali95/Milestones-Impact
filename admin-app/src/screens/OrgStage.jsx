@@ -36,8 +36,9 @@ export function Funnel({ f, big }) {
   );
 }
 
-/** المقاعد: المشغول منها (seats_used) على شريط بطول العقد، وحال العقد تحته. وبلا مقاعد في العقد يُقال ذلك */
-export function Seats({ org, members, full }) {
+/** المقاعد: المشغول منها (seats_used) على شريط بطول العقد، وتحته حال العقد وما لا يُمنح من باقيها نصًا ظاهرًا (زر السطر يغطيه فلا يظهر
+ * تلميح). وبلا مقاعد في العقد يُقال ذلك */
+export function Seats({ org, members }) {
   const used = seatsUsedOf(org, members);
   const note = contractNote(org?.sponsor), closed = closedSeatsText(org), hint = seatsHint(org?.sponsor);
   const over = org?.seats && used > org.seats;
@@ -46,10 +47,10 @@ export function Seats({ org, members, full }) {
       {org?.seats ? (<>
         <span className={`og-bar${used >= org.seats ? ' is-full' : ''}`} role="meter" aria-label={`المقاعد المشغولة: ${used} من ${org.seats}`} aria-valuemin={0} aria-valuemax={org.seats} aria-valuenow={Math.min(used, org.seats)}
           aria-valuetext={`${used} من ${org.seats} مقعدًا`}><i style={{ width: `${barPct(used, org.seats)}%` }} /></span>
-        <p title={hint ? `${NUMBER_DEFS.seats}\n${hint}` : NUMBER_DEFS.seats}><b>{used}</b> من {countAr(org.seats, 'مقعد واحد', 'مقعدين', 'مقاعد', 'مقعدًا')}{over && <span className="stg-late">، فوقها {used - org.seats}</span>}</p>
+        <p title={NUMBER_DEFS.seats}><b>{used}</b> من {countAr(org.seats, 'مقعد واحد', 'مقعدين', 'مقاعد', 'مقعدًا')}{over && <span className="stg-late">، فوقها {used - org.seats}</span>}</p>
       </>) : <p>بلا حد مقاعد في العقد</p>}
-      {note && <p className="stg-late" title={full ? undefined : closed || undefined}>{note}{full && closed ? `، ${closed}` : ''}</p>}
-      {full && hint && <p>{hint}</p>}
+      {note && <p className="stg-late">{note}{closed ? `، ${closed}` : ''}</p>}
+      {hint && <p>{hint}</p>}
     </div>
   );
 }
@@ -78,10 +79,11 @@ export function orgTabs({ total, counts, unassigned, on }) {
 
 /** الفعل الذهبي واحد: ما ينتظر قرارك أولًا، ثم من بقي بلا جهة، ثم جهة جديدة */
 export function OrgsHead({ list, un, counts, tabs, on, onTab, onAdd }) {
-  const live = list.filter((o) => o.status !== 'inactive').length;
-  const inOrgs = list.reduce((a, o) => a + o.stats.total, 0);
-  const seats = list.reduce((a, o) => a + (o.seats || 0), 0);
-  const filled = list.reduce((a, o) => a + (o.seats ? seatsUsedOf(o, o.stats.total) : 0), 0);
+  // الجملة عن الجهات العاملة، فأعدادها منها وحدها لا من الموقوفة
+  const working = list.filter((o) => o.status !== 'inactive'), live = working.length;
+  const inOrgs = working.reduce((a, o) => a + o.stats.total, 0);
+  const seats = working.reduce((a, o) => a + (o.seats || 0), 0);
+  const filled = working.reduce((a, o) => a + (o.seats ? seatsUsedOf(o, o.stats.total) : 0), 0);
   const link = (text, key) => <button type="button" className="stg-in-link is-late" onClick={() => onTab(key)}>{text}</button>;
   const lines = [
     seats > 0 && <span title={NUMBER_DEFS.seats}>شُغل {filled} من {countAr(seats, 'مقعد واحد', 'مقعدين', 'مقاعد', 'مقعدًا')} في عقودها</span>,
@@ -93,7 +95,7 @@ export function OrgsHead({ list, un, counts, tabs, on, onTab, onAdd }) {
       : onAdd && !counts.waiting ? ['+ جهة جديدة', onAdd] : null;
   const say = !live ? 'لا جهة تعمل الآن' : `${orgsAr(live)} ${live === 1 ? 'تعمل' : live === 2 ? 'تعملان' : 'تعمل'}، ${inOrgs ? `فيها ${participantsAr(inOrgs)}` : 'بلا مشاركين بعد'}`;
   return (
-    <Stage low title="الجهات" className="ogs" aria="orgs" say={<span title={NUMBER_DEFS.total}>{say}</span>} sub={lines.length > 0 ? joinAr(lines) : null}
+    <Stage low title="الجهات" className="ogs" aria="orgs" say={<span title={NUMBER_DEFS.registered}>{say}</span>} sub={lines.length > 0 ? joinAr(lines) : null}
       links={onAdd && act?.[1] !== onAdd ? <button type="button" onClick={onAdd}>+ جهة جديدة</button> : null}
       act={act && <button type="button" className="stg-go" onClick={act[1]}>{act[0]}</button>}
       tabs={tabs} on={on} onTab={onTab} tabsLabel="عروض الجهات" />
@@ -169,13 +171,19 @@ export function OrgRows({ rows, canWrite, phoneUi, onOpen, onEdit, copy, toast }
 }
 
 // ── ملف الجهة ──
-/** سطر «سجّل»: كيف يجتمع عدد المسجلين، وكل جزء يفتح تبويب الرعاية مصفّى بفئته */
-export function RegisterLine({ o }) {
+/** سطر «سجّل»: كيف يجتمع عدد المسجلين، وكل جزء يفتح تبويب الرعاية مصفّى بفئته. onPick: في صفحة الجهة نفسها لا تُعاد
+ * الصفحة بتغيّر العنوان، فتفتحه هي (والنقر لنافذة أخرى يبقى للرابط) */
+export function RegisterLine({ o, onPick }) {
   const r = registerParts(o);
   if (!r || !r.parts.length) return null;
+  const go = (key) => (e) => {
+    if (!onPick || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    onPick(key);
+  };
   return (
     <p className="og-register" title={NUMBER_DEFS.registered}>{r.total} مسجلًا: {r.parts.map((x, i) => (
-      <React.Fragment key={x.key}>{i ? ' · ' : ''}<a href={x.href}>{x.n} {x.label}</a></React.Fragment>
+      <React.Fragment key={x.key}>{i ? ' · ' : ''}<a href={x.href} onClick={go(x.key)}>{x.n} {x.label}</a></React.Fragment>
     ))}</p>
   );
 }
@@ -189,7 +197,7 @@ export function OrgAlert({ o, s, bare }) {
 const alertHref = (o, a) => `${requestsHref(o.id)}${a.settle ? '&pick=1' : ''}`;
 const alertText = (a) => (a.settle ? 'ثبّت المعلقين' : 'راجع طلبات الرعاية');
 
-export function OrgHead({ o, summary, fn, members, seatsUsed, links, tabs, on, onTab, onBack }) {
+export function OrgHead({ o, summary, fn, members, seatsUsed, links, tabs, on, onTab, onBack, onPart }) {
   const isNone = o.id === 'none';
   const a = orgAlert(summary);
   const act = a?.requests ? [alertText(a), alertHref(o, a)] : fn.pending_approval > 0 && !isNone ? ['اعتمد المسارات المنتظرة', approveHref(o.id)] : null;
@@ -204,12 +212,12 @@ export function OrgHead({ o, summary, fn, members, seatsUsed, links, tabs, on, o
     <Stage title="الجهات" className="ogf" aria="org" back={{ label: 'كل الجهات', onClick: onBack }} links={links}
       say={isNone ? (members ? `${participantsAr(members)} بلا جهة` : 'لا أحد بلا جهة') : o.name} sub={isNone ? 'حدّدهم في القائمة وانقلهم إلى جهتهم' : joinAr(who)}
       more={<>
-        {!isNone && <Seats full org={{ ...o, sponsor: undefined, seats_used: seatsUsed }} members={members} />}
+        {!isNone && <Seats org={{ ...o, sponsor: undefined, seats_used: seatsUsed }} members={members} />}
         {!isNone && seatsHint(summary) && <p className="og-hint">{seatsHint(summary)}</p>}
         <OrgAlert o={o} s={summary} bare />
       </>}
       act={act && <a className="stg-go" href={act[1]}>{act[0]}</a>}
-      fig={<><Funnel f={fn} big />{(rest.length > 0 || !isNone) && <div className="og-under">{rest.length > 0 && <p>{joinAr(rest)}</p>}{!isNone && <RegisterLine o={{ ...o, sponsor: summary }} />}</div>}</>}
+      fig={<><Funnel f={fn} big />{(rest.length > 0 || !isNone) && <div className="og-under">{rest.length > 0 && <p>{joinAr(rest)}</p>}{!isNone && <RegisterLine o={{ ...o, sponsor: summary }} onPick={onPart} />}</div>}</>}
       tabs={tabs} on={on} onTab={onTab} tabsLabel="أقسام صفحة الجهة" />
   );
 }

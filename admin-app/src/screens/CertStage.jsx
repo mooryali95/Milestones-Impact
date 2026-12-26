@@ -30,7 +30,7 @@ export function CertHead({ st, checks, failed, held, enabled, pages, last, on, o
     enabled === false && link('off', 'الإصدار التلقائي متوقف', 'model'),
     ready > 0 && link('r', countAr(ready, 'شهادة لم تصدر واسم صاحبها مؤكد', 'شهادتان لم تصدرا واسما صاحبيهما مؤكدان', 'شهادات لم تصدر وأسماء أصحابها مؤكدة', 'شهادة لم تصدر وأسماء أصحابها مؤكدة'), 'held'),
     naming > 0 && link('n', countAr(naming, 'واحدة تنتظر تأكيد الاسم', 'اثنتان تنتظران تأكيد الاسم', 'تنتظر تأكيد الاسم', 'تنتظر تأكيد الاسم'), 'held', false),
-    !held.length && checks > 0 && countAr(checks, 'تُحقق منها مرة واحدة', 'تُحقق منها مرتين', 'مرات تُحقق منها', 'مرة تُحقق منها'),
+    checks > 0 && countAr(checks, 'عملية تحقق واحدة من الشهادات', 'عمليتا تحقق من الشهادات', 'عمليات تحقق من الشهادات', 'عملية تحقق من الشهادات'),
   ].filter(Boolean);
   const act = held.length > 0 && on !== 'held' ? ['اعرض من لم تصدر شهادته', 'held'] : pages > 0 && on !== 'pages' && !held.length ? ['راجع صفحات القادة', 'pages'] : null;
   const n = { valid: st.valid, held: held.length || undefined, off: (st.revoked + st.replaced + (st.suspended || 0)) || undefined, pages: pages || undefined };

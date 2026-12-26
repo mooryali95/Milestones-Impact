@@ -25,9 +25,16 @@ export function waitingOf(data, now = Date.now()) {
 
 export const cohortAr = (cohorts, id) => (id ? (cohorts || []).find((c) => c.id === id)?.name || 'دفعة مغلقة' : 'لكل الدفعات');
 
-/** كل جلسة لها موعد ولم تُلغَ ولم توقف، بشكل واحد */
+// متطلب موقوف أو لبرنامج مؤرشف: جلساته مخفية في تبويب الجماعية (attendance-groups.js)، فلا تُعد هنا عملًا قادمًا
+const hiddenReqs = (data) => {
+  const gone = new Set((data?.archived_programs || []).map((p) => p.id));
+  return new Set((data?.requirements || []).filter((r) => r.active === false || gone.has(r.program_id)).map((r) => r.id));
+};
+
+/** كل جلسة لها موعد ولم تُلغَ ولم توقف، بشكل واحد. وجلسة المتطلب الموقوف أو المؤرشف تبقى في سجل ما مضى وحده */
 export function eventsOf(data, now = Date.now()) {
-  const ws = (data?.workshops || []).filter((s) => s.active !== false && !isUndated(s)).map((s) => ({
+  const off = hiddenReqs(data);
+  const ws = (data?.workshops || []).filter((s) => s.active !== false && !isUndated(s) && !(off.has(s.requirement_id) && !ended({ at: s.starts_at, end: s.ends_at }, now))).map((s) => ({
     key: `w-${s.id}`, type: 'workshop', at: s.starts_at, end: s.ends_at, title: s.title_ar, cohort: cohortAr(data.cohorts, s.cohort_id),
     mode: s.mode || 'in_person', place: s.location_ar || '', who: s.trainer || '', got: Number(s.attended) || 0, of: num(s.expected), req: s.requirement_id,
     verify: s.verify || (data.requirements || []).find((r) => r.id === s.requirement_id)?.config?.verify || 'qr', waiting: false, raw: s,
@@ -101,7 +108,7 @@ export function lastHeld(events, now = Date.now(), max = 2) {
 }
 
 /** ورش مفعّلة بلا موعد: لا مكان لها في الأسبوع فتُذكر بعددها */
-export const undatedOf = (data) => (data?.workshops || []).filter((s) => s.active !== false && isUndated(s)).length;
+export const undatedOf = (data) => { const off = hiddenReqs(data); return (data?.workshops || []).filter((s) => s.active !== false && isUndated(s) && !off.has(s.requirement_id)).length; };
 export const undatedAr = (n) => count(n, 'جلسة واحدة بلا موعد', 'جلستان بلا موعد', 'جلسات بلا موعد', 'جلسة بلا موعد');
 
 /** جملة الرأس: ما ينتظر، ثم اليوم، ثم القادم */
@@ -113,6 +120,16 @@ export function headSay({ waiting = 0, events = [], today, now = Date.now() }) {
   if (!next) return 'لا جلسات قادمة';
   const d = whenDay(next.at, today);
   return d === 'غدًا' ? 'الجلسة القادمة غدًا' : `الجلسة القادمة ${weekDay(riyadhDay(next.at)).split('،')[0]}، ${dayOnly(riyadhDay(next.at), new Date(now))}`;
+}
+
+/** ما لا تحمله قراءة admin.activities في فترة تبدأ من from: الفردية المؤكدة لآخر 90 يومًا، والجماعية مع المستشار لآخر 120 */
+export function readNote({ from, now = Date.now(), groupsFailed = false }) {
+  const older = (n) => ms(`${from}T00:00:00+03:00`) < now - n * DAY;
+  return [
+    groupsFailed && 'تعذّرت قراءة الجلسات الجماعية مع المستشار، فليست في هذه القائمة.',
+    older(90) && 'الجلسات الفردية الأقدم من 90 يومًا لا يظهر منها هنا إلا ما ينتظر تأكيد الحضور، وهي في ملف كل مشارك.',
+    !groupsFailed && older(120) && 'الجلسات الجماعية مع المستشار الأقدم من 120 يومًا لا تظهر هنا، وتجدها في ملف كل مدعو إليها.',
+  ].filter(Boolean).join(' ');
 }
 
 /** جلسات الشهر بأيامها */

@@ -239,9 +239,9 @@ function DemoCard() {
 }
 
 // جملة المشهد من الأحكام نفسها: العطل باسمه إن كان واحدًا، ولا يُقال «كل شيء يعمل» عما لم يُقرأ
-export function healthSay({ rows, level, unread }) {
+export function healthSay({ rows, level, unread, checking = false }) {
   const bad = rows.filter((x) => x.level === 'bad');
-  if (bad.length === 1) return `كل شيء يعمل عدا ${bad[0].where}`;
+  if (bad.length === 1) return rows.length > 1 || unread || checking ? `عطل في ${bad[0].where}` : `كل شيء يعمل عدا ${bad[0].where}`;
   if (bad.length) return countAr(bad.length, '', 'عطلان يحتاجان إصلاحًا', 'أعطال تحتاج إصلاحًا', 'عطلًا يحتاج إصلاحًا');
   if (level === 'checking') return 'لحظة، تُفحص المنصة';
   if (unread) return 'المنصة تعمل، وبعض فحوصها لم يُقرأ';
@@ -294,7 +294,7 @@ export default function PlatformHealth({ orgs = [], orgsLoaded = true, canWrite,
   const jump = () => { const el = document.getElementById(anchorOf(top.href)); if (el) { el.scrollIntoView?.({ block: 'center' }); el.focus?.({ preventScroll: true }); } };
   return (
     <div className="ph-page" data-level={level}>
-      <Stage title="صحة المنصة" low id="hx-h" links={again} say={healthSay({ rows, level, unread })}
+      <Stage title="صحة المنصة" low id="hx-h" links={again} say={healthSay({ rows, level, unread, checking })}
         sub={<>{more > 0 && <><em>{countAr(more, 'أمر واحد يحتاج انتباهك', 'أمران يحتاجان انتباهك', 'أمور تحتاج انتباهك', 'أمرًا يحتاج انتباهك')}</em>، </>}آخر فحص {dateTime(d.at)}</>}
         act={top && <a className="stg-go" href={top.href} onClick={here ? (e) => { e.preventDefault(); jump(); } : undefined}>{here ? 'افتح خطوات الإصلاح' : `افتح ${top.where}`}</a>} />
       <StagePage className="hx-pg" sideLabel="الجاهزية"
