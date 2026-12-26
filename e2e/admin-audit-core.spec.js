@@ -117,10 +117,10 @@ test('admin-core-7: إعادة الإرسال تعرض رد الخادم الم�
   await page.getByLabel('البريد الإلكتروني').fill('admin@example.com');
   await page.getByRole('button', { name: 'أرسل رمز الدخول' }).click();
   await expect(page.getByRole('status').filter({ hasText: SENT })).toBeVisible();
-  await expect(page.getByText(/تم إرسال الرمز/)).toHaveCount(0);
-  const resend = page.getByRole('button', { name: /إعادة إرسال رمز البريد بعد \d+ ثانية/ });
+  await expect(page.getByText(/تم إرسال الرمز|أرسلناه/)).toHaveCount(0);
+  const resend = page.getByRole('button', { name: /أعد الإرسال بعد \d+ ثانية/ });
   await expect(resend).toBeDisabled();
-  await expect(page.getByText(/أدخل الرمز الذي وصل بريدك .*، ثم رمز تطبيق المصادقة إن فعّلته/)).toBeVisible();
+  await expect(page.locator('.lgn-sub')).toContainText('من بريدك admin@example.com');
 });
 
 test('admin-core-7: حالة التطبيق المفعّل في الإعدادات', async ({ page }) => {
@@ -137,13 +137,14 @@ test('admin-core-8: انتهاء الجلسة يعرض سببه فوق الشا�
   await form.getByLabel('المسمى').fill('مديرة إدارة التميز المؤسسي');
   await form.getByRole('button', { name: 'حفظ' }).click();
   const re = page.getByRole('dialog', { name: 'انتهت الجلسة' });
-  await expect(re.getByRole('alert')).toContainText('انتهت جلستك');
+  await expect(re.getByRole('alert')).toHaveText('انتهت جلستكادخل من جديد لتكمل. ما كتبته باقٍ كما هو، فأعد حفظه بعد الدخول.');
+  await expect(re.getByRole('heading', { name: 'انتهت جلستك' })).toBeVisible();
   await expect(re.getByLabel('البريد الإلكتروني')).toHaveValue('a@x.com');
   // ما كُتب باقٍ تحت النافذة
   await expect(page.locator('input[value="مديرة إدارة التميز المؤسسي"]')).toHaveCount(1);
   await re.getByRole('button', { name: 'أرسل رمز الدخول' }).click();
-  await re.getByLabel('الرمز المكوّن من 6 أرقام').fill('123456');
-  await re.getByRole('button', { name: 'تأكيد الدخول' }).click();
+  await re.getByLabel('الرمز من 6 أرقام').fill('123456');
+  await re.getByRole('button', { name: 'ادخل', exact: true }).click();
   await expect(re).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: /تعديل بيانات/ }).getByLabel('المسمى')).toHaveValue('مديرة إدارة التميز المؤسسي');
 });

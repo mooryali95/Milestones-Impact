@@ -7,7 +7,6 @@ import { passkeyCancelled, passkeyGet, passkeySupported } from '../passkey.js';
 import { codeDigits } from '../../../supabase/functions/leaders-api/logic.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
-
 import '../login.css';
 
 const LOGO = '/assets/milestone-impact-inverted.svg';
@@ -29,11 +28,14 @@ const Ripple = () => (
 );
 const Err = ({ msg }) => (msg ? <div className="login-error show" id="login-err" role="alert">{msg}</div> : null);
 
+// البريد الطويل ينكسر قبل النقطة و@ لا في وسط الكلمة
+const breakable = (v) => v.split(/(?=[@.])/).map((x, i) => <React.Fragment key={i}>{i > 0 && <wbr />}{x}</React.Fragment>);
+
 // مهلة إعادة إرسال الرمز، وهي مهلة الخادم نفسها (OTP_COOLDOWN_MS في admin-api): قبلها يرد 429
 const RESEND_WAIT = 60;
 
-// notice: سبب الوصول إلى الشاشة (انتهاء الجلسة)، وinitialEmail: بريد من انتهت جلسته
-export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
+// title وnotice: عنوان الشاشة وسبب الوصول إليها كما يكتبهما من فتحها (App.jsx: انتهاء الجلسة)، وinitialEmail: بريد من انتهت جلسته
+export default function Login({ onSignedIn, title = 'تسجيل الدخول', notice = '', initialEmail = '' }) {
   const [step, setStep] = useState('email');
   const [email, setEmail] = useState(initialEmail);
   const [code, setCode] = useState('');
@@ -47,8 +49,8 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
   const [bad, setBad] = useState('');
   const setError = (text, at = '') => { showError(text); setBad(at); if (at) document.getElementById(at)?.focus(); };
   const marks = (id) => (bad === id ? { 'aria-invalid': true, 'aria-describedby': 'login-err' } : {});
-  // رد الخادم على الإرسال كما هو: لا يرسل رمز البريد لمن جعل دخوله بمفتاح المرور وحده،
-  // فلا تقول الواجهة «تم الإرسال» (تدقيق الجاهزية admin-core-7)
+  // رد الخادم كما هو، في سطر واحد تحت العنوان. لا يرسل رمز البريد لمن جعل دخوله بمفتاح المرور وحده، ورده واحد لكل بريد،
+  // فلا تقول الواجهة «أرسلناه» من عندها أبدًا (تدقيق الجاهزية admin-core-7)
   const [info, setInfo] = useState('');
   const [wait, setWait] = useState(0);
   const codeRef = useRef(null);
@@ -137,31 +139,34 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
       <main className="lgn-paper">
         {step === 'email' ? (
           <form className="lgn-form" onSubmit={sendEmail} noValidate>
-            <h2>{notice ? 'انتهت جلستك' : 'تسجيل الدخول'}</h2>
-            <p className="lgn-sub" role={notice ? 'alert' : undefined}>{notice ? 'ادخل من جديد لتكمل. ما كتبته باقٍ كما هو، فأعد حفظه بعد الدخول.' : passkeyFirst ? 'بمفتاح المرور، أو برمز يصل بريدك' : 'رمز يصل بريدك، بلا كلمة مرور'}</p>
+            <div role={notice ? 'alert' : undefined}>
+              <h2>{title}</h2>
+              <p className="lgn-sub">{notice || (passkeyFirst ? 'بمفتاح المرور، أو برمز يصل بريدك' : 'رمز يصل بريدك، بلا كلمة مرور')}</p>
+            </div>
             {passkeyFirst && passkeyBtn('lgn-go')}
-            <label className="lgn-field" htmlFor="loginEmail"><span>البريد الإلكتروني</span>
+            <div className="lgn-field"><label htmlFor="loginEmail">البريد الإلكتروني</label>
               <EmailInput type="email" id="loginEmail" placeholder="your@email.com" autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); setBad(''); }} autoFocus={!phoneUi} {...marks('loginEmail')} />
-            </label>
+            </div>
             <Err msg={error} />
             <button className={passkeyFirst ? 'lgn-alt' : 'lgn-go'} type="submit" disabled={!!busy}>{busy === 'send' ? 'نرسل الرمز…' : 'أرسل رمز الدخول'}</button>
             {!passkeyFirst && passkeySupported() && passkeyBtn('lgn-alt')}
             <details className="lgn-help">
               <summary>تعذّر الدخول؟</summary>
-              <p>تأكد أن البريد هو المسجّل لك في لوحة الإدارة، وابحث عن رسالة الرمز في الوارد والرسائل غير المرغوبة. وإن فقدت بريدك أو مفتاحك فاطلب الاستعادة من شاشة الرمز أو من المدير الأعلى.</p>
+              <p>تأكد أن البريد هو المسجّل لك في لوحة الإدارة، وابحث عن رسالة الرمز في الوارد والرسائل غير المرغوبة. ومن جعل دخوله بمفتاح المرور وحده لا يصله رمز. وإن فقدت بريدك أو مفتاحك فاطلب الاستعادة من شاشة الرمز أو من المدير الأعلى.</p>
             </details>
           </form>
         ) : (
           <form className="lgn-form" onSubmit={verify} noValidate>
             <h2>أدخل الرمز</h2>
-            <p className="lgn-sub" role="status">أرسلناه إلى <bdi dir="ltr">{email.trim()}</bdi> <button type="button" onClick={() => { setStep('email'); setCode(''); setTotp(''); setNeedTotp(false); setError(''); setInfo(''); }}>غيّر البريد</button></p>
-            <label className="lgn-field lgn-code" htmlFor="loginCode"><span>الرمز من 6 أرقام</span>
+            <p className="lgn-sub">من بريدك <bdi dir="ltr">{breakable(email.trim())}</bdi> <button type="button" onClick={() => { setStep('email'); setCode(''); setTotp(''); setNeedTotp(false); setError(''); setInfo(''); }}>غيّر البريد</button></p>
+            <p className="lgn-note" role="status">{info}</p>
+            <div className="lgn-field lgn-code"><label htmlFor="loginCode">الرمز من 6 أرقام</label>
               <input ref={codeRef} type="text" id="loginCode" maxLength={6} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => { setCode(codeDigits(e.target.value)); setBad(''); }} {...marks('loginCode')} />
-            </label>
+            </div>
             {needTotp && (
-              <label className="lgn-field lgn-code" htmlFor="loginTotp"><span>رمز تطبيق المصادقة</span>
+              <div className="lgn-field lgn-code"><label htmlFor="loginTotp">رمز تطبيق المصادقة</label>
                 <input ref={totpRef} type="text" id="loginTotp" maxLength={6} inputMode="numeric" autoComplete="one-time-code" value={totp} onChange={(e) => { setTotp(codeDigits(e.target.value)); setBad(''); }} {...marks('loginTotp')} />
-              </label>
+              </div>
             )}
             <Err msg={error} />
             <button className="lgn-go" type="submit" disabled={!!busy}>{busy === 'verify' ? 'نتحقق…' : 'ادخل'}</button>

@@ -124,7 +124,6 @@
   /* الارتفاع الظاهر (المرحلة 3): الوحدة الديناميكية 100dvh تحت العلم وحده، فلا يختفي أسفل الشاشات والنوافذ خلف شريط المتصفح،
      والعام يبقى على 100vh كما كان لمن أطفأ العلم */
   :root[data-mobile-ui="on"] body,
-  :root[data-mobile-ui="on"] #screen-login,
   :root[data-mobile-ui="on"] #screen-dashboard { min-height: 100dvh; }
   :root[data-mobile-ui="on"] .drawer { height: 100dvh; }
   :root[data-mobile-ui="on"] .settings-modal { max-height: calc(100dvh - 28px); }
@@ -156,24 +155,8 @@
   :root[data-mobile-ui="on"] .cps-card-doc .cps-rowdoc { display: flex; width: 100%; }
   :root[data-mobile-ui="on"] .cps-card-doc .cps-rowdoc-btn { flex: 1; justify-content: center; min-height: var(--adm-tap); }
 
-  /* شاشة الدخول على الهاتف (تلميح الجهاز في mobile-ui.js يشغّلها قبل الدخول): رأس العلامة مضغوط، والبطاقة بلا ظل ولا فراغ
-     كبير فوقها، وأهداف اللمس 48 وخط 16، وهامش المنطقة الآمنة أسفلها */
-  :root[data-mobile-ui="on"] #screen-login { grid-template-rows: auto 1fr; }
-  :root[data-mobile-ui="on"] .login-left { padding: var(--adm-pad-m) var(--adm-pad-l); row-gap: var(--adm-gap-m); }
-  :root[data-mobile-ui="on"] .login-logo { width: 88px; }
-  :root[data-mobile-ui="on"] .login-heading { font-size: var(--adm-fs-brand); }
-  :root[data-mobile-ui="on"] .login-left-bottom { padding-top: var(--adm-gap-s); }
-  :root[data-mobile-ui="on"] .login-right { align-items: flex-start; justify-content: center; padding: var(--adm-pad-2xl) var(--adm-pad-l) calc(var(--adm-pad-2xl) + env(safe-area-inset-bottom)); }
-  :root[data-mobile-ui="on"] .login-form-wrap { padding: var(--adm-pad-xl) var(--adm-pad-l); box-shadow: none; border-radius: var(--adm-radius); }
-  :root[data-mobile-ui="on"] .login-form-title { font-size: var(--adm-fs-title); margin-bottom: var(--adm-gap-xs); }
-  :root[data-mobile-ui="on"] .login-form-sub { margin-bottom: var(--adm-pad-l); }
-  :root[data-mobile-ui="on"] .login-form-wrap .form-group { margin-bottom: var(--adm-pad-l); }
-  :root[data-mobile-ui="on"] .login-form-wrap .form-input { min-height: var(--adm-tap-l); }
-  :root[data-mobile-ui="on"] .login-btn,
-  :root[data-mobile-ui="on"] .passkey-login-btn { min-height: var(--adm-tap-l); font-size: var(--adm-fs-base); }
-  :root[data-mobile-ui="on"] .login-or { margin: var(--adm-pad-l) 0; }
-  :root[data-mobile-ui="on"] .login-trust { margin-top: var(--adm-pad-l); }
-  :root[data-mobile-ui="on"] .login-help summary { display: inline-flex; align-items: center; min-height: var(--adm-tap); }
+  /* زر تأكيد الإعداد في الإعدادات: هدف لمس 48 وخط 16. وشاشة الدخول أنماطها كلها في login.css */
+  :root[data-mobile-ui="on"] .login-btn { min-height: var(--adm-tap-l); font-size: var(--adm-fs-base); }
 
   /* <phone-dark> مولَّد من scripts/brand/admin-phone-dark.mjs، لا يُحرَّر يدويًا */
   /* الوضع الداكن (البند 3): حين يفضّل النظام الداكن، تحت العلم وعرض الهاتف وحدهما. اللوحة من ألوان الهوية والحالات،

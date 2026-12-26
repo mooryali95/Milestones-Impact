@@ -1,58 +1,102 @@
-// شاشة دخول الإدارة: التخطيط على 1280 و390 (لا تمرير أفقي، لوحة العلامة شريط علوي على الجوال)،
-// وفحص axe للتباين والتسميات، وحالات الإرسال والخطأ. الخلفية مُحاكاة.
+// شاشة دخول الإدارة: مشهد العلامة ثم ورقة النموذج على 1280 و390، ولا تمرير أفقي على 320 والهاتف العرضي والتكبير 200%،
+// وفحص axe للتباين والتسميات في الفاتح والداكن، وحالات الإرسال والخطأ والرمز وانتهاء الجلسة. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 
 const AXE = require.resolve('axe-core/axe.min.js');
 const BASE = 'http://localhost:4303/';
+const SENT = 'إن كان البريد مسجّلًا فسيصله رمز الدخول خلال دقيقة';
+const LONG = 'first.second.department.projects@very-long-organization-name.example.com';
 
 async function axe(page) {
   await page.addScriptTag({ path: AXE });
   return page.evaluate(async () => {
-    const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } });
+    const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } });
     return r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 4).map((n) => n.target.join(' ')).join(' | ')}`);
   });
 }
 const hScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+const noHScroll = (page) => expect.poll(() => hScroll(page)).toBeLessThanOrEqual(0);
+const cleanAxe = (page) => expect.poll(() => axe(page)).toEqual([]);
+const answer = (page, json = { success: true, message: SENT }) => page.route(/supabase\.co\/functions\/v1\//, (route) => route.fulfill({ json }));
+const toCode = async (page, email = 'admin@example.com') => {
+  await page.getByLabel('البريد الإلكتروني').fill(email);
+  await page.getByRole('button', { name: 'أرسل رمز الدخول' }).click();
+  await expect(page.getByRole('heading', { name: 'أدخل الرمز' })).toBeVisible();
+};
 
 for (const [width, height] of [[1280, 800], [390, 844]]) {
   test(`دخول الإدارة على ${width}: العناصر ظاهرة، ولا تمرير أفقي، وaxe نظيف`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await page.route(/supabase\.co\/functions\/v1\//, (route) => route.fulfill({ json: { success: true } }));
+    await answer(page);
     await page.goto(BASE);
-    await expect(page.getByRole('heading', { name: 'لوحة الإدارة الموحّدة' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'دخول الإدارة' })).toBeVisible();
-    await expect(page.getByText(width < 641 ? 'ادخل بمفتاح المرور أو برمز يصل بريدك' : 'أدخل بريدك فيصلك رمز دخول')).toBeVisible();
+    const phone = width < 641;
+    await expect(page.getByRole('heading', { name: /لوحة الإدارة/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
+    await expect(page.getByText(phone ? 'بمفتاح المرور، أو برمز يصل بريدك' : 'رمز يصل بريدك، بلا كلمة مرور')).toBeVisible();
     await expect(page.getByLabel('البريد الإلكتروني')).toBeVisible();
     await expect(page.getByRole('button', { name: 'أرسل رمز الدخول' })).toBeVisible();
-    await expect(page.getByText('دخول آمن بلا كلمة مرور')).toBeVisible();
-    await expect(page.getByText('تعذّر الدخول؟')).toBeVisible();
-    expect(await hScroll(page)).toBeLessThanOrEqual(0);
-    // البطاقة في المنتصف عموديًا على الحاسوب، وبعرض الشاشة تقريبًا على الجوال
-    const card = await page.locator('.login-form-wrap').boundingBox();
-    if (width >= 1000) {
-      expect(card.width).toBeLessThanOrEqual(400);
-      expect(Math.abs(card.y + card.height / 2 - height / 2)).toBeLessThan(40);
-      await expect(page.getByText('قياس الأثر ومتابعته')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'ادخل بمفتاح المرور' })).toBeVisible();
+    // فعل ذهبي واحد في الشاشة: مفتاح المرور على الهاتف، ورمز البريد على الحاسوب
+    await expect(page.locator('.lgn-go')).toHaveCount(1);
+    await expect(page.locator('.lgn-go')).toHaveText(phone ? 'ادخل بمفتاح المرور' : 'أرسل رمز الدخول');
+    // المساعدة مطوية ثم تُفتح بنصها
+    await expect(page.getByText(/ابحث عن رسالة الرمز/)).toBeHidden();
+    await page.getByText('تعذّر الدخول؟').click();
+    await expect(page.getByText(/ابحث عن رسالة الرمز/)).toBeVisible();
+    await noHScroll(page);
+    await page.getByText('تعذّر الدخول؟').click();
+    // النموذج في المنتصف عموديًا بجانب المشهد على الحاسوب، وعلى الهاتف بعرض الشاشة تحته
+    const form = await page.locator('.lgn-form').boundingBox();
+    const scene = await page.locator('.lgn-scene').boundingBox();
+    expect(scene.y).toBe(0);
+    if (phone) {
+      expect(form.width).toBeGreaterThan(width - 60);
+      expect(scene.width).toBe(width);
+      expect(scene.height).toBeLessThan(260);
+      expect(form.y).toBeGreaterThanOrEqual(scene.y + scene.height);
     } else {
-      expect(card.width).toBeGreaterThan(width - 40);
-      const band = await page.locator('.login-left').boundingBox();
-      expect(band.height).toBeLessThan(160);
-      expect(band.y).toBe(0);
+      expect(form.width).toBeLessThanOrEqual(400);
+      expect(Math.abs(form.y + form.height / 2 - height / 2)).toBeLessThan(40);
+      expect(scene.height).toBe(height);
+      expect(form.x + form.width).toBeLessThan(scene.x);
     }
-    // شعارا الشريكين بروابطهما في نافذة جديدة
-    for (const [name, href] of [[/منظومة Manzoma/, 'https://manzoma.sa'], [/Sunk Value/, 'https://sunkvalue.com']]) {
-      const a = page.getByRole('link', { name });
-      await expect(a).toBeVisible();
-      await expect(a).toHaveAttribute('href', href);
-      await expect(a).toHaveAttribute('target', '_blank');
-      await expect(a).toHaveAttribute('rel', 'noopener noreferrer');
-      await expect.poll(() => a.locator('img').evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
-    }
-    expect(await axe(page)).toEqual([]);
+    // الشريك في لوحة الإدارة القيمة الغارقة وحدها، برابطها في نافذة جديدة وشعارها
+    await expect(page.getByRole('link')).toHaveCount(1);
+    const a = page.getByRole('link', { name: /القيمة الغارقة/ });
+    await expect(a).toBeVisible();
+    await expect(a).toHaveAttribute('href', 'https://sunkvalue.com');
+    await expect(a).toHaveAttribute('target', '_blank');
+    await expect(a).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(page.getByText(/منظومة|Manzoma/)).toHaveCount(0);
+    await expect.poll(() => a.locator('.lgn-sv').evaluate(async (el) => {
+      const s = getComputedStyle(el);
+      const url = /url\("?([^")]+)"?\)/.exec(s.maskImage || s.webkitMaskImage)?.[1];
+      const img = new Image(); img.src = url; await img.decode();
+      return new URL(url).pathname.endsWith('sunkvalue-white.svg') && img.naturalWidth > 0;
+    })).toBe(true);
+    await expect.poll(() => page.locator('.lgn-logo').evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    await cleanAxe(page);
+
+    // خطوة الرمز: فعل ذهبي واحد، ورد الخادم المحايد كما هو، والعودة إلى البريد
+    await toCode(page);
+    await expect(page.locator('.lgn-go')).toHaveCount(1);
+    await expect(page.locator('.lgn-go')).toHaveText('ادخل');
+    await expect(page.getByRole('status').filter({ hasText: SENT })).toBeVisible();
+    await expect(page.getByText(/أرسلناه|تم إرسال/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'فقدت مفتاح المرور أو تطبيق المصادقة؟' })).toBeVisible();
+    await expect(page.getByLabel('الرمز من 6 أرقام')).toBeFocused();
+    // ستة أرقام بستة أسطر: لا ينزلق النص داخل الحقل عند السادس
+    await page.getByLabel('الرمز من 6 أرقام').pressSequentially('482731');
+    await expect(page.getByLabel('الرمز من 6 أرقام')).toHaveValue('482731');
+    await expect.poll(() => page.locator('#loginCode').evaluate((i) => i.scrollLeft)).toBe(0);
+    await noHScroll(page);
+    await cleanAxe(page);
+    await page.getByRole('button', { name: 'غيّر البريد' }).click();
+    await expect(page.getByLabel('البريد الإلكتروني')).toHaveValue('admin@example.com');
   });
 }
 
-test('حالات الإرسال: «جارٍ إرسال الرمز» ثم شاشة الرمز، والخطأ يظهر تنبيهًا', async ({ page }) => {
+test('حالات الإرسال: الزر معطل بنص الإرسال ثم شاشة الرمز، والخطأ يظهر تنبيهًا', async ({ page }) => {
   let fail = true;
   await page.route(/supabase\.co\/functions\/v1\//, async (route) => {
     await new Promise((r) => setTimeout(r, 300));
@@ -61,10 +105,102 @@ test('حالات الإرسال: «جارٍ إرسال الرمز» ثم شاش�
   await page.goto(BASE);
   await page.getByLabel('البريد الإلكتروني').fill('admin@example.com');
   await page.getByRole('button', { name: 'أرسل رمز الدخول' }).click();
-  await expect(page.getByRole('button', { name: 'جارٍ إرسال الرمز...' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'نرسل الرمز…' })).toBeDisabled();
   await expect(page.getByRole('alert')).toHaveText('البريد غير مسجّل');
   fail = false;
   await page.getByRole('button', { name: 'أرسل رمز الدخول' }).click();
-  await expect(page.getByLabel('الرمز المكوّن من 6 أرقام')).toBeVisible();
+  await expect(page.getByLabel('الرمز من 6 أرقام')).toBeVisible();
   await expect(page.getByText('admin@example.com')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('خطوة الرمز: خطأ الرمز على خانته، ثم رمز التطبيق، ورد طلب الاستعادة في سطر الحالة', async ({ page }) => {
+  await page.route(/supabase\.co\/functions\/v1\//, (route) => {
+    const b = route.request().postDataJSON();
+    const json = b.action === 'login-verify'
+      ? (b.code === '111111' ? { success: false, code: 'need_totp', message: 'أدخل الرمز من تطبيق المصادقة لإكمال الدخول' } : { success: false, message: 'الرمز غير صحيح' })
+      : { success: true, message: b.action === 'recovery-request' ? 'أُبلغ المالك ليعيد وصولك' : SENT };
+    return route.fulfill({ json });
+  });
+  await page.goto(BASE);
+  await toCode(page);
+  const code = page.getByLabel('الرمز من 6 أرقام');
+  await code.fill('000000');
+  await page.getByRole('button', { name: 'ادخل', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('الرمز غير صحيح');
+  await expect(code).toHaveAttribute('aria-invalid', 'true');
+  await expect(code).toBeFocused();
+  await code.fill('111111');
+  await page.getByRole('button', { name: 'ادخل', exact: true }).click();
+  await expect(page.getByLabel('رمز تطبيق المصادقة')).toBeFocused();
+  await expect(page.locator('.lgn-note[role="status"]')).toHaveText('أدخل الرمز من تطبيق المصادقة لإكمال الدخول');
+  await page.getByRole('button', { name: 'فقدت مفتاح المرور أو تطبيق المصادقة؟' }).click();
+  await expect(page.locator('.lgn-note[role="status"]')).toHaveText('أُبلغ المالك ليعيد وصولك');
+  await cleanAxe(page);
+});
+
+test('انتهاء الجلسة: العنوان والسبب تنبيه واحد فوق اللوحة، والبريد مكتوب', async ({ page }) => {
+  await answer(page, { success: false, code: 'session', message: 'انتهت الجلسة' });
+  await page.addInitScript(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'م', email: 'you@example.com', role_id: 'admin' }, ts: Date.now() })));
+  await page.goto(BASE);
+  const re = page.getByRole('dialog', { name: 'انتهت الجلسة' });
+  await expect(re.getByRole('alert')).toHaveCount(1);
+  await expect(re.getByRole('alert').getByRole('heading')).toHaveText('انتهت جلستك');
+  await expect(re.getByRole('alert')).toContainText('ادخل من جديد لتكمل. ما كتبته باقٍ كما هو، فأعد حفظه بعد الدخول.');
+  await expect(re.getByText('تسجيل الدخول')).toHaveCount(0);
+  await expect(re.getByLabel('البريد الإلكتروني')).toHaveValue('you@example.com');
+  await expect(re.locator('.lgn-go')).toHaveCount(1);
+  await cleanAxe(page);
+});
+
+// 640×400 هي 1280×800 بتكبير 200%
+for (const [name, width, height] of [['320', 320, 568], ['الهاتف العرضي 844×390', 844, 390], ['التكبير 200%', 640, 400]]) {
+  test(`${name}: لا تمرير أفقي، والبريد الطويل ينكسر، والفعل يُرى`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await answer(page);
+    await page.goto(BASE);
+    await expect(page.locator('.lgn-go')).toBeInViewport({ ratio: 1 });
+    await noHScroll(page);
+    if (width > height) {
+      // المشهد بجانب النموذج لا فوقه، والشريك ظاهر معه
+      const scene = await page.locator('.lgn-scene').boundingBox();
+      expect((await page.locator('.lgn-form').boundingBox()).y).toBeLessThan(60);
+      expect(scene.height).toBe(height);
+      await expect(page.getByRole('link', { name: /القيمة الغارقة/ })).toBeInViewport({ ratio: 1 });
+    }
+    await toCode(page, LONG);
+    await expect(page.locator('.lgn-sub bdi')).toHaveText(LONG);
+    await noHScroll(page);
+    const form = await page.locator('.lgn-form').boundingBox();
+    const mail = await page.locator('.lgn-sub bdi').boundingBox();
+    expect(mail.x).toBeGreaterThanOrEqual(form.x - 1);
+    expect(mail.x + mail.width).toBeLessThanOrEqual(form.x + form.width + 1);
+  });
+}
+
+test.describe('الداكن على الهاتف وتقليل الحركة', () => {
+  test.use({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', reducedMotion: 'reduce' });
+  test('الورقة داكنة بتباين سليم في الخطوتين، ولا حركة', async ({ page }) => {
+    await answer(page);
+    await page.goto(BASE);
+    await expect(page.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
+    await expect.poll(() => page.locator('.lgn').evaluate((el) => { const n = getComputedStyle(el).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number); return Math.max(...n) <= 1 ? Math.max(...n) * 255 : Math.max(...n); })).toBeLessThan(90);
+    await expect.poll(() => page.locator('.lgn-dot').evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+    await cleanAxe(page);
+    await toCode(page);
+    await cleanAxe(page);
+  });
+});
+
+test('التركيز ظاهر: سطر الخانة يثخن ويتغير لونه، والأزرار بإطار', async ({ page }) => {
+  await answer(page);
+  await page.goto(BASE);
+  const mail = page.getByLabel('البريد الإلكتروني');
+  const line = () => mail.evaluate((el) => { const s = getComputedStyle(el); return `${s.borderBottomColor} ${s.boxShadow}`; });
+  await expect(mail).toBeFocused();
+  await expect.poll(line).toMatch(/^rgb\(169, 122, 46\) rgb\(169, 122, 46\) 0px 1px 0px 0px$/);
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'أرسل رمز الدخول' })).toBeFocused();
+  await expect.poll(line).toMatch(/ none$/);
+  await expect.poll(() => page.locator('.lgn-go').evaluate((el) => { const s = getComputedStyle(el); return `${s.outlineStyle} ${s.outlineWidth}`; })).toBe('solid 2px');
 });

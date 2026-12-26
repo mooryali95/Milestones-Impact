@@ -143,9 +143,11 @@ test.describe('الهاتف 390×844', () => {
     await page.reload();
     await expect(page.locator('#loginEmail')).toBeVisible();
     await expect.poll(async () => await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
-    const hasPk = await page.locator('.passkey-login-btn').count();
+    const pkBtn = page.getByRole('button', { name: 'ادخل بمفتاح المرور' });
+    const send = page.getByRole('button', { name: 'أرسل رمز الدخول' });
+    const hasPk = await pkBtn.count();
     if (hasPk) {
-      const pk = (await page.locator('.passkey-login-btn').boundingBox()).y;
+      const pk = (await pkBtn.boundingBox()).y;
       expect(pk).toBeGreaterThan((await page.locator('#loginEmail').boundingBox()).y);
     }
     await page.evaluate(() => localStorage.removeItem('mi_admin_mobile_ui:device'));
@@ -155,11 +157,14 @@ test.describe('الهاتف 390×844', () => {
     // لا تركيز تلقائي على البريد على الهاتف، فلا تغطي لوحة المفاتيح الشاشة
     await expect.poll(async () => await page.evaluate(() => document.activeElement?.id || '')).not.toBe('loginEmail');
     if (hasPk) {
-      const pk = (await page.locator('.passkey-login-btn').boundingBox()).y;
+      const pk = (await pkBtn.boundingBox()).y;
       expect(pk).toBeLessThan((await page.locator('#loginEmail').boundingBox()).y);
-      expect((await page.locator('.passkey-login-btn').boundingBox()).height).toBeGreaterThanOrEqual(48);
     }
-    expect((await page.locator('.login-btn').boundingBox()).height).toBeGreaterThanOrEqual(48);
+    // فعل ذهبي واحد بهدف 48 فأكثر: مفتاح المرور إن دعمه المتصفح وإلا إرسال الرمز، والفعل الثاني بهدف لمس كامل
+    await expect(page.locator('.lgn-go')).toHaveCount(1);
+    await expect(page.locator('.lgn-go')).toHaveText(hasPk ? 'ادخل بمفتاح المرور' : 'أرسل رمز الدخول');
+    expect((await page.locator('.lgn-go').boundingBox()).height).toBeGreaterThanOrEqual(48);
+    expect((await send.boundingBox()).height).toBeGreaterThanOrEqual(44);
     expect(await noHScroll(page)).toBeLessThanOrEqual(0);
     await shot(page, 'login');
   });
@@ -206,7 +211,7 @@ test.describe('الجلسة على الجهاز', () => {
     await a.locator('#loginEmail').fill('o@x.sa');
     await a.getByRole('button', { name: 'أرسل رمز الدخول' }).click();
     await a.locator('#loginCode').fill('123456');
-    await a.getByRole('button', { name: 'تأكيد الدخول' }).click();
+    await a.getByRole('button', { name: 'ادخل', exact: true }).click();
     await expect(a.getByRole('button', { name: 'خروج' })).toBeVisible();
     // نافذة جديدة (sessionStorage فارغ فيها، كما يفتح سفاري الرابط من البريد أو بعد إسقاط النافذة الخلفية)
     const b = await context.newPage();
