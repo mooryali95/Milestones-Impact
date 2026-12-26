@@ -42,6 +42,9 @@ function Links({ children, closeOnPick = false }) {
 
 /** التبويبات: [{ key, label, n, off }]، والعدد بجوار الاسم. n غائب: بلا عدد */
 // aria: بادئة معرّفات اللوحات، فيصير الصف تبويبات ARIA (tablist بأسهمه) لصفحة تبدّل لوحة واحدة. وبدونها أزرار تصفية
+// فراغ حول التبويب المختار على الهاتف (‎--s-pad‎ في stage.css)
+const TAB_EDGE = 22;
+
 export function StageTabs({ tabs, on, onTab, label, aria }) {
   const row = useRef(null);
   const keys = (e) => {
@@ -60,8 +63,9 @@ export function StageTabs({ tabs, on, onTab, label, aria }) {
     if (!el || row.current.scrollWidth <= row.current.clientWidth) return;
     // يتحرك الصف وحده: scrollIntoView كان ينزل بالصفحة نفسها على الهاتف حين يكون الصف تحت الشاشة
     const r = row.current.getBoundingClientRect(), t = el.getBoundingClientRect();
-    if (t.left < r.left) row.current.scrollLeft += t.left - r.left; else if (t.right > r.right) row.current.scrollLeft += t.right - r.right;
-  }, [on]);
+    // يبقى بعده فراغ، فلا يلتصق بحافة الشاشة كأنه مقصوص. والأعداد تصل بعد الرسم فتوسّع التبويب، فيُقاس معها من جديد
+    if (t.left < r.left + TAB_EDGE) row.current.scrollLeft += t.left - r.left - TAB_EDGE; else if (t.right > r.right - TAB_EDGE) row.current.scrollLeft += t.right - r.right + TAB_EDGE;
+  }, [on, tabs.map((t) => t.n ?? '').join()]);
   if (aria) {
     return (
       <div className="stg-tabs" role="tablist" aria-label={label} ref={row} onKeyDown={keys}>

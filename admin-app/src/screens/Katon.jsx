@@ -158,7 +158,7 @@ export default function KatonBank({ canWrite, programId }) {
         <dl className="kt-points">{[1, 2, 3].map((c) => <div key={c}><dt>{CONF_AR[c]}</dt><dd><bdi dir="ltr">{sign(d.points.right[c])}</bdi> <small>للصواب</small></dd><dd><bdi dir="ltr">{sign(d.points.wrong[c])}</bdi> <small>للخطأ</small></dd></div>)}</dl>
         {th && <p className="dy-s">يربح الصدق فوق {Math.round(th.c1_c2 * 100)}% و{Math.round(th.c2_c3 * 100)}%</p>}
       </section>
-      {form && <Form {...form} onClose={(saved) => { setForm(null); if (saved) { toast('تم الحفظ'); load(); } }} />}
+      {form && <Form {...form} className="dy-form" onClose={(saved) => { setForm(null); if (saved) { toast('تم الحفظ'); load(); } }} />}
     </div>
   );
 }

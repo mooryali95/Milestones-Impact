@@ -128,7 +128,7 @@
 }
 
 /* ── طلبات الرعاية: سطر لكل طلب: كم مضى، ومن طلب، وما كتبه، والجهة التي يُربط بها، ثم القرار ── */
-.pay-rq { --rq: 88px minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.25fr) 236px; }
+.pay-rq { --rq: 88px minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.6fr) 210px; }
 .pay-rq .dy-list > li { grid-template-columns: var(--rq); min-height: 84px; }
 .pay-rq .dy-list.has-pick > li { grid-template-columns: 18px var(--rq); }
 .pay-rq .dy-list > li > div { min-width: 0; }
@@ -171,7 +171,7 @@
   .pay-rq .dy-list > li > :is(.pay-rq-typed, .pay-rq-match, .dy-a, .dy-full) { grid-column: 1 / -1; }
   .pay-rq .pay-rq-age { grid-column: 2; grid-row: 1; align-self: start; text-align: end; }
   .pay-rq .pay-rq-who { grid-column: 1; grid-row: 1; align-self: start; }
-  .pay-rq li:has(.dy-pick) > .pay-rq-who { padding-inline-start: 34px; }
+  .pay-rq li:has(.dy-pick) > .pay-rq-who { padding-inline-start: var(--y-day); }
   .pay-rq-pick { position: absolute; z-index: 1; inset-block-start: var(--y2); inset-inline-start: 0; }
   .pay-rq-pick .dy-pick { width: var(--y-tap); }
   .pay-rq-pick:empty, .pay-rq .dy-a:empty, .pay-rq-match:empty { display: none; }

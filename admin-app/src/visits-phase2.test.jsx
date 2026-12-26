@@ -294,3 +294,27 @@ describe('طبقة الهاتف وحدها', () => {
     expect(host.querySelector('select[aria-label="الموقع"]')).not.toBeNull();
   });
 });
+
+describe('جملة الصفحة على الهاتف', () => {
+  it('على الهاتف سطر وحدها يلتف، وعلى الواسع بجانب العنوان، ولا تُكرر', async () => {
+    const mm = window.matchMedia;
+    window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+    document.documentElement.setAttribute('data-mobile-ui', 'on');
+    try {
+      await open('', ON());
+      expect(host.querySelector('.page-title-ar')).toBeNull();
+      expect(host.querySelector('p.vs-slogan').textContent).toBe(S.VISITS_SLOGAN);
+    } finally {
+      document.documentElement.removeAttribute('data-mobile-ui');
+      window.matchMedia = mm;
+    }
+    act(() => root.unmount()); root = createRoot(host);
+    await open('', ON());
+    expect(host.querySelector('.page-title-ar').textContent).toBe(S.VISITS_SLOGAN);
+    expect(host.querySelector('p.vs-slogan')).toBeNull();
+  });
+  it('لون الأعمدة من رمز ينقلب مع الداكن', () => {
+    const css = readFileSync(join(__dirname, 'leaders-admin.css'), 'utf8');
+    expect(css.match(/--vs-mark: [^;]+/)[0]).toContain('var(--brand-muted)');
+  });
+});

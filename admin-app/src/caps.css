@@ -42,7 +42,7 @@
 .cap-pg .cap-rows .cps-rowdoc-btn:hover:not(:disabled) { background: none; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 .cap-pick, .cap-all { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--c3); min-height: var(--c-tap); color: var(--brand-muted); cursor: pointer; }
 .cap-pick { min-width: var(--c-tap); margin-inline-start: calc(var(--c3) * -1); padding-inline-start: var(--c3); }
-:is(.cap-pick, .cap-all) input { width: 18px; height: 18px; margin: 0; accent-color: var(--brand-graphite); }
+:is(.cap-pick, .cap-all) input { width: 18px; height: 18px; margin: 0; accent-color: var(--ui-text-graphite); }
 /* في الجدول: مساحة اللمس تملأ الخانة بحشوها، والعمود بعرضه */
 .cap-pg .cps-pick .cap-pick { justify-content: center; margin: calc(var(--c2) * -1); padding: 0; }
 .cap-all { margin-inline-end: var(--c6); font-size: var(--fs-sm); }

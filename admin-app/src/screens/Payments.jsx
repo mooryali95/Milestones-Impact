@@ -138,7 +138,7 @@ function PaySettings({ d, canWrite, reload, onBack, guard }) {
           {row(h.api_key, 'مفتاح Creem', h.api_key ? (h.mode === 'test' ? 'وضع الاختبار' : 'وضع الإنتاج') : 'أضف CREEM_API_KEY في أسرار الدالة')}
           {s.enabled && h.mode === 'test' && row(false, 'المفتاح تجريبي والدفع مفعّل', 'الدفعات التجريبية تمنح وصولًا حقيقيًا بلا تحصيل. بدّل المفتاح وسرّ الإشعارات إلى الحيّين قبل استقبال مشاركين')}
           {row(h.webhook_secret, 'سرّ الإشعارات', h.webhook_secret ? 'موجود' : 'أضف CREEM_WEBHOOK_SECRET')}
-          {row(!!h.last_event, 'آخر إشعار', h.last_event ? `${h.last_event.type} · ${when(h.last_event.received_at)}` : 'لم يصل إشعار بعد')}
+          {row(!!h.last_event, 'آخر إشعار', h.last_event ? `${h.last_event.type}، ${when(h.last_event.received_at)}` : 'لم يصل إشعار بعد')}
           {row(!h.failed_events, 'معالجة الإشعارات', h.failed_events ? `${h.failed_events} إشعار تعذّرت معالجته من آخر 20` : 'سليمة')}
         </ul>
         <p className="la-muted small">رابط الإشعارات في Creem: <code dir="ltr">{h.webhook_url}</code></p>
@@ -605,6 +605,7 @@ export function SponsorRequests({ canWrite, onPerson, onChange, onRead, startOrg
     const who = x.participants?.full_name || 'المشارك';
     const wait = x.status === 'pending';
     const org = orgFor(x) || '';
+    const near = x.suggestions?.find((g) => g.id === org);
     const [st, tone] = reqStatus(x);
     const form = wait && canWrite && !ids.length && open === x.id;
     return (
@@ -624,11 +625,12 @@ export function SponsorRequests({ canWrite, onPerson, onChange, onRead, startOrg
           {isSeat(x) ? <p className={wait ? 'dy-warn' : 'dy-s'}>{wait ? (heldWhy(x)?.chip || '') : x.kind === 'seats' ? 'اكتملت مقاعد العقد' : 'خارج مدة العقد'}</p>
             : wait ? (
               <><small className="pay-rq-l">الجهة</small>
-                <PickList label={`الجهة التي يُربط بها ${x.participants?.full_name || ''}`} value={org} title={org ? nameOf(org) : undefined} disabled={!canWrite} onChange={(v) => setPick({ ...pick, [x.id]: v })}>
+                <div><PickList label={`الجهة التي يُربط بها ${x.participants?.full_name || ''}`} value={org} title={org ? nameOf(org) : undefined} disabled={!canWrite} onChange={(v) => setPick({ ...pick, [x.id]: v })}>
                   <option value="">اختر الجهة</option>
-                  {x.suggestions.length > 0 && <optgroup label="الأقرب">{x.suggestions.map((g) => <option key={g.id} value={g.id}>{g.name}، تطابق {Math.round(g.score * 100)}%</option>)}</optgroup>}
+                  {x.suggestions.length > 0 && <optgroup label="الأقرب">{x.suggestions.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</optgroup>}
                   <optgroup label="كل الجهات">{d.orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</optgroup>
-                </PickList></>
+                </PickList>
+                {near && <p className="dy-s">تطابق {Math.round(near.score * 100)}%</p>}</div></>
             ) : x.reason ? <p className="dy-s">{x.reason}</p> : null}
         </div>
         <div className="dy-a">
@@ -694,7 +696,7 @@ export function PersonAccess({ participantId, canWrite, name = '' }) {
         <ul className="pay-person-list" aria-label="عمليات الدفع">
           {pays.map((x) => (
             <li key={x.id}><a className="la-link" href={`#/leaders/payments/${encodeURIComponent(x.id)}`}>{ITEM[x.item] || x.item}: <b dir="ltr">{money(x.amount_cents, x.currency || undefined)}</b></a>
-              {' '}<span>{(PAY_ST[x.status] || [x.status])[0]}</span> <span className="la-muted">{date(x.paid_at || x.created_at)}{x.mode === 'test' ? ' · تجريبية' : ''}</span></li>
+              {' '}<span>{(PAY_ST[x.status] || [x.status])[0]}</span> <span className="la-muted">{date(x.paid_at || x.created_at)}{x.mode === 'test' ? '، تجريبية' : ''}</span></li>
           ))}
         </ul>
       )}

@@ -30,15 +30,15 @@ export function chapterNeed(x, flagged = false) {
 /** يحتاج المدير أولًا، ثم المقروء، وكل مجموعة بترتيب الوثيقة @param {any[]} order @param {(x: any) => { rank: number }} needOf */
 export const byNeed = (order, needOf) => (order || []).map((x, i) => ({ x, i, r: needOf(x).rank })).sort((a, b) => a.r - b.r || a.i - b.i).map((o) => o.x);
 
-/** الأعداد: ما يُنتظر من فصول، وما وصل منها، وما قُرئ (ومنه ما فيه ملاحظة قائمة)، وما لم يُقرأ، والناقص */
+/** total وsent وread لجملة العنوان. وkey لمفتاح الشريط: كل فصل في خانة واحدة هي قطعته، فمجموعها total */
 export function chapterCounts(order, needOf = chapterNeed) {
-  const c = { total: 0, sent: 0, read: 0, note: 0, unread: 0, gap: 0, mine: true };
+  const c = { total: 0, sent: 0, read: 0, mine: true, key: { read: 0, note: 0, unread: 0, gap: 0 } };
   for (const x of order || []) {
     const { seg } = needOf(x);
     if (!seg) continue;
     c.total += 1;
     if (isSubmitted(x)) { c.sent += 1; if (!changedSinceRead(x)) c.read += 1; }
-    if (seg !== 'read') c[seg] += 1;
+    c.key[seg] += 1;
     if (seg === 'note' && !(threaded(x) ? openThread(x)?.by?.mine : x.note_by?.mine)) c.mine = false;
   }
   return c;
@@ -57,9 +57,9 @@ export function chaptersLineAr({ total, sent, read }) {
   return `${head}، ${sent === 2 ? 'قرأت أحدهما' : `قرأت منها ${read === 1 ? 'واحدًا' : read === 2 ? 'اثنين' : read}`}`;
 }
 
-/** مفتاح الشريط بأعداده، والصفر لا يُذكر. الملاحظة على فصل مقروء، فهي من المقروء لا زيادة عليه */
+/** مفتاح الشريط بأعداد قطعه، والصفر لا يُذكر */
 export const stripKeyAr = (c) => [
-  ['read', 'قرأته', c.read], ['note', `${c.read ? 'منها ' : ''}${c.mine ? 'بملاحظتك' : 'بملاحظة'}`, c.note], ['unread', 'لم تقرأه', c.unread], ['gap', 'ناقص', c.gap],
+  ['read', 'قرأته', c.key.read], ['note', c.mine ? 'فيه ملاحظتك' : 'فيه ملاحظة', c.key.note], ['unread', 'لم تقرأه', c.key.unread], ['gap', 'ناقص', c.key.gap],
 ].filter(([, , n]) => n > 0);
 
 /** الملاحظة القائمة في سطر الفصل: من كتبها ومتى ونصها. null إن لم تكن */
@@ -75,5 +75,5 @@ export const CAP_CHAPTERS_AR = Object.freeze({
   missing: 'ينقصه ', missingN: (n) => countAr(n, 'حقل واحد', 'حقلان', 'حقول', 'حقلًا'),
   byDoc: 'رتّبها كالوثيقة', byNeed: 'ما يحتاجك أولًا',
   write: 'اكتب ملاحظة', more: 'أكمل القراءة', notes: 'الملاحظات',
-  legend: Object.freeze([['بملاحظتك', 'ملاحظة قائمة، ولم يتغيّر الفصل بعدها'], ['لم تقرأه', 'وصل ولم يُقرأ، أو تغيّر بعد قراءتك'], ['ناقص', 'لم يُرسل، أو فيه حقل مطلوب لم يُكتب']]),
+  legend: Object.freeze([['فيه ملاحظتك', 'ملاحظة قائمة، ولم يتغيّر الفصل بعدها'], ['لم تقرأه', 'وصل ولم يُقرأ، أو تغيّر بعد قراءتك'], ['ناقص', 'لم يُرسل، أو فيه حقل مطلوب لم يُكتب']]),
 });

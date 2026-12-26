@@ -1,9 +1,9 @@
 /* صفحات العمل اليومي (Daily.jsx، اعتماد المالك 2026-12-26): أسطر بلا بطاقات ولا إطارات، أولها كم مضى، وشريط محددين داكن
    أسفل الشاشة، ونافذة ورقة واحدة. الألوان رموز، والمقاسات خصائص هنا */
 :is(.dy, .dy-dock, .dy-ov, .dy-form) {
-  --y1: 4px; --y2: 8px; --y3: 12px; --y4: 16px; --y5: 22px; --y6: 26px; --y7: 30px; --y8: 38px; --y-tap: 44px;
+  --y1: 4px; --y2: 8px; --y3: 12px; --y4: 16px; --y5: 22px; --y6: 26px; --y7: 30px; --y8: 38px; --y-tap: 44px; --y-page: 60px; --y-page-sm: 36px;
   --y-day: 34px; --y-word: 22px; --y-name: 17px; --y-title: 28px; --y-days-w: 104px;
-  --y-hair: color-mix(in srgb, var(--brand-graphite) 9%, transparent); --y-rule: color-mix(in srgb, var(--brand-graphite) 15%, transparent);
+  --y-hair: color-mix(in srgb, var(--ui-text-graphite) 9%, transparent); --y-rule: color-mix(in srgb, var(--ui-text-graphite) 15%, transparent);
 }
 
 /* ── سطر الأدوات: اختيار وتحديد وبحث في سطر واحد ── */
@@ -14,7 +14,7 @@
 .dy-sel::after { content: ''; position: absolute; inset-inline-end: 5px; inset-block-start: calc(50% - 5px); width: 6px; height: 6px; border: solid var(--brand-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
 .dy-sel.on select { font-weight: 600; }
 .dy-pick { display: inline-flex; align-items: center; gap: var(--y3); min-height: var(--y-tap); cursor: pointer; }
-.dy-pick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--brand-graphite); }
+.dy-pick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--ui-text-graphite); }
 
 /* ── القسم وأسطره ── */
 .dy h2.dy-h { display: flex; align-items: baseline; gap: var(--y3); margin: var(--y7) 0 var(--y1); font-size: var(--fs-title); font-weight: 600; }
@@ -39,14 +39,14 @@
 .dy-list > li > .dy-full { grid-column: 1 / -1; }
 
 /* ── شريط المحددين ── */
-.dy-dock { position: fixed; z-index: 60; inset-block-end: 0; inset-inline: 0; display: flex; align-items: center; gap: 0 var(--y7); min-height: 76px; padding: 0 60px; box-sizing: border-box; background: var(--brand-graphite); color: var(--ui-on-fill); font-size: var(--fs-md); }
+.dy-dock { position: fixed; z-index: 60; inset-block-end: 0; inset-inline: 0; display: flex; align-items: center; gap: 0 var(--y7); min-height: 76px; padding: 0 var(--y-page); box-sizing: border-box; background: var(--brand-graphite); color: var(--ui-on-fill); font-size: var(--fs-md); }
 .dy-dock > * { white-space: nowrap; }
 .dy-dock-n b { font-size: var(--y-title); font-weight: 200; }
 .dy-dock-n small { color: var(--brand-mist-dark); font-size: var(--fs-sm); }
 .dy-dock button:not(.stg-go) { min-height: var(--y-tap); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .dy-dock button:not(.stg-go):hover:not(:disabled) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 7px; }
 .dy-dock button:disabled { opacity: .55; cursor: default; }
-.dy-dock .stg-go { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dy-dock .stg-go { flex: none; }
 .dy-dock :focus-visible { outline: 2px solid var(--brand-white); outline-offset: 2px; }
 .dy-dock .dy-clear { margin-inline-start: auto; color: var(--brand-mist-dark); }
 .dy-dock-more { position: relative; }
@@ -57,7 +57,7 @@
 .dy-dock .dy-menu button { text-align: start; }
 /* الذهبي واحد: ذهبي الشريط يحل محل ذهبي المشهد، ولا يغطي الشريط آخر الصفحة ولا الرسالة العابرة */
 #screen-dashboard:has(.dy-dock) .stg .stg-acts .stg-go { display: none; }
-#screen-dashboard:has(.dy-dock) .dash-body { padding-bottom: 96px; }
+#screen-dashboard:has(.dy-dock) .dash-body { --y-dock: 96px; padding-bottom: var(--y-dock); }
 @media (min-width: 721px) { body:has(.dy-dock) .toast { bottom: 96px; } }
 
 /* ── النافذة ── */
@@ -91,10 +91,10 @@
 .mi-form.dy-form .btn-sm:disabled { opacity: .55; }
 
 @media (min-width: 1100px) { .dy-dock { inset-inline-start: var(--side-w); } }
-@media (max-width: 1240px) { .dy-dock { padding: 0 36px; } }
+@media (max-width: 1240px) { .dy-dock { padding: 0 var(--y-page-sm); } }
 @media (max-width: 820px) {
   .dy-dock { gap: 0 var(--y4); min-height: 68px; padding: var(--y1) var(--y5); }
-  .dy-dock .stg-go { flex: 0 1 auto; min-height: var(--y-tap); padding: 0 var(--y4); font-size: var(--fs-md); }
+  .dy-dock .stg-go { min-height: var(--y-tap); padding: 0 var(--y4); font-size: var(--fs-md); }
   .dy-dock-more { position: static; }
   .dy-menu { inset-inline: 0; inset-block-end: 100%; }
   .dy-d { display: block; font-size: var(--y7); }
@@ -107,4 +107,7 @@
   .dy-dlg footer { padding: var(--y3) var(--y5) calc(var(--y4) + env(safe-area-inset-bottom)); }
   .dy-list > li { padding: var(--y3) 0; }
   .dy-bar { gap: 0 var(--y5); }
+  /* الاسم سطر واحد، ومساحة لمسه أوسع منه بلا أن يتحرك شيء */
+  .dy-n :is(button, a) { position: relative; }
+  .dy-n :is(button, a)::after { content: ''; position: absolute; inset: -9px 0; }
 }

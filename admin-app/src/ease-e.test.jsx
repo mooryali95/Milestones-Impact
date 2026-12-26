@@ -182,6 +182,13 @@ describe('طلبات الرعاية أسطر بقرار ذهبي واحد', () =
     for (const li of host.querySelectorAll('[data-req]')) { expect(btn('اربط وأعفِ', li)).toBeTruthy(); expect(btn('ارفض', li)).toBeTruthy(); }
     expect(host.querySelector('table')).toBeNull();
   });
+  it('المنتقي باسم الجهة وحده، ونسبة التطابق سطر تحته، وتغيب حين لا اقتراح', async () => {
+    await show([req('a', '10'), req('b', '20', { suggestions: [] })]);
+    const cell = (id) => host.querySelector(`[data-req="${id}"] .pay-rq-match`);
+    expect([...cell('a').querySelectorAll('option')].map((o) => o.textContent)).toEqual(['اختر الجهة', 'هيئة المثال', 'هيئة المثال']);
+    expect(cell('a').querySelector('.dy-s').textContent).toBe('تطابق 90%');
+    expect(cell('b').querySelector('.dy-s')).toBeNull();
+  });
   it('بلا جهة مختارة: لا ذهبي، والقبول يقود إلى الاختيار ولا يُرسل', async () => {
     await show([req('a', '10', { suggestions: [] })]);
     expect(golds()).toHaveLength(0);

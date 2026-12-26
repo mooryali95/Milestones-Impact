@@ -58,8 +58,8 @@
 .psn-gains li { display: grid; grid-template-columns: var(--g-name) var(--g-by) minmax(0, 1fr) var(--g-note); align-items: center; gap: var(--s5); min-height: var(--g-h); font-size: var(--fs-body); }
 .psn-gains b { font-size: var(--p30); font-weight: 300; line-height: 1.3; color: var(--ui-text-graphite); }
 .psn-gains small { color: var(--brand-muted); font-size: var(--fs-md); }
-.psn-bar { display: flex; height: var(--g-bar); background: color-mix(in srgb, var(--brand-graphite) 7%, transparent); }
-.psn-bar i { background: color-mix(in srgb, var(--brand-graphite) 24%, var(--brand-cream-faint)); }
+.psn-bar { display: flex; height: var(--g-bar); background: color-mix(in srgb, var(--ui-text-graphite) 7%, transparent); }
+.psn-bar i { background: color-mix(in srgb, var(--ui-text-graphite) 34%, transparent); }
 .psn-bar u { background: var(--brand-gold); }
 .psn-gains .is-down u { background: var(--st-bad-fill); }
 .psn-gains .is-down b { color: var(--st-bad); }

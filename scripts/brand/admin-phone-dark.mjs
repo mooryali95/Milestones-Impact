@@ -119,6 +119,9 @@ export const COMPONENTS = [
   ['.ats-result.warn', { background: P('raised') }],
   // اسم العضو في بطاقة جدول التقدم: رابط بلون النص الأساسي وتسطيره، فتباينه على سطح البطاقة الداكن كالنص
   ['.prg-card .prg-name', { color: P('fg'), 'text-decoration-color': P('fg-soft') }],
+  // الخط الزمني والمحور الزمني المشتركان: أسطحهما قيم ثابتة لا رموز. وخريطة الرحلة نصها رمز سطح فوق خلفية داكنة أصلًا
+  ['.jt, .ja', { '--jt-surface': P('raised'), '--jt-soft': P('band'), '--jt-line': P('line-strong') }],
+  ['.jm', { '--mist': P('fg') }],
   // حاويات تمرير الجداول (طبقة الهاتف): غطاء الحافة بلون سطحها فلا يظهر شريطان على الحافتين، وظل الحافة ضوء خافت يُرى على الداكن
   [['table-wrap', 'la-tscroll', 'la-table-wrap', 'ag-scroll', 'gd-table-wrap', 'mp-table-wrap', 'sd-table', 'today-pulse-wrap'].map((c) => `.dash-body .${c}`).join(', '), {
     'background-color': P('surface'),

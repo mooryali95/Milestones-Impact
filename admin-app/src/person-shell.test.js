@@ -45,6 +45,8 @@ describe('ما ينتظر المراجع والإجراء الأهم', () => {
     expect(primaryAction(file(), true)).toMatchObject({ tab: 'log', label: 'أضف ملاحظة', quiet: true });
     // الوثيقة المسلَّمة: الزر يفتح صفحة قرارها نفسها
     expect(primaryAction(file({ p: { id: 'p1' }, capstone: { status: 'submitted' } }), true)).toMatchObject({ label: 'راجع وثيقة المبادرة', href: '#/leaders/capstones/p1' });
+    // وطلب تعديل البطاقة يُقرر فيها أيضًا (CardReopenAdmin)
+    expect(primaryAction(file({ p: { id: 'p1' }, needs: [{ key: 'card_reopen' }] }), true)).toEqual({ tab: null, label: 'راجع طلب تعديل البطاقة', href: '#/leaders/capstones/p1' });
     expect(primaryAction(file({ p: { status: 'pending_approval' } }), false)).toBeNull();
   });
 });

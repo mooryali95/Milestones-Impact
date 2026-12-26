@@ -78,6 +78,27 @@ describe('جدول التقدم الموحد', () => {
     expect(host.querySelector('[data-testid="pt-export"]')).toBeTruthy();
     expect(late()).toBeNull();
   });
+  it('بلا دفعة: أسماء الدفعات أزرار تفتحها، والجملة لا تُكرر', async () => {
+    window.location.hash = '#/leaders/progress';
+    reply['admin.programs'] = { success: true, cohorts: [{ id: 'c1', name: 'دفعة أ' }, { id: 'c2', name: 'دفعة ب' }] };
+    reply['admin.progress-table'] = page;
+    await act(async () => root.render(<ProgressTable canWrite />));
+    await flush();
+    expect(host.textContent.split('اختر دفعة').length - 1).toBeLessThanOrEqual(1);
+    const pick = [...host.querySelectorAll('[data-testid="pt-pick"] button')];
+    expect(pick.map((b) => b.textContent)).toEqual(['دفعة أ', 'دفعة ب']);
+    await act(async () => pick[1].click());
+    await flush();
+    expect(calls.at(-1)).toEqual(['admin.progress-table', { cohort_id: 'c2' }]);
+  });
+  it('الترتيب في سطر العدد لا بين المرشحات', async () => {
+    reply['admin.programs'] = { success: true, cohorts: [] };
+    reply['admin.progress-table'] = page;
+    await act(async () => root.render(<ProgressTable canWrite />));
+    await flush();
+    expect(host.querySelector('.prg-bar-row [data-testid="pt-sort"]')).toBeTruthy();
+    expect(host.querySelectorAll('[data-testid="pt-sort"]')).toHaveLength(1);
+  });
   it('من لا يكتب لا يجد التواصل خيارًا في التنزيل', async () => {
     reply['admin.programs'] = { success: true, cohorts: [] };
     reply['admin.progress-table'] = page;

@@ -8,7 +8,7 @@ import { applyFilters, encodeState, presetCounts, shareable, sortRows } from './
 import { tableOf } from './exports.js';
 import { COHORT_TABS, cohortTab, followShow, followStage, tabQuery } from './cohort-journey.js';
 import {
-  attendanceAr, consultAr, HELD_MAX, heldSessions, needsOptions, ROSTER_KEYS, ROSTER_PRESETS, rosterExportCols, rosterFields, rosterOrder, rosterSorts, ROSTER_SORTS, rosterSpec, rowOf, seenAr, stageAr, stageOptions, stayAr, turnAr, wentAr,
+  attendanceAr, consultAr, HELD_MAX, heldSessions, needsOptions, closedAr, presetsShown, ROSTER_KEYS, ROSTER_PRESETS, rosterExportCols, rosterFields, rosterOrder, rosterSorts, ROSTER_SORTS, rosterSpec, rowOf, seenAr, stageAr, stageOptions, stayAr, turnAr, wentAr,
 } from './cohort-roster.js';
 
 const read = (p) => readFileSync(join(__dirname, '../..', p), 'utf8');
@@ -170,10 +170,25 @@ describe('الفلاتر والعروض السريعة', () => {
     expect(f.group.options).toEqual([['أ', 'أ'], ['none', 'بلا مجموعة']]);
     expect(rosterFields(MAP, ROWS.map((m) => ({ ...m, group: null }))).some((x) => x.key === 'group')).toBe(false);
   });
-  it('العروض السريعة بأعدادها: متأخرون، ينتظرونني، لم يدخلوا 7 أيام، لم يحضروا آخر ورشة', () => {
+  it('العروض السريعة بأعدادها: متأخرون، ينتظرونني، لم يدخلوا أسبوعًا، لم يحضروا آخر ورشة', () => {
     expect(presetCounts(ROWS, ROSTER_PRESETS, NOW.getTime())).toEqual({ late: 1, mine: 1, idle: 2, missed: 1 });
     expect(ids({ view: 'idle' })).toEqual(['osama', 'noura']);
     expect(ids({ view: 'mine' })).toEqual(['sara']);
+  });
+});
+
+describe('ما يظهر من العروض، ومن أتم ومن خرج', () => {
+  it('العرض الذي عدده صفر لا يظهر إلا أن يكون المفتوح، ولا رقم في اسم «لم يدخلوا أسبوعًا»', () => {
+    const n = { late: 3, mine: 0, idle: 5, missed: 0 };
+    expect(presetsShown(n).map((p) => p.key)).toEqual(['late', 'idle']);
+    expect(presetsShown(n, 'mine').map((p) => p.key)).toEqual(['late', 'mine', 'idle']);
+    expect(presetsShown(n).find((p) => p.key === 'idle').label).toBe('لم يدخلوا أسبوعًا');
+  });
+  it('من أتم ومن خرج بعددهما، وما عدده صفر لا يُكتب', () => {
+    const rows = (f, o) => [...Array(f).fill({ state: 'finished' }), ...Array(o).fill({ state: 'out' }), { state: 'late' }];
+    expect(closedAr(rows(4, 2))).toBe('أتم الرحلة 4، خارج البرنامج 2');
+    expect(closedAr(rows(0, 2))).toBe('خارج البرنامج 2');
+    expect(closedAr(rows(0, 0))).toBe('');
   });
 });
 
@@ -293,9 +308,9 @@ describe('شريط «منذ آخر زيارة» في التبويب (المرح�
 describe('سطر الصف في «المشاركون»', () => {
   const m = (x) => ({ state: 'ontime', stage: 'التدريب', days: 2, late: false, stuck: [{ title: 'التدريب', needs: 'واجب', turn: 'participant' }], ...x });
   it('المرحلة وما ينقصها في سطر، ثم منذ متى، والدور لا يُكرر حين يقوله زر الصف', () => {
-    expect(rowOf(m(), { acts: true })).toEqual({ line: 'التدريب، واجب', more: [], since: 'منذ يومين، في الموعد', turns: [] });
+    expect(rowOf(m(), { acts: true })).toEqual({ line: 'التدريب، واجب', more: [], late: '', since: 'منذ يومين، في الموعد', turns: [] });
     expect(rowOf(m())).toMatchObject({ since: 'منذ يومين', turns: ['بانتظار العضو'] });
-    expect(rowOf(m({ late: true, state: 'late', days: 34 }), { acts: true }).since).toBe('متأخر، منذ 34 يومًا');
+    expect(rowOf(m({ late: true, state: 'late', days: 34 }), { acts: true })).toMatchObject({ late: 'متأخر', since: 'في مرحلته منذ 34 يومًا' }); // المدة في المرحلة لا في التأخر
     expect(rowOf(m({ days: 0 }), { acts: true }).since).toBe('منذ اليوم، في الموعد');
   });
   it('دور غير العضو يُقال بسببه، ومن في مرحلتين لكل مرحلة ما ينقصها', () => {

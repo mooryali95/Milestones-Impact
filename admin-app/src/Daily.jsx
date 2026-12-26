@@ -14,6 +14,8 @@ export function Days({ n }) {
   return <p className="dy-d"><bdi>{n}</bdi> <small>{r >= 3 && r <= 10 ? 'أيام' : r >= 11 ? 'يومًا' : 'يوم'}</small></p>;
 }
 
+const pickedAr = (n) => { const r = n % 100; return n === 1 ? 'محدد' : n === 2 ? 'محددان' : r >= 3 && r <= 10 ? 'محددين' : r >= 11 ? 'محددًا' : 'محدد'; };
+
 /** قائمة اختيار بشكل نص وسهم، بلا حقل. label: اسمها المسموع */
 export function PickList({ label, value, onChange, className = '', children, ...rest }) {
   return (
@@ -49,7 +51,7 @@ export function SelDock({ n, unit, note, act, children, more = [], onClear, labe
   useEscape(() => { setOpen(false); box.current?.querySelector('[aria-expanded]')?.focus(); }, open);
   return (
     <div className="dy-dock" role="region" aria-label={label} data-testid={testid}>
-      <span className="dy-dock-n" role="status"><b>{n}</b> {unit || (n === 1 ? 'محدد' : n === 2 ? 'محددان' : 'محددون')}{note && <small> {note}</small>}</span>
+      <span className="dy-dock-n" role="status"><b>{n}</b> {unit || pickedAr(n)}{note && <small> {note}</small>}</span>
       {act}
       {children}
       {items.length > 0 && (

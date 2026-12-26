@@ -10,7 +10,7 @@ import { byNeed, chapterCounts, chapterNeed, chaptersLineAr, noteOf, stripKeyAr 
 const calls = [];
 vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: vi.fn(async (a, b) => { calls.push([a, b]); return { success: true }; }) }));
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: async () => true, prompt: async () => '' }) }));
-const { ExpertSpine, WsCtx } = await import('./screens/Capstones.jsx');
+const { ExpertSpine, nightPaper, WsCtx } = await import('./screens/Capstones.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.CSS ||= { escape: String };   // ليست في jsdom
@@ -40,9 +40,16 @@ describe('حال الفصل وأعداده', () => {
   });
   it('الأعداد من الفصول نفسها، ومفتاح الشريط لا يذكر الصفر', () => {
     const c = chapterCounts(ALL);
-    expect(c).toEqual({ total: 5, sent: 4, read: 2, note: 1, unread: 2, gap: 1, mine: true });
-    expect(stripKeyAr(c).map(([, t, n]) => `${t} ${n}`)).toEqual(['قرأته 2', 'منها بملاحظتك 1', 'لم تقرأه 2', 'ناقص 1']);
+    expect(c).toEqual({ total: 5, sent: 4, read: 2, mine: true, key: { read: 1, note: 1, unread: 2, gap: 1 } });
+    expect(stripKeyAr(c).map(([, t, n]) => `${t} ${n}`)).toEqual(['قرأته 1', 'فيه ملاحظتك 1', 'لم تقرأه 2', 'ناقص 1']);
     expect(stripKeyAr(chapterCounts([READ])).map(([k]) => k)).toEqual(['read']);
+  });
+  it('الفصل المُرسل الناقص في خانة واحدة: أعداد المفتاح مجموعها عدد الفصول، والجملة تعد ما وصل وما قُرئ', () => {
+    const part = { complete: false, missing: 1 };
+    const c = chapterCounts([ch('a', part), ch('b', { ...part, reviewed_at: T2 }), ch('c'), ch('d', { ...part, reviewed_at: T2, note: 'ن', note_by: { mine: true, at: T2 } })]);
+    expect(c).toMatchObject({ total: 4, sent: 4, read: 2, key: { read: 0, note: 1, unread: 1, gap: 2 } });
+    expect(Object.values(c.key).reduce((n, v) => n + v, 0)).toBe(c.total);
+    expect(chaptersLineAr(c)).toBe('4 من 4 فصول وصلت، قرأت منها اثنين');
   });
   it('الجملة بالعدد والمعدود', () => {
     const l = (total, sent, read) => chaptersLineAr({ total, sent, read });
@@ -91,6 +98,15 @@ describe('قسم الفصول', () => {
     expect(q('chapter-state', row('fresh')).textContent).toBe('لم تقرأه بعد');
     expect(host.textContent).not.toContain('·');
   });
+  it('النقص والفحص لا يخفيان أن الفصل جديد أو تغيّر', async () => {
+    const part = { complete: false, missing: 1, missing_fields: ['المالك'] };
+    await spine({ sections: [ch('new', part), ch('mod', { ...part, reviewed_at: T1, updated_at: T2 }), ch('old', { ...part, reviewed_at: T2 }), ch('raid'), ch('raid2', { reviewed_at: T2 })],
+      checks: [{ key: 'risk-owner', ok: false, title: 'مخاطرة بلا مالك' }] });
+    expect(q('chapter-state', row('new')).textContent).toBe('لم تقرأه بعد، ينقصه المالك');
+    expect(q('chapter-state', row('mod')).textContent).toBe('تغيّر منذ قراءتك، ينقصه المالك');
+    expect(q('chapter-state', row('old')).textContent).toBe('ينقصه المالك');
+    expect([row('raid').dataset.need, q('chapter-state', row('raid'))?.textContent, q('chapter-checks-text', row('raid')) != null]).toEqual(['check', 'لم تقرأه بعد', true]);
+  });
   it('«عدّل الملاحظة» يفتح مربعها بنصها تحت السطر، ولا فعل كتابة لعرض فقط', async () => {
     await spine();
     await click(q('note-edit', row('note')));
@@ -119,6 +135,15 @@ describe('قسم الفصول', () => {
   it('لا عرض مقترح في غير قسم «الفصول»', async () => {
     await spine({ active: false }, { host: side, urlSync: false });
     expect(q('chapter-preview')).toBeNull();
+  });
+});
+
+describe('ورقة القارئ في الهاتف الداكن', () => {
+  it('ألوانها من رموز الصفحة وحدها، والرسوم معكوسة لا مستبدلة', () => {
+    const css = nightPaper((t) => `<${t}>`);
+    expect(css).toContain('--n-ink:<--ui-text-graphite>');
+    expect(css).not.toMatch(/#[0-9a-f]{3,6}\b|background/i);
+    expect(css).toContain('svg,.cp-heat');
   });
 });
 

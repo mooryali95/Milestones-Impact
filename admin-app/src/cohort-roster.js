@@ -21,13 +21,20 @@ export { IDLE_DAYS };
 
 const seenAt = (m) => m.last_active_at || m.last_login_at || null;
 const inside = (m) => m.state !== 'out';
+// المدة كلمة لا رقم، فلا يُقرأ رقمها على أنه عدد من لم يدخلوا
+const IDLE_AR = IDLE_DAYS === 7 ? 'لم يدخلوا أسبوعًا' : `لم يدخلوا ${daysAfter(IDLE_DAYS)}`;
 // عروض سريعة: ما يسأل عنه المدير عادة، وعدد كل منها بجانبه. main: ظاهر كله في السطر، فلا يُطوى تحت «المزيد»
 export const ROSTER_PRESETS = [
   { key: 'late', main: true, label: 'متأخرون', test: (m) => m.state === 'late' },
   { key: 'mine', main: true, label: 'ينتظرونني', test: (m) => (m.turns || []).includes('admin') },
-  { key: 'idle', main: true, label: `لم يدخلوا ${IDLE_DAYS} أيام`, test: (m, now) => inside(m) && m.state !== 'finished' && (!seenAt(m) || now - Date.parse(seenAt(m)) > IDLE_DAYS * DAY) },
+  { key: 'idle', main: true, label: IDLE_AR, test: (m, now) => inside(m) && m.state !== 'finished' && (!seenAt(m) || now - Date.parse(seenAt(m)) > IDLE_DAYS * DAY) },
   { key: 'missed', main: true, label: 'لم يحضروا آخر ورشة', test: (m) => !!m.missed_last },
 ];
+
+/** ما يُعرض من العروض السريعة: الصفري لا يظهر إلا إن كان هو المختار */
+export const presetsShown = (counts, view = '') => ROSTER_PRESETS.filter((p) => counts[p.key] > 0 || p.key === view);
+/** من أتم ومن خرج، في سطر الهامش: «أتم الرحلة 4، خارج البرنامج 2»، وما عدده صفر لا يُكتب */
+export const closedAr = (rows) => ['finished', 'out'].map((k) => [STATE_AR[k], (rows || []).filter((m) => m.state === k).length]).filter(([, n]) => n > 0).map(([t, n]) => `${t} ${n}`).join('، ');
 
 /** مراحل الفلتر بترتيب الخريطة: ما يقف عنده أحد أو يسير فيه (مرحلة أو مسار مستمر). الخدمة مؤشر استخدام لا موضع، والموقوفة بلا أحد */
 export const stageOptions = (map) => (map?.stages || []).filter((s) => !s.service && !s.off).map((s) => [s.key, s.title]);
@@ -69,11 +76,12 @@ export const turnAr = (x) => (!x?.turn ? '' : x.why ? `${TURN_AR[x.turn]}: ${x.w
 // ── أين وصل: سطر الصف كله ──
 const ROW_TURN = { admin: 'عندك الآن', participant: 'بانتظار العضو', expert: 'عند الخبير', schedule: 'بانتظار الموعد', none: 'الدور غير محدد' };
 const agoAr = (n) => (n === 1 ? 'منذ يوم' : `منذ ${daysAfter(n)}`);
-/** المرحلة وما ينقصها في سطر، ثم منذ متى وعلى من الدور. ومن يسير في مرحلتين لكل منهما سطر ما ينقصها.
+/** المرحلة وما ينقصها في سطر، ثم منذ متى وعلى من الدور. المدة مكوثه في المرحلة لا مدة تأخره، فتُسمّى للمتأخر.
+ *  ومن يسير في مرحلتين لكل منهما سطر ما ينقصها.
  *  acts: للصف فعل «ذكّر»، فلا يُكتب معه أن الدور على العضو */
 export function rowOf(m, { acts = false } = {}) {
   const stage = stageAr(m);
-  if (m.state === 'out' || m.state === 'finished') return { line: stage, more: [], since: '', turns: [] };
+  if (m.state === 'out' || m.state === 'finished') return { line: stage, more: [], late: '', since: '', turns: [] };
   const needs = (m.stuck || []).filter((x) => x.needs);
   const one = (m.stuck || []).length < 2;
   const turns = [...new Set((m.stuck || []).filter((x) => x.turn && !(acts && x.turn === 'participant' && !x.why)).map((x) => `${ROW_TURN[x.turn]}${x.why ? `: ${x.why}` : ''}`))];
@@ -81,7 +89,8 @@ export function rowOf(m, { acts = false } = {}) {
   return {
     line: [stage, one && needs[0]?.needs].filter(Boolean).join('، '),
     more: one ? [] : needs.map((x) => `${x.title}: ${x.needs}`),
-    since: [m.late && STATE_AR.late, since, !turns.length && m.state === 'ontime' && since && 'في الموعد'].filter(Boolean).join('، '), turns,
+    late: m.late ? STATE_AR.late : '',
+    since: [since && (m.late ? `في مرحلته ${since}` : since), !turns.length && m.state === 'ontime' && since && 'في الموعد'].filter(Boolean).join('، '), turns,
   };
 }
 /** آخر دخول كما يُقرأ: اليوم وأمس ومنذ أيام، وما فات عليه شهر بتاريخه */

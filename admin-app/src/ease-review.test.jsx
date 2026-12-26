@@ -102,6 +102,17 @@ describe('التقييم الختامي بعد حفظ غيرك', () => {
     await click('احذف مسودتي');
     expect(cell().value).toBe('75');
   });
+  it('إفراغ قيمة محفوظة لا يزيل حقلها من تحت الكتابة', async () => {
+    other('70'); rec.adjust.notes_to_participant = 'أحسنت';
+    await show(<FinalEvalCard participantId="p1" canWrite />);
+    const note = host.querySelector('.fe-form textarea');
+    for (const el of [cell(), note]) {
+      el.focus(); await type(el, '');
+      expect(document.activeElement).toBe(el);
+      expect(host.contains(el)).toBe(true);
+    }
+    await type(note, 'أعد'); expect(note.value).toBe('أعد');
+  });
 });
 
 describe('التنبيه: الإرسال مرة واحدة', () => {

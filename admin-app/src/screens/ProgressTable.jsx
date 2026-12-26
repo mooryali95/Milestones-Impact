@@ -10,6 +10,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { date, L } from '../leaders.js';
 import { restoreProgressWritten, takeProgressWritten } from '../query-cache.js';
 import { ActionError, Empty, LoadError, Spinner, useUI } from '../ui.jsx';
+import { PickList } from '../Daily.jsx';
 import TableWrap from '../TableWrap.jsx';
 import { decodeState, encodeState } from '../filters.js';
 import { readQuery, writeQuery } from '../route.js';
@@ -198,9 +199,6 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
           {f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
       ))}
-      <select value={state.sort || ''} aria-label={T.sort} onChange={(e) => set('sort', e.target.value)}>
-        {Object.entries(T.sorts).map(([v, l]) => <option key={v} value={v === 'name' ? '' : v}>{l}</option>)}
-      </select>
       {filtered && <button type="button" className="la-link" onClick={() => setState({ cohort: state.cohort })}>{T.clear}</button>}
     </div>
   );
@@ -220,7 +218,12 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
         {res?.success && <button type="button" className="dy-txt" disabled={busy} onClick={download} data-testid="pt-export">{busy ? T.exporting : T.export}</button>}
       </div>
       {cohortsErr && <LoadError message={cohortsErr} onRetry={() => setTryCohorts((n) => n + 1)} />}
-      {!state.cohort ? !cohortsErr && <Empty title={T.pickCohort} /> : !res || res.loading ? <Spinner /> : !res.success ? <LoadError message={res.message} onRetry={() => setTryTable((n) => n + 1)} /> : <>
+      {/* الجملة في القائمة أعلاه وحدها، وهنا الدفعات نفسها أسطرًا تُضغط */}
+      {!state.cohort ? !cohortsErr && cohorts?.length > 0 && (
+        <ul className="dy dy-list prg-pick" aria-label={T.cohort} data-testid="pt-pick">
+          {cohorts.map((c) => <li key={c.id}><p className="dy-n"><button type="button" onClick={() => setState({ cohort: c.id })}>{c.name}</button></p></li>)}
+        </ul>
+      ) : !res || res.loading ? <Spinner /> : !res.success ? <LoadError message={res.message} onRetry={() => setTryTable((n) => n + 1)} /> : <>
         <div className="prg-summary" role="group" aria-label={T.summaryAria} data-testid="pt-summary">
           {summaryOf(res.counts).map((p) => (p.count == null ? (
             <div key={p.key} className="prg-stat" title={p.title} data-testid={`pt-preset-${p.key}`}><span>{T.uncounted}</span><span>{p.label}</span></div>
@@ -238,8 +241,11 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
             <div id="pt-filters-sheet" hidden={!filtersOpen}>{filterRow}</div>
           </div>
         ) : filterRow}
-        <div className="prg-bar-row">
+        <div className="prg-bar-row dy">
           <p className="la-muted small" role="status" data-testid="pt-count">{T.shown(rows.length, res.total)}</p>
+          <PickList label={T.sort} value={state.sort || ''} onChange={(v) => set('sort', v)} data-testid="pt-sort">
+            {Object.entries(T.sorts).map(([v, l]) => <option key={v} value={v === 'name' ? '' : v}>{T.sort}: {l}</option>)}
+          </PickList>
           {!phone && <div className="prg-tools">
             <div className="prg-density" role="group" aria-label={T.density.aria} data-testid="pt-density">
               {['compact', 'comfy'].map((d) => (

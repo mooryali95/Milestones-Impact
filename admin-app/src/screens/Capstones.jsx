@@ -190,7 +190,7 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
   const waitHost = !!ws && !ws.host && !phone;
   const quiet = !open && inZone && active && first ? order.find((x) => x.key === first) || null : null;
   const shown = open || quiet;
-  const reader = shown ? <ChapterReader key={shown.key} quiet={!open} zone={inZone} at={readAt?.section === shown.key ? readAt : null} doc={doc} x={shown} order={order} onGo={setReading} onClose={closeReader} follow={follow} participantId={participantId} phone={phone} scores={scores} /> : null;
+  const reader = shown ? <ChapterReader key={shown.key} quiet={!open} at={readAt?.section === shown.key ? readAt : null} doc={doc} x={shown} order={order} onGo={setReading} onClose={closeReader} follow={follow} participantId={participantId} phone={phone} scores={scores} /> : null;
   const list = (items) => (
     <ol className="cps-secs dy-list">{items.map((x) => <ChapterRow key={x.id} x={x} {...info.get(x.key)} follow={follow} on={reading === x.key} inReader={shown?.key === x.key}
       notes={notesOf === x.id} onNotes={() => setNotesOf(notesOf === x.id ? null : x.id)} onRead={() => setReading(reading === x.key ? null : x.key)} />)}</ol>
@@ -250,12 +250,12 @@ function ChapterRow({ x, b, j, st, need, follow: f, on, inReader, notes, onNotes
   );
   const fails = b.checks.length > 0 && <p className="dy-s is-late" data-testid="chapter-checks-text">{j?.check ? <button type="button" className="gap-jump" data-testid="chapter-check-jump" data-section={j.check.section} onClick={() => openDocAt(j.check)} aria-label={GAP_PANEL_AR.jumpCheck(x.title)}>{CHAPTER_BOARD_AR.checkLine}: {b.checks.join('، ')}</button> : <>{CHAPTER_BOARD_AR.checkLine}: {b.checks.join('، ')}</>}</p>;
   const notSent = draft ? <span data-testid="chapter-draft">{CHAPTER_READ_AR.draft}</span> : isSubmitted(x) ? null : CHAPTER_READ_AR.notStarted;
+  // الفحص والنقص لا يخفيان أن الفصل جديد أو تغيّر بعد القراءة
+  const news = !changedSinceRead(x) ? '' : !x.reviewed_at ? CAP_CHAPTERS_AR.unread : note ? CAP_CHAPTERS_AR.changedNote(note.who) : CAP_CHAPTERS_AR.changed;
   const say = kind === 'reply' ? <span className="dy-warn">{CHAPTER_THREAD_AR.awaiting}</span>
     : kind === 'note' && note ? <span className="dy-warn chl-note" data-testid="chapter-note">{note.who}{note.at ? `، ${dayMonth(note.at)}` : ''}: {note.text}</span>
-    : kind === 'gap' ? <span className="is-late">{notSent}{notSent && missing && '، '}{missing}</span>
-    : kind === 'check' ? null
-    : kind === 'changed' ? (note ? CAP_CHAPTERS_AR.changedNote(note.who) : CAP_CHAPTERS_AR.changed)
-    : kind === 'unread' ? CAP_CHAPTERS_AR.unread : kind === 'read' ? CAP_CHAPTERS_AR.read
+    : kind === 'gap' ? <>{news}{news && missing && '، '}<span className="is-late">{notSent}{notSent && missing && '، '}{missing}</span></>
+    : ['check', 'changed', 'unread'].includes(kind) ? news : kind === 'read' ? CAP_CHAPTERS_AR.read
     : <>{x.optional ? CAP_CHAPTERS_AR.optional : isClosingSection(x) ? CAP_CHAPTERS_AR.closing : ''}{(draft || !(x.optional || isClosingSection(x))) && <>{x.optional || isClosingSection(x) ? '، ' : ''}{notSent}</>}</>;
   const go = `stg-act${need.rank > 4 ? ' quiet' : ''}`;
   return (
@@ -329,7 +329,7 @@ function ChapterThread({ x, f, can }) {
     <ol className="xsp-thread" data-testid="chapter-thread" aria-label={`${CHAPTER_THREAD_AR.title}: ${x.title}`}>
       {x.thread.map((t, i) => (
         <li key={t.id || i} className={`xsp-thread-root ${t.status}`} data-testid="thread-root" data-status={t.status}>
-          <small className="xsp-note" data-testid="chapter-note"><b>{whoOf(t.by)}{t.at ? ` · ${date(t.at)}` : ''}:</b> {t.body}</small>
+          <small className="xsp-note" data-testid="chapter-note"><b>{whoOf(t.by)}{t.at ? `، ${date(t.at)}` : ''}:</b> {t.body}</small>
           {x.threads_ready && t.id && <span className={t.status === 'open' ? 'la-chip warn' : 'la-chip ok'} data-testid="thread-status"> {CHAPTER_THREAD_AR[t.status]}</span>}
           {t.awaiting && <span className="la-chip warn" data-testid="thread-awaiting"> {CHAPTER_THREAD_AR.awaiting}</span>}
           {can && x.threads_ready && t.id && (
@@ -338,7 +338,7 @@ function ChapterThread({ x, f, can }) {
           )}
           {t.replies?.length > 0 && (
             <ul className="xsp-thread-replies">
-              {t.replies.map((r) => <li key={r.id} data-testid="thread-reply-item" data-kind={r.by?.kind}><small><b>{whoOf(r.by)}{r.at ? ` · ${date(r.at)}` : ''}:</b> {r.body}</small></li>)}
+              {t.replies.map((r) => <li key={r.id} data-testid="thread-reply-item" data-kind={r.by?.kind}><small><b>{whoOf(r.by)}{r.at ? `، ${date(r.at)}` : ''}:</b> {r.body}</small></li>)}
             </ul>
           )}
         </li>
@@ -350,11 +350,32 @@ function ChapterThread({ x, f, can }) {
 // مقاسات الوثيقة للورق (7.5 إلى 9 نقاط)، فعلى الشاشة لا ينزل خط عن 14px (10.5 نقطة). نمط الطباعة لا يُمس
 export const screenType = (css) => String(css || '').replace(/(font(?:-size)?:[^;{}]*?)(\d+(?:\.\d+)?)pt/g, (m, a, n) => (Number(n) < 10.5 ? `${a}10.5pt` : m));
 
+// الهاتف الداكن: ورقة الفصل شفافة على الصفحة، ونصها وخطوطها من رموز الصفحة نفسها. ألوان الوثيقة ثابتة للطباعة، فتُستبدل هنا وحدها،
+// والرسوم وألوان مفاتيحها تُعكس مع حفظ صبغتها. الإطار معزول لا تصله الرموز، فتُقرأ قيمها من الصفحة. وcolor-scheme كالصفحة، وإلا رسمه المتصفح معتمًا
+const DARK_MQ = '(prefers-color-scheme: dark)';
+function usePhoneDark(phone) {
+  const [dark, setDark] = useState(() => !!globalThis.matchMedia?.(DARK_MQ)?.matches);
+  useEffect(() => {
+    const mq = globalThis.matchMedia?.(DARK_MQ);
+    const upd = () => setDark(!!mq?.matches);
+    mq?.addEventListener?.('change', upd);
+    return () => mq?.removeEventListener?.('change', upd);
+  }, []);
+  return phone && dark;
+}
+export function nightPaper(token) {
+  const v = Object.entries({ ink: '--ui-text-graphite', soft: '--brand-muted', line: '--brand-line', gold: '--brand-gold-deep' }).map(([k, t]) => `--n-${k}:${token(t)};`).join('');
+  const own = ':not(svg,svg *,.cp-heat,.cp-heat *)';
+  return `:root{${v}color-scheme:dark}body{color:var(--n-ink)}body *${own}{color:inherit!important;border-color:var(--n-line)!important}`
+    + `body :is(small,th,figcaption,.cp-f>b,.cp-ref,.cp-why,.cp-legend,.mi-legend)${own}{color:var(--n-soft)!important}body :is(a,.cp-rev,.tag)${own}{color:var(--n-gold)!important}`
+    + 'svg,.cp-heat,:is(.cp-legend,.mi-legend) i{filter:invert(.87) hue-rotate(180deg) brightness(1.15)}';
+}
+
 // قارئ الفصل (المرحلة 4): إجابات الفصل بعارض ملف العمل الكامل نفسه (chapterHtml في brand/capstone.js) داخل إطار معزول
 // بلا نصوص برمجية، فلا يتسرب نمط الوثيقة إلى اللوحة. السابق والتالي بترتيب الوثيقة، و«التالي غير المقروء» يلتف،
 // ومفاتيح الطابور نفسها (navKey) والقارئ مفتوح يُسكت طابور المبادرات (data-qbusy). على الهاتف لوح بعرض الشاشة
-// quiet: عرض أول فصل لم يُقرأ في العمود الرملي قبل أن يُختار فصل، فلا تركيز ولا مفاتيح ولا تنقل. نص الوثيقة داكن دائمًا، فخارج العمود الرملي (zone) يأخذ ورقة بيضاء في الوضع الداكن وحده
-function ChapterReader({ doc, x, order, onGo, onClose, follow, participantId, phone, scores = null, at = null, quiet = false, zone = false }) {
+// quiet: عرض أول فصل لم يُقرأ في العمود الرملي قبل أن يُختار فصل، فلا تركيز ولا مفاتيح ولا تنقل.
+function ChapterReader({ doc, x, order, onGo, onClose, follow, participantId, phone, scores = null, at = null, quiet = false }) {
   const head = useRef(null);
   const frame = useRef(null);
   const [html, setHtml] = useState(null);
@@ -398,7 +419,8 @@ function ChapterReader({ doc, x, order, onGo, onClose, follow, participantId, ph
   // المسودة تُعرض للقراءة وحدها بشريط ظاهر (المرحلة ب): الإدارة ترى ما كتبه المشارك ولو لم يُرسله. ما لم يبدأ وحده فارغ
   const draft = chapterPhase(x) === 'draft';
   const empty = !x.status;
-  const src = html?.body ? `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="/fonts/fonts.css">${html.style}<style>html,body{max-width:100%}body{margin:0;padding:.25rem 0;background:transparent;overflow-x:auto;font-family:"Noto Kufi Arabic","Noto Sans",system-ui,sans-serif;font-size:10.5pt;line-height:1.7}small{font-size:10.5pt}table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse}th,td{text-align:start;vertical-align:top;padding:.35rem 0;padding-inline-end:.8rem;border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent)}${zone ? '' : '@media(prefers-color-scheme:dark){body{background:white;padding:.75rem}}'}</style></head><body>${html.body}</body></html>` : '';
+  const night = usePhoneDark(phone);
+  const src = html?.body ? `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="/fonts/fonts.css">${html.style}<style>:root body *{font-family:inherit}html,body{max-width:100%}body{margin:0;padding:.25rem 0;background:transparent;overflow-x:auto;font-family:"Noto Kufi Arabic","Noto Sans",system-ui,sans-serif;font-size:10.5pt;line-height:1.7}small{font-size:10.5pt}table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse}th,td{text-align:start;vertical-align:top;padding:.35rem 0;padding-inline-end:.8rem;border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent)}${night ? nightPaper((t) => getComputedStyle(head.current || document.body).getPropertyValue(t).trim()) : ''}</style></head><body>${html.body}</body></html>` : '';
   return (
     <section id={quiet ? undefined : 'xsp-reader'} className={`xsp-reader${phone ? ' phone' : ''}`} data-testid={quiet ? 'chapter-preview' : 'chapter-reader'} data-reading={x.key} data-qbusy={quiet ? undefined : ''} aria-labelledby="xsp-reader-h">
       <div className="xsp-reader-head">
@@ -434,13 +456,13 @@ function ChapterReader({ doc, x, order, onGo, onClose, follow, participantId, ph
   );
 }
 
-// شريط المسودة (المرحلة ب): «مسودة لم تُرسل · آخر تعديل منذ …» لما في اليوم، وإلا لحظته بتوقيت المشاهد (Moment)
+// شريط المسودة (المرحلة ب): «مسودة لم تُرسل، آخر تعديل منذ …» لما في اليوم، وإلا لحظته بتوقيت المشاهد (Moment)
 function DraftBanner({ at }) {
   const ago = at ? agoAr(at) : null;
   return (
     <div className="xsp-draft" role="note" data-testid="reader-draft">
       <b>{CHAPTER_READ_AR.draft}</b>
-      {at && <> · {CHAPTER_READ_AR.draftEdited} {ago || <Moment at={at} />}</>}
+      {at && <>، {CHAPTER_READ_AR.draftEdited} {ago || <Moment at={at} />}</>}
       <small className="la-muted">{CHAPTER_READ_AR.draftReadOnly}</small>
     </div>
   );

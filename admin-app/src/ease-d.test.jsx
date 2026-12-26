@@ -107,7 +107,7 @@ describe('«المشاركون» في ملف الدفعة', () => {
   it('فوق الخمسين: كل فعل يقول إنه لأول 50، والحد مكتوب في الشريط', async () => {
     await open({ ...journey(), roster: Array.from({ length: 60 }, (_, i) => M(`عضو ${i + 1}`)) });
     await press(host.querySelector('input[aria-label="تحديد الكل"]'));
-    expect(dock().textContent).toContain('60 محددون 50 في كل مرة');
+    expect(dock().textContent).toContain('60 محددًا 50 في كل مرة');
     expect(dock().querySelector('.stg-go').textContent).toBe('ذكّر أول 50');
     for (const t of ['سجّل حضور أول 50 في جلسة', 'جلسة مع مستشار لأول 50']) expect(button(t, dock()), t).toBeTruthy();
     await press(dock().querySelector('.stg-go'));

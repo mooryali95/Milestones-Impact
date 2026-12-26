@@ -1,5 +1,5 @@
 /* بنك كاتون: المواضيع أسطرًا بحالها، وفعلها نص، و«موضوع جديد» الذهبي الواحد. الأسطر والرموز من daily.css */
-.kt { --s-tap: 44px; --s2: 8px; --k-point: 34px; --k-q: 132px; font-size: var(--fs-md); color: var(--brand-ink-text); }
+.kt { --s-tap: 44px; --s2: 8px; --k-point: 34px; --k-q: 132px; --k-gap: 72px; font-size: var(--fs-md); color: var(--brand-ink-text); }
 .kt p { margin: 0; }
 .kt-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--y4) var(--y8); }
 .kt-top > div { max-width: 720px; color: var(--brand-muted); }
@@ -24,7 +24,7 @@
 /* النقاط: ثلاث درجات ثقة، ولكل منها ما يُكسب وما يُخسر */
 .kt .dy-h small { color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
 .kt .dy-h .stg-act { margin-inline-start: auto; }
-.kt-points { display: flex; flex-wrap: wrap; gap: var(--y4) 72px; margin: var(--y2) 0 var(--y4); }
+.kt-points { display: flex; flex-wrap: wrap; gap: var(--y4) var(--k-gap); margin: var(--y2) 0 var(--y4); }
 .kt-points dt { color: var(--brand-muted); }
 .kt-points div { display: grid; grid-template-columns: auto auto; gap: 0 var(--y5); }
 .kt-points dt { grid-column: 1 / -1; }

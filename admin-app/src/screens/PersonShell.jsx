@@ -65,12 +65,12 @@ export function primaryAction(r, canWrite) {
   if (!canWrite) return null;
   const b = tabBadges(r);
   if (b.measure) return { tab: 'measure', label: 'اعتمد مستواه', focus: 'lc-title' };
-  // الوثيقة وتحديثها قرارهما في صفحة المبادرة نفسها، فيفتحها الزر لا تبويبها هنا
+  // الوثيقة وتحديثها وطلب تعديل البطاقة قرارها في صفحة المبادرة نفسها، فيفتحها الزر لا تبويبها هنا
   const need = (k) => (r?.needs || []).some((n) => n.key === k);
   const doc = `#/leaders/capstones/${encodeURIComponent(r.participant?.id)}`;
   if (r?.capstone?.status === 'submitted') return { tab: null, label: 'راجع وثيقة المبادرة', href: doc };
   if (need('core_update')) return { tab: null, label: 'راجع تحديث الوثيقة', href: doc };
-  if (need('card_reopen')) return { tab: 'initiative', label: 'راجع طلب تعديل البطاقة' };
+  if (need('card_reopen')) return { tab: null, label: 'راجع طلب تعديل البطاقة', href: doc };
   const at = (r?.journey || []).find((s) => (s.items || []).some((it) => it.status === 'submitted'));
   if (at) return { tab: 'journey', label: `راجع ${at.items.find((it) => it.status === 'submitted').title_ar || 'ما سلّمه'}`, stage: at.key };
   const waiting = (r?.models || []).filter((x) => x.status === 'submitted');

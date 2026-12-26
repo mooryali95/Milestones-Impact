@@ -4,7 +4,7 @@
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 28px; --s7: 34px; --s8: 48px; --s9: 64px; --s-tap: 44px;
   --s-pad: 60px; --s-max: 1204px; --s-side: 348px;
   --f-line: 36px; --f-num: 86px; --f-unit: 22px; --f-lead: 27px; --f-row: 44px; --f-name: 17px;
-  --s-hair: color-mix(in srgb, var(--brand-graphite) 9%, transparent); --s-rule: color-mix(in srgb, var(--brand-graphite) 15%, transparent);
+  --s-hair: color-mix(in srgb, var(--ui-text-graphite) 9%, transparent); --s-rule: color-mix(in srgb, var(--ui-text-graphite) 15%, transparent);
   --pm12: -12px; --pm1: -1px; --p2: 2px; --p7: 7px; --p9: 9px; --p10: 10px; --p14: 14px; --p22: 22px; --p24: 24px; --p26: 26px; --p30: 30px; --p32: 32px; --p36: 36px; --p40: 40px;
 }
 /* الصفحة كلها بعرض الشاشة بعد القائمة، وh1 مسموع وحده */

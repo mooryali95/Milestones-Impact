@@ -50,6 +50,15 @@ describe('جدول المشاركين: اعرض المزيد', () => {
     expect(boxes.length).toBe(ROWS_STEP * 2);
     expect(boxes.every((b) => b.checked)).toBe(true);
   });
+  it('تحديد بعض الصفوف يُرى في مربع «تحديد الكل»، ومربع الصف داخل موضع لمس باسمه', async () => {
+    count = 3;
+    await mount();
+    const box = host.querySelector('tr[data-pid] td.col-pick .dy-pick input');
+    expect(box.getAttribute('aria-label')).toBe('تحديد مشارك 0');
+    await act(async () => { box.parentElement.click(); });
+    const head = host.querySelector('th.col-pick input');
+    expect([box.checked, head.checked, head.indeterminate]).toEqual([true, false, true]);
+  });
   it('دفعة بحجم اليوم: كل الصفوف مرسومة ولا زر', async () => {
     count = 60;
     await mount();

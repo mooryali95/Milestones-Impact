@@ -32,7 +32,7 @@ import BulkApprove from './BulkApprove.jsx';
 import { openFromList, queueLabel } from '../review-queue.js';
 import { membersAr } from '../cohort-journey.js';
 import {
-  consultAr, heldSessions, ROSTER_KEYS, ROSTER_PRESETS, ROSTER_SORTS, rosterExportCols, rosterOrder, rosterSorts, rosterSpec, rowOf, seenAr, wentAr,
+  closedAr, consultAr, heldSessions, presetsShown, ROSTER_KEYS, ROSTER_PRESETS, ROSTER_SORTS, rosterExportCols, rosterOrder, rosterSorts, rosterSpec, rowOf, seenAr, wentAr,
 } from '../cohort-roster.js';
 import CohortSince from './CohortSince.jsx';
 import '../cohort-journey.css';
@@ -177,6 +177,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
     );
   }
 
+  const closed = closedAr(all);
   const dated = map?.cohort?.starts_on && !map?.cohort?.is_default;
   const over = picked.size > BULK_MAX;
   const remind = { key: 'remind', label: over ? `ذكّر أول ${BULK_MAX}` : 'ذكّر', onClick: () => setNudging({ ids: pickedIds.slice(0, BULK_MAX) }),
@@ -185,7 +186,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
   return (
     <div className="cr dy" data-testid="cohort-roster">
       <CohortSince cohortId={c.id} rows={all} map={map} at={r.at} visit={r.visit} picked={only?.key || ''} onPick={pickLine} onRead={onRead} />
-      <FilterBar calm scope={`cohort-roster-${c.id}`} state={f} set={setF} clear={clearF} replace={replaceF} fields={spec.fields} presets={ROSTER_PRESETS} counts={counts}
+      <FilterBar calm scope={`cohort-roster-${c.id}`} state={f} set={setF} clear={clearF} replace={replaceF} fields={spec.fields} presets={presetsShown(counts, f.view)} counts={counts}
         shown={shown.length} total={all.length} noun="عضو" placeholder={wide ? 'ابحث بالاسم أو البريد أو الجوال' : 'ابحث بالاسم'} sorts={ROSTER_SORTS}
         actions={<FileMenu>
           <ExportButton scope="cohort-roster" meta={{ kind: 'CRS', title: `متابعة ${c.name}`, sheet: 'المتابعة', file: 'CohortFollowUp' }} columns={exportCols} contact={canWrite}
@@ -229,7 +230,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
                 <td className="cr-c-where" data-label="أين وصل">
                   {row.line && <p className="dy-w">{row.line}</p>}
                   {row.more.map((t) => <p key={t} className="dy-s">{t}</p>)}
-                  {(row.since || row.turns.length > 0) && <p className="dy-s">{row.since && <span className={m.late ? 'is-late' : undefined}>{row.since}</span>}{row.since && row.turns.length > 0 && '، '}{joinAr(row.turns)}</p>}
+                  {(row.late || row.since || row.turns.length > 0) && <p className="dy-s">{row.late && <span className="is-late">{row.late}</span>}{row.late && (row.since || row.turns.length > 0) && '، '}{joinAr([row.since, ...row.turns])}</p>}
                   {m.tracks?.length > 0 && <p className="dy-s">مسار مستمر: {joinAr(m.tracks)}</p>}
                   {m.onboarding && <p className="dy-s">{m.onboarding.label}: {m.onboarding.remaining}</p>}
                   {m.state === 'out' && m.stage == null && STATUS[m.status] && <p className="dy-s">خارج البرنامج</p>}
@@ -246,7 +247,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
           })}
         </tbody>
       </table></div>
-      <p className="cr-note"><span>{dated ? 'المتأخر من تجاوز نهاية مرحلته بأكثر من ثلاثة أيام.' : 'المتأخر من تجاوز مدة مرحلته بأكثر من ثلاثة أيام.'}</span>
+      <p className="cr-note"><span>{dated ? 'المتأخر من تجاوز نهاية مرحلته بأكثر من ثلاثة أيام.' : 'المتأخر من تجاوز مدة مرحلته بأكثر من ثلاثة أيام.'}</span>{closed && <span data-testid="cr-closed">{closed}</span>}
         {onJourney && <button type="button" className="stg-act quiet" onClick={onJourney}>خريطة الرحلة</button>}<a className="stg-act quiet" href={href || people}>قائمة المشاركين لهذه الدفعة</a></p>
       {canWrite && picked.size > 0 && (
         <SelDock n={picked.size} testid="cr-bulk" onClear={wide ? clearPicked : null} note={over ? `${BULK_MAX} في كل مرة` : undefined}

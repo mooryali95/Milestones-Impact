@@ -411,7 +411,7 @@ fieldset.cj-dates { margin: 0; min-inline-size: 0; }
   .cr-meta { display: block; }
   .cr .flt-calm .flt-head { gap: 0 var(--y4); }
   .cr .flt-calm .flt-head .flt-more { gap: var(--y2); }
-  .dash-body.calm .cr .flt-presets { gap: 0 var(--y5); }
+  .dash-body.calm .cr .flt-presets { flex-wrap: wrap; gap: 0 var(--y5); }
 }
 
 /* ورشة من الخط (المرحلة 4): مدرب اليوم في صفه، والمرحلة بلا نشاط حضور بزر باهت وجملته، ونافذة ما يمكن فعله */

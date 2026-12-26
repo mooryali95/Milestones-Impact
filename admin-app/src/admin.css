@@ -1113,17 +1113,21 @@ a { text-decoration: none; color: inherit; }
   .mi-logo-img { height: 40px; width: auto; display: block; }
 
 /* ── نافذة التأكيد والإدخال (مطابقة لـ admin/assets/dialog.js) ── */
-.mid-ov{position:fixed;inset:0;background:rgba(var(--rgb-061e2c), .55);backdrop-filter:blur(4px);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
+.mid-ov{position:fixed;inset:0;background:rgba(var(--rgb-061e2c), .62);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
 /* النافذة نفسها تأخذ التركيز عند فتحها ليُقرأ عنوانها (ui.jsx)؛ حلقة التركيز لعناصرها لا لإطارها */
 [aria-modal="true"][tabindex="-1"]:focus{outline:none}
-.mid-box{background:var(--off-white,var(--brand-white));color:var(--ink,var(--ui-text-navy));border-radius:14px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(var(--rgb-000000), .25);padding:22px}
-.mid-msg{line-height:1.8;font-size:.95rem;margin:0 0 16px;white-space:pre-line}
-.mid-in{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line,var(--ui-border-cool));border-radius:9px;font:inherit;margin-bottom:16px}
+/* ورقة واحدة كنوافذ العمل اليومي (daily.css): بلا إطار ولا ظل، والفعل ذهبي والإلغاء نص، وعلى الهاتف من أسفل الشاشة */
+.mid-box{background:var(--brand-cream-faint);color:var(--brand-ink-text);border-radius:0;max-width:480px;width:100%;box-sizing:border-box;max-height:calc(100dvh - 32px);overflow-y:auto;padding:30px 34px 26px}
+.mid-msg{line-height:1.8;font-size:1.0625rem;margin:0 0 18px;white-space:pre-line;color:var(--ui-text-graphite)}
+.mid-in{width:100%;box-sizing:border-box;min-height:44px;padding:8px 0;border:0;border-bottom:1px solid var(--brand-line-strong);border-radius:0;background:none;color:inherit;font:inherit;margin-bottom:18px}
 .mid-need{margin:-8px 0 16px;color:var(--st-bad);font-size:.875rem;line-height:1.7}
-.mid-act{display:flex;gap:8px}
-.mid-btn{padding:9px 18px;border-radius:9px;border:1px solid var(--line,var(--ui-border-cool));background:transparent;font:inherit;cursor:pointer;color:inherit}
-.mid-btn.ok{background:var(--petrol-fill,var(--st-info-fill));color:var(--ui-on-fill);border-color:transparent}
-.mid-btn.danger{background:var(--st-bad-fill);color:var(--ui-on-fill);border-color:transparent}
+.mid-act{display:flex;flex-wrap:wrap;align-items:center;gap:4px 26px;margin-top:22px}
+.mid-btn{min-height:44px;padding:0;border:0;border-radius:0;background:none;font:inherit;cursor:pointer;color:var(--brand-muted)}
+.mid-btn:not(.ok, .danger):hover:not(:disabled){text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
+.mid-btn:is(.ok, .danger){min-height:48px;padding:0 28px;font-weight:600}
+.mid-btn.ok{background:var(--brand-copper);color:var(--brand-night)}
+.mid-btn.danger{background:var(--st-bad-fill);color:var(--ui-on-fill)}
+@media (max-width:640px){.mid-ov:has(> .mid-box){padding:0;align-items:flex-end}.mid-box{max-width:none;max-height:92dvh;padding:26px 22px calc(18px + env(safe-area-inset-bottom))}}
 :focus-visible{outline:2px solid var(--gold,var(--brand-copper));outline-offset:2px}
 
 /* ── تطبيق القادة في اللوحة الجديدة ── */
@@ -1457,7 +1461,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .la-tabs button.on .ft-hidden-dot { border-color: currentColor; }
 .ft-hidden-badge { display: inline-block; margin-inline-start: 6px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--st-warn-text); color: var(--st-warn-text); font-size: 10.5px; line-height: 1.6; font-weight: 600; white-space: nowrap; vertical-align: middle; }
 .la-tabs button.on .ft-hidden-badge { border-color: currentColor; color: inherit; }
-.ft-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--st-warn); background: color-mix(in srgb, var(--st-warn-fill) 10%, transparent); font-size: .86rem; }
+.ft-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--st-warn); background: color-mix(in srgb, var(--st-warn-fill) 10%, transparent); font-size: var(--fs-sm); }
 
 /* التحقق الإضافي (StepUp.jsx): نافذة مفتاح المساعد و«فعّل الكتابة»، في الحزمة الأولى لأن الشريط في الإطار */
 .ag-stepup h3 { margin: 0 0 6px; }

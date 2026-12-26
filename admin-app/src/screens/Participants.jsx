@@ -40,7 +40,7 @@ import { STATUS_REASON_MIN, statusNeedsReason } from '../../../supabase/function
 
 // حد الإجراء الجماعي وإجراءا الحالة والدفعة من BulkPeople.jsx: يستدعيهما تبويب «المتابعة» في ملف الدفعة أيضًا
 import { BULK_MAX, EnrollDialog, StatusDialog, useBulkCohorts } from '../BulkPeople.jsx';
-import { Dlg, SelDock } from '../Daily.jsx';
+import { Dlg, PickBox, SelDock } from '../Daily.jsx';
 import { AccountEmails, FileExtras, FullTimeline, InitiativePanel, Observations, PreviousInitiatives } from './PersonFile.jsx';
 import { isChapter, keepTab, keptTab, MENU_TEXT, MoreMenu, primaryAction, seenAt, startTab, tabBadges, tabOf, urlTab } from './PersonShell.jsx';
 import AssessmentAnswers from './AssessmentAnswers.jsx';
@@ -442,7 +442,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
       {bulkApprove && <BulkApprove ids={bulkApprove} onPerson={onOpen} onClose={(changed) => { setBulkApprove(null); if (changed) { setPicked(new Set()); load(serverQ); } }} />}
       <div className="table-wrap"><table className={`data-table t24 pt-table${canWrite ? ' has-pick' : ''}${compact ? ' pt-compact' : ''} ${colsClass(cols)}`}>
         <thead><tr>
-          {canWrite && <th className="col-pick"><input type="checkbox" aria-label="تحديد الكل" checked={allOn} onChange={toggleAll} /></th>}
+          {canWrite && <th className="col-pick"><PickBox aria-label="تحديد الكل" checked={allOn} some={shown.some((p) => picked.has(p.id))} onChange={toggleAll} /></th>}
           <SortTh k="name" state={f} set={setF} className="col-name">الاسم</SortTh><SortTh k="step" state={f} set={setF} className="col-line">الرحلة</SortTh><SortTh k="status" state={f} set={setF} className="col-now">الآن</SortTh>
           {showWaiting ? <SortTh k="waiting" state={f} set={setF} className="col-act">المطلوب</SortTh> : <th className="col-act"><span className="sr-only">الإجراء</span></th>}
           <SortTh k="track" state={f} set={setF} className="col-track">المسار</SortTh><th className="col-email">البريد</th>{DIMS.map((d) => <th key={d} className="col-levels">{DIM[d]}</th>)}<SortTh k="joined" state={f} set={setF} className="col-joined">التسجيل</SortTh>
@@ -466,7 +466,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
                     p.retake && ['', 'طُلبت الإعادة', `طُلبت الإعادة ${date(p.retake.requested_at)}، ولم يسلّم قياسًا جديدًا بعد`]].filter(Boolean);
                   return (
                     <tr key={p.id} data-pid={p.id} data-i={i} tabIndex={i === roveAt ? 0 : -1} style={{ cursor: 'pointer' }} onClick={() => open(p.id)} onFocus={(e) => { if (e.target === e.currentTarget) setRove(i); }} onKeyDown={(e) => rowKey(e, i, p.id)}>
-                      {canWrite && <td className="col-pick" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`تحديد ${p.full_name}`} checked={picked.has(p.id)} onChange={() => toggle(p.id)} /></td>}
+                      {canWrite && <td className="col-pick" onClick={(e) => e.stopPropagation()}><PickBox aria-label={`تحديد ${p.full_name}`} checked={picked.has(p.id)} onChange={() => toggle(p.id)} /></td>}
                       <td className="col-name"><b title={compact ? p.email : undefined}>{/* رابط حقيقي: يُفتح في تبويب جديد ويُنسخ، والنقر العادي للصف كله */}
                         <a href={formatRoute({ ctx: 'leaders', tab: 'participants', id: p.id })} tabIndex={-1} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) e.stopPropagation(); else e.preventDefault(); }}>{p.full_name}</a></b>{p.is_test && <> <span className="la-chip" title="حساب اختبار داخلي: خارج الإحصاءات">اختبار</span></>}{p.merged_into && <> <span className="la-chip" data-testid="merged-badge" title="مدموج في حساب آخر للشخص نفسه: خارج أرقام الجهة وتصديرها">مدموج</span></>}{isMaybeDup(p) && <> <button type="button" className="la-chip warn" data-testid="dup-badge" title="اسم مطابق في الجهة والدفعة نفسيهما: قارن" onClick={(e) => { e.stopPropagation(); compareOf(p); }}>قد يكون مكررًا، قارن</button></>}
                         {' '}<small className="pl-org" title={p.job_title || undefined}>{og ? og.name : p.organization_name || 'بلا جهة'}</small>
@@ -757,9 +757,9 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const needs = canWrite ? r.needs || [] : [];
   const asks = needs.length > 1 || (needs.length && (!primary || primary.quiet)) ? needs : [];
   const openAsk = (n) => {
-    if (['capstone', 'core_update'].includes(n.key)) { window.location.hash = `#/leaders/capstones/${encodeURIComponent(p.id)}`; return; }
+    if (['capstone', 'core_update', 'card_reopen'].includes(n.key)) { window.location.hash = `#/leaders/capstones/${encodeURIComponent(p.id)}`; return; }
     if (n.key.startsWith('final')) { show('measure', 'pf-final'); return; }
-    show({ card: 'initiative', card_reopen: 'initiative', submissions: tabBadges(r).learning ? 'learning' : 'initiative', peer: 'sessions', rate: 'sessions' }[n.key] || 'journey');
+    show({ card: 'initiative', submissions: tabBadges(r).learning ? 'learning' : 'initiative', peer: 'sessions', rate: 'sessions' }[n.key] || 'journey');
   };
   const panel = (k, body) => tab === k && <div id={`pf-panel-${k}`} role="tabpanel" aria-labelledby={`pf-tab-${k}`} className="pf-panel">{body}</div>;
   const menu = canWrite && <MoreMenu text="إجراءات أخرى" items={[

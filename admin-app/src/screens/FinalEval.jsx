@@ -17,10 +17,11 @@ const DEC_CHIP = { pass: 'ok', pass_notes: 'ok', extend: 'warn', fail: 'bad' };
 const FINAL_NONE_AR = 'لا تقييم';
 const NO_ADJUST = Object.freeze({ components: {} });
 const FINAL_LEAD = { 'admin.final-eval-save': 'لم يُحفظ', 'admin.final-eval-vote': 'لم يُسجَّل القرار', 'admin.final-eval-reopen': 'لم يُفتح' };
-// سطر يُقرأ أولًا، و«عدّل» يفتح حقوله تحته. ما عُدّل أو لزم تعديله (must) يبقى مفتوحًا، فلا يختفي ما كُتب. الفتح يصل بالتركيز إلى حقله
+// سطر يُقرأ أولًا، و«عدّل» يفتح حقوله تحته. ما عُدّل أو لزم تعديله (must) يفتح ويبقى مفتوحًا ولو أُفرغ، فلا يختفي الحقل أثناء الكتابة. الفتح يصل بالتركيز إلى حقله
 function EditRow({ name, sub, value, note, extra, must = false, locked, edit = 'عدّل', of, children }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
+  useEffect(() => { if (must) setOpen(true); }, [must]);
   const show = !locked && (open || must);
   return (
     <li className="fe-row">
