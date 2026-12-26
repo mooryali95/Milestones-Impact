@@ -196,7 +196,7 @@ export function VersionChanges({ changes, onJump = null, hidden = [], title = '�
 
 // طلب تحديث الجوهر بعد الاعتماد للمستشار المسند (المرحلة 4): سببه، والمعتمد مقابل المقترح فصلًا بفصل، والقرار.
 // القبول يصدر بصمة جديدة ولا يغيّر الدرجة ولا الشهادة، والإبقاء يترك المعتمدة كما هي
-export function CoreUpdateReview({ pid }) {
+export function CoreUpdateReview({ pid, onDone }) {
   const [u, setU] = useState(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState('');
@@ -209,9 +209,11 @@ export function CoreUpdateReview({ pid }) {
     setBusy('');
     if (!r.success) return setMsg(r.message);
     setU(null); setMsg(decision === 'accept' ? 'اعتُمد التحديث، وصار للوثيقة بصمة جديدة.' : 'بقيت الوثيقة المعتمدة كما هي، وعادت فصولها عند المشارك إلى نصها المعتمد.');
+    // الملف يُعاد، فيخرج البند من «المطلوب منك الآن»، وتبقى رسالة القرار هنا
+    onDone?.();
   };
   return (
-    <section className="card stack" aria-label="طلب تحديث الوثيقة المعتمدة" data-testid="core-update-review">
+    <section className="card stack" aria-label="طلب تحديث الوثيقة المعتمدة" data-need-at="update" data-testid="core-update-review">
       <b>طلب تحديث الوثيقة المعتمدة</b>
       <p className="small">{u.reason}</p>
       <p className="small muted">تبقى المعتمدة المنشورة حتى تقرر. القبول لا يغيّر الدرجة ولا الشهادة، والإبقاء يعيد فصول المشارك إلى نصها المعتمد.</p>

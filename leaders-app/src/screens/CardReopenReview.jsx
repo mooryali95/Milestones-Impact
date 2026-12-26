@@ -26,7 +26,7 @@ export default function CardReopenReview({ pid, onDone }) {
     onDone?.();
   };
   return (
-    <section className="card stack" aria-label={CARD_REOPEN_AR.overview} data-testid="card-reopen-review">
+    <section className="card stack" aria-label={CARD_REOPEN_AR.overview} data-need-at="reopen" data-testid="card-reopen-review">
       <b>{CARD_REOPEN_AR.overview}</b>
       <p className="small muted">منذ {dateAr(req.created_at)}</p>
       <p className="small">{req.reason}</p>

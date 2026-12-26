@@ -6,7 +6,7 @@
 // المصدر الواحد: xp.participant يبني من ملف الإدارة نفسه ويقصّه. مستشار الدفعة يعتمد الختامي ويقيّم
 // المعالم ويؤكّد إجابات الأقران؛ المسند إليه بطلب خدمة يقرأ فقط.
 import { Evolution, TrackHistory } from './Journey.jsx';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EFFORT_AR } from '../../../supabase/functions/leaders-api/answer-review.js';
 import { OBS_KIND_AR, OBS_SOURCE_AR } from '../../../supabase/functions/leaders-api/observations.js';
 import { xpCall } from '../api.js';
@@ -153,7 +153,7 @@ export function FileModels({ pid, models }) {
       const r = got[m.id], isOpen = open === m.id;
       return (
         <li key={m.id}>
-          <button type="button" className="xf-model-head" aria-expanded={isOpen} aria-controls={`xf-model-${m.id}`} onClick={() => toggle(m)}>
+          <button type="button" className="xf-model-head" data-waiting={m.status === 'submitted' ? (m.gate ? 'card' : 'submissions') : undefined} aria-expanded={isOpen} aria-controls={`xf-model-${m.id}`} onClick={() => toggle(m)}>
             <span className="grow">{m.title}</span><small className="muted">{m.status_ar}{m.rating ? ` (${rubricLevelAr(m.rating)})` : ''}{m.submitted_at ? ` · ${day(m.submitted_at)}` : ''}</small><span aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
           </button>
           {isOpen && (
@@ -239,7 +239,7 @@ function FinalEval({ pid, f, advisor, reload }) {
   useEffect(() => { setAdj(f?.record?.adjust || { components: {} }); }, [f?.record?.updated_at, f?.record?.status]);
   if (!f?.live) return null;
   const live = f.live, rec = f.record, status = rec?.status || 'draft';
-  if (!advisor) return <section className="card stack" aria-label="التقييم الختامي"><h3>التقييم الختامي</h3><p className="muted small">{FINAL_STATUS_AR[status]}{live.score != null ? ` · ${live.score}٪` : ''}{live.decision ? ` · ${FINAL_DECISION_AR[live.decision]}` : ''}{live.partial ? ` · ${METRIC_TIP_AR.partial}${live.partial_note ? ` (${live.partial_note})` : ''}` : ''}. الاعتماد للقائد أو نائبه المعتمد.</p></section>;
+  if (!advisor) return <section className="card stack" aria-label="التقييم الختامي" data-need-at="final"><h3>التقييم الختامي</h3><p className="muted small">{FINAL_STATUS_AR[status]}{live.score != null ? ` · ${live.score}٪` : ''}{live.decision ? ` · ${FINAL_DECISION_AR[live.decision]}` : ''}{live.partial ? ` · ${METRIC_TIP_AR.partial}${live.partial_note ? ` (${live.partial_note})` : ''}` : ''}. الاعتماد للقائد أو نائبه المعتمد.</p></section>;
   const locked = status === 'approved' || status === 'pending';
   const setComp = (k, field, val) => setAdj({ ...adj, components: { ...adj.components, [k]: { ...(adj.components?.[k] || {}), [field]: val } } });
   const clearComp = (k) => { const c = { ...adj.components }; delete c[k]; setAdj({ ...adj, components: c }); };
@@ -257,7 +257,7 @@ function FinalEval({ pid, f, advisor, reload }) {
   const notesRequired = NOTES_REQUIRED.includes(effective);
   const rangeBad = live.components.some((c) => scoreRangeError(adj.components?.[c.key]?.value, c.label));
   return (
-    <section className="card stack" aria-label="التقييم الختامي">
+    <section className="card stack" aria-label="التقييم الختامي" data-need-at="final">
       <div className="row between">
         <h3>التقييم الختامي <small className="muted">· {f.program?.name}</small></h3>
         <span className="row"><span className={`chip ${status === 'approved' ? 'ok' : status === 'pending' ? 'warn' : status === 'returned' ? 'bad' : ''}`}>{FINAL_STATUS_AR[status]}</span>
@@ -332,7 +332,7 @@ function PeerPending({ peer, advisor, reload }) {
   };
   if (!peer?.requests?.length) return null;
   return (
-    <section className="card stack" aria-label="طلبات التوجيه">
+    <section className="card stack" aria-label="طلبات التوجيه" data-need-at="peer">
       <h3>طلبات توجيهه <small className="muted">· {peer.requests.length}</small>{peer.pending_answers.length > 0 && <span className="chip warn"> {peerPendingAr(peer.pending_answers.length)}</span>}</h3>
       <Notice note={result} onClose={() => say(null)} reveal />
       <ul className="xf-peer">{peer.requests.map((r) => (
@@ -433,13 +433,41 @@ function JourneyShape({ shape }) {
 
 // onChanged: يُبلغ اللوحة بكل كتابة هنا (اعتماد معلم، تقييم ختامي، مراجعة)، والعودة (onBack) تعيد تحميلها أيضًا
 // onLost: قرار وثيقة أُرسل بعد مغادرة الملف ولم يُحفظ، تقوله اللوحة باسم صاحبه
-export default function ExpertFile({ id, onBack, onChanged, onProof = null, backLabel = `→ ${XP_VIEW_AR.tab.people}`, onLost = null }) {
+// أين يُنجز كل بند من «المطلوب منك الآن» في الملف (data-need-at). بند لا موضع له هنا يبقى نصًا، فلا رابط ميت
+const NEED_AT = { capstone: 'capstone', core_update: 'update', card_reopen: 'reopen', card: 'models', submissions: 'models', rubric: 'milestones', final: 'final', final_returned: 'final', peer: 'peer' };
+
+export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCard = null, backLabel = `→ ${XP_VIEW_AR.tab.people}`, onLost = null }) {
   const [d, setD] = useState(null);
   const [msNote, sayMs] = useNotice();
   const [rub, setRub] = useState(null);
   const [capOpen, setCapOpen] = useState(false);
   const [docMsg, setDocMsg] = useState('');
   const [answers, setAnswers] = useState(false);
+  const root = useRef(null);
+  const [jump, setJump] = useState(null);
+  // بعد الرسم: ما فتحه الضغط (نموذج القرار أو المعيار) صار في الصفحة، فيُمرَّر إليه ويأخذ أول فعل فيه التركيز
+  useEffect(() => {
+    if (!jump) return;
+    const go = () => {
+      const box = root.current?.querySelector(`[data-need-at="${jump.at}"]`);
+      if (!box) return false;
+      const el = (jump.sel && box.querySelector(jump.sel)) || box;
+      const head = el.matches('.xf-model-head');
+      if (head && el.getAttribute('aria-expanded') === 'false') el.click();
+      // المعيار نموذج أطول من الشاشة: يُمرَّر إلى رأس مَعلمه، فلا يقع اسمه وأول حقوله تحت الشريط العلوي
+      (el.closest('.ms-list > li') || el).scrollIntoView?.({ block: head ? 'center' : 'start' });
+      const to = head ? el : el.querySelector('button:not(:disabled), select, textarea, input, summary');
+      to?.focus?.({ preventScroll: true });
+      return true;
+    };
+    if (go() || !root.current) return undefined;
+    // قسم يقرأ حاله بطلب مستقل (تحديث الوثيقة، تعديل البطاقة) قد لا يكون رُسم بعد: يُنتظر لحظات ثم يُترك
+    const seen = new MutationObserver(() => { if (go()) stop(); });
+    const timer = setTimeout(() => stop(), 5000);
+    const stop = () => { clearTimeout(timer); seen.disconnect(); };
+    seen.observe(root.current, { childList: true, subtree: true });
+    return stop;
+  }, [jump]);
   const load = useCallback(() => xpCall('xp.participant', { id }).then(setD), [id]);
   useEffect(() => { load(); }, [load]);
   const changed = useCallback(() => { onChanged?.(); return load(); }, [load, onChanged]);
@@ -457,7 +485,7 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, back
         <span className="chip gold">نائب قائد فريق دفعته</span>
       </section>
       {/* تحديث الوثيقة المعتمدة لمن يقرّرها بفريق الدفعة (المرحلة أ من إعادة الفتح): الخادم لا يرسل الحالة إلا له */}
-      {d.capstone?.status === 'approved' && <section className="card stack"><CoreUpdateReview pid={p.id} /></section>}
+      {d.capstone?.status === 'approved' && <section className="card stack"><CoreUpdateReview pid={p.id} onDone={changed} /></section>}
       {d.card_reopen_pending && <CardReopenReview pid={p.id} onDone={changed} />}
       {/* المحرَّر بحق الخادم can.final_edit وحده: بلا مفتاح adv_final_edit يصل الملخص فيُعرض للقراءة */}
       {d.final_decider && <FinalEval pid={p.id} f={d.final} advisor={!!d.can?.final_edit} reload={changed} />}
@@ -475,8 +503,19 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, back
     sayMs(r.success ? (r.message || (body.done === false ? 'أُلغي الاعتماد' : 'حُفظ')) : r.message, !r.success);
     if (r.success) { setRub(null); changed(); }
   };
+  const goNeed = (key) => {
+    // بطاقة المبادرة يقرّرها مستشار الدفعة في صفحتها، ولغيره تُفتح هنا للقراءة
+    const card = key === 'card' && advisor ? d.models.find((m) => m.gate && m.status === 'submitted') : null;
+    if (card && onCard) return onCard(card.id);
+    if (key === 'capstone') setCapOpen(true);
+    const m = key === 'rubric' && advisor ? d.milestones.find((x) => x.done && !Object.keys(x.scores || {}).length) : null;
+    if (m) setRub(m.id);
+    setJump({ at: NEED_AT[key], sel: NEED_AT[key] === 'models' ? `[data-waiting="${key}"]` : m ? '.xf-rubric' : null });
+  };
+  // رابط حين يكون لموضعه ما يُعرض لهذا الناظر: التسليمات قد يحجبها إعداد البرنامج، والوثيقة لمستشاره وحده
+  const canGo = (key) => !!NEED_AT[key] && (NEED_AT[key] !== 'models' || d.models.length > 0) && (key !== 'capstone' || (advisor && d.capstone?.status === 'submitted'));
   return (
-    <div className="page wide stack xf">
+    <div className="page wide stack xf" ref={root}>
       <button className="link small" onClick={onBack}>{backLabel}</button>
       <section className="card stack">
         <div className="row between">
@@ -487,13 +526,13 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, back
         </div>
         <div className="xf-needs" aria-label="المطلوب منك الآن">
           <b>المطلوب منك الآن</b>
-          {d.needs.length ? <ul>{d.needs.map((n) => <li key={n.key}>{n.gate ? <b>{n.text}</b> : n.text}</li>)}</ul> : <p className="muted small">لا شيء ينتظرك الآن.</p>}
+          {d.needs.length ? <ul>{d.needs.map((n) => { const text = n.gate ? <b>{n.text}</b> : n.text; return <li key={n.key}>{canGo(n.key) ? <button type="button" className="xf-need" data-need={n.key} onClick={() => goNeed(n.key)}>{text}</button> : text}</li>; })}</ul> : <p className="muted small">لا شيء ينتظرك الآن.</p>}
           {/* H2: التأخير دين على المشارك لا إجراء لك، فيظهر مؤشرًا منفصلًا من تعريفه الواحد (delayOf) */}
           {d.stuck && <p className="small"><span className="chip bad">عالق</span> في «{d.stuck.title}» متأخرًا {daysObjAr(d.stuck.days)}</p>}
         </div>
         {/* وثيقة المبادرة المسلّمة بوابة عند مستشاره (R2، القسم 11): يقرؤها ثم يقبلها بالمعيار أو يعيدها */}
         {advisor && d.capstone?.status === 'submitted' && (
-          <div className="stack" style={{ gap: 6 }} aria-label="وثيقة المبادرة بانتظار مراجعتك">
+          <div className="stack" style={{ gap: 6 }} data-need-at="capstone" aria-label="وثيقة المبادرة بانتظار مراجعتك">
             <div className="row between"><b>وثيقة المبادرة بانتظار مراجعتك{d.capstone.revisions ? ` · بعد تحسين ${d.capstone.revisions}` : ''}</b>
               <span className="row"><button type="button" className="link small" onClick={async () => setDocMsg(await openInitiative(p.id))}>اقرأ الوثيقة ↗</button>
                 {!capOpen && <button type="button" className="btn ghost sm" onClick={() => setCapOpen(true)}>راجعها</button>}</span></div>
@@ -504,7 +543,7 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, back
         {/* طلب تعديل البطاقة المعتمدة (المرحلة ب): الخادم يرسل العلم لمن يقرّر المبادرة وحده */}
         {d.sprint_review && <SprintReview key={`${d.sprint_review.count}${d.sprint_review.reviewed?.at || ''}`} pid={p.id} r={d.sprint_review} onDone={changed} />}
         {d.card_reopen_pending && <CardReopenReview pid={p.id} onDone={changed} />}
-        {d.capstone?.status === 'approved' && <CoreUpdateReview pid={p.id} />}
+        {d.capstone?.status === 'approved' && <CoreUpdateReview pid={p.id} onDone={changed} />}
         {d.capstone?.status === 'approved' && <AnnexTimeline pid={p.id} />}
         {/* مسيرة الوثيقة (الوثيقة الحية، المرحلة الأولى): لمستشار الدفعة، تُفتح عند الطلب، والخادم يحسم من يراها */}
         {advisor && <DocJourney pid={p.id} />}
@@ -535,7 +574,7 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, back
           <p className="small muted">{[p.sector, p.years_experience != null ? yearsExpAr(p.years_experience) : null].filter(Boolean).join(' · ')}</p>
         </section>
 
-        <section className="card stack" aria-label="أين هو">
+        <section className="card stack" aria-label="أين هو" data-need-at="milestones">
           <h3>أين هو</h3>
           <p className="small">التقدم <b>{d.progress}٪</b>{now.label ? <> · {sprintAt ? <b data-testid="xf-sprint">{sprintOf(sprintAt)}، {sprintAt.title_ar}</b> : now.together ? now.label : <>المرحلة الحالية: <b>{now.stage}</b></>}</> : ''}</p>
           <JourneyShape shape={shape} />
@@ -570,7 +609,7 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, back
           <div><b className="small">الجلسات</b>{d.sessions.length ? <ul className="small muted">{d.sessions.slice(0, 8).map((s) => <li key={s.id}>{when(s.starts_at)} · {SESSION_AR[s.status] || s.status}{s.expert ? ` · ${s.expert}` : ''}</li>)}{d.sessions.length > 8 && <li>و{d.sessions.length - 8} أقدم</li>}</ul> : <p className="muted small">لا جلسات.</p>}</div>
           <div><b className="small">طلبات الخبراء</b>{d.expert_requests.length ? <ul className="small muted">{d.expert_requests.slice(0, 8).map((r) => <li key={r.id}>{r.role_ar}{r.expert ? ` · ${r.expert}` : ''} · {r.status_ar}</li>)}{d.expert_requests.length > 8 && <li>و{d.expert_requests.length - 8} أقدم</li>}</ul> : <p className="muted small">لا طلبات.</p>}</div>
         </div>
-        <div className="stack"><b className="small">النماذج المسلّمة{d.models.length ? ` · ${d.models.length}` : ''}</b><FileModels pid={p.id} models={d.models} />
+        <div className="stack" data-need-at="models"><b className="small">النماذج المسلّمة{d.models.length ? ` · ${d.models.length}` : ''}</b><FileModels pid={p.id} models={d.models} />
             {/* وثيقة المبادرة للقراءة: يجيب الخبير سؤال المشارك عن فصل وهو يراه (مرافق بناء المبادرة 4د). الصلاحية نفسها التي تكشف النماذج */}
             {d.models.length > 0 && <button type="button" className="link small" onClick={async () => setDocMsg(await openInitiative(d.participant.id))}>اقرأ وثيقة المبادرة ↗</button>}
         </div>

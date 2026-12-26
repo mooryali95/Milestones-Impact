@@ -467,6 +467,8 @@ function Runner({ id, onExit, onPoints }) {
   const [finish, setFinish] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  const consultOn = useConsultReady();
+
   const load = async (fresh) => {
     setErr(''); setD(null); setFinish(null); setResult(null); setAnswer(undefined); setPrevMeters(null);
     const r = await call('lab.start', { id, fresh });
@@ -571,6 +573,8 @@ function Runner({ id, onExit, onPoints }) {
           </div>
         </div>
       )}
+      {/* على الهاتف وحده بدل الحبة العائمة (styles.css): سطر تحت الخطوة لا فوق زرها */}
+      {consultOn && <button type="button" className="link small lab-consult" aria-haspopup="dialog" data-consult-entry="lab" onClick={() => openConsult()}>{LAB_CONSULT_AR}</button>}
     </div>
   );
 }

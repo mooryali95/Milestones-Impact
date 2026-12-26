@@ -340,3 +340,93 @@ for (const theme of ['light', 'dark']) {
     expect(low).toEqual([]);
   });
 }
+
+test('«المطلوب منك الآن» يُضغط فيصل إلى موضعه: التسليم والمعيار والختامي وإجابات الزملاء', async ({ page }) => {
+  const s = server({ capstone: { status: 'submitted', submitted_at: '2026-11-02T10:00:00Z', revisions: 0 } });
+  await page.route(/functions\/v1\/leaders-api/, s.route);
+  await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${PORTAL}/p/p1`);
+  const need = (k) => page.locator(`[data-need="${k}"]`);
+  await expect(need('submissions')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('needs.png') });
+  for (const b of await page.locator('.xf-need').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  // بند بلا موضع في الملف (معلم متأخر، دين على المشارك) يبقى نصًا لا رابطًا ميتًا
+  await expect(page.locator('.xf-needs li').filter({ hasText: 'معلم متأخر' }).getByRole('button')).toHaveCount(0);
+  await need('submissions').click();
+  await expect(page.locator('.xf-model-head').first()).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.xf-model-head').first()).toBeInViewport();
+  await need('rubric').click();
+  await expect(page.locator('.xf-rubric')).toBeInViewport();
+  // اسم المَعلم وأول حقوله تحت الشريط العلوي لا خلفه
+  const under = (l) => l.evaluate((el) => el.getBoundingClientRect().top - document.querySelector('.topbar').getBoundingClientRect().bottom);
+  await expect.poll(() => under(page.locator('.ms-list > li').filter({ has: page.locator('.xf-rubric') }).locator('b').first())).toBeGreaterThanOrEqual(0);
+  await expect(page.locator('.xf-rubric select').first()).toBeFocused();
+  await need('final').click();
+  await expect(page.getByRole('region', { name: 'التقييم الختامي' })).toBeInViewport();
+  await need('peer').click();
+  await expect(page.getByRole('region', { name: 'طلبات التوجيه' })).toBeInViewport();
+});
+
+// ردّ الملف نفسه بما يخص الاختبار: patch على نتيجة الخادم المحاكى
+async function openFileWith(page, s, patch, extra = null) {
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    const own = extra?.(b);
+    if (own) return route.fulfill({ json: await own });
+    if (b.action !== 'xp.participant') return s.route(route);
+    let body;
+    await s.route({ request: () => route.request(), fulfill: ({ json }) => { body = json; } });
+    return route.fulfill({ json: { ...body, ...patch() } });
+  });
+  await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${PORTAL}/p/p1`);
+}
+const NEED_CARD = { key: 'card', n: 1, gate: true, text: 'بطاقة المبادرة بانتظار اعتمادك' };
+const NEED_SUBS = { key: 'submissions', n: 1, text: '1 تسليم بانتظار تقييمك' };
+// البطاقة أولًا: الخادم لا يعد بترتيب
+const TWO = [{ id: 'sub-card', status: 'submitted', title: 'بطاقة المبادرة', gate: true }, { id: 'sub-old', status: 'submitted', title: 'اتفاق التعلم', gate: false }];
+
+test('«المطلوب منك الآن»: البطاقة تفتح صفحة قرارها، والتسليم يفتح التسليم لا البطاقة، والوثيقة نموذج مراجعتها', async ({ page }) => {
+  await openFileWith(page, server({ capstone: { status: 'submitted', submitted_at: '2026-11-02T10:00:00Z', revisions: 0 } }),
+    () => ({ needs: [{ key: 'capstone', n: 1, gate: true, text: 'وثيقة المبادرة بانتظار مراجعتك' }, NEED_CARD, NEED_SUBS], models: TWO }));
+  await page.locator('[data-need="submissions"]').click();
+  await expect(page.locator('.xf-model-head').filter({ hasText: 'اتفاق التعلم' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.xf-model-head').filter({ hasText: 'بطاقة المبادرة' })).toHaveAttribute('aria-expanded', 'false');
+  await page.locator('[data-need="capstone"]').click();
+  await expect(page.locator('[data-need-at="capstone"]').getByRole('button', { name: 'راجعها' })).toHaveCount(0);
+  await expect(page.locator('[data-need-at="capstone"]')).toBeInViewport();
+  await page.locator('[data-need="card"]').click();
+  await expect(page).toHaveURL(/\/x\/g\/sub-card/);
+  await page.goBack();
+  await expect(page.locator('[data-need="card"]')).toBeVisible();
+});
+
+test('«المطلوب منك الآن» لغير مستشاره: البطاقة تُفتح للقراءة في الملف، وما حُجبت تسليماته يبقى نصًا', async ({ page }) => {
+  let models = TWO;
+  await openFileWith(page, server(), () => ({ scope: 'assigned', needs: [NEED_CARD, NEED_SUBS], models }));
+  await page.locator('[data-need="card"]').click();
+  await expect(page.locator('.xf-model-head').filter({ hasText: 'بطاقة المبادرة' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page).toHaveURL(/\/p\/p1/);
+  models = [];
+  await page.reload();
+  await expect(page.locator('.xf-needs')).toContainText('1 تسليم بانتظار تقييمك');
+  await expect(page.locator('.xf-need')).toHaveCount(0);
+});
+
+test('«المطلوب منك الآن»: تحديث الوثيقة يُنتظر قسمه إن تأخر، ويخرج بنده بعد القرار', async ({ page }) => {
+  let open = true, release;
+  const late = new Promise((r) => { release = r; });
+  await openFileWith(page, server({ capstone: { status: 'approved' } }),
+    () => ({ needs: open ? [{ key: 'core_update', n: 1, gate: true, text: 'تحديث وثيقة معتمدة بانتظار قرارك في ملفه' }] : [] }),
+    (b) => (b.action === 'xp.capstone-doc' ? late.then(() => ({ success: true, doc: null, changes: null, rubric: [], core_update: { reason: 'تغيّر المورد', chapters: [] } }))
+      : b.action === 'xp.capstone-update' ? ((open = false), { success: true }) : null));
+  await page.locator('[data-need="core_update"]').click();
+  await expect(page.getByTestId('core-update-review')).toHaveCount(0);
+  release();
+  await expect(page.getByTestId('core-update-review')).toBeInViewport();
+  await page.getByRole('button', { name: 'اعتمد التحديث' }).click();
+  await expect(page.getByText('اعتُمد التحديث')).toBeVisible();
+  await expect(page.locator('[data-need="core_update"]')).toHaveCount(0);
+});

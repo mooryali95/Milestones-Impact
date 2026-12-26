@@ -169,6 +169,4 @@
 .spr-page .chip.blue { color: var(--st-info); }
 :root[data-theme="dark"] .spr-page .chip.blue { background: rgba(var(--rgb-brand-mist), .12); color: var(--fg); }
 :root[data-theme="dark"] .spr-page .j-side .next-card { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
-/* «مبادرتك الآن»: قاعدتها في spine.css التي تُحمَّل مع صفحة المبادرة وحدها، فتلتصق كلماتها هنا قبل زيارتها */
-.spr-page .journey-initiative { display: flex; flex-wrap: wrap; gap: var(--spr-2) var(--spr-4); align-items: center; }
-.spr-page .journey-initiative .ji-text { display: grid; flex: 1 1 100%; min-width: 0; }
+.spr-page .journey-initiative { gap: var(--spr-2) var(--spr-4); }

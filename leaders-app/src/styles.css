@@ -1031,6 +1031,10 @@ html:has(.ws-bar) { scroll-padding-bottom: calc(var(--ws-bar-h, 120px) + 16px); 
 .captcha { min-height: 65px; }
 
 /* ── مختبر القائد ── */
+/* «مبادرتك الآن» في «رحلتي»: هنا لا في spine.css، فتلك تُحمَّل مع صفحة المبادرة وحدها وكانت الكلمات تلتصق قبل زيارتها */
+.journey-initiative { display: flex; flex-wrap: wrap; gap: var(--nav-s0) var(--nav-s2); align-items: center; }
+.journey-initiative .ji-text { display: grid; flex: 1 1 100%; min-width: 0; }
+
 .lab-run { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 .lab-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 22px; border-radius: var(--r-lg); color: var(--brand-white); background: radial-gradient(120% 160% at 100% 0%, var(--st-info) 0%, var(--brand-slate) 40%, var(--brand-graphite) 100%); }
 .lab-hero small { color: var(--copper); font-size: var(--fs-sm); }
@@ -1048,6 +1052,7 @@ html:has(.ws-bar) { scroll-padding-bottom: calc(var(--ws-bar-h, 120px) + 16px); 
 .lab-progress i.ok { background: var(--ok); } .lab-progress i.gold { background: var(--gold); } .lab-progress i.warn { background: var(--warn); } .lab-progress i.bad { background: var(--bad); }
 .lab-progress i.now { background: var(--slate); }
 .lab-actions { justify-content: flex-end; }
+.lab-run > .lab-consult { display: none; }
 
 .lab-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 18px; }
 .lab-meter { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; font-size: var(--fs-sm); }
@@ -1774,6 +1779,8 @@ body:has(.tour) main{padding-bottom:260px}
 /* ── ملف المشارك للخبير ── */
 .xf-needs { padding: 12px 14px; border-radius: var(--r-md); background: var(--brand-cream-pale); border: 1px solid var(--line); }
 .xf-needs ul { margin: 6px 0 0; padding-inline-start: 18px; font-size: var(--fs-sm); }
+.xf-need { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; text-decoration: underline; text-underline-offset: .35em; cursor: pointer; }
+.xf :is([data-need-at], .ms-list > li) { scroll-margin-top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px) + var(--nav-s11)); }
 .xf-journey li { grid-template-columns: 1fr auto; display: grid; }
 /* التوازي 2 عند الخبير: المراحل التي تسير معًا كتلة واحدة، والمسار المستمر والخدمات بعدها */
 .xf-journey li.xf-together { display: block; padding: 8px 10px; border-radius: var(--r-md); border: 1px solid var(--line); border-inline-start: 3px solid var(--accent); background: var(--brand-cream-pale); }
@@ -3074,8 +3081,10 @@ button.op-kpi:focus-visible { outline: var(--xq-hair) solid var(--gold); outline
   .sections > div.on { color: var(--fg); }
   /* الجولة 2 (تدقيق الهاتف 2026-12-19): اللوحة المفتوحة في المختبر تخفي الحبة العائمة (كانت تغطي الصينية) ومدخلها زر في أدوات اللوحة،
      و«خطوتك التالية» تختفي والكتابة جارية كالحبة، وأهداف لمس 44px لما بقي دونها */
-  html:has(main .lb.narrow) .cs-fab { display: none; }
+  html:has(main .lb.narrow, main .lab-run > .lab-consult) .cs-fab { display: none; }
   .lb-tools .lb-consult { display: inline-flex; align-items: center; }
+  /* أداة المختبر: الاستشارة سطر تحت الخطوة، فلا تغطي الحبة «ابدأ» و«أرسل الإجابة». واللوحة المفتوحة مدخلها في أدواتها */
+  .lab-run:not(:has(.lb.narrow)) > .lab-consult { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; }
   html:has(main :is(input, textarea, select, [contenteditable="true"]):focus) main.with-tabbar .next-bar { display: none; }
   .seg-opts button { min-height: 44px; }
   .likert .opt { min-height: 44px; }
