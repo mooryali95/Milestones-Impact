@@ -125,8 +125,8 @@
   :root[data-mobile-ui="on"] .dash-body .la-tscroll:has(> .la-cards) { background: none; }
   /* نصوص خافتة بالشفافية أو بلون ثابت: تُقرأ في الوضعين */
   :root[data-mobile-ui="on"] .dash-body .mb-status { --mb-status-ink: var(--brand-muted); --mb-status-strong: var(--ink); }
-  :root[data-mobile-ui="on"] .dash-body .la-subtabs small { opacity: .85; }
-  :root[data-mobile-ui="on"] .dash-body .la-card.off { opacity: .8; }
+  :root[data-mobile-ui="on"] .dash-body .la-subtabs small { opacity: 1; }
+  :root[data-mobile-ui="on"] .dash-body .la-card.off { opacity: 1; color: var(--ui-text-muted); }
   :root[data-mobile-ui="on"] .dash-body :is(.table-wrap, .la-tscroll, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll)::-webkit-scrollbar { height: var(--adm-dot); }
   :root[data-mobile-ui="on"] .dash-body :is(.table-wrap, .la-tscroll, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll)::-webkit-scrollbar-thumb { background: var(--ink-light); border-radius: var(--adm-dot); }
 

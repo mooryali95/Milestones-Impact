@@ -35,10 +35,10 @@ test.describe('الجوال 360', () => {
     for (const b of await quick.getByRole('button').all()) await inScreen(b, await b.innerText());
     await openLaNav(page);
     const ctx = page.getByRole('navigation', { name: 'السياق' });
-    await expect(ctx.getByRole('button')).toHaveCount(4);
+    await expect(ctx.getByRole('button')).toHaveCount(5);
     for (const b of await ctx.getByRole('button').all()) { await b.scrollIntoViewIfNeeded(); await inScreen(b, await b.innerText()); }
     await expect(page.getByRole('button', { name: 'خروج' })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 });
 
