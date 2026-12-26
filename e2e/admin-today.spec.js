@@ -88,7 +88,7 @@ test('الخلل سطر لكل مشكلة برابط إلى مكان إصلاح�
   await expect(strip(page).locator('li[data-key="ph-migrations"] a')).toHaveAttribute('href', '#/leaders/health#ph-check-migrations');
 });
 
-test('خمسة أسطر ثم «وأمر آخر» إلى صحة المنصة، وعطل البريد يقود إلى مركز البريد', async ({ page }) => {
+test('خمسة أسطر ثم «وأمر آخر» إلى صحة المنصة، وعطل البريد يقود إلى قسم «البريد»', async ({ page }) => {
   const checks = ['a', 'b', 'c', 'd', 'e'].map((k) => ({ key: k, label: `فحص ${k}`, level: 'warn', line: 'يحتاج انتباهًا' }));
   const amber = opsGreen();
   amber.mail.sent = 78;
@@ -184,7 +184,7 @@ test('القائمة الكاملة: كل بند باسمه، وعرضا الم�
   await expect(list).toHaveCount(1);
 });
 
-test('التحليل الكامل: بطاقاته في «التحليل العام» لا هنا، و«في البرنامج» يفتح قائمتهم', async ({ page }) => {
+test('التحليل الكامل: بطاقاته في «الأثر والتحليل» لا هنا، و«في البرنامج» يفتح قائمتهم', async ({ page }) => {
   const calls = await setup(page, { replies: { 'admin.scorecard': { success: true, cohorts: [{ cohort_id: 'c1', name: 'الدفعة الأولى', org: 'جهة أ', members: 11, stage: 'enrolled', stage_ar: 'بدأت دفعته', completion: null, initiatives: { submitted: 0, approved: 0 }, impact: null, rater: null, attendance: null, stuck: 0, stages: { registered: 1, placed: 2, enrolled: 5, out: 3 } }], stuck: [], stuck_total: 0 } } });
   await expect(page.getByRole('heading', { name: 'المستوى العام' })).toHaveCount(0);
   const coh = page.getByRole('region', { name: 'تقدم الدفعات' });
@@ -336,7 +336,7 @@ test('نبض الدفعات في عمود كل دفعة: أقرب جلسة وم�
 
 // صف نتائج الدفعة وقائمة التعثر وطابور الخبراء (تصور لوحة الإدارة 2026-12-14، المراحل 2 و3 و4): العرض من الخادم، و«لم يُقس بعد»
 // بدل الصفر، وعدد المتعثرين يصفّي القائمة على دفعته، والتذكير الجماعي admin.remind-stuck نفسه
-test('نتائج الدفعات في التحليل العام بروابط مصادرها، و«المتوقفون» تذكّر ما على المشارك وحده، وما ينتظر قرار كل خبير في سطره', async ({ page }) => {
+test('نتائج الدفعات في «الأثر والتحليل» بروابط مصادرها، و«المتوقفون» تذكّر ما على المشارك وحده، وما ينتظر قرار كل خبير في سطره', async ({ page }) => {
   const cohorts = [
     { cohort_id: 'c1', name: 'الدفعة الأولى', org: 'جهة أ', members: 6, stage: 'enrolled', stage_ar: 'بدأت دفعته', completion: { pct: 83, late: 1, members: 6 }, initiatives: { submitted: 4, approved: 2 }, impact: null, rater: null, attendance: { pct: 75, held: 2 }, stuck: 2 },
     { cohort_id: 'c2', name: 'الدفعة الثانية', org: null, members: 3, stage: 'profile', stage_ar: 'يكمل الملف', completion: null, initiatives: { submitted: 0, approved: 0 }, impact: { delta: 5.2, n: 3 }, rater: null, attendance: null, stuck: 1 },
@@ -388,7 +388,7 @@ test('«عند غيرك»: ظاهر بصاحبه وموعد وصوله، خار�
   const items = [away('s1', 5, 'supervisor', 'عند المشرف العام', 2), away('r1', 1, 'reviewer', 'عند خالد العتيبي', 6), ...['r2', 'r3', 'r4', 'r5'].map((k) => away(k, 12, 'reviewer', 'عند خالد العتيبي', null, 'model'))];
   await setup(page, { replies: { 'admin.inbox': { ...inbox, by_tab: { participants: { n: 2, late: 1 }, orgs: { n: 1, late: 0 } }, elsewhere: { items, total: 6, counts: { model_gate: 2, model: 4 }, by_owner: { reviewer: 5, supervisor: 1 } } } } });
   await expect(stage(page).getByRole('heading')).toHaveText('3 قرارات تنتظرك');
-  await expect(page.locator('#la-nav').getByRole('button', { name: /^الرئيسية/ }).locator('.la-badge')).toHaveText('3');
+  await expect(page.locator('.side-menu').getByRole('button', { name: /^الرئيسية/ })).toContainText('3 بانتظارك');
   await queue(page).getByRole('link', { name: /عند المراجعين 5/ }).click();
   await expect(page).toHaveURL(/#\/leaders\/waiting\?view=away$/);
   await expect(page.locator('#inbox-h')).toHaveText('3 قرارات تنتظرك');

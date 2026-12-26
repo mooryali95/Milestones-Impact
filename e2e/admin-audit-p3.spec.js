@@ -93,7 +93,7 @@ test.describe('لقطات', () => {
   for (const size of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
     test(`لقطات الشاشات (${size.width})`, async ({ page }) => {
       for (const [name, hash, ready] of [
-        ['org', '#/leaders/orgs/o1', 'هيئة المثال'], ['settings', '#/leaders/settings', 'تقييم 360 للتطوير'], ['book', '#/leaders/book', 'الكتاب الأم'],
+        ['org', '#/leaders/orgs/o1', 'هيئة المثال'], ['settings', '#/leaders/settings', 'تقييم 360 للتطوير'], ['book', '#/leaders/book', 'مراجعة الكتاب وإصداره'],
         ['mail', '#/leaders/mailcenter', 'رسالة لم تصل إلى أحد؟'], ['contacts', '#/contacts', 'ريم السالم'],
       ]) {
         await setup(page, hash, { size });
@@ -245,7 +245,7 @@ test.describe('المرحلة 3', () => {
       const bar = page.getByRole('navigation', { name: 'شريط الكتاب الأم' });
       // المرحلة 20: لا مسار، والرجوع لا يظهر خارج ملء الشاشة
       await expect(bar).toHaveCount(0);
-      await expect(page.getByRole('heading', { name: 'الكتاب الأم', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'مراجعة الكتاب وإصداره', exact: true })).toBeVisible();
       await expect(page.locator('.mb-hero')).toHaveCount(0);
       await expect(page.locator('.screen-head').getByRole('button', { name: /^(افتح الكتاب|تابع القراءة|المقترحات)/ })).toHaveCount(1);
       await expect(page.getByRole('button', { name: /^إجراءات/ })).toBeVisible();
@@ -314,7 +314,7 @@ test.describe('المرحلة 3', () => {
     await page.reload();
     await expect(page.locator('[data-section="routing"]')).toBeVisible();
     await expect(page.getByRole('tab')).toHaveCount(0);
-    await page.getByRole('button', { name: 'البريد', exact: true }).click();
+    await page.locator('#adm-main').getByRole('button', { name: 'البريد', exact: true }).click();
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/mailcenter');
     await page.getByRole('tab', { name: 'رحلة كل رسالة' }).click();
     await page.getByRole('tab', { name: 'رحلة كل رسالة' }).press('ArrowLeft');
@@ -331,7 +331,7 @@ test.describe('المرحلة 3', () => {
     await shot(page, 'mail-tabs');
   });
 
-  test('مركز البريد على 390: التبويبات بلا تمرير أفقي', async ({ page }) => {
+  test('«البريد» على 390: التبويبات بلا تمرير أفقي', async ({ page }) => {
     await setup(page, '#/leaders/mailcenter/routing', { size: { width: 390, height: 844 } });
     await expect(page.locator('[data-section="routing"]')).toBeVisible();
     await noOverflow(page);

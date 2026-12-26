@@ -74,7 +74,8 @@ function HubStatus() {
   );
 }
 
-export default function AiHub({ sub, isSuper = false }) {
+// canSet: من يحفظ إعدادات التوجيه في الخادم (المدير الأعلى أو المالك، والكتابة مفعّلة)
+export default function AiHub({ sub, isSuper = false, canSet = false }) {
   const cur = aiSub(sub);
   const tabs = useRef([]);
   // النقر يضيف مدخلًا في سجل الرجوع، والأسهم تستبدله فلا يمتلئ السجل بكل ضغطة
@@ -105,7 +106,7 @@ export default function AiHub({ sub, isSuper = false }) {
       </div>
       <div role="tabpanel" id={`ai-panel-${cur}`} aria-labelledby={`ai-tab-${cur}`} className="ai-panel">
         <ScreenBoundary key={cur}><Suspense fallback={<AiSkeleton />}>
-          {cur === 'guidance' ? <GuidanceAdmin /> : cur === 'access' ? <GuidanceAccess /> : <Agent isSuper={isSuper} />}
+          {cur === 'guidance' ? <GuidanceAdmin canSet={canSet} /> : cur === 'access' ? <GuidanceAccess /> : <Agent isSuper={isSuper} />}
         </Suspense></ScreenBoundary>
       </div>
     </div>

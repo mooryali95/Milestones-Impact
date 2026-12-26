@@ -99,7 +99,7 @@ test('مفاتيح بريد الدفع مغلقة أصلًا وتُحفظ مع �
   await expect(box).not.toBeChecked();
   // تنبيه الإدارة بكل دفعة انتقل إلى «التوجيه» في مركز البريد (مركز الإشعارات، المرحلة 4)
   await expect(page.getByRole('checkbox', { name: /تنبيه الإدارة/ })).toHaveCount(0);
-  await expect(page.getByText(/في «قواعد التنبيهات» بمركز البريد/)).toBeVisible();
+  await expect(page.getByText(/في «قواعد التنبيهات» بقسم «البريد»/)).toBeVisible();
   await box.check();
   await page.getByRole('button', { name: 'احفظ', exact: true }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.payment-settings')?.notify).toMatchObject({ receipt: true });

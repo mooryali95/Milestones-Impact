@@ -1,6 +1,6 @@
 // الشهادات: صفحة التحقق العامة، وتبويب الإدارة. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
+import { goSection } from './support/la-nav.js';
 
 const snap = { serial: 'MI-LDR-2026-7K3QX9', name_ar: 'سارة الأحمد', name_en: 'Sarah Alahmad', program_ar: 'برنامج القادة', program_en: 'Leaders Program',
   track_ar: 'مسار التوازن', issued_at: '2026-10-23T09:00:00Z', org: { name: 'هيئة التطوير' }, signatories: [], verify_url: 'https://leaders.sunkvalue.com/v/MI-LDR-2026-7K3QX9' };
@@ -48,8 +48,7 @@ test('الإدارة: سجل الشهادات وإلغاء شهادة بسبب',
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
-  await page.locator('.la-tabs').getByRole('button', { name: 'الشهادات' }).click();
+  await goSection(page, 'الشهادات');
   const tab = (name) => page.getByRole('tablist', { name: 'أقسام الشهادات' }).getByRole('tab', { name });
   await tab('نموذج الشهادة').click();
   await expect(page.getByLabel('اسم البرنامج', { exact: true })).toHaveValue('برنامج القادة');
@@ -81,8 +80,7 @@ test('المؤشرات من إحصاء الخادم بلا حسابات الاخ
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
-  await page.locator('.la-tabs').getByRole('button', { name: 'الشهادات' }).click();
+  await goSection(page, 'الشهادات');
   await expect(page.locator('.stg-say')).toContainText('شهادة واحدة سارية');
   const tab = (name) => page.getByRole('tablist', { name: 'أقسام الشهادات' }).getByRole('tab', { name });
   await expect(tab('سارية')).toHaveText('سارية 1');
@@ -114,8 +112,7 @@ test('الإصدار التلقائي: الوصف يقول إن التوقف ي�
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
-  await page.locator('.la-tabs').getByRole('button', { name: 'الشهادات' }).click();
+  await goSection(page, 'الشهادات');
   await page.getByRole('button', { name: 'الإصدار التلقائي متوقف' }).click();
   await expect(page.getByRole('checkbox', { name: 'الإصدار التلقائي متوقف' })).not.toBeChecked();
   await expect(page.getByText('إيقاف الإصدار التلقائي يحجب شهادة كل من يُعتمد تقييمه أثناء التوقف، وإعادة تفعيله لا تصدر ما حُجب.')).toBeVisible();

@@ -155,7 +155,7 @@ export default function Visits() {
               {v2 ? <Panel tab={tab} d={d} f={f} set={set} pick={pickF} site={site} on={on} chips={live} /> : <LegacyReport d={d} days={days} site={site} />}
             </div>}
       </section>
-      <p className="la-muted vs-trend-link">اتجاه البرنامج (التسجيل والقياس والاعتماد والنشاط أسبوعًا بأسبوع) في <a className="la-link" href={TREND_HREF}>التحليل العام</a></p>
+      <p className="la-muted vs-trend-link">اتجاه البرنامج (التسجيل والقياس والاعتماد والنشاط أسبوعًا بأسبوع) في <a className="la-link" href={TREND_HREF}>الأثر والتحليل</a></p>
     </div>
   );
 }

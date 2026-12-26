@@ -43,6 +43,7 @@ import { CAP_NAV, CAP_TABS, CapHead, CapSide } from './CapHead.jsx';
 import DecisionStage from '../DecisionStage.jsx';
 import BulkBar from '../BulkBar.jsx';
 import PanelBar from './PanelBar.jsx';
+import DocSetup from './DocSetup.jsx';
 import { cardFilterAr, CHAPTER_READ_AR, CHAPTER_THREAD_AR, DL_LABEL_AR, EXPORT_PROGRESS_AR, closingLeftAr, domainBadgeAr, JOURNEY_COL_AR, JOURNEY_VOCAB_HELP_AR, primaryStateAr, PROGRESS_COL_AR, PROGRESS_TIP_AR, scoreOfAr, stageFilterAr, waitingAtAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { COMPLETENESS_AR, countAr, fmtPct, FULLY_COMPLETE_AR, METRIC_TIP_AR, READINESS_AR, READINESS_AT_SUBMIT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
@@ -1984,6 +1985,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const goCap = useCallback((x) => { capNavFocus = true; onOpen(x, ctxQuery); }, [ctxQuery, onOpen]);
   // السابق والتالي: المبادرة الظاهرة تبقى حتى تصل التالية (شريط تقدم رفيع لا دوّار صفحة كاملة)، والمحفوظة تظهر فورًا
   const [shownId, setShownId] = useState(capId || null);
+  const [docSetup, setDocSetup] = useState(false);
   const seedRef = useRef(null);
   const waiting = !!(capId && shownId && shownId !== capId && !capDetailCache.peek(String(capId)));
   const viewId = waiting ? shownId : capId;
@@ -2105,9 +2107,9 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       { key: 'group', label: 'تجميع', aria: 'تجميع', all: 'بلا تجميع', options: GROUP_KEYS.map((x) => [x, `مجمّعة حسب ${GROUP_AR[x]}`]) },
     ] : [];
     const tabView = TURN_KEYS.includes(view) || view === 'all';
-    return (<>{wsEl}
+    return (<>{wsEl}{docSetup && <DocSetup canWrite={canWrite} onClose={() => setDocSetup(false)} />}
       <CapWriteCtx.Provider value={!!canWrite}><div hidden={!!capId} data-testid="cap-page">
-        <CapStage list={list} view={view} readOnly={!canWrite} links={staged && exportsEl} tabs={staged ? capTabs(list.summary.turns, counts9.turns, counts.all, view) : undefined}
+        <CapStage list={list} view={view} readOnly={!canWrite} links={staged && <><button type="button" onClick={() => setDocSetup(true)}>إعداد الوثيقة</button>{exportsEl}</>} tabs={staged ? capTabs(list.summary.turns, counts9.turns, counts.all, view) : undefined}
           onTab={(k) => setF({ view: k, card: '' })} onLate={() => setF({ view: 'over_sla', card: '' })} onOldest={(id) => openRow(id, { view: 'mine' })} />
         <StagePage className={`cap-pg${asTable ? ' is-wide' : ''}`}>
           {progressEl}

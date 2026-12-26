@@ -1,6 +1,6 @@
 // تدقيق لوحة الإدارة 2026-11-23، المرحلة 2: معمارية الشريط بخمس مجموعات، صارت في المرحلة 6 من تصور لوحة الإدارة (2026-12-14) مجموعات بأسئلة،
-// وفي تصميم 2026-12-24 «العمل اليومي» ظاهرًا دائمًا والبقية تحت «كل الأقسام» مطوية.
-// تُفتح «كل الأقسام» حين يكون القسم المفتوح فيها، والروابط القديمة تفتح شاشتها، وحالها محفوظة، والبحث يسمي المجموعة،
+// وفي تصميم 2026-12-26 «العمل اليومي» ظاهرًا دائمًا والبقية في لوحة «كل الأقسام».
+// القسم المفتوح من خارج العمل اليومي سطر مضاء تحتها، والروابط القديمة تفتح شاشتها، والبحث يسمي المجموعة،
 // وقوائم ⋯ للأفعال الثانوية في المشاركين والجهات. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 
@@ -26,83 +26,77 @@ async function open(page, hash, { size = { width: 1280, height: 800 }, keep = fa
   await page.reload();
   return page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
 }
-const REST = ['المتابعة', 'المحتوى', 'التشغيل', 'تجريبي'];
+const GROUPS = ['المتابعة', 'المحتوى', 'التشغيل', 'المنصات الأخرى', 'تجريبي'];
 const moreBtn = (nav) => nav.getByRole('button', { name: /^كل الأقسام/ });
+const panel = (page) => page.getByRole('dialog', { name: 'كل الأقسام' });
 
-test('«العمل اليومي» ظاهر دائمًا، والبقية تحت «كل الأقسام» مطوية: مجموعاتها بترتيبها وبنودها، ثم «تجريبي» و«المنصات الأخرى»', async ({ page }) => {
+test('«العمل اليومي» ظاهر دائمًا، والبقية في لوحة «كل الأقسام»: مجموعاتها بترتيبها وبنودها، ثم «المنصات الأخرى» و«تجريبي»', async ({ page }) => {
   const nav = await open(page, '#/leaders/overview');
-  const other = page.getByRole('group', { name: 'المنصات الأخرى' });
-  const items = (g) => nav.getByRole('group', { name: g }).locator('button:not(.la-tab-group-label)');
-  // مطوية افتراضيًا: مجموعة العمل اليومي وحدها، بلا عنوان مرئي واسمها مسموع
+  const all = panel(page);
+  // العمود: العمل اليومي وحده، بلا عنوان مرئي واسمه مسموع
   await expect(moreBtn(nav)).toHaveAttribute('aria-expanded', 'false');
-  await expect(nav.getByRole('group')).toHaveCount(1);
-  await expect(other).toBeHidden();
-  await expect(items('العمل اليومي')).toHaveText([/الرئيسية/, /المشاركون/, /المبادرات/, /البرامج والدفعات/, /الجهات/, /الحضور والجلسات/, /الخبراء/, /طلبات التواصل/, /المدفوعات/, /قياس الأثر/, /مركز البريد/]);
-  for (const b of await items('العمل اليومي').all()) await expect(b).toBeVisible();
+  await expect(all).toHaveCount(0);
+  const daily = nav.getByRole('group', { name: 'العمل اليومي' }).getByRole('button');
+  await expect(daily).toHaveText([/الرئيسية/, /المشاركون/, /المبادرات/, /البرامج والدفعات/, /الجهات/, /الحضور والجلسات/, /الخبراء/, /طلبات التواصل/, /المدفوعات/, /الأثر والتحليل/, /البريد/]);
+  for (const b of await daily.all()) await expect(b).toBeVisible();
   await expect(nav.getByRole('button', { name: 'الخبراء' })).toHaveCount(1);
-  // بلوحة المفاتيح: الزر يفتحها ثم يطويها، والتركيز يبقى عليه
+  // بلوحة المفاتيح: الزر يفتحها والتركيز في بحثها، وEsc يغلقها ويعيده إلى الزر
   await moreBtn(nav).focus();
   await page.keyboard.press('Enter');
   await expect(moreBtn(nav)).toHaveAttribute('aria-expanded', 'true');
-  await expect(items('المحتوى').first()).toBeVisible();
-  await page.keyboard.press('Enter');
+  await expect(all).toBeVisible();
+  await expect(all.getByRole('searchbox')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(all).toHaveCount(0);
   await expect(moreBtn(nav)).toHaveAttribute('aria-expanded', 'false');
-  await expect(items('المحتوى').first()).toBeHidden();
   await expect(moreBtn(nav)).toBeFocused();
   await moreBtn(nav).click();
-  // الميزات مطفأة في هذه الخلفية: مجموعة «تجريبي» أخيرة (المرحلة 7)
-  await expect(nav.getByRole('group')).toHaveCount(5);
-  for (const [i, g] of ['العمل اليومي', ...REST].entries()) await expect(nav.getByRole('group').nth(i)).toHaveAttribute('aria-label', g);
-  for (const g of REST) await expect(nav.getByRole('group', { name: g }).locator('.la-tab-group-label')).toHaveText(g);
-  await expect(items('المتابعة')).toHaveText([/الرؤية الشاملة/, /جدول التقدم/, /التحليل العام/, /الشهادات/]);
-  await expect(items('المحتوى')).toHaveText([/الرحلة والمتطلبات/, /كتاب القائد/, /الكتاب الأم/, /بنك المحتوى/, /مختبر القائد/, /أسئلة القياس/, /المستويات والتسكين/, /إثبات المستوى/, /المسارات الـ27/]);
+  const items = (g) => all.getByRole('region', { name: g }).getByRole('button');
+  await expect(all.getByRole('region')).toHaveCount(5);
+  for (const [i, g] of GROUPS.entries()) { await expect(all.getByRole('region').nth(i)).toHaveAttribute('aria-label', g); await expect(all.getByRole('heading', { name: g, exact: true })).toBeVisible(); }
+  await expect(items('المتابعة')).toHaveText([/مواضع التعثر/, /تقدم الدفعات/, /الشهادات/]);
+  await expect(items('المحتوى')).toHaveText([/الرحلة والمتطلبات/, /تحرير الكتاب والاختبارات/, /مراجعة الكتاب وإصداره/, /بنك المحتوى/, /مختبر القائد/, /أسئلة القياس/, /المستويات والتسكين/, /إثبات المستوى/, /المسارات الـ27/]);
   await expect(items('التشغيل')).toHaveText([/قوالب البريد/, /صحة المنصة/, /المساعد الذكي/, /الإعدادات العامة/]);
-  // الأقسام المخفية عن المستخدمين في مجموعة «تجريبي» أخيرة، بشارة باهتة ونقطة كل قسم
-  await expect(nav.getByRole('group', { name: 'تجريبي' }).locator('.la-trial-chip')).toHaveText('تجريبي');
-  await expect(items('تجريبي')).toHaveText([/القاعة الحية/, /تقييم 360/, /بنك كاتون/]);
-  await expect(items('تجريبي').locator('.ft-hidden-dot')).toHaveCount(3);
-  // السياقات خارج تطبيق القادة في مجموعة أخيرة
-  await expect(other.locator('button')).toHaveText([/مصفوفة التأثير/, /المخطِّط/, /SSPDF/, /زيارات الموقع/, /المنظومة/]);
-  // ترتيبها على الشاشة ترتيبها في القائمة
-  const boxes = await Promise.all([...['العمل اليومي', ...REST].map((g) => nav.getByRole('group', { name: g })), other].map((g) => g.boundingBox()));
-  for (let i = 1; i < boxes.length; i++) expect(boxes[i].y).toBeGreaterThan(boxes[i - 1].y);
+  await expect(items('المنصات الأخرى')).toHaveText([/مصفوفة التأثير/, /المخطِّط/, /SSPDF/, /زيارات الموقع/, /المنظومة/]);
+  // الأقسام المخفية عن المستخدمين في مجموعة «تجريبي» أخيرة (المرحلة 7)
+  await expect(items('تجريبي')).toHaveText([/القاعة الحية.*مخفي عن المستخدمين/, /تقييم 360.*مخفي عن المستخدمين/, /بنك كاتون.*مخفي عن المستخدمين/]);
+  // لا يتكرر في اللوحة ما في العمود
+  for (const n of ['المشاركون', 'المبادرات', 'الجهات', 'البريد']) await expect(all.getByRole('button', { name: n, exact: true })).toHaveCount(0);
+  // الأعمدة بترتيبها من اليمين
+  const boxes = await Promise.all(GROUPS.slice(0, 4).map((g) => all.getByRole('region', { name: g }).boundingBox()));
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i].x).toBeLessThan(boxes[i - 1].x);
 });
 
-test('قسم أو منصة تحت «كل الأقسام» مفتوح: تُفتح ولا تُطوى، وحالها تُحفظ بعد التحديث', async ({ page }) => {
+test('قسم أو منصة من خارج العمل اليومي: سطر مضاء تحت «كل الأقسام»، واللوحة لا تُفتح وحدها ولا بعد التحديث', async ({ page }) => {
   const nav = await open(page, '#/leaders/mail');
   const more = moreBtn(nav);
-  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
   await expect(nav.getByRole('button', { name: 'قوالب البريد' })).toHaveAttribute('aria-current', 'page');
   await more.click();
-  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel(page).getByRole('button', { name: 'قوالب البريد' })).toHaveAttribute('aria-current', 'page');
+  await page.reload();
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
   await expect(nav.getByRole('button', { name: 'قوالب البريد' })).toBeVisible();
-  // في العمل اليومي: الطي ثم الفتح يُحفظ كل منهما بعد التحديث
+  // في العمل اليومي لا يبقى السطر
   await page.goto(BASE + '#/leaders/overview');
-  await expect(more).toHaveAttribute('aria-expanded', 'false');
-  await more.click();
-  await page.reload();
-  await expect(more).toHaveAttribute('aria-expanded', 'true');
-  await expect(nav.getByRole('button', { name: 'قوالب البريد' })).toBeVisible();
-  await more.click();
-  await page.reload();
-  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(nav.getByRole('button', { name: 'قوالب البريد' })).toHaveCount(0);
   // منصة خارج تطبيق القادة: بندها ظاهر وهي مفتوحة
   await page.goto(BASE + '#/visits');
-  await expect(more).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('group', { name: 'المنصات الأخرى' }).getByRole('button', { name: 'زيارات الموقع' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('button', { name: 'زيارات الموقع' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
 });
 
 // كل رابط قديم يفتح شاشته نفسها: الأقسام بمفاتيحها، والأسماء البديلة القديمة للمساعد
-const OLD = [['overview', 'الرئيسية'], ['insight', 'الرؤية الشاملة'], ['participants', 'المشاركون'], ['orgs', 'الجهات'], ['tracks', 'المسارات الـ27'], ['programs', 'البرامج والدفعات'],
+const OLD = [['overview', 'الرئيسية'], ['insight', 'مواضع التعثر'], ['participants', 'المشاركون'], ['orgs', 'الجهات'], ['tracks', 'المسارات الـ27'], ['programs', 'البرامج والدفعات'],
   ['hall', 'القاعة الحية'], ['journey', 'الرحلة والمتطلبات'], ['content', 'بنك المحتوى'], ['activities', 'الحضور والجلسات'], ['assessment', 'أسئلة القياس'], ['levels', 'المستويات والتسكين'],
-  ['book', 'الكتاب الأم'], ['handbook', 'كتاب القائد'], ['katon', 'بنك كاتون'], ['capstones', 'المبادرات'], ['lab', 'مختبر القائد'], ['experts', 'الخبراء'], ['mailcenter', 'مركز البريد'],
-  ['mail', 'قوالب البريد'], ['impact', 'قياس الأثر'], ['f360', 'تقييم 360'], ['certs', 'الشهادات'], ['payments', 'المدفوعات'], ['settings', 'الإعدادات العامة'], ['ai', 'المساعد الذكي'],
-  ['agent', 'المساعد الذكي'], ['guidance', 'المساعد الذكي'], ['guidance-access', 'المساعد الذكي'], ['analytics', 'التحليل العام']];
-test('الروابط القديمة: كل #/leaders/<قسم> يفتح القسم نفسه ومجموعته مفتوحة', async ({ page }) => {
+  ['book', 'مراجعة الكتاب وإصداره'], ['handbook', 'تحرير الكتاب والاختبارات'], ['katon', 'بنك كاتون'], ['capstones', 'المبادرات'], ['lab', 'مختبر القائد'], ['experts', 'الخبراء'], ['mailcenter', 'البريد'],
+  ['mail', 'قوالب البريد'], ['impact', 'الأثر والتحليل'], ['f360', 'تقييم 360'], ['certs', 'الشهادات'], ['payments', 'المدفوعات'], ['settings', 'الإعدادات العامة'], ['ai', 'المساعد الذكي'],
+  ['agent', 'المساعد الذكي'], ['guidance', 'المساعد الذكي'], ['guidance-access', 'المساعد الذكي'], ['analytics', 'الأثر والتحليل'], ['certificates', 'الشهادات'], ['progress', 'تقدم الدفعات']];
+test('الروابط القديمة: كل #/leaders/<قسم> يفتح القسم نفسه، وبنده وحده المضاء في العمود', async ({ page }) => {
   const nav = await open(page, '#/leaders/overview');
   for (const [k, label] of OLD) {
     await page.evaluate((h) => { location.hash = h; }, `#/leaders/${k}`);
-    const cur = nav.locator('[aria-current="page"]');
+    const cur = nav.locator('[aria-current]');
     await expect(cur, k).toHaveCount(1);
     await expect(cur, k).toContainText(label);
     await expect(cur, k).toBeVisible();
@@ -117,7 +111,7 @@ test('الروابط القديمة تُعاد إلى بيتها الجديد م
   await expect(page).toHaveURL(/#\/leaders\/ai\/site$/);
   await page.evaluate(() => { location.hash = '#/leaders/insight?cohort=c1'; });
   await expect(page).toHaveURL(/#\/leaders\/insight\?cohort=c1$/);
-  await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).locator('[aria-current="page"]')).toContainText('الرؤية الشاملة');
+  await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).locator('[aria-current="page"]')).toContainText('مواضع التعثر');
 });
 
 test('البحث (Ctrl K) يسمي مجموعة كل قسم، ويجد القسم باسم مجموعته', async ({ page }) => {
@@ -128,7 +122,7 @@ test('البحث (Ctrl K) يسمي مجموعة كل قسم، ويجد القس�
   await pal.getByRole('combobox').or(pal.getByRole('textbox')).first().fill('قوالب البريد');
   await expect(pal.getByRole('option').filter({ hasText: 'قوالب البريد' }).first()).toContainText('التشغيل');
   await pal.getByRole('combobox').or(pal.getByRole('textbox')).first().fill('الأثر');
-  await expect(pal.getByRole('option').filter({ hasText: 'قياس الأثر' })).toHaveCount(1);
+  await expect(pal.getByRole('option').filter({ hasText: 'الأثر والتحليل' })).toHaveCount(1);
 });
 
 test('المشاركون: الإضافة والاستيراد في «أضف مشاركين»، وفاعلية التذكير في «المزيد»؛ والجهة فعل أساسي واحد والبقية في ⋯', async ({ page }) => {

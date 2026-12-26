@@ -11,9 +11,11 @@ describe('الكثافة على الهاتف', () => {
     const css = src('./mobile-ui.css');
     for (const k of ['contacts', 'leaders', 'matrix', 'planner', 'sspdf', 'visits', 'ecosystem']) expect(side + src('./leaders-tabs.js'), k).toMatch(new RegExp(`\\['${k}', |data-ctx="${k}"`));
     expect(side).toMatch(/\{phoneUi && !board && \(\s*<nav className="side-bottom"/);
-    expect(side).toMatch(/className=\{`la-nav-toggle[^`]*`\} aria-expanded=\{open\} aria-controls="la-nav"/);
-    expect(css).toContain(':root[data-mobile-ui="on"] .adm-side .side-menu { display: none; }');
-    expect(css).toContain(':root[data-mobile-ui="on"] .adm-side.is-open .side-menu { display: block;');
+    expect(side).toMatch(/className=\{`la-nav-toggle[^`]*`\} aria-expanded=\{open\} aria-haspopup="dialog" aria-controls=\{open \? 'side-all' : undefined\}/);
+    // عمود الحاسوب لا يُرسم على الهاتف أصلًا، واللوحة لا تُرسم إلا مفتوحة وفوق المحتوى بين الترويسة والشريط
+    expect(side).toMatch(/\{!board && !phoneUi && \(\s*<div className="side-menu"/);
+    expect(side).toMatch(/\{!board && open && \(\s*<div className="als-over"/);
+    expect(css).toContain(':root[data-mobile-ui="on"] .als-over { inset-block-end: var(--adm-nav-h);');
   });
   it('نموذج الجهة: في طبقة الهاتف الأساسيات أولًا والنادرة مطوية، وخارجها الترتيب القديم بلا طي', () => {
     const f = src('./screens/OrgForm.jsx');

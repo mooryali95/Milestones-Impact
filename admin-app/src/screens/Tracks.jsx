@@ -211,7 +211,7 @@ function Track({ k, catalog, canWrite, onBack, onPerson, onSaved }) {
 
       <section className="la-card">
         <div className="la-row between"><h3>كتاب المسار كما يقرؤه المشارك</h3><span className="la-muted">{r.handbook.length} بابًا</span></div>
-        <><p className="la-muted">كتاب المسار من أبواب الأطر الثلاثة بمستواه.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>الكتاب مركّب من أبواب الأطر الثلاثة بمستوى هذا المسار في كل إطار، والفقرات الخاصة بمستويات أخرى محذوفة. تعديل أي باب يسري على كل المسارات التي تشترك فيه، ويتم من «كتاب القائد».</p></details></>
+        <><p className="la-muted">كتاب المسار من أبواب الأطر الثلاثة بمستواه.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>الكتاب مركّب من أبواب الأطر الثلاثة بمستوى هذا المسار في كل إطار، والفقرات الخاصة بمستويات أخرى محذوفة. تعديل أي باب يسري على كل المسارات التي تشترك فيه، ويتم من «تحرير الكتاب والاختبارات».</p></details></>
         <EditWhere part="handbook" />
         {r.handbook.length ? (
           <div className="la-hb">

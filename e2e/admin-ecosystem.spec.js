@@ -1,6 +1,7 @@
 // تبويب «المنظومة» في لوحة الإدارة: آخر تبويب في شريط السياق، يعرض الصورة الشاملة من admin-api (eco-overview):
 // العدّ يُشتق من الصفوف، والتصفية بالعرض والبحث، وحال القاعدة غير المحدَّثة، والرفض بلا صلاحية. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { goSection, openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const PEOPLE = [
@@ -27,11 +28,13 @@ async function open(page, reply) {
 }
 const fact = (page, label) => page.locator('.eco-facts li', { hasText: label }).locator('b');
 
-test('المنظومة آخر تبويب، وتعرض الأشخاص وأين هم ومن أين أتوا', async ({ page }) => {
+test('المنظومة آخر المنصات، وتعرض الأشخاص وأين هم ومن أين أتوا', async ({ page }) => {
   await open(page, { success: true, ready: true, people: PEOPLE, sspdf: { projects: 2, members: 2, linked: 1 }, crossings: { planner: { issued: 4, done: 3 } } });
   // عدادات العبور: ما اكتمل من ما صدر لكل منصة، بلا هوية
   await expect(page.getByRole('region', { name: 'العبور بين المنصات' }).locator('li')).toHaveText(['3 / 4المخطِّط: اكتمل من صدر، ولم يكتمل 1']);
-  await expect(page.locator('.ctx-bar .ctx-tab').last()).toHaveText(/المنظومة/);
+  const platforms = (await openLaNav(page)).getByRole('region', { name: 'المنصات الأخرى' }).getByRole('button');
+  await expect(platforms.last()).toHaveText('المنظومة');
+  await page.keyboard.press('Escape');
   await expect(page.locator('.ctx-tab[data-ctx="ecosystem"]')).toHaveAttribute('aria-current', 'page');
   await expect(fact(page, 'أشخاص في المنصات')).toHaveText('3');
   await expect(fact(page, 'في أكثر من منصة')).toHaveText('2');
@@ -102,14 +105,16 @@ test('تبويبا المخطِّط وSSPDF: أعداد وحالات من بيا
   await page.goto(BASE + '#/planner');
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'المخطِّط' })).toBeVisible();
-  await expect(page.locator('.ctx-bar .ctx-tab').last()).toHaveText(/المنظومة/);
+  const platforms = (await openLaNav(page)).getByRole('region', { name: 'المنصات الأخرى' }).getByRole('button');
+  await expect(platforms.last()).toHaveText('المنظومة');
+  await page.keyboard.press('Escape');
   await expect(page.locator('.eco-facts li', { hasText: 'مشاريع' }).locator('b')).toHaveText('15');
   const sara = page.getByRole('row', { name: /sara@x\.sa/ });
   await expect(sara).toContainText('معتمد · مالك');
   await expect(sara).toContainText('15 مشروعًا');
   await expect(sara.locator('.la-chip.ok')).toHaveText('عضو');
   await expect(page.getByRole('row', { name: /omar@x\.sa/ })).toContainText('لا مشاريع');
-  await page.locator('.ctx-tab[data-ctx="sspdf"]').click();
+  await goSection(page, 'SSPDF');
   await expect(page.getByRole('heading', { level: 1, name: 'SSPDF' })).toBeVisible();
   await expect(page.getByRole('row', { name: /sara@x\.sa/ })).toContainText('يدير مشروعان');
   const projects = page.getByRole('region', { name: 'المشاريع' });

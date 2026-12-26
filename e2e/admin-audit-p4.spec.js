@@ -128,14 +128,14 @@ test('المشاركون على 390: سطر لكل مشارك برحلته وح�
   await expect(table.locator('thead')).toBeVisible();
 });
 
-test('قياس الأثر على 390: جدول الدفعة بطاقات، وجداول الأرقام الأخرى تمرر داخلها لا الصفحة', async ({ page }) => {
+test('الأثر والتحليل على 390: جدول الدفعة بطاقات، وجداول الأرقام الأخرى تمرر داخلها لا الصفحة', async ({ page }) => {
   await setup(page, '#/leaders/impact', { size: { width: 390, height: 844 } });
   await expect(page.getByRole('heading', { name: 'قبل البرنامج وبعده' })).toBeVisible();
   await expect(page.getByRole('table', { name: 'قبل وبعد لكل إطار' }).locator('thead')).toBeHidden();
   expect(await noHScroll(page)).toBeLessThanOrEqual(1);
 });
 
-test('قياس الأثر ببيانات كاملة وناقصة: لا انهيار، ولا undefined ولا NaN ولا null في النص', async ({ page }) => {
+test('الأثر والتحليل ببيانات كاملة وناقصة: لا انهيار، ولا undefined ولا NaN ولا null في النص', async ({ page }) => {
   let errors = await setup(page, '#/leaders/impact');
   await expect(page.getByRole('heading', { name: 'قبل البرنامج وبعده' })).toBeVisible();
   await expect(page.getByText('سارة الأحمد')).toBeVisible();
@@ -162,7 +162,7 @@ test('التوجيه ببيانات كاملة ولوحة أول يوم: لا ا
 
 for (const [name, hash, ready] of [
   ['المشاركون', '#/leaders/participants', 'مشارك رقم 1'],
-  ['قياس الأثر', '#/leaders/impact', 'قبل البرنامج وبعده'],
+  ['الأثر والتحليل', '#/leaders/impact', 'قبل البرنامج وبعده'],
   ['التوجيه', '#/leaders/ai/guidance', 'هيئة المثال'],
   ['الجهات', '#/leaders/orgs', 'هيئة المثال'],
 ]) {

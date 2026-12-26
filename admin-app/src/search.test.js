@@ -31,6 +31,16 @@ describe('البحث الشامل', () => {
     expect(rank('القحطاني الصحة', items).map((x) => x.id)).toEqual([1]);
   });
 
+  it('الاسم السابق لقسم يقدّم صاحبه على من يذكره في كلماته، ولا يسبق من اسمه الآن هو المكتوب', () => {
+    const items = [
+      { kind: 'tab', id: 'other', title: 'أول القائمة', keys: ['الكتاب الأم'] },
+      { kind: 'tab', id: 'was', title: 'مراجعة الكتاب', was: ['الكتاب الأم'] },
+    ];
+    expect(rank('الكتاب الأم', items).map((x) => x.id)).toEqual(['was', 'other']);
+    expect(rank('الكتاب ال', items)[0].id).toBe('was');
+    expect(rank('الكتاب الأم', [...items, { kind: 'tab', id: 'now', title: 'الكتاب الأم' }])[0].id).toBe('now');
+  });
+
   it('حد لكل نوع حتى لا تطغى فئة على البقية', () => {
     const many = Array.from({ length: 10 }, (_, i) => ({ kind: 'participant', id: i, title: `أحمد ${i}` }));
     expect(rank('أحمد', many, { perKind: 3 })).toHaveLength(3);

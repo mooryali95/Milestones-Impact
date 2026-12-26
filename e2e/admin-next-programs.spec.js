@@ -1,5 +1,5 @@
 // لوحة الإدارة: البرامج ونسخها والدفعات. الخلفية مُحاكاة.
-import { openLaNav } from './support/la-nav.js';
+import { goSection } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -73,7 +73,10 @@ async function setup(page) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page); await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
+  await goSection(page, 'البرامج والدفعات');
+  // الوصول قبل أي عنوان آخر: القسم يكتب عنوانه بعد النقرة، فمن سبقه بعنوان دفعة كُتب فوقه
+  await expect(page).toHaveURL(/#\/leaders\/programs/);
+  await expect(page.locator('.stg')).toContainText('تسير الآن');
   return calls;
 }
 

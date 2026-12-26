@@ -20,6 +20,8 @@
 .sx-jump small { color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
 .sx-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s7); padding: var(--p22) 0; border-bottom: 1px solid var(--s-hair); }
 .sx-row:not([data-type="bool"]) { display: block; }
+.sx-row[data-type="homed"] { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.sx-row[data-type="homed"] > .sx-t { flex: 1 1 320px; }
 .sx-row[hidden] { display: none; }
 .sx-pg .sx-say { padding: 0; font-size: var(--f-say); font-weight: 400; line-height: var(--f-sayv); color: var(--ui-text-graphite); }
 .sx-say label { font: inherit; color: inherit; }

@@ -1,6 +1,6 @@
 // لوحة الإدارة الجديدة: المنهجية والمسارات ونظرة عامة (الخطوة ٤). الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
+import { goSection } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const catalog = {
@@ -51,15 +51,16 @@ async function setup(page) {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   return calls;
 }
-const tab = async (page, name) => { await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click(); };
+const tab = async (page, name) => { await goSection(page, name); };
 
 test('الرئيسية: عدد ما ينتظر القرار وأسطره، والانتقال إلى المسار من التحليل', async ({ page }) => {
   await setup(page);
   await tab(page, 'الرئيسية');
   await expect(page.locator('.home-stage h2')).toHaveText('قراران ينتظرانك');
   await expect(page.locator('.home-queue li[data-kind="approval"]')).toContainText('سارة الأحمد');
-  // أكثر المسارات مشاركين في «التحليل العام»، قسم مستقل في «الأثر» منذ المرحلة 6 من تصور لوحة الإدارة
-  await tab(page, 'التحليل العام');
+  // أكثر المسارات مشاركين في تبويب «مسار المشاركين» من «الأثر والتحليل»
+  await tab(page, 'الأثر والتحليل');
+  await page.getByRole('group', { name: 'أقسام الأثر والتحليل' }).getByRole('button', { name: 'مسار المشاركين' }).click();
   await expect(page.locator('.im-steps li').first()).toContainText('5');
   // عدد من في البرنامج مع أرقامه هنا
   await expect(page.locator('[data-metric="in_program"] .im-say')).toContainText('مشارك واحد في البرنامج الآن');
@@ -69,7 +70,7 @@ test('الرئيسية: عدد ما ينتظر القرار وأسطره، وا�
   await expect(page.locator('.la-md b')).toHaveText('مهم');
 });
 
-test('التحليل في «الرؤية الشاملة»: المستوى العام والجهات والقياس والكتاب وقياس الأثر، والصندوق في القائمة الكاملة', async ({ page }) => {
+test('التحليل في «الأثر والتحليل»: المستوى العام والجهات والقياس والكتاب وقياس الأثر، والصندوق في القائمة الكاملة', async ({ page }) => {
   await setup(page);
   const base = { success: true, total: 5, by_status: { pending_approval: 2 }, pending_reviews: 1, matrix: { milestone: { beginner: 3, intermediate: 1, advanced: 1 }, impact: { beginner: 5, intermediate: 0, advanced: 0 }, leadership: { beginner: 2, intermediate: 2, advanced: 1 } }, funnel: { registered: 5 }, tracks_used: 0, top_tracks: [] };
   const more = {
@@ -85,7 +86,8 @@ test('التحليل في «الرؤية الشاملة»: المستوى الع
     return route.fulfill({ json: { ...base, ...more } });
   });
   await page.reload();   // الدخول يفتح الرئيسية أصلًا، فيُعاد تحميلها بالرد الجديد
-  await tab(page, 'التحليل العام');
+  await tab(page, 'الأثر والتحليل');
+  await page.getByRole('group', { name: 'أقسام الأثر والتحليل' }).getByRole('button', { name: 'مسار المشاركين' }).click();
   const an = page.getByRole('region', { name: 'مسار المشاركين' });
   // البطاقة تعدّ من قائمة «ينتظر قرارك» نفسها (لا متطلبات مرسلة في البيانات) مع النماذج المنتظرة: 0 + 1
   await expect(an.locator('[data-metric="to_review"]')).toContainText('عمل واحد ينتظر المراجعة');

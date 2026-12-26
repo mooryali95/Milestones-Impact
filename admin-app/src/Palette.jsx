@@ -12,7 +12,7 @@ import { KIND_LABEL, rank } from './search.js';
 import { noteRecent, recentList } from './recent.js';
 import { phoneMatches } from '../../supabase/functions/leaders-api/search-text.js';
 import { featureFlags } from '../../supabase/functions/leaders-api/features.js';
-import { AI_TABS, CONTACTS, dailyKeys, EXTRA_TABS, FEATURE_TABS, GROUP_OF, groupOf, OWNER_TABS, PLATFORMS, TAB_KEYWORDS, TABS } from './leaders-tabs.js';
+import { AI_TABS, CONTACTS, dailyKeys, EXTRA_TABS, FEATURE_TABS, GROUP_OF, groupOf, OWNER_TABS, PLATFORMS, TAB_KEYWORDS, TAB_WAS, TABS } from './leaders-tabs.js';
 import { ADMIN_NAV_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { useEscape, useUI, useWide } from './ui.jsx';
 import { DEMO_MATCH_AR, DEMO_MATCH_HINT_AR, demoMatch } from './demo-match.js';
@@ -22,9 +22,9 @@ import { ltrDigits } from './filters.js';
 const place = ([k, title, lang]) => ({ kind: 'tab', id: k, title, lang, to: { ctx: k } });
 const sections = (isHidden) => [place(CONTACTS), ...PLATFORMS.map((p) => ({ ...place(p), sub: ADMIN_NAV_AR.platforms })),
   // كل قسم باسم مجموعته في الشريط (المرحلة 2)، ويُوجد باسمها أيضًا
-  ...TABS.map(([k, l]) => ({ kind: 'tab', id: k, title: l, sub: groupOf(k, isHidden), keys: [groupOf(k, isHidden), ...(TAB_KEYWORDS[k] || [])], to: { ctx: 'leaders', tab: k } })),
+  ...TABS.map(([k, l]) => ({ kind: 'tab', id: k, title: l, sub: groupOf(k, isHidden), was: TAB_WAS[k], keys: [groupOf(k, isHidden), ...(TAB_KEYWORDS[k] || [])], to: { ctx: 'leaders', tab: k } })),
   // أقسام بلا بند في الشريط (المراجعة والقائمة الكاملة والمتوقفون): تُوجد هنا باسمها، ومجموعتها مجموعة الرئيسية
-  ...EXTRA_TABS.map(([k, l]) => ({ kind: 'tab', id: k, title: l, sub: GROUP_OF.overview, keys: TAB_KEYWORDS[k] || [], to: { ctx: 'leaders', tab: k } })),
+  ...EXTRA_TABS.map(([k, l]) => ({ kind: 'tab', id: k, title: l, sub: GROUP_OF.overview, was: TAB_WAS[k], keys: TAB_KEYWORDS[k] || [], to: { ctx: 'leaders', tab: k } })),
   // تبويبات «المساعد الذكي» الداخلية: كل اسم يفتح تبويبه، ومعرّفها يبدأ بمفتاح القسم فتحجبها OWNER_TABS مثله
   ...AI_TABS.map(([k, l, keys]) => ({ kind: 'tab', id: `ai/${k}`, title: l, sub: `${GROUP_OF.ai} · المساعد الذكي`, keys, to: { ctx: 'leaders', tab: 'ai', id: k } }))];
 // أمر «جهّز حسابًا مطابقًا» (المرحلة 2 من «اعرض كما يراه»): يختاره المدير ثم يختار المشارك، فلا قائمة عامة في الترويسة

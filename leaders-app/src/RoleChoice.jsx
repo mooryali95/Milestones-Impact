@@ -34,7 +34,7 @@ export default function RoleChoice({ roles, onParticipant, busy, proof }) {
         <p className="muted">هذا البريد مسجل {roles.includes('expert') ? 'خبيرًا في شبكة البرنامج' : 'مسؤولًا لجهة'}. لوحتك هناك، ولا تحتاج حساب مشارك إلا إن كنت ستشارك في البرنامج نفسه.</p>
       </div>
       {roles.map((r) => DOORS[r] && (
-        <a key={r} className="btn block" href={DOORS[r].href} data-door={r} aria-busy={going === r || undefined} onClick={(ev) => open(r, ev)}>{going === r ? ROLE_HANDOFF.opening : DOORS[r].title}<small style={{ display: 'block', fontWeight: 400, opacity: 0.8 }}>{DOORS[r].hint}</small></a>
+        <a key={r} className="btn block" href={DOORS[r].href} data-door={r} aria-busy={going === r || undefined} onClick={(ev) => open(r, ev)}>{going === r ? ROLE_HANDOFF.opening : DOORS[r].title}<small>{DOORS[r].hint}</small></a>
       ))}
       {failed && <p className="small" role="alert">{ROLE_HANDOFF.failed}</p>}
       <button type="button" className="btn ghost block" disabled={busy} onClick={onParticipant}>سأشارك في البرنامج: أنشئ حساب مشارك</button>

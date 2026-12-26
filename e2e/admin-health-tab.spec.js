@@ -76,9 +76,9 @@ test('صحة المنصة: في مجموعة التشغيل، برأس حكم و
   await expect(checks.locator('.ph-row')).toHaveCount(2);
   await expect(checks.locator('.ph-row[data-level="bad"]')).toContainText('شغّل سير «migrate»');
   await expect(page.getByRole('status', { name: 'حالة النظام' })).toContainText('20261201000000_x.sql');
-  // صحة البريد حكمها سطر برابط إلى مركز البريد، والبطاقة الكاملة هناك وحدها
+  // صحة البريد حكمها سطر برابط إلى قسم «البريد»، والبطاقة الكاملة هناك وحدها
   await expect(page.locator('#ops-health')).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'البريد والتنبيه' }).getByRole('link', { name: /مركز البريد/ })).toHaveAttribute('href', '#/leaders/mailcenter');
+  await expect(page.getByRole('region', { name: 'البريد والتنبيه' }).getByRole('link', { name: /البريد/ })).toHaveAttribute('href', '#/leaders/mailcenter');
   await expect(page.getByRole('region', { name: 'جاهزية الجهات' })).toBeVisible();
   // ثلاثون يومًا لكل خدمة من سجل التنبيهات
   const hist = page.getByRole('region', { name: 'آخر 30 يومًا' });

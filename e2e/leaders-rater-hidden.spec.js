@@ -8,7 +8,7 @@ import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { featureHiddenFor } from '../supabase/functions/leaders-api/features.js';
 import { hideBreaksStage } from '../supabase/functions/leaders-api/logic.js';
-import { openLaNav } from './support/la-nav.js';
+import { goSection } from './support/la-nav.js';
 import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
@@ -179,8 +179,7 @@ test('الإدارة: شاشة الأثر بشارة «مخفي عن المست�
     await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
     await page.reload();
     await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
-    await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'قياس الأثر' }).click();
+    await goSection(page, 'الأثر والتحليل');
     await expect(page.getByText('سارة الأحمد').first()).toBeVisible();
     // الأرقام القائمة باقية في الحالتين
     await expect(page.getByText('1/2')).toBeVisible();

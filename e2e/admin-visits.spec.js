@@ -136,7 +136,7 @@ test('جاهزية الإطلاق: بنود الإطلاق التجريبي من
   await expect(page).toHaveURL(/#\/leaders\/programs/);
 });
 
-test('اتجاه البرنامج في التحليل العام: رابط من الزيارات، ومقارنة آخر أسبوعين مكتملين، والجدول من الأحدث', async ({ page }) => {
+test('اتجاه البرنامج في «الأثر والتحليل»: رابط من الزيارات، ومقارنة آخر أسبوعين مكتملين، والجدول من الأحدث', async ({ page }) => {
   const w = (week, joined, assessed, approved, active) => ({ week, joined, assessed, approved, active });
   const calls = await setup(page, {
     'admin.visits': { success: true, days: 30, site: null, daily: [], pages: [], referrers: [], devices: [] },
@@ -147,7 +147,7 @@ test('اتجاه البرنامج في التحليل العام: رابط من 
   await page.reload();
   // لا يُطلب اتجاه البرنامج في صفحة الزيارات
   await expect(page.getByRole('heading', { name: 'اتجاه البرنامج' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /التحليل العام/ })).toHaveAttribute('href', '#/leaders/analytics?trend=1');
+  await expect(page.getByRole('link', { name: /الأثر والتحليل/ })).toHaveAttribute('href', '#/leaders/analytics?trend=1');
   // تحميل واحد: الانتقال بالمقطع (#) وحده يركّب البطاقة ويطلب الاتجاه ثم تعيد إعادة التحميل الطلب، فيكون العدد 1 أو 2.
   // الخروج إلى صفحة فارغة أولًا يجعل الانتقال تحميلًا كاملًا واحدًا، والجلسة في sessionStorage باقية
   await page.goto('about:blank');

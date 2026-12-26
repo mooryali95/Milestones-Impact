@@ -21,6 +21,12 @@ describe('قرار ما يمسه التعديل (scripts/ops/ci-changes.mjs)', (
     expect(on(decide(['src/App.jsx']))).toEqual(['checks', 'e2e_site', 'matrix']);
     expect(on(decide(['home/index.html']))).toEqual(['checks', 'e2e_leaders', 'e2e_site', 'home']);
   });
+  it('ما تستورده منصة القادة من ملفات الموقع يعيد بناءها، فلا يبقى الناتج المودع قديمًا بعد تغيير الملف', () => {
+    const src = readdirSync(join(root, 'leaders-app/src'), { recursive: true }).map(String).filter((f) => /\.(jsx?|css)$/.test(f) && !/\.test\./.test(f));
+    const used = src.flatMap((f) => [...read(join('leaders-app/src', f)).matchAll(/['"(](?:\.\.\/)+(home\/[^'")]+)['")]/g)].map((m) => m[1]));
+    expect(used).toContain('home/assets/brand/partners/manzoma-white.svg');
+    for (const f of used) expect(decide([f]).leaders, f).toBe(true);
+  });
   it('منطق الخادم المشترك يمس التطبيقات الثلاثة والدوال والتكامل؛ الترحيل يمس التكامل والفحوص وحدها', () => {
     expect(on(decide(['supabase/functions/leaders-api/logic.js']))).toEqual(
       ['admin', 'backend', 'checks', 'e2e_admin', 'e2e_cross', 'e2e_leaders', 'e2e_site', 'functions', 'leaders', 'matrix']);

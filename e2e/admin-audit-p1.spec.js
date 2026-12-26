@@ -1,7 +1,7 @@
 // تدقيق لوحة الإدارة 2026-11-23، المرحلة 1 (مكاسب سريعة): الشريط الجانبي لا يُقص ولا تلتف أسماؤه، وأهداف الجدول 24×24
 // على الأقل (WCAG 2.2 معيار 2.5.8)، ولمحة الرحلة لا تطبع «undefined»، ورأس الصفحة سطر واحد، وفعل أساسي واحد لكل صف دفعة.
 // ترتيب الرئيسية (القرارات أولًا) في admin-today.spec.js. الخلفية مُحاكاة.
-import { openLaNav } from './support/la-nav.js';
+import { goSection } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -54,22 +54,28 @@ test('الشريط الجانبي: داخل الشاشة بتمرير داخلي
   expect(box.y).toBe(0);
   expect(box.y + box.height).toBeLessThanOrEqual(vh + 1);
   expect(await col.evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
-  const menu = page.locator('#la-nav');
-  const m = await menu.evaluate((el) => ({ oy: getComputedStyle(el).overflowY, sh: el.scrollHeight, ch: el.clientHeight, pos: getComputedStyle(el).position }));
+  const menu = page.locator('.side-menu');
+  const m = await menu.evaluate((el) => ({ oy: getComputedStyle(el).overflowY, sh: el.scrollHeight, ch: el.clientHeight }));
   if (m.sh > m.ch) expect(['auto', 'scroll']).toContain(m.oy);
-  // آخر بند يُبلغ بالتمرير ويُرى كاملًا داخل القائمة، و«كل الأقسام» تُفتح ليُختبر آخر بند فعلًا: آخر «المنصات الأخرى» بعد «تجريبي»
-  await nav.getByRole('button', { name: /^كل الأقسام/ }).click();
-  const items = menu.locator('.la-tab-group > button:not(.la-tab-group-label)');
+  // آخر بند في العمود يُبلغ بالتمرير، و«كل الأقسام» ملتصق أسفله فلا يحجبه ولا يغيب، ولو قصرت الشاشة
+  await page.setViewportSize({ width: 1280, height: 600 });
+  const more = nav.getByRole('button', { name: /^كل الأقسام/ });
+  await expect(more).toBeInViewport({ ratio: 1 });
+  const items = menu.locator('.side-daily button');
   const last = items.last();
-  await expect(last).toHaveText('المنظومة');
+  await expect(last).toHaveText('البريد');
   await last.scrollIntoViewIfNeeded();
-  const lb = await last.boundingBox();
-  const nb = await menu.boundingBox();
-  expect(lb.y).toBeGreaterThanOrEqual(nb.y - 1);
-  expect(lb.y + lb.height).toBeLessThanOrEqual(nb.y + nb.height + 1);
-  // «مخفي عن المستخدمين» نقطة بتلميح ونص مسموع، لا شارة عريضة
-  const hall = nav.getByRole('button', { name: /القاعة الحية/ });
-  await expect(hall.locator('.ft-hidden-dot')).toHaveAttribute('title', 'مخفي عن المستخدمين');
+  await expect.poll(async () => { await menu.evaluate((el) => el.scrollTo(0, el.scrollHeight)); const [l, k] = [await last.boundingBox(), await more.boundingBox()]; return l.y + l.height <= k.y + 1; }).toBe(true);
+  // آخر ما في اللوحة: «تجريبي» بعد «المنصات الأخرى»، يُبلغ بتمريرها وحدها على شاشة قصيرة
+  await more.click();
+  const all = page.getByRole('dialog', { name: 'كل الأقسام' });
+  await expect(all.getByRole('region', { name: 'المنصات الأخرى' }).getByRole('button').last()).toHaveText('المنظومة');
+  const end = all.getByRole('button', { name: /بنك كاتون/ });
+  await end.scrollIntoViewIfNeeded();
+  await expect(end).toBeInViewport({ ratio: 1 });
+  // «مخفي عن المستخدمين» تلميح ونص مسموع، لا شارة عريضة
+  const hall = all.getByRole('button', { name: /القاعة الحية/ });
+  await expect(hall).toHaveAttribute('title', 'مخفي عن المستخدمين');
   await expect(hall).toContainText('مخفي عن المستخدمين');
   // كل اسم في سطر واحد: ارتفاع البند لا يبلغ سطرين، وكل بند هدف 24 بكسل على الأقل
   const heights = await items.evaluateAll((bs) => bs.filter((b) => b.offsetParent).map((b) => [b.textContent, b.getBoundingClientRect().height]));
@@ -88,7 +94,7 @@ test('رأس الصفحة سطر واحد مضغوط، ومبدّل المنتج
   await expect(head).not.toContainText('sunkvalue');
   await expect(page).toHaveTitle(/^المشاركون \(leaders\.sunkvalue\.com\)/);
   // العنوان يتبع القسم (المرحلة 7)
-  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الجهات', exact: true }).click();
+  await goSection(page, 'الجهات');
   await expect(page.locator('.page-header').first().getByRole('heading', { level: 1, name: 'الجهات' })).toBeVisible();
   await expect(page).toHaveTitle(/^الجهات \(leaders\.sunkvalue\.com\)/);
   await expect(page.locator('.ctx-tab').first()).toBeVisible();

@@ -33,10 +33,10 @@ test.describe('الجوال 360', () => {
     await expect(quick).toBeInViewport({ ratio: 1 });
     await expect(quick.getByRole('button')).toHaveCount(5);
     for (const b of await quick.getByRole('button').all()) await inScreen(b, await b.innerText());
-    await openLaNav(page);
-    const ctx = page.getByRole('navigation', { name: 'السياق' });
+    const all = await openLaNav(page);
+    const ctx = all.getByRole('region', { name: 'المنصات الأخرى' });
     await expect(ctx.getByRole('button')).toHaveCount(5);
-    for (const b of await ctx.getByRole('button').all()) { await b.scrollIntoViewIfNeeded(); await inScreen(b, await b.innerText()); }
+    for (const b of await all.getByRole('button').all()) { await b.scrollIntoViewIfNeeded(); await inScreen(b, await b.innerText()); }
     await expect(page.getByRole('button', { name: 'خروج' })).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
@@ -48,5 +48,5 @@ test('الحاسوب: الاسم ظاهر آخر القائمة، والسياق
   await expect(page.locator('.dash-user-name')).toBeVisible();
   await expect(page.locator('.dash-user-name')).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: /^كل الأقسام/ }).click();
-  await expect(page.getByRole('navigation', { name: 'السياق' }).getByRole('button')).toHaveCount(5);
+  await expect(page.getByRole('dialog', { name: 'كل الأقسام' }).getByRole('region', { name: 'المنصات الأخرى' }).getByRole('button')).toHaveCount(5);
 });

@@ -28,7 +28,7 @@ test('الخادم يطلب التحقق البشري: تظهر الأداة و�
   await page.addInitScript(() => localStorage.setItem('mi_leaders_welcome_seen', 'true'));
   await page.goto(APP);
   await page.getByLabel('البريد الإلكتروني').fill('sara@x.sa');
-  await page.getByRole('button', { name: 'متابعة' }).click();
+  await page.getByRole('button', { name: 'إرسال رمز الدخول' }).click();
   await expect(page.getByLabel('رمز التحقق')).toBeVisible();
   expect(starts.map((s) => s.captcha || null)).toEqual([null, 'tok-human-0123456789']);
 });
@@ -50,7 +50,7 @@ test('تسجيل جديد: الرد نفسه لكل بريد، والاسم بع
   await page.addInitScript(() => localStorage.setItem('mi_leaders_welcome_seen', 'true'));
   await page.goto(APP);
   await page.getByLabel('البريد الإلكتروني').fill('new@x.sa');
-  await page.getByRole('button', { name: 'متابعة' }).click();
+  await page.getByRole('button', { name: 'إرسال رمز الدخول' }).click();
   // لا خطوة اسم قبل الرمز: الشاشة نفسها لمسجل وجديد
   await expect(page.getByLabel('رمز التحقق')).toBeVisible();
   await expect(page.getByLabel('الاسم الكامل')).toHaveCount(0);
@@ -136,7 +136,7 @@ test('التحقق البشري: فشل التحميل غير فشل التحق�
   await page.addInitScript(() => localStorage.setItem('mi_leaders_welcome_seen', 'true'));
   await page.goto(APP);
   await page.getByLabel('البريد الإلكتروني').fill('sara@x.sa');
-  await page.getByRole('button', { name: 'متابعة' }).click();
+  await page.getByRole('button', { name: 'إرسال رمز الدخول' }).click();
   await expect(page.getByText('تعذّر تحميل أداة التحقق')).toBeVisible();
   mode = 'fail';
   await page.getByRole('button', { name: 'أعد المحاولة' }).click();

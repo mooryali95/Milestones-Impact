@@ -689,13 +689,7 @@ function Participant() {
       onRetry={tryToken.current ? () => { setTryGone(null); setBooting(true); boot(); } : null} />
   );
   else if (!me && switching) screen = (
-    <>
-      <div className="page narrow stack switch-note">
-        <p className="small muted">جلستك الحالية محفوظة على هذا الجهاز حتى تدخل بالحساب الآخر.</p>
-        <button className="link small" onClick={() => setSwitching(false)}>رجوع</button>
-      </div>
-      <SignIn onSignedIn={(r) => { bootGen.current += 1; setSwitching(false); setReconnect(false); setBootError(''); accept(r); }} />
-    </>
+    <SignIn onKeepSession={() => setSwitching(false)} onSignedIn={(r) => { bootGen.current += 1; setSwitching(false); setReconnect(false); setBootError(''); accept(r); }} />
   );
   else if (!me && linkChoice) screen = <SignIn pendingLink={linkChoice} onSignedIn={(r) => { setLinkChoice(null); accept(r); }} />;
   else if (reconnectShown) screen = <Reconnecting online={online} code={reconnectCode} working={rebooting} onRetry={boot} onOther={startSwitch} last={lastJourney.read(session.get())} />;

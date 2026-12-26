@@ -376,9 +376,9 @@ export async function weeklyHealth({ sponsorExpired = 0 }: { sponsorExpired?: nu
     // العداد يعد كل بريد خرج من الدوال الأربع بأنواعه كلها، لا الرموز وحدها
     ...(h.mail.today == null ? ['تعذّرت قراءة عداد البريد، فلا يخرج إلا الرموز والتنبيه'] : h.mail.today >= h.mail.cap * 0.8 ? [`البريد المرسل اليوم ساعة ${h.mail.today} من ${h.mail.cap} (كل الأنواع)`] : []),
     ...(unread ? ['تعذّرت قراءة طابور البريد أو سجله، فبعض أرقام البريد غير مقروءة'] : []),
-    ...(mail.waiting && mail.oldest_hours != null && mail.oldest_hours >= QUEUE_ALERT_HOURS ? [`طابور البريد: ${mail.waiting} تنتظر، أقدمها منذ ${hoursAr(mail.oldest_hours)}. راجع صندوق «لم يُرسل» في مركز البريد`] : []),
+    ...(mail.waiting && mail.oldest_hours != null && mail.oldest_hours >= QUEUE_ALERT_HOURS ? [`طابور البريد: ${mail.waiting} تنتظر، أقدمها منذ ${hoursAr(mail.oldest_hours)}. راجع صندوق «لم يُرسل» في قسم «البريد»`] : []),
     ...(left ? [`تُرك من طابور البريد هذا الأسبوع بلا إرسال: ${left} (فات أوانها: ${mail.expired}، وفشلت ${QUEUE_MAX_ATTEMPTS} مرات: ${mail.dropped})`] : []),
-    ...(mail.rejected ? [`رفض مزوّد البريد هذا الأسبوع: ${mail.rejected}. راجع حالة النطاق في مركز البريد`] : []),
+    ...(mail.rejected ? [`رفض مزوّد البريد هذا الأسبوع: ${mail.rejected}. راجع حالة النطاق في قسم «البريد»`] : []),
     ...(mail.blocked ? [`حُجب بحصة البريد اليومية هذا الأسبوع: ${mail.blocked}. إن تكرر فارفع LEADERS_MAIL_DAILY_CAP بعد التأكد من خطة Resend`] : []),
     ...(pending ? [`${pending} مشاركًا ينتظرون اعتماد مستواهم`] : []),
     ...(sponsorExpired ? [`${sponsorExpired} وثيقة انتهت مهلة راعيها: أعد الدعوة أو اعتمدها دون تأييد من «وثائق المبادرات»`] : []),

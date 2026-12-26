@@ -30,13 +30,18 @@ describe('قواعد الهاتف العامة في الإدارة', () => {
     const root = postcss.parse(readFileSync(join(DIR, 'mobile-ui.css'), 'utf8'));
     const dvh = new Set();
     root.walkRules((r) => { if (r.nodes.some((d) => d.type === 'decl' && /\b100dvh\b/.test(d.value))) r.selectors.forEach((x) => dvh.add(x.trim())); });
-    for (const sel of ['body', '#screen-login', '#screen-dashboard', '.drawer', '.settings-modal', '.of', '.ag-panel', '.cj-gen', '.pv-toc', '.ct-pane']) {
+    for (const sel of ['body', '#screen-dashboard', '.drawer', '.settings-modal', '.of', '.ag-panel', '.cj-gen', '.pv-toc', '.ct-pane']) {
       expect(dvh.has(`:root[data-mobile-ui="on"] ${sel}`), sel).toBe(true);
     }
     // ولا تُضاف في CSS العام لهذه الشاشات، فمن أطفأ العلم يبقى على 100vh كما كان
     const admin = readFileSync(join(DIR, 'admin.css'), 'utf8');
     expect(admin).toContain('#screen-dashboard { display: none; min-height: 100vh; flex-direction: column; }');
-    expect(admin).toMatch(/#screen-login \{\n  min-height: 100vh;\n/);
+    // وشاشة الدخول ملفها login.css وحده، بالوحدتين معًا للجميع: القديمة احتياطًا ثم الديناميكية
+    const login = readFileSync(join(DIR, 'login.css'), 'utf8');
+    expect(login).toMatch(/min-height: 100vh; min-height: 100dvh;/);
+    expect(vhWithoutDvh(login)).toEqual([]);
+    expect(admin).not.toContain('#screen-login');
+    expect(readFileSync(join(DIR, 'mobile-ui.css'), 'utf8')).not.toContain('#screen-login');
   });
   it('الفحص يمسك المخالفة ويقبل الصحيح', () => {
     expect(vhWithoutDvh('.a { height: 100vh; }')).toHaveLength(1);

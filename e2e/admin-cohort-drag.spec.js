@@ -5,7 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { cohortPlan } from '../supabase/functions/leaders-api/stage-windows.js';
 import { impactSummary, planEdit, planImpact, sameSchedule } from '../supabase/functions/leaders-api/cohort-plan.js';
-import { openLaNav } from './support/la-nav.js';
+import { goSection } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const SHOTS = process.env.D1_SHOTS || '';
@@ -93,7 +93,7 @@ async function setup(page, width = 1440, role = 'admin') {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   return Object.assign(calls, { plan });
 }
-const nav = async (page, name) => { await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click(); };
+const nav = async (page, name) => { await goSection(page, name); };
 const openJourney = async (page) => {
   await nav(page, 'البرامج والدفعات');
   await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();

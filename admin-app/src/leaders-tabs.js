@@ -3,16 +3,17 @@
 import { ADMIN_NAV_AR, PROGRESS_TABLE_AR, QUEUE_KIND_AR, TRACK_COUNT } from '../../supabase/functions/leaders-api/labels.js';
 
 export const TABS = [
-  ['overview', 'الرئيسية'], ['insight', 'الرؤية الشاملة'], ['analytics', ADMIN_NAV_AR.analytics], ['participants', 'المشاركون'], ['orgs', 'الجهات'], ['tracks', `المسارات الـ${TRACK_COUNT}`],
-  ['programs', 'البرامج والدفعات'], ['hall', 'القاعة الحية'], ['journey', 'الرحلة والمتطلبات'], ['content', 'بنك المحتوى'], ['activities', 'الحضور والجلسات'], ['assessment', 'أسئلة القياس'], ['levels', 'المستويات والتسكين'], ['proofs', QUEUE_KIND_AR.level_proof], ['book', 'الكتاب الأم'], ['handbook', 'كتاب القائد'], ['katon', 'بنك كاتون'], ['capstones', 'المبادرات'], ['progress', PROGRESS_TABLE_AR.title], ['lab', 'مختبر القائد'], ['experts', 'الخبراء'], ['mailcenter', 'مركز البريد'], ['mail', 'قوالب البريد'], ['impact', 'قياس الأثر'], ['f360', 'تقييم 360'], ['certs', 'الشهادات'], ['payments', 'المدفوعات'], ['settings', 'الإعدادات العامة'], ['ai', 'المساعد الذكي'], ['health', 'صحة المنصة'],
+  ['overview', 'الرئيسية'], ['insight', 'مواضع التعثر'], ['participants', 'المشاركون'], ['orgs', 'الجهات'], ['tracks', `المسارات الـ${TRACK_COUNT}`],
+  ['programs', 'البرامج والدفعات'], ['hall', 'القاعة الحية'], ['journey', 'الرحلة والمتطلبات'], ['content', 'بنك المحتوى'], ['activities', 'الحضور والجلسات'], ['assessment', 'أسئلة القياس'], ['levels', 'المستويات والتسكين'], ['proofs', QUEUE_KIND_AR.level_proof], ['book', 'مراجعة الكتاب وإصداره'], ['handbook', 'تحرير الكتاب والاختبارات'], ['katon', 'بنك كاتون'], ['capstones', 'المبادرات'], ['progress', PROGRESS_TABLE_AR.title], ['lab', 'مختبر القائد'], ['experts', 'الخبراء'], ['mailcenter', 'البريد'], ['mail', 'قوالب البريد'], ['impact', ADMIN_NAV_AR.analytics], ['f360', 'تقييم 360'], ['certs', 'الشهادات'], ['payments', 'المدفوعات'], ['settings', 'الإعدادات العامة'], ['ai', 'المساعد الذكي'], ['health', 'صحة المنصة'],
 ];
 // أقسام تُفتح برابطها ومن البحث (Ctrl K) دون بند في الشريط، وبابها من الرئيسية: شاشة المراجعة وتأخذ الشاشة كلها (Review.jsx)،
 // و«القائمة الكاملة» لكل ما ينتظر بأسمائه (Inbox.jsx)، و«المتوقفون» وتذكيرهم (OverviewBoard.jsx). بندها في الشريط بند الرئيسية
 export const REVIEW_TAB = 'review';
 export const WAITING_TAB = 'waiting';
 export const STUCK_TAB = 'stuck';
-export const EXTRA_TABS = [[REVIEW_TAB, 'المراجعة'], [WAITING_TAB, 'القائمة الكاملة'], [STUCK_TAB, 'المتوقفون']];
-export const navTab = (tab) => (EXTRA_TABS.some(([k]) => k === tab) ? 'overview' : tab);
+export const EXTRA_TABS = [[REVIEW_TAB, 'المراجعة'], [WAITING_TAB, 'القائمة الكاملة'], [STUCK_TAB, 'المتوقفون'], ['analytics', 'مسار المشاركين']];
+// «مسار المشاركين» (‎#/leaders/analytics‎) تبويب في «الأثر والتحليل»، فبندها المضاء بنده
+export const navTab = (tab) => (tab === 'analytics' ? 'impact' : EXTRA_TABS.some(([k]) => k === tab) ? 'overview' : tab);
 // أقسام ميزات قيد البناء ومفتاح كل منها (features.js على الخادم): عليها شارة «مخفي عن المستخدمين» حين تُطفأ
 export const FEATURE_TABS = { hall: 'hall', katon: 'katon', f360: 'f360' };
 // أقسام لا تظهر إلا للمدير الأعلى أو المالك (والخادم يرفض غيرهما على كل حال)
@@ -21,13 +22,13 @@ export const OWNER_TABS = new Set(['ai']);
 // #/leaders/ai/<site|guidance|access>. الاسم القديم في keys ليجده البحث (Ctrl K) بأي من الاسمين
 export const AI_TABS = [['site', 'مساعد الموقع', ['المساعد الآلي']], ['guidance', 'التوجيه والإرشاد', []], ['access', 'الإتاحة', ['إتاحة التوجيه']]];
 // الروابط القديمة (بريد التنبيه والإشارات المحفوظة) تصل إلى تبويبها الداخلي: القسم القديم ← [القسم، التبويب الداخلي]
-export const TAB_ALIASES = { agent: ['ai', 'site'], guidance: ['ai', 'guidance'], 'guidance-access': ['ai', 'access'] };
+export const TAB_ALIASES = { agent: ['ai', 'site'], guidance: ['ai', 'guidance'], 'guidance-access': ['ai', 'access'], certificates: ['certs'] };
 // معمارية القائمة الجانبية (تصميم الإدارة الذي اعتمده المالك 2026-12-24): الأولى «العمل اليومي» ظاهرة دائمًا بلا عنوان، وما يُفتح
 // أحيانًا تحت «كل الأقسام»: «المتابعة» القراءة والأرقام، و«المحتوى» ما يُبنى للمشارك، و«التشغيل» البريد والسياسات والصحة، ثم «المنصات
 // الأخرى» خارج تطبيق القادة (PLATFORMS أدناه). كل قسم في مجموعة واحدة، والمفاتيح نفسها فتبقى الروابط (#/leaders/<القسم>) كما هي
 export const NAV_GROUPS = [
   [ADMIN_NAV_AR.now, ['overview', 'participants', 'capstones', 'programs', 'orgs', 'activities', 'experts', 'payments', 'impact', 'mailcenter']],
-  [ADMIN_NAV_AR.follow, ['insight', 'progress', 'analytics', 'certs', 'hall', 'f360']],
+  [ADMIN_NAV_AR.follow, ['insight', 'progress', 'certs', 'hall', 'f360']],
   [ADMIN_NAV_AR.content, ['journey', 'handbook', 'book', 'content', 'katon', 'lab', 'assessment', 'levels', 'proofs', 'tracks']],
   [ADMIN_NAV_AR.ops, ['mail', 'health', 'ai', 'settings']],
 ];
@@ -36,10 +37,13 @@ export const CONTACTS = ['contacts', 'طلبات التواصل'];
 export const PLATFORMS = [['matrix', 'مصفوفة التأثير'], ['planner', 'المخطِّط'], ['sspdf', 'SSPDF', 'en'], ['visits', 'زيارات الموقع'], ['ecosystem', 'المنظومة']];
 // بنود العمل اليومي بترتيبها في القائمة، وطلبات التواصل قبل المدفوعات
 export const dailyKeys = (keys = NAV_GROUPS[0][1]) => keys.flatMap((k) => (k === 'payments' ? [CONTACTS[0], k] : [k]));
+// الاسم السابق للقسم الذي تغيّر اسمه (المرحلة 6): يُقدَّم صاحبه في البحث على من يذكره في كلماته. ولكل اسم سابق قسم واحد
+export const TAB_WAS = { overview: ['نظرة عامة'], insight: ['الرؤية الشاملة'], progress: ['جدول التقدم الموحد'], mailcenter: ['مركز البريد'], impact: ['قياس الأثر', 'التحليل العام'], handbook: ['كتاب القائد'], book: ['الكتاب الأم'] };
 // كلمات بحث إضافية للقسم (Ctrl K) فيُوجد بما كان يُعرف به: «صحة المنصة» بيت جاهزية الإطلاق وحالة النظام وبيئة التجربة
 // (تصور تبويبات الإدارة 2026-11-24، المرحلة أ)
-export const TAB_KEYWORDS = { proofs: ['مستوى مبدئي', 'كيف تبدأ الرحلة', 'اعتراض', 'حديث قصير', 'اعتماد المستوى'], overview: ['نظرة عامة', 'قرارات اليوم'], review: ['ينتظرني', 'قرار', 'اعتماد'], waiting: ['ينتظرني', 'قرارات اليوم', 'صندوق', 'اعتماد'], stuck: ['قائمة التعثر', 'المتعثرون', 'تذكير'],
-  analytics: ['الرؤية الشاملة', 'التحليل', 'القمع', 'التوزيع', 'نتائج الدفعات', 'اتجاه البرنامج', 'تعريفات الأرقام', 'تقرير'], progress: ['التقدم', 'الجاهزية', 'الاكتمال'], health: ['جاهزية الإطلاق', 'حالة النظام', 'الفحوص التشغيلية', 'الحساب التجريبي', 'بيئة التجربة', 'الحالة'],
+export const TAB_KEYWORDS = { proofs: ['مستوى مبدئي', 'كيف تبدأ الرحلة', 'اعتراض', 'حديث قصير', 'اعتماد المستوى'], overview: ['قرارات اليوم'], review: ['ينتظرني', 'قرار', 'اعتماد'], waiting: ['ينتظرني', 'قرارات اليوم', 'صندوق', 'اعتماد'], stuck: ['قائمة التعثر', 'المتعثرون', 'تذكير'],
+  insight: ['أين توقف المشاركون', 'حمل الخبراء', 'سجل التغييرات', 'ماذا تغيّر'], book: ['كتاب القائد', 'إصدار الكتاب', 'لجنة المحتوى'], handbook: ['الكتاب الأم', 'الأبواب', 'النماذج التعليمية'], mail: ['مركز البريد', 'قوالب الرسائل'],
+  analytics: ['الرؤية الشاملة', 'التحليل العام', 'الأثر والتحليل', 'التحليل', 'القمع', 'التوزيع', 'نتائج الدفعات', 'اتجاه البرنامج', 'تعريفات الأرقام', 'تقرير'], progress: ['التقدم', 'الجاهزية', 'الاكتمال'], health: ['جاهزية الإطلاق', 'حالة النظام', 'الفحوص التشغيلية', 'الحساب التجريبي', 'بيئة التجربة', 'الحالة'],
   // ما يبحث عنه المدير بكلمته هو لا باسم القسم (تدقيق السهولة 2026-12)
   payments: ['الدفع', 'دفع', 'الأسعار', 'سعر القياس', 'إيراد', 'فاتورة', 'استرداد', 'خصم', 'رعاية الجهات'], orgs: ['رعاية', 'الرعاية', 'خصم', 'رموز الرعاية', 'مقاعد', 'مسؤول الجهة'],
   participants: ['تصدير', 'تقرير المشاركين', 'استيراد'], capstones: ['مبادرة', 'تصدير المبادرات', 'الوثائق'], impact: ['تقرير', 'تقرير الأثر', 'تصدير التقرير'],
@@ -49,11 +53,7 @@ export const GROUP_OF = Object.fromEntries(NAV_GROUPS.flatMap(([g, keys]) => key
 // مجموعة «تجريبي» الأخيرة (المرحلة 7 من تصور تطبيق القادة 2026-11-26): أقسام الميزات المخفية عن المستخدمين (FEATURE_TABS) تخرج من
 // مجموعاتها إلى مجموعة أخيرة، فلا تتوسط ما يعمل للمستخدمين
 export const TRIAL_GROUP = 'تجريبي';
-// «كل الأقسام» مطوية ومجموع ما ينتظر فيها على عنوانها حتى يفتحها المدير، ومفتوحة دائمًا والقسم المفتوح (أو المنصة) فيها.
-// here: القسم المفتوح داخل تطبيق القادة، أو السياق خارجه
-const DAILY = new Set([...NAV_GROUPS[0][1], 'contacts']);
-export const moreOpen = (here, saved) => !DAILY.has(here) || !!saved;
-// مصدر القائمة الواحد: يُرسم منه شكلان بالأنماط وحدها (عمود على العريض، صف يُسحب على الضيق) من عنصر nav واحد.
+// مصدر القائمة الواحد: يُرسم منها عمود العمل اليومي ولوحة «كل الأقسام» (AllSections.jsx).
 // isHidden(k) صحيح لقسم ميزة مطفأة؛ لا يُنقل إلا ما في FEATURE_TABS
 export function navGroups(isHidden = () => false) {
   const trial = (k) => !!FEATURE_TABS[k] && !!isHidden(k);

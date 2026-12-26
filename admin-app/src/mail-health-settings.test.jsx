@@ -69,13 +69,13 @@ describe('العناوين المرتدة: وقت آخر حالة وصلت', () 
 });
 
 describe('جملة صحة المنصة', () => {
-  const bad = { key: 'ops-red', level: 'bad', where: 'مركز البريد' };
+  const bad = { key: 'ops-red', level: 'bad', where: 'البريد' };
   it('«كل شيء يعمل عدا» حين قُرئ كل ما سواه وسلم وحده', () => {
-    expect(healthSay({ rows: [bad], level: 'bad', unread: false })).toBe('كل شيء يعمل عدا مركز البريد');
-    expect(healthSay({ rows: [bad, { key: 'system-unread', level: 'warn' }], level: 'bad', unread: true })).toBe('عطل في مركز البريد');
-    expect(healthSay({ rows: [bad, { key: 'system', level: 'warn' }], level: 'bad', unread: false })).toBe('عطل في مركز البريد');
-    expect(healthSay({ rows: [bad], level: 'bad', unread: true })).toBe('عطل في مركز البريد');
-    expect(healthSay({ rows: [bad], level: 'bad', unread: false, checking: true })).toBe('عطل في مركز البريد');
+    expect(healthSay({ rows: [bad], level: 'bad', unread: false })).toBe('كل شيء يعمل عدا البريد');
+    expect(healthSay({ rows: [bad, { key: 'system-unread', level: 'warn' }], level: 'bad', unread: true })).toBe('عطل في البريد');
+    expect(healthSay({ rows: [bad, { key: 'system', level: 'warn' }], level: 'bad', unread: false })).toBe('عطل في البريد');
+    expect(healthSay({ rows: [bad], level: 'bad', unread: true })).toBe('عطل في البريد');
+    expect(healthSay({ rows: [bad], level: 'bad', unread: false, checking: true })).toBe('عطل في البريد');
   });
   it('في الصفحة: عطل واحد والجهات لم تصل بعد لا يُقال معه إن ما سواه يعمل', async () => {
     const ph = { success: true, level: 'bad', checks: [{ key: 'cron', label: 'المهمة الساعية', level: 'bad', line: 'متوقفة' }] };
