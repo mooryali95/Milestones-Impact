@@ -176,3 +176,109 @@ test('مساحة اللمس في الدخول 44 على الهاتف، واله�
   await expect(page.getByRole('link', { name: /بالشراكة مع منظومة/ })).toBeInViewport();
   await noSideScroll(page);
 });
+
+// ── حالات الشاشة: كل قياس هنا كُسر مرة في المراجعة ──
+const box = (page, sel) => page.locator(sel).first().evaluate((e) => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; });
+const ORG = { 'org.info': { success: true, org: { name: 'وزارة التجربة للموارد البشرية والتنمية' } } };
+
+for (const [width, height] of [[390, 844], [1440, 900]]) {
+  test(`الدخول بحساب آخر بعرض ${width}: التنويه في أول الورقة لا فوق المشهد ولا تحت زر القائمة`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() => localStorage.setItem('mi_leaders_session', 'tok-switch-00000000000000000000'));
+    await page.route(/accounts\.google\.com/, (r) => r.abort());
+    await page.route(/functions\/v1\/leaders-api/, (r) => (JSON.parse(r.request().postData() || '{}').action === 'me' ? r.abort('failed') : r.fulfill({ json: { success: true } })));
+    await page.goto(APP);
+    await expect(page.locator('.reconnect')).toBeVisible({ timeout: 45_000 });
+    await page.getByRole('button', { name: 'ادخل بحساب آخر' }).click();
+    const note = page.locator('.sgn-form .switch-note');
+    await expect(note).toContainText('جلستك الحالية محفوظة على هذا الجهاز حتى تدخل بالحساب الآخر.');
+    // المشهد أول ما في الصفحة، والتنويه تحته على الهاتف وبجانبه على الحاسوب
+    await expect.poll(async () => (await box(page, '.sgn-scene')).top - (width < 600 ? 0 : (await box(page, '.topbar')).bottom)).toBeCloseTo(0, 0);
+    await expect.poll(async () => { const [n, s] = [await box(page, '.switch-note'), await box(page, '.sgn-scene')]; return n.top >= s.bottom || n.right <= s.left; }).toBe(true);
+    if (width > 600) await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+    expect(await axe(page)).toEqual([]);
+    await note.getByRole('button', { name: 'رجوع' }).click();
+    await expect(page.locator('.sgn')).toHaveCount(0);
+  });
+}
+
+for (const [width, height] of [[601, 400], [800, 540], [768, 520], [860, 560], [800, 561]]) {
+  test(`نافذة قصيرة ${width}×${height}: تخطيط واحد، ولا شيء تحت زر القائمة ولا تذييل بنصف العرض تحت المشهد`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openApp(page, { query: '?org=abc-1', replies: ORG });
+    await expect(page.locator('.org-ribbon')).toBeVisible();
+    const columns = height <= 560;
+    // عمودان: ترويسة في مكانها فوق الورقة. أو عمود واحد: زر القائمة فوق المشهد والتذييل بعرض الصفحة
+    await expect(page.locator('.topbar')).toHaveCSS('position', columns ? 'sticky' : 'absolute');
+    await expect(page.locator('.foot')).toHaveCSS('position', columns ? 'absolute' : 'static');
+    await expect.poll(async () => { const [f, s] = [await box(page, '.foot'), await box(page, '.sgn-scene')]; return columns ? f.right <= s.left + 1 : f.right - f.left; }).toBe(columns ? true : width);
+    await expect.poll(async () => (await box(page, '.org-ribbon')).top >= (await box(page, '.topbar button')).bottom).toBe(true);
+    await noSideScroll(page);
+    await toCode(page);
+    if (columns) await expect.poll(async () => Math.round((await box(page, '.sgn-scene')).bottom)).toBe(height);
+    // الخانات الست داخل هامش الورقة، لا ملتصقة بحافة الشاشة
+    await expect.poll(async () => (await box(page, '.sgn .code-input')).left).toBeGreaterThanOrEqual(23);
+    await expect.poll(async () => (await box(page, '.sgn-form')).left).toBeGreaterThanOrEqual(23);
+    await noSideScroll(page);
+  });
+}
+
+test('شريط الانقطاع يأخذ من طول المشهد، فيبقى الشريك والتذييل في الشاشة الأولى', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openApp(page);
+  await context.setOffline(true);
+  await expect(page.locator('.offline-bar')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+  await expect(page.getByRole('link', { name: /بالشراكة مع منظومة/ })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.foot a')).toBeInViewport({ ratio: 1 });
+});
+
+for (const [width, height] of [[601, 340], [640, 400], [844, 390]]) {
+  test(`الهاتف بالعرض ${width}×${height}: معالم الطريق بعيدة عن شعار الشريك`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openApp(page);
+    await expect.poll(async () => (await box(page, '.sgn-partner img')).left - (await box(page, '.sgn-road i')).right).toBeGreaterThanOrEqual(16);
+  });
+}
+
+test('حواف الجهاز: لا شعار ولا سطر تحت الكاميرا بالعرض، ولا رابط تحت شريط الجهاز السفلي', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 47, right: 47, bottom: 21 } });
+  await openApp(page);
+  for (const sel of ['.sgn-logo', '.sgn-line', '.sgn-partner']) await expect.poll(async () => 844 - (await box(page, sel)).right, { message: sel }).toBeGreaterThanOrEqual(47);
+  await expect.poll(async () => (await box(page, '.sgn-form')).left).toBeGreaterThanOrEqual(47);
+  await expect.poll(async () => 390 - (await box(page, '.sgn-partner img')).bottom).toBeGreaterThanOrEqual(21);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34 } });
+  await page.locator('.foot a').scrollIntoViewIfNeeded();
+  await expect.poll(() => page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight); return window.innerHeight - document.querySelector('.foot a').getBoundingClientRect().bottom; })).toBeGreaterThanOrEqual(34);
+});
+
+test.describe('التباين العالي', () => {
+  test.use({ forcedColors: 'active' });
+  test('حقل البريد وحقل الرمز لهما حد ظاهر عند التركيز، وشعار الشريك يبقى على خلفيته الداكنة', async ({ page }) => {
+    await openApp(page);
+    const seen = async (f) => { await f.focus(); await expect(f).toHaveCSS('outline-style', 'solid'); await expect(f).toHaveCSS('outline-width', '2px'); await expect(f).not.toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)'); };
+    await seen(page.getByLabel('البريد الإلكتروني'));
+    await expect(page.locator('.sgn-scene')).toHaveCSS('forced-color-adjust', 'none');
+    await toCode(page);
+    await seen(page.getByLabel('رمز التحقق'));
+    await expect(page.getByLabel('رمز التحقق')).toHaveCSS('border-bottom-width', '1px');
+  });
+});
+
+test('لوحتان للبريد نفسه: وصف الزر الثاني مقروء والمؤشر فوقه', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openApp(page, { replies: { 'auth.verify': { success: true, choose_role: true, roles: ['expert', 'org'] } } });
+  await toCode(page);
+  await page.getByLabel('رمز التحقق').fill('246810');
+  const second = page.locator('[data-door="org"]');
+  await expect(second).toContainText('مشاركو جهتك وتقدّمهم');
+  await expect.poll(() => golds(page)).toHaveLength(1);
+  await second.hover();
+  await expect(second.locator('small')).toHaveCSS('opacity', '1');
+  await expect.poll(() => second.evaluate((e) => e.getAnimations({ subtree: true }).length)).toBe(0);
+  expect(await axe(page)).toEqual([]);
+});

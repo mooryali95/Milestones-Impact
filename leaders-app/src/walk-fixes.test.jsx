@@ -223,6 +223,24 @@ describe('الشريطان ثابتان تحت الترويسة (البند 2)',
     expect(document.documentElement.style.getPropertyValue('--topbar-h')).toBe('0px');
     stop();
   });
+  it('ارتفاع الشريطين معًا يُكتب في ‎--strips-h‎ ويزول بزوالهما، فلا تتجاوز شاشة الدخول طول الشاشة', async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const rootEl = document.getElementById('root');
+    const stop = trackTopbarHeight(window);
+    const strips = () => document.documentElement.style.getPropertyValue('--strips-h');
+    const add = (cls, height) => { const el = document.createElement('div'); el.className = cls; el.getBoundingClientRect = () => ({ height }); rootEl.appendChild(el); return el; };
+    expect(strips()).toBe('0px');
+    const offline = add('offline-bar', 38), update = add('update-bar', 56.4);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(strips()).toBe('94px');
+    offline.remove();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(strips()).toBe('56px');
+    update.remove();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(strips()).toBe('0px');
+    stop();
+  });
   it('الأنماط: الشريطان sticky تحت الترويسة، وشريط التحديث يُرتَّب بعدها', () => {
     const css = read('leaders-app/src/styles.css');
     expect(css).toContain('#root > .update-bar, #root > .offline-bar { position: sticky; top: var(--topbar-h, 0px); }');

@@ -48,7 +48,8 @@ const ConsentNote = ({ action }) => (
 // تحويل «إتمام التسجيل» في قياس الزيارات: نداء واحد، وغياب السكربت (اختبار، أو حجب) لا يكسر شيئًا
 const trackSignupDone = () => { try { window.miTrackEvent?.('signup_done'); } catch { /* القياس لا يُسقط الدخول */ } };
 
-export default function SignIn({ onSignedIn, initialError, pendingLink, initialEmail }) {
+// onKeepSession: الدخول بحساب آخر وعلى الجهاز جلسة محفوظة، والرجوع إليها من أول الورقة في كل خطوة
+export default function SignIn({ onSignedIn, initialError, pendingLink, initialEmail, onKeepSession }) {
   const [step, setStep] = useState(pendingLink?.needsName ? 'name' : 'email');   // email | code | name | google
   const [email, setEmail] = useState(pendingLink?.email || initialEmail || '');
   // بريد القادم من أداة (eco-from.js) قد يصل بعد الرسم: يُعبأ به الحقل ما دام فارغًا ولم يبدأ صاحبه خطوة
@@ -215,6 +216,12 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
         </a>
       </div>
       <div className="sgn-paper"><div className="sgn-form stack">
+        {onKeepSession && (
+          <div className="switch-note small">
+            <p>جلستك الحالية محفوظة على هذا الجهاز حتى تدخل بالحساب الآخر.</p>
+            <button type="button" className="link" onClick={onKeepSession}>رجوع</button>
+          </div>
+        )}
         {roles && <RoleChoice roles={roles.list} proof={roles.proof} busy={busy} onParticipant={roles.go} />}
         {!roles && <>
         {org && !org.invalid && (
