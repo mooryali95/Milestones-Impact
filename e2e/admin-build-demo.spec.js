@@ -13,7 +13,7 @@ const pick = (box, q, o) => box.getByRole('group', { name: q }).getByRole('radio
 test.describe.configure({ mode: 'parallel' });
 
 for (const [kind, { width, height, scale }] of Object.entries(SIZES)) test.describe(kind === 'd' ? 'الحاسوب' : 'الهاتف', () => {
-  test.use({ deviceScaleFactor: SHOTS ? scale : 1 });
+  test.use({ deviceScaleFactor: SHOTS || process.env.DEMO_LOOK ? scale : 1 });
   test('المثال على الشاشات الحقيقية هو ما يقوله العرض', async ({ page, context }) => {
     test.setTimeout(90_000);
     page.setDefaultTimeout(10_000);
