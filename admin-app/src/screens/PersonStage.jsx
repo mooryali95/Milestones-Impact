@@ -60,6 +60,9 @@ function Path({ path, onStage }) {
   );
 }
 
+// المسار باسمه الذي أرسله الخادم إن كان لهذا الرمز، وإلا بمستوياته. ورمزه تلميح وحده
+const trackText = (r, key) => { const t = r.profile?.track; return `المسار: ${t?.key === key && t.title ? t.title : trackName(key).replaceAll(' · ', '، ')}`; };
+
 const STG_NAV = Object.freeze({ nav: 'psn-q', at: 'psn-q-at', row: 'psn-q-row', btn: 'psn-q-btn', link: 'stg-back', muted: 'psn-q-out' });
 
 export function PersonHead({ r, org, tab, onTab, onStage, primary, onPrimary, menu, canWrite, onPreview, pos, onBack, onNav, listLabel }) {
@@ -87,7 +90,7 @@ export function PersonHead({ r, org, tab, onTab, onStage, primary, onPrimary, me
       sub={<>{place.map((x, i) => <React.Fragment key={x.key}>{i > 0 && '، '}{x}</React.Fragment>)}</>}
       more={<div className="psn-line">
         <span>{participantStatusAr({ status: p.status, level_provisional: r.profile?.provisional }) || p.status}</span>
-        {track && <code title={trackName(track)}>{track}</code>}
+        {track && <span title={track}>{trackText(r, track)}</span>}
         {p.is_test && <span className="is-warn" title="خارج النظرة العامة وأعداد الجهات ولوحتها والمالية وتقرير الأثر، وحساب عادي في كل ما سواها">حساب اختبار</span>}
         {!canWrite && <span>عرض فقط</span>}
         <FileFlags flags={r.flags} quiet />
@@ -149,11 +152,22 @@ export function gainRows(impact, latest) {
   return { kind: rows.length ? 'first' : 'none', rows };
 }
 
-export function Gains({ id, latest, onTab = null }) {
+// once: تحت بطاقة المستوى وفيها درجات القياس الأول، فلا تُعاد. يبقى سطر واحد حتى يصل البعدي، ثم المقارنة كاملة
+export function Gains({ id, latest, onTab = null, once = false }) {
   const [d, again] = useRead('admin.impact', id);
   const me = d?.success ? (d.list || []).find((x) => x.id === id) : null;
   const { kind, rows } = gainRows(me, latest);
   const change = kind === 'change';
+  if (once && !change) {
+    if (!d) return null;
+    return (
+      <div className="psn-once" data-testid="psn-once">
+        {!d.success ? <Failed what="التغيّر في القياس" again={again} />
+          : me?.comparable === false ? <p className="stg-m">القياسان غير قابلين للمقارنة{me.reason ? `: ${me.reason}` : ''}.</p>
+            : <p className="stg-m">يظهر التغيّر هنا حين يصل القياس البعدي.</p>}
+      </div>
+    );
+  }
   return (
     <section className="stg-sec" aria-labelledby="psn-gain-h" aria-busy={!d || undefined}>
       <h2 id="psn-gain-h">{!d || change ? 'التغيّر في القياس' : 'القياس الأول'}</h2>

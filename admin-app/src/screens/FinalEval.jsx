@@ -4,7 +4,7 @@
 // • FinalEvalCard: في ملف المشارك. كل رقم بسببه ومصدره، وكل تعديل بتعليل، والاعتماد بحسب طريقة البرنامج.
 //   بعد الرفع تُعرض لقطة الحساب بإصدار معادلتها لا حسابًا حيًا؛ والقرارات التي تلزمها ملاحظات تطلبها.
 // • FinalConfig: إعداد البرنامج (الأوزان، طريقة القياس النهائي، قواعد التغطية، حدود القرار، الاعتماد واللجنة).
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { dateTime as when, L, withRunningReason } from '../leaders.js';
 import { ActionError, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { useSessionDraft } from '../session-draft.js';
@@ -17,7 +17,27 @@ const DEC_CHIP = { pass: 'ok', pass_notes: 'ok', extend: 'warn', fail: 'bad' };
 const FINAL_NONE_AR = 'لا تقييم';
 const NO_ADJUST = Object.freeze({ components: {} });
 const FINAL_LEAD = { 'admin.final-eval-save': 'لم يُحفظ', 'admin.final-eval-vote': 'لم يُسجَّل القرار', 'admin.final-eval-reopen': 'لم يُفتح' };
-export function FinalEvalCard({ participantId, canWrite }) {
+// سطر يُقرأ أولًا، و«عدّل» يفتح حقوله تحته. ما عُدّل أو لزم تعديله (must) يفتح ويبقى مفتوحًا ولو أُفرغ، فلا يختفي الحقل أثناء الكتابة. الفتح يصل بالتركيز إلى حقله
+function EditRow({ name, sub, value, note, extra, must = false, locked, edit = 'عدّل', of, children }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useEffect(() => { if (must) setOpen(true); }, [must]);
+  const show = !locked && (open || must);
+  return (
+    <li className="fe-row">
+      <div className="fe-n"><b>{name}</b>{sub && <small>{sub}</small>}</div>
+      <div className="fe-v">{value}</div>
+      <div className="fe-w">{note}</div>
+      <div className="fe-x">{extra}</div>
+      {!locked && !must && <button type="button" className="stg-act" aria-expanded={open} aria-label={`${edit}: ${of || name}`}
+        onClick={() => { setOpen(!open); if (!open) setTimeout(() => box.current?.querySelector('input, select, textarea')?.focus(), 0); }}>{edit}</button>}
+      {show && <div className="fe-form" ref={box}>{children}</div>}
+    </li>
+  );
+}
+
+// gold: التقييم الختامي هو أول ما ينتظر المدير ولا فعل ذهبيًا في رأس الملف، ففعله هنا الذهبي
+export function FinalEvalCard({ participantId, canWrite, gold = false }) {
   const { toast, prompt, confirm } = useUI();
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -45,11 +65,8 @@ export function FinalEvalCard({ participantId, canWrite }) {
   const rec = d.record, live = d.live, status = rec?.status || 'draft';
   // أطفأ البرنامج عرض الختامي قبل تقديم الوثيقة (show_final_before_submit، قرار المالك 3): الحالة وحدها بلا درجة
   if (!live) return (
-    <section className="la-card" aria-label="التقييم الختامي">
-      <div className="la-row between">
-        <h3>التقييم الختامي <small className="la-muted">· {d.program?.name}</small></h3>
-        <span className={`la-chip ${status === 'approved' ? 'ok' : status === 'pending' ? 'warn' : status === 'returned' ? 'bad' : ''}`}>{FINAL_STATUS_AR[status]}</span>
-      </div>
+    <section className="fe stg-sec" aria-label="التقييم الختامي">
+      <Head program={d.program?.name} status={status} />
       <p className="la-empty-note" role="status" data-testid="final-eval-hidden">{METRIC_TIP_AR.hidden}</p>
     </section>
   );
@@ -94,103 +111,112 @@ export function FinalEvalCard({ participantId, canWrite }) {
   const effectiveDecision = adj.decision?.value || live.suggested;
   const notesRequired = NOTES_REQUIRED.includes(effectiveDecision);
 
+  const main = gold ? 'stg-go' : 'stg-act';
+  const compVal = (x) => (x == null ? 'لا درجة' : `${x}%`);
+  // ما يغيّر قراءة الدرجة يظهر، وكيف حُسبت يُطوى تحته
+  const warns = [
+    live.project_pending && <span data-testid="final-pending">معلّقة: وثيقة المبادرة {live.project_pending.state === 'review' ? 'بانتظار تقييم المستشار' : `في مهلة إعادة الإرسال${live.project_pending.until_ar ? ` حتى ${live.project_pending.until_ar}` : ''}`}. {live.project_pending.reason}</span>,
+    live.partial && <span data-testid="final-partial">{METRIC_TIP_AR.partial}{live.partial_note && <>: <span data-testid="final-partial-note">{live.partial_note}</span></>}</span>,
+    live.missing?.length > 0 && <>لم يكتمل: {live.missing.join('، ')}</>,
+    live.zeroed?.length > 0 && <>انتهت الدفعة فحُسب صفرًا: {live.zeroed.join('، ')}</>,
+    live.blockers?.length > 0 && <>{live.blockers.join('، ')}. الحد الأدنى إن احتُسب الغائب صفرًا {live.floor_score != null ? `${live.floor_score}%` : 'غير محسوب'}</>,
+    live.fail_blocked && <>«لم يجتز» يحتاج تغطية {live.config.fail_min_coverage}% ودليلًا حاضرًا من المشروع أو القياس النهائي، فاقتُرح التمديد</>,
+    live.floor_capped && <>المشروع دون أرضيته {live.config.project_floor}%، فاقتُرح «{FINAL_DECISION_AR.pass_notes}»</>,
+    live.large_adjust && <>تعديل كبير: فرق الدرجة عن الآلية يتجاوز الحد، ويحتاج توقيعين</>,
+    live.near_cut && <>قريب من الحد: على بعد {live.near_cut.gap} من حد «{FINAL_DECISION_AR[live.near_cut.key]}» ({live.near_cut.cut})، والفرق داخل هامش الخطأ، فراجع الأدلة قبل القرار</>,
+  ].filter(Boolean);
+  const suggestedAr = live.suggested ? FINAL_DECISION_AR[live.suggested] : live.project_pending ? 'لا يُقترح والوثيقة معلّقة' : 'لا يُقترح قبل اكتمال الأدلة';
+  // المعتمد وما ينتظر الاعتماد قرارهما قرار ولو وافق المقترح
+  const differs = live.decision && live.decision !== live.suggested;
+  const decided = live.decision && (differs || ['pending', 'approved'].includes(status));
+
   return (
-    <section className="la-card" aria-label="التقييم الختامي">
-      <div className="la-row between">
-        <h3>التقييم الختامي <small className="la-muted">· {d.program.name}</small></h3>
-        <span className="la-row">
-          <span className={`la-chip ${status === 'approved' ? 'ok' : status === 'pending' ? 'warn' : status === 'returned' ? 'bad' : ''}`}>{FINAL_STATUS_AR[status]}</span>
-          {live.project_pending ? <span className="la-chip warn" data-testid="final-pending" title={live.project_pending.reason}>معلّقة: وثيقة المبادرة {live.project_pending.state === 'review' ? 'بانتظار تقييم المستشار' : `في مهلة إعادة الإرسال${live.project_pending.until_ar ? ` حتى ${live.project_pending.until_ar}` : ''}`}</span>
-            : <b className="la-big">{live.score != null ? `${live.score}٪` : '—'}</b>}
-          {live.partial && <span className="la-chip warn cps-partial" title={live.partial_note || undefined} data-testid="final-partial">{METRIC_TIP_AR.partial}</span>}
-          {live.decision && <span className={`la-chip ${DEC_CHIP[live.decision]}`}>{FINAL_DECISION_AR[live.decision]}</span>}
-          {live.large_adjust && <span className="la-chip warn" title="فرق الدرجة عن الآلية يتجاوز الحد؛ يحتاج توقيعين">تعديل كبير</span>}
-          {live.near_cut && <span className="la-chip warn" title={`الدرجة على بعد ${live.near_cut.gap} من حد «${FINAL_DECISION_AR[live.near_cut.key]}» (${live.near_cut.cut}). الفرق داخل هامش الخطأ، فراجع الأدلة قبل القرار`}>قريب من الحد</span>}
-        </span>
-      </div>
-      {live.partial && live.partial_note && <p className="la-muted small" role="note" data-testid="final-partial-note">{live.partial_note}</p>}
-      <p className="la-muted small" role="note">{finalFlowAr()}</p>
-      <p className="la-muted">
-        الدرجة الآلية {live.auto_score != null ? `${live.auto_score}٪` : '—'} من مكوّنات تغطي {live.coverage}٪ من الأوزان
-        {live.missing?.length ? ` (لم يكتمل: ${live.missing.join('، ')})` : ''}
-        {live.zeroed?.length ? ` (انتهت الدفعة فحُسب صفرًا: ${live.zeroed.join('، ')})` : ''}
-        {live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}. القرار المقترح: <b>{live.suggested ? FINAL_DECISION_AR[live.suggested] : live.project_pending ? 'لا يُقترح والوثيقة معلّقة' : 'لا يُقترح قبل اكتمال الأدلة'}</b>
-        {live.project_pending ? <>؛ {live.project_pending.reason}</> : null}
-        {live.blockers?.length ? <>؛ {live.blockers.join('؛ ')}؛ الحد الأدنى إن احتُسب الغائب صفرًا {live.floor_score ?? '—'}٪</> : null}
-        {live.fail_blocked ? <>؛ «لم يجتز» يحتاج تغطية {live.config.fail_min_coverage}٪ ودليلًا حاضرًا من المشروع أو القياس النهائي، فاقتُرح التمديد</> : null}
-        {live.floor_capped ? <>؛ المشروع دون أرضيته {live.config.project_floor}٪، فاقتُرح «{FINAL_DECISION_AR.pass_notes}»</> : null}.
-        {d.frozen && <> <span className="la-chip">لقطة الرفع · إصدار المعادلة {live.config_version}{d.current_version !== live.config_version ? ` (الإعداد الحالي ${d.current_version})` : ''}</span></>}
-      </p>
+    <section className="fe stg-sec" aria-label="التقييم الختامي">
+      <Head program={d.program.name} status={status} />
+      <p className="fe-score">{!live.project_pending && <b>{compVal(live.score)}</b>}
+        <span>{decided ? <>القرار: <strong className={`is-${DEC_CHIP[live.decision]}`}>{FINAL_DECISION_AR[live.decision]}</strong>{differs && <>، والمقترح: {suggestedAr}</>}</> : <>القرار المقترح: <strong className={live.suggested ? `is-${DEC_CHIP[live.suggested]}` : undefined}>{suggestedAr}</strong></>}</span></p>
+      {warns.length > 0 && <ul className="fe-warns">{warns.map((w, i) => <li key={i} role="note">{w}</li>)}</ul>}
 
-      <div className="table-wrap"><table className="la-table">
-        <thead><tr><th>المكوّن</th><th>الوزن</th><th>الآلي</th><th>لماذا</th><th>تعديل الخبير</th></tr></thead>
-        <tbody>{live.components.map((c) => {
+      <ul className="fe-rows">
+        {live.components.map((c) => {
           const a = adj.components?.[c.key];
+          const shown = c.adjusted ? c.value : c.auto;
           return (
-            <tr key={c.key}>
-              <td>{c.label}<br /><small className="la-muted">المصدر: {c.source}</small></td>
-              <td>{c.weight}{c.share ? <small className="la-muted"> ({c.share}٪ فعليًا)</small> : ''}</td>
-              <td><b>{c.auto != null ? `${c.auto}٪` : '—'}</b>{c.zeroed && <><br /><span className="la-chip warn">صفر معلن</span></>}{c.pending && <><br /><span className="la-chip warn">معلّقة</span></>}</td>
-              <td><small>{c.reason}</small></td>
-              <td>{locked ? (c.adjusted ? <><b>{c.value}٪</b><br /><small className="la-muted">«{c.adjust_reason}»</small></> : <small className="la-muted">—</small>) : (
-                <div className="la-adj">
-                  <input type="number" min="0" max="100" aria-label={`قيمة معدلة لـ${c.label}`} value={a?.value ?? ''} placeholder="بلا تعديل" onChange={(e) => (e.target.value === '' ? clearComp(c.key) : setComp(c.key, 'value', e.target.value))} />
-                  {scoreRangeError(a?.value, `«${c.label}»`) && <small className="la-err" role="alert">{scoreRangeError(a?.value, `«${c.label}»`)}</small>}
-                  {a?.value !== undefined && <input aria-label={`تعليل تعديل ${c.label}`} value={a?.reason || ''} placeholder="لماذا؟ (إلزامي)" onChange={(e) => setComp(c.key, 'reason', e.target.value)} />}
-                </div>
-              )}</td>
-            </tr>
+            <EditRow key={c.key} name={c.label} locked={locked} must={a?.value !== undefined}
+              sub={c.zeroed ? 'صفر معلن' : c.pending ? 'معلّقة' : ''}
+              value={shown == null ? <span className="is-none">{compVal(null)}</span> : `${shown}%`}
+              note={<>وزنه {c.weight}{c.share > 0 && c.share !== Number(c.weight) && `، وفعليًا ${c.share}%`}</>}
+              extra={c.adjusted ? <>عُدّلت من {compVal(c.auto)}: «{c.adjust_reason}»</> : <span title={`المصدر: ${c.source}`}>{c.reason}{c.source && !String(c.reason).includes(c.source) && `، المصدر: ${c.source}`}</span>}>
+              <label><span>القيمة المعدلة</span>
+                <input type="number" min="0" max="100" aria-label={`قيمة معدلة لـ${c.label}`} value={a?.value ?? ''} placeholder="بلا تعديل" onChange={(e) => (e.target.value === '' ? clearComp(c.key) : setComp(c.key, 'value', e.target.value))} /></label>
+              {a?.value !== undefined && <label className="is-wide"><span>لماذا؟ (إلزامي)</span><input aria-label={`تعليل تعديل ${c.label}`} value={a?.reason || ''} onChange={(e) => setComp(c.key, 'reason', e.target.value)} /></label>}
+              {scoreRangeError(a?.value, `«${c.label}»`) && <small className="is-err" role="alert">{scoreRangeError(a?.value, `«${c.label}»`)}</small>}
+            </EditRow>
           );
-        })}</tbody>
-      </table></div>
+        })}
+        {!locked && <>
+          <EditRow name="الدرجة النهائية" must={!!adj.score} value={adj.score?.value ? `${adj.score.value}%` : compVal(live.formula_score ?? live.score)} extra={adj.score ? '' : 'كما حُسبت'}>
+            <label><span>الدرجة النهائية</span>
+              <input type="number" min="0" max="100" aria-describedby="fin-score-hint" value={adj.score?.value ?? ''} placeholder={live.formula_score ?? ''} onChange={(e) => setAdj({ ...adj, score: e.target.value === '' ? undefined : { ...(adj.score || {}), value: e.target.value } })} />
+              <small id="fin-score-hint">اختيارية، وتحل محل المحسوبة. فرق فوق {live.config.large_adjust}، بها أو بالمكوّنات، يحتاج توقيعين.</small></label>
+            {adj.score && <label className="is-wide"><span>تعليل الدرجة</span><input value={adj.score.reason || ''} onChange={(e) => setAdj({ ...adj, score: { ...adj.score, reason: e.target.value } })} /></label>}
+            {scoreRangeError(adj.score?.value, 'الدرجة النهائية') && <small className="is-err" role="alert">{scoreRangeError(adj.score?.value, 'الدرجة النهائية')}</small>}
+          </EditRow>
+          <EditRow name="القرار" must={!!adj.decision} value={<span className="is-word">{adj.decision ? FINAL_DECISION_AR[adj.decision.value] : live.suggested ? FINAL_DECISION_AR[live.suggested] : 'لا مقترح'}</span>} extra={adj.decision ? '' : 'كما اقتُرح'}>
+            <label><span>القرار</span>
+              <select value={adj.decision?.value || ''} onChange={(e) => setAdj({ ...adj, decision: e.target.value ? { ...(adj.decision || {}), value: e.target.value } : undefined })}>
+                <option value="">المقترح{live.suggested ? ` (${FINAL_DECISION_AR[live.suggested]})` : ''}</option>
+                {Object.entries(FINAL_DECISION_AR).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+              </select></label>
+            {adj.decision && <label className="is-wide"><span>تعليل القرار{adj.decision.value !== live.suggested ? ' (إلزامي: يخالف المقترح)' : ''}</span><input value={adj.decision.reason || ''} onChange={(e) => setAdj({ ...adj, decision: { ...adj.decision, reason: e.target.value } })} /></label>}
+          </EditRow>
+          <EditRow name="ملاحظات تصل المشارك" must={notesRequired || !!adj.notes_to_participant} edit="اكتب" extra={notesRequired || adj.notes_to_participant ? '' : 'اختيارية'}>
+            <label className="is-wide"><span>ملاحظات تصل المشارك{notesRequired ? ' (إلزامية لهذا القرار: ما الذي ينقصه وكيف يستكمله)' : ' (اختيارية)'}</span>
+              <textarea rows={2} maxLength={2000} value={adj.notes_to_participant || ''} aria-required={notesRequired} onChange={(e) => setAdj({ ...adj, notes_to_participant: e.target.value })} /></label>
+          </EditRow>
+        </>}
+      </ul>
+      {locked && live.notes_to_participant && <p className="stg-m">ملاحظات للمشارك: «{live.notes_to_participant}»</p>}
 
-      {!locked && (
-        <div className="la-adj-row">
-          <label className="field"><span>الدرجة النهائية</span>
-            <input type="number" min="0" max="100" aria-describedby="fin-score-hint" value={adj.score?.value ?? ''} placeholder={live.formula_score ?? ''} onChange={(e) => setAdj({ ...adj, score: e.target.value === '' ? undefined : { ...(adj.score || {}), value: e.target.value } })} />
-            <small className="la-muted" id="fin-score-hint">اختيارية، وتحل محل المحسوبة. فرق فوق {live.config.large_adjust}، بها أو بالمكوّنات، يحتاج توقيعين.</small></label>
-            {scoreRangeError(adj.score?.value, 'الدرجة النهائية') && <small className="la-err" role="alert">{scoreRangeError(adj.score?.value, 'الدرجة النهائية')}</small>}
-          {adj.score && <label className="field"><span>تعليل الدرجة</span><input value={adj.score.reason || ''} onChange={(e) => setAdj({ ...adj, score: { ...adj.score, reason: e.target.value } })} /></label>}
-          <label className="field"><span>القرار</span>
-            <select value={adj.decision?.value || ''} onChange={(e) => setAdj({ ...adj, decision: e.target.value ? { ...(adj.decision || {}), value: e.target.value } : undefined })}>
-              <option value="">المقترح ({live.suggested ? FINAL_DECISION_AR[live.suggested] : '—'})</option>
-              {Object.entries(FINAL_DECISION_AR).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
-            </select></label>
-          {adj.decision && <label className="field"><span>تعليل القرار{adj.decision.value !== live.suggested ? ' (إلزامي: يخالف المقترح)' : ''}</span><input value={adj.decision.reason || ''} onChange={(e) => setAdj({ ...adj, decision: { ...adj.decision, reason: e.target.value } })} /></label>}
-          <label className="field"><span>ملاحظات تصل المشارك{notesRequired ? ' (إلزامية لهذا القرار: ما الذي ينقصه وكيف يستكمله)' : ' (اختيارية)'}</span>
-            <textarea rows={2} maxLength={2000} value={adj.notes_to_participant || ''} aria-required={notesRequired} onChange={(e) => setAdj({ ...adj, notes_to_participant: e.target.value })} /></label>
-        </div>
-      )}
-      {locked && live.notes_to_participant && <p className="la-muted">ملاحظات للمشارك: «{live.notes_to_participant}»</p>}
-
-      {older && <p className="la-muted small" role="status" data-testid="final-older">حُفظ التقييم بعد مسودتك، والظاهر آخر ما حُفظ. <button type="button" className="la-link" onClick={() => setAdj(draft.adj)}>استعمل مسودتي</button> <button type="button" className="la-link" onClick={() => clear()}>احذف مسودتي</button></p>}
-      {restored && !older && !err && <p className="la-muted small" role="status">استعدنا مسودتك. <button type="button" className="la-link" onClick={() => clear()}>ارجع إلى المحفوظ</button></p>}
-      {canWrite && (
-        <div className="la-row">
-          {!older && (status === 'draft' || status === 'returned') && <>
-            <button className="btn-sm ghost" disabled={busy} onClick={() => run('admin.final-eval-save', { adjust: adj }, 'حُفظت المسودة')}>حفظ مسودة</button>
-            <button className="btn-sm primary" disabled={busy} onClick={() => run('admin.final-eval-save', { adjust: adj, submit: true }, 'رُفع للاعتماد')}>ارفع للاعتماد</button>
-          </>}
-          {status === 'pending' && <>
-            <button className="btn-sm primary" disabled={busy || !!d.vote_block} title={d.vote_block || ''} onClick={voteApprove}>اعتمد</button>
-            <button className="btn-sm ghost" disabled={busy || !!d.vote_block} onClick={voteReturn}>أعِد للمراجعة</button>
-            {d.can_withdraw && <button className="btn-sm ghost" disabled={busy} onClick={withdraw}>اسحب للتعديل</button>}
-            <small className="la-muted">{FINAL_APPROVAL_AR[live.config.approval]}{d.approval.large_adjust ? ' + توقيع ثانٍ للتعديل الكبير' : ''}: {d.approval.yes} من {d.approval.need}</small>
-            {d.vote_block && <small className="la-muted">{d.vote_block}</small>}
-          </>}
-          {status === 'approved' && <button className="la-link" onClick={reopen}>إعادة فتح</button>}
-        </div>
-      )}
+      {older && <p className="stg-m" role="status" data-testid="final-older">حُفظ التقييم بعد مسودتك، والظاهر آخر ما حُفظ. <button type="button" className="stg-act" onClick={() => setAdj(draft.adj)}>استعمل مسودتي</button> <button type="button" className="stg-act quiet" onClick={() => clear()}>احذف مسودتي</button></p>}
+      {restored && !older && !err && <p className="stg-m" role="status">استعدنا مسودتك. <button type="button" className="stg-act" onClick={() => clear()}>ارجع إلى المحفوظ</button></p>}
+      <div className="fe-acts">
+        {canWrite && !older && (status === 'draft' || status === 'returned') && <>
+          <button type="button" className={main} disabled={busy} onClick={() => run('admin.final-eval-save', { adjust: adj, submit: true }, 'رُفع للاعتماد')}>ارفع للاعتماد</button>
+          <button type="button" className="stg-act" disabled={busy} onClick={() => run('admin.final-eval-save', { adjust: adj }, 'حُفظت المسودة')}>حفظ مسودة</button>
+        </>}
+        {canWrite && status === 'pending' && <>
+          <button type="button" className={main} disabled={busy || !!d.vote_block} title={d.vote_block || ''} onClick={voteApprove}>اعتمد</button>
+          <button type="button" className="stg-act" disabled={busy || !!d.vote_block} onClick={voteReturn}>أعِد للمراجعة</button>
+          {d.can_withdraw && <button type="button" className="stg-act quiet" disabled={busy} onClick={withdraw}>اسحب للتعديل</button>}
+          <span className="stg-m">{FINAL_APPROVAL_AR[live.config.approval]}{d.approval.large_adjust ? '، ومعه توقيع ثانٍ للتعديل الكبير' : ''}: {d.approval.yes} من {d.approval.need}</span>
+          {d.vote_block && <span className="stg-m">{d.vote_block}</span>}
+        </>}
+        {canWrite && status === 'approved' && <button type="button" className="stg-act" onClick={reopen}>إعادة فتح</button>}
+        <details className="la-more" data-testid="how-final">
+          <summary>كيف حُسبت</summary>
+          <p>الدرجة الآلية {compVal(live.auto_score)} من مكوّنات تغطي {live.coverage}% من الأوزان{live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}%` : ''}.</p>
+          <p>{finalFlowAr()}</p>
+          {d.frozen && <p>لقطة الرفع بإصدار المعادلة {live.config_version}{d.current_version !== live.config_version ? `، والإعداد الحالي ${d.current_version}` : ''}.</p>}
+        </details>
+      </div>
       <ActionError lead={err?.lead} message={err?.message} />
       {(rec?.votes || []).length > 0 && (
-        <ul className="la-reqs">{rec.votes.map((v) => (
-          <li key={v.by}><span>{v.vote === 'approve' ? '✓ اعتمد' : '↩ أعاد'} · {v.by} <small className="la-muted">{when(v.at)}</small>{v.note && <><br /><small className="la-muted">«{v.note}»</small></>}</span></li>
+        <ul className="fe-votes">{rec.votes.map((v) => (
+          <li key={v.by}><b>{v.vote === 'approve' ? 'اعتماد' : 'إعادة'}</b> من {v.by}<small>{when(v.at)}{v.note && `: «${v.note}»`}</small></li>
         ))}</ul>
       )}
-      {rec?.submitted_by && <small className="la-muted">رفعه {rec.submitted_by} في {when(rec.submitted_at)}{rec.decided_at ? ` · اعتُمد ${when(rec.decided_at)}` : ''}</small>}
+      {rec?.submitted_by && <p className="stg-m">الرفع من {rec.submitted_by} في {when(rec.submitted_at)}{rec.decided_at ? `، والاعتماد في ${when(rec.decided_at)}` : ''}</p>}
     </section>
   );
 }
+
+const Head = ({ program, status }) => (
+  <div className="stg-h">
+    <h2>التقييم الختامي</h2>
+    <span className="stg-m">{program}، <span className={{ approved: 'is-ok', pending: 'is-warn', returned: 'is-bad' }[status]}>{FINAL_STATUS_AR[status]}</span></span>
+  </div>
+);
 
 // إعداد التقييم الختامي للبرنامج
 export function FinalConfig({ program, onClose }) {

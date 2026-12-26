@@ -246,6 +246,20 @@ describe('بنك كاتون', () => {
     expect(host.querySelector('ol.la-reqs').textContent).toContain('جملة');
     expect(document.activeElement).toBe(host.querySelector('ol.la-reqs'));
   });
+  it('الذهبي لموضوع جديد وحده، و«نشر» نص في السطر', async () => {
+    await bank(topic({ status: 'draft' }));
+    expect(all('.dy-gold, .stg-go').map((b) => b.textContent.trim())).toEqual(['موضوع جديد']);
+    await click('نشر');
+    expect(sentOf('admin.katon-topic-save')[0].row.status).toBe('published');
+  });
+  it('المؤرشف: النشر أهدأ من الإعادة، والإعادة مسودة بلا سؤال', async () => {
+    await bank(topic({ status: 'archived' }));
+    expect(btn('نشر').classList.contains('quiet')).toBe(true);
+    expect(btn('أعده مسودة').classList.contains('quiet')).toBe(false);
+    await click('أعده مسودة');
+    expect(dialog()).toBeNull();
+    expect(sentOf('admin.katon-topic-save')[0].row.status).toBe('draft');
+  });
 });
 
 describe('بنك المحتوى', () => {

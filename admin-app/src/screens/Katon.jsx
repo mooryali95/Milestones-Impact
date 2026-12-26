@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DIM, L } from '../leaders.js';
 import Form from '../Form.jsx';
+import '../katon.css';
 import { Empty, LoadError, Spinner, useUI } from '../ui.jsx';
 import { KATON_KEY_AR, KATON_QUESTION_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
@@ -43,8 +44,10 @@ function distLine(d, stances) {
   }
   if (d.none) parts.push(`• بلا حكم ${d.none}`);
   for (const s of stances) if (d[s.key]) parts.push(`${s.glyph} ${s.ar} ${d[s.key]}`);
-  return parts.join(' · ');
+  return parts.join('، ');
 }
+
+const GROUPS = [['draft', 'مسودات', (t) => t.status !== 'published' && t.status !== 'archived'], ['live', 'منشورة', (t) => t.status === 'published'], ['off', 'مؤرشفة', (t) => t.status === 'archived']];
 
 export default function KatonBank({ canWrite, programId }) {
   const { toast, confirm } = useUI();
@@ -72,7 +75,7 @@ export default function KatonBank({ canWrite, programId }) {
   });
   // جدول النقاط الثلاثي لكل برنامج: الصواب والخطأ بدرجة الثقة؛ الخادم يرفض ما ليس قاعدة تسجيل سليمة
   const editPoints = () => setForm({
-    title: `جدول نقاط «كاتون»${d.program_name ? ` · ${d.program_name}` : ''}`,
+    title: `جدول نقاط «كاتون»${d.program_name ? `، ${d.program_name}` : ''}`,
     fields: [1, 2, 3].flatMap((c) => [
       { name: `right${c}`, label: `${CONF_AR[c]} وأصاب`, type: 'number', help: c === 1 ? 'الافتراضي Gardner-Medwin: 1/2/3 للصواب و0/−2/−6 للخطأ؛ تقاطعا القيمة المتوقعة عند 67% و80%' : undefined },
       { name: `wrong${c}`, label: `${CONF_AR[c]} وأخطأ`, type: 'number' },
@@ -81,7 +84,8 @@ export default function KatonBank({ canWrite, programId }) {
     onSave: (v) => L('admin.katon-points', { program_id: d.program_id, points: { right: { 1: v.right1, 2: v.right2, 3: v.right3 }, wrong: { 1: v.wrong1, 2: v.wrong2, 3: v.wrong3 } } }),
   });
   const publish = async (t, status) => {
-    if (status === 'draft') {
+    // المؤرشف لا يراه المشاركون، فإعادته مسودة بلا سؤال. والسؤال لمن يُسحب من عندهم
+    if (status === 'draft' && t.status === 'published') {
       const n = t.sentences.reduce((a, s) => a + s.answers, 0);
       const lines = ['يختفي من «كاتون» عند المشاركين حتى يُنشر من جديد.', ...(n ? [`تبقى إجاباته محفوظة (${countAr(n, 'إجابة واحدة', 'إجابتان', 'إجابات', 'إجابة')}).`] : [])];
       if (!(await confirm(`إيقاف «${t.title_ar}»؟`, { ok: 'إيقاف', lines }))) return;
@@ -93,49 +97,68 @@ export default function KatonBank({ canWrite, programId }) {
   const complete = (t) => { setOpen(t.id); setTimeout(() => { fix.current?.scrollIntoView?.({ block: 'nearest' }); fix.current?.focus({ preventScroll: true }); }, 0); };
   const th = d.points_check?.thresholds;
 
+  const count = (n, ar) => countAr(n, ...ar);
+  const row = (t) => {
+    const off = t.status === 'archived', live = t.status === 'published';
+    const wrong = t.sentences.filter((s) => s.key === 'false').length, answers = t.sentences.reduce((a, s) => a + s.answers, 0);
+    return (
+      <li key={t.id} data-topic={t.id}>
+        <div>
+          <p className="dy-n">{t.title_ar}</p>
+          <p className="dy-s">{[count(t.sentences.length, ['جملة واحدة', 'جملتان', 'جمل', 'جملة']), wrong ? `${wrong} منها خاطئة` : 'بلا جملة خاطئة', answers > 0 && count(answers, ['إجابة واحدة', 'إجابتان', 'إجابات', 'إجابة']), t.source?.replace(/-(?=\d)/g, '-\u2060')].filter(Boolean).join('، ')}</p>
+          {t.issues?.length > 0 && <ul className="kt-issues">{t.issues.map((i) => <li key={i}>{i}</li>)}</ul>}
+        </div>
+        <div className="dy-a">
+          <button type="button" className="stg-act quiet" onClick={() => setOpen(open === t.id ? null : t.id)} aria-expanded={open === t.id}>{open === t.id ? 'إخفاء الجمل' : 'الجمل'}</button>
+          {canWrite && <button type="button" className="stg-act quiet" onClick={() => editTopic(t)}>تحرير</button>}
+          {canWrite && live && <button type="button" className="stg-act quiet" onClick={() => publish(t, 'draft')}>إيقاف</button>}
+          {canWrite && !live && (t.issues?.length
+            ? <button type="button" className={`stg-act${off ? ' quiet' : ''}`} onClick={() => complete(t)}>أكمل الجمل</button>
+            : <button type="button" className={`stg-act${off ? ' quiet' : ''}`} onClick={() => publish(t, 'published')}>نشر</button>)}
+          {canWrite && off && <button type="button" className="stg-act" onClick={() => publish(t, 'draft')}>أعده مسودة</button>}
+        </div>
+        {open === t.id && (
+          <ol className="la-reqs dy-full" ref={fix} tabIndex={-1} aria-label={`جمل «${t.title_ar}»`}>
+            {t.sentences.map((s) => (
+              <li key={s.id}>
+                <p className="dy-s">{KATON_QUESTION_AR[s.question]}<span className={s.key === 'false' ? 'is-false' : s.key === 'true' ? 'is-true' : undefined}>{KATON_KEY_AR[s.key]}</span></p>
+                <div><p className="dy-w">{s.text_ar}</p>{s.answers > 0 && <p className="dy-s">{distLine(s.distribution, d.stances)}</p>}</div>
+                {canWrite && <button type="button" className="stg-act quiet" aria-label={`تحرير الجملة: ${s.text_ar}`} onClick={() => editSent(t, s)}>تحرير</button>}
+              </li>
+            ))}
+            {canWrite && <li><button type="button" className="stg-act" onClick={() => editSent(t)}>+ جملة</button></li>}
+          </ol>
+        )}
+      </li>
+    );
+  };
+
   return (
-    <>
-      <><p className="la-muted">كل موضوع ست جمل يحكم عليها المشارك بدرجة ثقة.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>كل موضوع ست جمل تجيب عن الأسئلة الست (لماذا، ماذا، كيف، ماذا لو، من، متى). المشارك يحكم على كل جملة (صحيحة أو خاطئة) بدرجة ثقة من ثلاث، ويضع وسوم موقفه بلا نقاط، ويُكشف المفتاح بعد إتمامه الموضوع. البنك المستورد من ملف الأسس يبدأ مسودة.</p></details></>
-      <div className="la-row between">
-        <div className="la-muted">النقاط{d.program_name ? ` (${d.program_name})` : ''}: {[1, 2, 3].map((c) => `${CONF_AR[c]} ${sign(d.points.right[c])}/${sign(d.points.wrong[c])}`).join('  ·  ')}
-          {th && <small> · يربح الصدق فوق {Math.round(th.c1_c2 * 100)}% و{Math.round(th.c2_c3 * 100)}%</small>}
-          {d.points_check && !d.points_check.ok && <span className="la-chip bad"> ليس قاعدة تسجيل سليمة</span>}
-          {canWrite && d.program_id && <> <button className="la-link" onClick={editPoints}>تعديل النقاط</button></>}</div>
-        {canWrite && <button className="btn-sm ghost" onClick={() => editTopic()}>+ موضوع</button>}
+    <div className="dy kt">
+      <div className="kt-top">
+        <div>
+          <p>كل موضوع ست جمل يحكم عليها المشارك بدرجة ثقة.</p>
+          <details><summary>كيف يعمل؟</summary><p>كل موضوع ست جمل تجيب عن الأسئلة الستة (لماذا، ماذا، كيف، ماذا لو، من، متى). يحكم المشارك على كل جملة، صحيحة أو خاطئة، بدرجة ثقة من ثلاث، ويضع وسوم موقفه بلا نقاط، ويُكشف المفتاح بعد إتمامه الموضوع. البنك المستورد من ملف الأسس يبدأ مسودة.</p></details>
+        </div>
+        {canWrite && d.topics.length > 0 && <button type="button" className="dy-gold" onClick={() => editTopic()}>موضوع جديد</button>}
       </div>
-      {!d.topics.length && <Empty title="لا موضوعات بعد" hint="الموضوع جلسة قاعة: جمل يجيب عنها المشاركون ثم يناقشونها. أضف موضوعًا لتفتح به قاعة.">{canWrite && <button className="btn-sm primary" type="button" onClick={() => editTopic()}>+ موضوع</button>}</Empty>}
-      {d.topics.map((t) => (
-        <section key={t.id} className={`la-card${t.status === 'archived' ? ' off' : ''}`}>
-          <div className="la-row between">
-            <div><b>{t.title_ar}</b> <span className={`la-chip ${t.status === 'published' ? 'ok' : 'warn'}`}>{STATUS[t.status]}</span>
-              <small className="la-muted"> · {t.sentences.length} جمل · {t.sentences.filter((s) => s.key === 'false').length} خاطئة · {t.sentences.reduce((a, s) => a + s.answers, 0)} إجابة{t.source ? ` · ${t.source}` : ''}</small></div>
-            <span className="la-row">
-              <button className="la-link" onClick={() => setOpen(open === t.id ? null : t.id)} aria-expanded={open === t.id}>{open === t.id ? 'إخفاء الجمل' : 'الجمل'}</button>
-              {canWrite && <button className="la-link" onClick={() => editTopic(t)}>تحرير</button>}
-              {canWrite && t.status !== 'published' && (t.issues?.length
-                ? <button className="btn-sm ghost" onClick={() => complete(t)}>أكمل الجمل</button>
-                : <button className="btn-sm primary" onClick={() => publish(t, 'published')}>نشر</button>)}
-              {canWrite && t.status === 'published' && <button className="btn-sm ghost" onClick={() => publish(t, 'draft')}>إيقاف</button>}
-            </span>
-          </div>
-          {t.issues?.length > 0 && <ul className="la-flags">{t.issues.map((i) => <li key={i}>{i}</li>)}</ul>}
-          {open === t.id && (
-            <ol className="la-reqs" ref={fix} tabIndex={-1} aria-label={`جمل «${t.title_ar}»`}>
-              {t.sentences.map((s) => (
-                <li key={s.id}>
-                  <span>
-                    <span className="la-chip">{KATON_QUESTION_AR[s.question]}</span> <span className={`la-chip ${s.key === 'false' ? 'bad' : s.key === 'true' ? 'ok' : ''}`}>{KATON_KEY_AR[s.key]}</span> {s.text_ar}
-                    {s.answers > 0 && <><br /><small className="la-muted">{distLine(s.distribution, d.stances)}</small></>}
-                  </span>
-                  {canWrite && <button className="la-link" onClick={() => editSent(t, s)}>تحرير</button>}
-                </li>
-              ))}
-              {canWrite && <li><button className="la-link" onClick={() => editSent(t)}>+ جملة</button></li>}
-            </ol>
-          )}
-        </section>
-      ))}
-      {form && <Form {...form} onClose={(saved) => { setForm(null); if (saved) { toast('تم الحفظ'); load(); } }} />}
-    </>
+      {!d.topics.length && <Empty title="لا موضوعات بعد" hint="الموضوع جلسة قاعة: جمل يجيب عنها المشاركون ثم يناقشونها. أضف موضوعًا لتفتح به قاعة.">{canWrite && <button className="dy-gold" type="button" onClick={() => editTopic()}>موضوع جديد</button>}</Empty>}
+      {GROUPS.map(([key, title, test]) => {
+        const list = d.topics.filter(test);
+        return list.length > 0 && (
+          <section key={key} aria-labelledby={`kt-${key}`} className={`kt-${key}`}>
+            <h2 className="dy-h" id={`kt-${key}`}>{title} <b>{list.length}</b></h2>
+            <ul className="dy-list" role="list">{list.map(row)}</ul>
+          </section>
+        );
+      })}
+      <section aria-labelledby="kt-points">
+        <h2 className="dy-h" id="kt-points">النقاط{d.program_name && <small>{d.program_name}</small>}{canWrite && d.program_id && <button type="button" className="stg-act" onClick={editPoints}>تعديل النقاط</button>}</h2>
+        {d.points_check && !d.points_check.ok && <p className="kt-bad" role="alert">جدول النقاط ليس قاعدة تسجيل سليمة</p>}
+        <dl className="kt-points">{[1, 2, 3].map((c) => <div key={c}><dt>{CONF_AR[c]}</dt><dd><bdi dir="ltr">{sign(d.points.right[c])}</bdi> <small>للصواب</small></dd><dd><bdi dir="ltr">{sign(d.points.wrong[c])}</bdi> <small>للخطأ</small></dd></div>)}</dl>
+        {th && <p className="dy-s">يربح الصدق فوق {Math.round(th.c1_c2 * 100)}% و{Math.round(th.c2_c3 * 100)}%</p>}
+      </section>
+      {form && <Form {...form} className="dy-form" onClose={(saved) => { setForm(null); if (saved) { toast('تم الحفظ'); load(); } }} />}
+    </div>
   );
 }

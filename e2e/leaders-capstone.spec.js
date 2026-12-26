@@ -426,6 +426,7 @@ test('المستشار: يرى مستوى الوثيقة وموقع كل فصل 
   await expect(row('wbs')).toContainText('باقٍ مما كتبه قبل رفع مستواه');
   await expect(row('benefits-register')).toContainText('اختياري لمستواه');
   // معيار الإطار مرة واحدة في رأس الوحدة لا تحت كل فصل (قرار المالك 2026-12-06)، والتلميح على شارة المستوى باقٍ
+  await page.getByTestId('chapters-order').click();
   await expect(page.getByTestId('frame-criteria').first()).toContainText('منافع مميزة عن المخرجات');
   await expect(row('benefits-register')).not.toContainText('منافع مميزة عن المخرجات');
   await expect(row('benefits-register').locator('.cps-lvl .la-chip').first()).toHaveAttribute('title', /منافع مميزة عن المخرجات/);

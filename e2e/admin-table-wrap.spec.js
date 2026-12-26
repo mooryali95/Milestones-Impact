@@ -11,8 +11,9 @@ const PAYMENTS = {
   success: true,
   kpis: { revenue_cents: 90000, refunds_cents: 0, assessment_paid: 3, program_paid: 3, conversion: 50, pending: 1, grants: 0 },
   settings: { enabled: true }, daily: [], payments: [], entitlements: [], review: [],
+  // جدول «رعاية الجهات» هو الباقي في المدفوعات بعد أن صارت القوائم و«طلبات الرعاية» أسطرًا (2026-12-26)
+  sponsors: [1, 2, 3, 4, 5, 6].map((i) => ({ id: `o${i}`, name: `هيئة المثال للتنمية المستدامة رقم ${i}`, participants: i, cents: i * 15000 })),
 };
-// المدفوعات والحقوق صارت أسطرًا لا جدولًا (2026-12-24)، وبقي الجدول في «طلبات الرعاية»: أعمدته وقوائمه تتسع على الحاسوب وتضيق على الهاتف
 const REQUESTS = {
   success: true, orgs: [{ id: 'o1', name: 'هيئة المثال للتنمية المستدامة' }],
   requests: [1, 2, 3, 4, 5, 6].map((i) => ({ id: `r${i}`, status: 'pending', kind: null, participant_id: `u${i}`, typed_name: `جهة كتبها المشارك رقم ${i}`, created_at: '2026-11-20T10:00:00Z', contact_email: `owner${i}@example.org`, participants: { full_name: `مشارك تجريبي رقم ${i} باسم طويل`, email: `person.with.a.long.address${i}@example.org` }, suggestions: [{ id: 'o1', name: 'هيئة المثال للتنمية المستدامة', score: .8 }] })),
@@ -20,7 +21,7 @@ const REQUESTS = {
 const FREEZE = '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;scroll-behavior:auto!important}';
 const USER = { name: 'مدير المنصة', email: 'a@x', role_id: 'super_admin', is_owner: true };
 
-async function open(page, { phoneFlag = false } = {}) {
+async function open(page, { phoneFlag = false, tab = 'sponsors' } = {}) {
   await page.clock.setFixedTime(NOW);
   await page.route(/^https?:\/\/(?!localhost)/, (route) => {
     const req = route.request();
@@ -35,10 +36,10 @@ async function open(page, { phoneFlag = false } = {}) {
     if (!on) localStorage.setItem(`mi_admin_mobile_ui:${u.email}`, 'off');
     sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: u, ts: Date.now() }));
   }, { u: USER, on: phoneFlag });
-  await page.goto(`${ADMIN}#/leaders/payments?tab=requests`);
+  await page.goto(`${ADMIN}#/leaders/payments?tab=${tab}`);
   await page.reload();
   await page.addStyleTag({ content: FREEZE });
-  await expect(page.locator('.la-tscroll > table.la-table')).toBeVisible();
+  await expect(page.locator(tab === 'requests' ? '[data-req]' : '.la-tscroll > table.la-table').first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -51,7 +52,7 @@ test.describe('الحاسوب 1440×900', () => {
       const cs = getComputedStyle(w); const t = w.querySelector('table');
       return { wrap: cs.display, ox: cs.overflowX, table: getComputedStyle(t).display, scrolls: w.scrollWidth > w.clientWidth + 1, bar: w.offsetHeight - w.clientHeight };
     });
-    // جدول طلبات الرعاية يتسع لبطاقته في 1440: صندوق تمرير بلا تمرير ولا شريط
+    // جدول رعاية الجهات يتسع لبطاقته في 1440: صندوق تمرير بلا تمرير ولا شريط
     expect(m).toEqual({ wrap: 'block', ox: 'auto', table: 'table', scrolls: false, bar: 0 });
     const shot = () => page.screenshot({ fullPage: true });
     const before = await shot();
@@ -76,12 +77,9 @@ test.describe('الهاتف بطبقة الهاتف', () => {
   test('الحاوية تتمرر والجدول يبقى جدولًا والصفحة لا تتمرر أفقيًا', async ({ page }) => {
     await open(page, { phoneFlag: true });
     await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBe('on');
-    // «طلبات الرعاية» أسطر داخل الشاشة: القرار ظاهر بلا سحب
     const wrap = page.locator('.la-tscroll').first();
-    expect(await wrap.evaluate((w) => w.scrollWidth <= w.clientWidth + 1)).toBe(true);
-    for (const b of ['اربط وأعفِ', 'ارفض']) { const r = await page.getByRole('button', { name: b }).first().boundingBox(); expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.width).toBeLessThanOrEqual(page.viewportSize().width); }
-    // والجدول العادي (بلا تخطيط الأسطر) يبقى جدولًا ويتمرر داخل حاويته
-    await wrap.locator('table').evaluate((t) => t.classList.remove('la-cards', 'pay-reqs'));
+    // أعرض من الشاشة: يبقى جدولًا ويتمرر داخل حاويته
+    await wrap.locator('table').evaluate((t) => { t.style.minWidth = '900px'; });
     const m = await wrap.evaluate((w) => {
       const t = w.querySelector('table'); const cs = getComputedStyle(w);
       return { wrap: cs.display, ox: cs.overflowX, table: getComputedStyle(t).display, scrolls: w.scrollWidth > w.clientWidth, fits: w.getBoundingClientRect().width <= document.documentElement.clientWidth + 1 };
@@ -91,5 +89,11 @@ test.describe('الهاتف بطبقة الهاتف', () => {
     // ولا جدول في اللوحة يُحوَّل إلى display: block في هذه الطبقة (سوى جداول البطاقات .la-cards بتخطيطها المقصود)
     await expect.poll(async () => await page.evaluate(() => [...document.querySelectorAll('.dash-body table:not(.la-matrix, .la-cards, .pt-table)')].filter((t) => getComputedStyle(t).display === 'block').length)).toBe(0);
     await expect(page.getByRole('table').first()).toBeVisible();
+  });
+  test('«طلبات الرعاية» أسطر داخل الشاشة: القرار ظاهر بلا سحب', async ({ page }) => {
+    await open(page, { phoneFlag: true, tab: 'requests' });
+    await expect(page.locator('[data-req]')).toHaveCount(6);
+    for (const b of ['اربط وأعفِ', 'ارفض']) { const r = await page.getByRole('button', { name: b }).first().boundingBox(); expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.width).toBeLessThanOrEqual(page.viewportSize().width); }
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 });

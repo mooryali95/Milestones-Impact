@@ -83,6 +83,7 @@ describe('التقييم الختامي بعد حفظ غيرك', () => {
   const other = (value) => { rec = { status: 'draft', adjust: { components: { book: { value, reason: 'زميل' } } } }; };
   it('المسودة القديمة لا تحجب المحفوظ: يظهر، ولا يُحفظ شيء قبل الاختيار', async () => {
     await show(<FinalEvalCard participantId="p1" canWrite />);
+    await click('عدّل');
     await type(cell(), '88'); await show(<i />);
     other('75');
     await show(<FinalEvalCard participantId="p1" canWrite />);
@@ -93,12 +94,24 @@ describe('التقييم الختامي بعد حفظ غيرك', () => {
   });
   it('رد «سبقك غيرك» يعرض ما حُفظ لا ما كُتب', async () => {
     await show(<FinalEvalCard participantId="p1" canWrite />);
+    await click('عدّل');
     await type(cell(), '88');
     net.reply['admin.final-eval-save'] = () => { other('75'); return { success: false, code: 'stale', message: 'سبقك غيرك' }; };
     await click('حفظ مسودة');
     expect(host.textContent).toContain('سبقك غيرك');
     await click('احذف مسودتي');
     expect(cell().value).toBe('75');
+  });
+  it('إفراغ قيمة محفوظة لا يزيل حقلها من تحت الكتابة', async () => {
+    other('70'); rec.adjust.notes_to_participant = 'أحسنت';
+    await show(<FinalEvalCard participantId="p1" canWrite />);
+    const note = host.querySelector('.fe-form textarea');
+    for (const el of [cell(), note]) {
+      el.focus(); await type(el, '');
+      expect(document.activeElement).toBe(el);
+      expect(host.contains(el)).toBe(true);
+    }
+    await type(note, 'أعد'); expect(note.value).toBe('أعد');
   });
 });
 

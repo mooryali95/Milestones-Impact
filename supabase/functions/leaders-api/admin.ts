@@ -1064,7 +1064,7 @@ async function panelInboxOf(members: any[], overdue: any[], closes: any[], name:
 // بنود المراجعة بسلّم الملكية (inbox-ladder.js): ما وصل الإدارة منها في items والأعداد، وما عند المراجع أو المشرف في elsewhere.
 // real: بلا حساب العرض التوضيحي، لما يخرج من اللوحة إلى رسالة (الملخص اليومي)
 export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?: boolean } = {}) {
-  const P = 'participants!inner(full_name, is_demo)';
+  const P = 'participants!inner(full_name, is_demo, organization_name)';
   // حد القراءة لكل نوع: النوع الذي يبلغه عدده «على الأقل» (capped)
   const LIMIT = { approval: 200, requirement: 200, model: 1000, model_gate: 1000, capstone: 200, final: 200, core_update: 200, card_reopen: 200, f360: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, payment_held: 100, erasure: 100, level_proof: 1000, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 1000, panel_stuck: 200 };
   const q = {
@@ -1088,7 +1088,7 @@ export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?:
     expert_unoffered: db.from('expert_requests').select(`id, participant_id, role, updated_at, ${P}`).eq('status', 'open').lt('updated_at', unofferedBefore()).limit(LIMIT.expert_unoffered),
     sponsor: db.from('sponsor_requests').select(`id, participant_id, kind, created_at, ${P}`).eq('status', 'pending').limit(LIMIT.sponsor),
     // المعلّقة بكل حالاتها غير المسوّاة: وصل مالها ولو انتهت صفحتها (payments-ledger.js isHeld). صاحبها قد يكون حذف حسابه، فالربط اختياري
-    payment_held: db.from('payments').select('id, participant_id, item, note, currency, mode, created_at, participants(full_name, is_demo)').in('status', SETTLEABLE).like('note', HELD_LIKE).order('created_at').limit(LIMIT.payment_held),
+    payment_held: db.from('payments').select('id, participant_id, item, note, currency, mode, created_at, participants(full_name, is_demo, organization_name)').in('status', SETTLEABLE).like('note', HELD_LIKE).order('created_at').limit(LIMIT.payment_held),
     erasure: db.from('erasure_requests').select(`id, participant_id, created_at, ${P}`).eq('status', 'pending').limit(LIMIT.erasure),
     level_proof: proofInboxRows(LIMIT.level_proof),
     // group-once-exempt: بنود «تنتظر التأكيد» لكل مشارك لا جمع لخبير. بـ* ليُقرأ group_id حين يوجد، فصف الجلسة الجماعية يُحذف منها (بندها واحد في coaching_group_confirm)
@@ -1145,7 +1145,10 @@ export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?:
     coaching_confirm: rows.coaching_confirm.filter((r) => !r.group_id).map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: 'حضر أم لم يحضر؟', at: r.ends_at || r.starts_at })),
     ...(await panelInboxOf(rows.panel_volunteers_pending, rows.panel_overdue, rows.panel_stuck, name)),
   };
-  return { success: true, ...ladderInbox(src, who, Date.now(), max), skipped, capped };
+  // جهة صاحب البند من الصفوف المقروءة نفسها بلا قراءة أخرى. ما لم يأت صفه بجهة (كالتقييم الختامي) يبقى بلا جهة
+  const orgs = new Map<string, string>([...rows.approval.map((r) => [r.id, r.organization_name]), ...keys.flatMap((k) => rows[k].map((r) => [r.participant_id, r.participants?.organization_name]))].filter(([id, o]) => id && o) as [string, string][]);
+  const withOrg = Object.fromEntries(Object.entries(src as Record<string, any[]>).map(([k, list]) => [k, list.map((r) => { const org = orgs.get(r.participant_id || r.person); return org ? { ...r, org } : r; })]));
+  return { success: true, ...ladderInbox(withOrg, who, Date.now(), max), skipped, capped };
 }
 
 // الملفات الخاصة (السيرة والأدلة): للمدير وحده لا للمراقب، بمسار على شكل مسارات الرفع يبدأ بمعرّف

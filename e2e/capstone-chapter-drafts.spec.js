@@ -39,11 +39,11 @@ async function open(page) {
 const row = (page, k) => page.locator(`.cps-secs li[data-chapter="${k}"]`);
 
 for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 900 } }, { name: 'الهاتف 390', size: { width: 390, height: 844 } }]) {
-  test(`${vp.name}: الإدارة تقرأ المسودة بشريطها، للقراءة وحدها، والعداد مقسوم`, async ({ page }) => {
+  test(`${vp.name}: الإدارة تقرأ المسودة بشريطها، للقراءة وحدها، والعنوان يعدّ ما وصل`, async ({ page }) => {
     await page.setViewportSize(vp.size);
     await open(page);
-    await expect(page.getByTestId('phase-counter')).toHaveText('1 مُرسلة · 1 مسودة');
-    await expect(row(page, 'wbs').getByTestId('chapter-draft')).toHaveText('مسودة');
+    await expect(page.getByTestId('read-counter')).toHaveText('وصل فصل واحد من فصلين، ولم تقرأه بعد');
+    await expect(row(page, 'wbs').getByTestId('chapter-draft')).toHaveText('مسودة لم تُرسل');
     await expect(row(page, 'problem').getByTestId('chapter-draft')).toHaveCount(0);
     await row(page, 'wbs').getByTestId('chapter-read').click();
     const reader = page.getByTestId('chapter-reader');

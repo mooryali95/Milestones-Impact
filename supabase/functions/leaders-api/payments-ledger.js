@@ -45,14 +45,24 @@ export const HELD_LIKE = 'held:%';
 export const heldNote = (issues) => `held: ${issues.join('؛ ')}`.slice(0, 300);
 export const isHeld = (p) => SETTLEABLE.includes(p?.status) && String(p?.note || '').startsWith('held:');
 export const decidedNote = (note, how) => String(note || '').replace(/^(held|closed):/, `${how}:`);
-const cur = (c, unit = '') => `${(Number(c) / 100).toFixed(2)}${unit ? ` ${unit}` : ''}`;
+// المبلغ كما تقرؤه الإدارة: بلا كسور للصحيح، والعملة بكلمتها وصيغة العدد («99 دولارًا»). وما لا كلمة له يبقى برمزه.
+// أما money أدناه فللمشارك وبريده بصيغة الفاتورة
+const UNIT_AR = { USD: ['دولار', 'دولارات', 'دولارًا'], SAR: ['ريال', 'ريالات', 'ريالًا'], EUR: ['يورو', 'يورو', 'يورو'] };
+const numAr = (cents) => (Number(cents) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const coinAr = (code) => (UNIT_AR[code] ? `ال${UNIT_AR[code][0]}` : code);
+export function amountAr(cents, code = 'USD') {
+  if (cents == null) return '';
+  const u = UNIT_AR[code], v = Number(cents) / 100, r = v % 100;
+  const unit = !u ? code : !Number.isInteger(v) || r >= 11 ? u[2] : r >= 3 ? u[1] : u[0];
+  return unit ? `${numAr(cents)} ${unit}` : numAr(cents);
+}
 /** سبب التعليق بلغة تُفهم: المبلغان بعملتهما، والمنتج بلا رقمه */
 export function heldReasons(note, unit = '') {
   return String(note || '').replace(/^\w+:\s*/, '').split('؛').map((x) => x.trim()).filter(Boolean).map((x) => {
     let m = /^المبلغ (\d+) أقل من (\d+)$/.exec(x);
-    if (m) return `المدفوع ${cur(m[1], unit)} والمطلوب ${cur(m[2], unit)}`;
+    if (m) return `المدفوع ${numAr(m[1])} والمطلوب ${amountAr(m[2], unit)}`;
     m = /^العملة (\S+) لا (\S+)$/.exec(x);
-    if (m) return `دُفع بعملة ${m[1]} والمطلوب ${m[2]}`;
+    if (m) return `دُفع بعملة ${coinAr(m[1])} والمطلوب ${coinAr(m[2])}`;
     if (/^المنتج /.test(x)) return 'دُفع عن منتج غير المطلوب';
     if (/^الوضع test/.test(x)) return 'دفعة تجريبية لا مال فيها';
     if (/^الوضع /.test(x)) return 'دفعة حقيقية على عملية تجريبية';
@@ -191,8 +201,8 @@ export function paymentTimeline(pay, events = [], ents = [], log = []) {
   add(pay.receipt_sent_at, 'info', 'أُرسل تأكيد الدفع للعميل');
   add(pay.refunded_at, 'warn', 'استُردّت الدفعة', pay.refund_reason || '');
   const LOG_AR = { 'payment.partially-refunded': 'استُردّ جزء من الدفعة، وبقي الحق قائمًا', 'payment.held': 'عُلّقت للمراجعة', 'payment.held-accepted': 'قبلتها الإدارة وفُتح الحق', 'payment.held-closed': 'أغلقتها الإدارة بلا فتح', 'payment.overpaid': 'المدفوع أعلى من المطلوب، ومُنح الحق', 'payment.remind': 'ذُكِّر العميل بإكمال الدفع', 'payment.note': 'ملاحظة إدارية', 'payment.reconcile': 'طوبقت مع Creem', 'payment.expired': 'انتهت صفحة الدفع المتروكة' };
-  const partialAr = (h) => { const c = h.after?.currency || pay.currency; return `${money(h.after?.refund_cents, c)} من ${money(h.after?.paid_cents, c)}، والمسترد كله ${money(h.after?.total_refunded_cents, c)}`; };
-  for (const h of log) if (LOG_AR[h.action]) add(h.created_at, h.action === 'payment.held' || h.action === 'payment.partially-refunded' || h.action === 'payment.overpaid' ? 'warn' : 'info', h.after?.unopened ? 'استُردّ جزء من الدفعة، ولم يُفتح بها شيء' : LOG_AR[h.action], h.action === 'payment.held' ? heldReasons((h.after?.issues || []).join('؛ '), pay.currency).join('، ') : h.action === 'payment.overpaid' ? `المطلوب ${money(h.after?.expected_cents, h.after?.currency)} والمدفوع ${money(h.after?.paid_cents, h.after?.currency)}` : h.action === 'payment.partially-refunded' ? partialAr(h) : h.actor && h.actor !== 'creem' ? `بواسطة ${h.actor}` : '');
+  const partialAr = (h) => { const c = h.after?.currency || pay.currency || undefined; return `${amountAr(h.after?.refund_cents, c)} من ${amountAr(h.after?.paid_cents, c)}، والمسترد كله ${amountAr(h.after?.total_refunded_cents, c)}`; };
+  for (const h of log) if (LOG_AR[h.action]) add(h.created_at, h.action === 'payment.held' || h.action === 'payment.partially-refunded' || h.action === 'payment.overpaid' ? 'warn' : 'info', h.after?.unopened ? 'استُردّ جزء من الدفعة، ولم يُفتح بها شيء' : LOG_AR[h.action], h.action === 'payment.held' ? heldReasons((h.after?.issues || []).join('؛ '), pay.currency).join('، ') : h.action === 'payment.overpaid' ? `المطلوب ${amountAr(h.after?.expected_cents, h.after?.currency || undefined)} والمدفوع ${amountAr(h.after?.paid_cents, h.after?.currency || undefined)}` : h.action === 'payment.partially-refunded' ? partialAr(h) : h.actor && h.actor !== 'creem' ? `بواسطة ${h.actor}` : '');
   return rows.sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
 

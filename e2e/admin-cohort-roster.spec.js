@@ -113,6 +113,10 @@ const noOverflow = (page) => page.evaluate(() => document.documentElement.scroll
 const rows = (page) => page.locator('.cr-table tbody tr');
 // اللقطة بعد أن تهدأ الحركة والمؤشر خارج الجدول
 const shot = async (page, name) => { if (!SHOTS) return; await page.mouse.move(2, 2); await page.waitForTimeout(350); await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
+// القوائم والترتيب خلف «تصفية»، وأزرار الملف والتحديث خلف «تصدير»
+const openFilters = (box) => box.locator('.flt-head').getByRole('button', { name: /^تصفية/ }).click();
+const openFiles = (box) => box.locator('.flt-head').getByRole('button', { name: 'تصدير', exact: true }).click();
+const bulkMore = (box) => box.getByTestId('cr-bulk').getByRole('button', { name: 'إجراءات أخرى' }).click();
 // لا شيء يشبه رقم جوال في العنوان ولا في ما يحفظه المتصفح
 const leaks = (page, digits) => page.evaluate((d) => {
   const all = [location.href, ...Object.values({ ...sessionStorage }), ...Object.values({ ...localStorage })].join('\n');
@@ -125,25 +129,25 @@ test('التبويب الثالث: صف لكل عضو بمرحلته وسبب ت
   await expect(page).toHaveURL(/#\/leaders\/programs\/c1\?view=follow$/);
   await expect(page.getByRole('tab', { name: /^المشاركون/ })).toHaveAttribute('aria-selected', 'true');
   await expect(rows(page)).toHaveCount(8);
-  await expect(box.getByText('8 أعضاء')).toBeVisible();
-  // الأعمدة العشرة كلها داخل إطار الجدول على الحاسوب: لا عمود مقصوص ولا تمرير
-  expect(await box.locator('.table-wrap').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await expect(box.getByRole('button', { name: /^الكل\s*8$/ })).toBeVisible();
+  // الأعمدة كلها داخل الصفحة على الحاسوب: لا عمود مقصوص ولا تمرير
+  expect(await box.locator('.cr-table').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   expect(await noOverflow(page)).toBe(true);
   // مرحلتان معًا تُسميان معًا، والمسار المستمر بجانبهما، ولكل مرحلة سببها ودورها
   const sara = rows(page).filter({ hasText: 'سارة العتيبي' });
   await expect(sara).toContainText('التدريب والتطبيق في العمل معًا');
   await expect(sara).toContainText('مسار مستمر: كتاب القائد');
   await expect(sara).toContainText('ارفع واجب التدريب');
-  await expect(sara).toContainText('عليك');
+  await expect(sara).toContainText('عندك الآن');
   await expect(sara).toContainText('تسليم ينتظر المراجعة');
   await expect(sara).toContainText('متأخر');
-  await expect(sara).toContainText('حضر 1 من 2');
-  await expect(sara).toContainText('استفاد 1 من 2');
+  await expect(sara.locator('td[data-label="الحضور"]')).toHaveText(/^1 من 2استشارة\s1\sمن\s2$/);
   await expect(sara).toContainText('55%');
   // اعتماد المسار على الإدارة، وجلسة قادمة على موعد، وما لا يُستنتج «غير محدد» بلا تخمين
-  await expect(rows(page).filter({ hasText: 'فهد القحطاني' })).toContainText('عليك');
-  await expect(rows(page).filter({ hasText: 'أسامة الحربي' })).toContainText('على موعد');
-  await expect(rows(page).filter({ hasText: 'هدى المطيري' })).toContainText('غير محدد');
+  await expect(rows(page).filter({ hasText: 'فهد القحطاني' })).toContainText('عندك الآن');
+  await expect(rows(page).filter({ hasText: 'فهد القحطاني' }).getByRole('link', { name: 'راجع طلب فهد القحطاني' })).toHaveAttribute('href', /^#\/leaders\/review\?.*p-fahd/);
+  await expect(rows(page).filter({ hasText: 'أسامة الحربي' })).toContainText('بانتظار الموعد');
+  await expect(rows(page).filter({ hasText: 'هدى المطيري' })).toContainText('الدور غير محدد');
   // قبل الاعتماد: «أين توقف» القائمة. ومن أتم ومن خرج صفان بلا مرحلة
   await expect(rows(page).filter({ hasText: 'نورة السبيعي' })).toContainText('لم يكمل الملف: ينقص الملف');
   await expect(rows(page).filter({ hasText: 'علي الزهراني' })).toContainText('أتم الرحلة');
@@ -212,6 +216,7 @@ test('الضغط على مرحلة في الخريطة يفتح «المتابع
   await expect(rows(page)).toHaveCount(n);
   await expect(box.locator('.flt-chip', { hasText: 'المراحل: التدريب' })).toBeVisible();
   await expect(box.getByText(`${n} من 8 أعضاء`)).toBeVisible();
+  await openFilters(box);
   // كل مرحلة في الفلتر: صفوفها عدد «هنا الآن» في الخريطة، والمسار المستمر بمن يسير فيه
   const stage = box.getByRole('combobox', { name: 'المراحل' });
   for (const s of map.stages.filter((x) => !x.service && !x.off)) {
@@ -238,7 +243,9 @@ test('الضغط على مرحلة في الخريطة يفتح «المتابع
 test('التصدير بالزر الموحد يخرج الصفوف المفلترة، والصف يفتح ملف العضو على رحلته', async ({ page }) => {
   await setup(page);
   const box = await openFollow(page);
+  await openFilters(box);
   await box.getByRole('combobox', { name: 'المراحل' }).selectOption('training');
+  await openFiles(box);
   await box.getByRole('button', { name: /^تصدير Excel \(3\)/ }).click();
   const dlg = page.getByRole('dialog', { name: 'تصدير Excel' });
   await expect(dlg.getByText('ما في القائمة الآن')).toBeVisible();
@@ -267,6 +274,8 @@ test('المطّلع يقرأ ولا يحدد، والكاتب يرى الإجر
   await expect(rows(page)).toHaveCount(8);
   await expect(box.getByRole('checkbox')).toHaveCount(0);
   await expect(box.getByTestId('cr-bulk')).toHaveCount(0);
+  await expect(box.locator('tbody').getByRole('button')).toHaveCount(0);
+  await openFiles(box);
   await expect(box.getByRole('button', { name: /تصدير Excel/ })).toBeEnabled();
 });
 
@@ -277,15 +286,25 @@ test('الكاتب: التحديد يظهر التذكير والاعتماد و
   await box.getByRole('checkbox', { name: 'تحديد فهد القحطاني' }).check();
   await box.getByRole('checkbox', { name: 'تحديد سارة العتيبي' }).check();
   const bulk = box.getByTestId('cr-bulk');
-  await expect(bulk).toContainText('2 محدد');
+  await expect(bulk).toContainText('2 محددان');
   await expect(bulk.getByRole('button', { name: 'ذكّر', exact: true })).toBeInViewport();
-  // بقية الأفعال كلها خلف «المزيد»
-  await expect(bulk.getByRole('button', { name: 'اعتماد جماعي (1)…' })).toBeHidden();
-  await bulk.getByRole('button', { name: 'المزيد' }).click();
-  await expect(bulk.getByRole('button', { name: 'اعتماد جماعي (1)…' })).toBeVisible();
-  await expect(bulk.getByRole('combobox', { name: 'تغيير حالة المحددين' })).toBeVisible();
+  // بينهم من ينتظر الاعتماد: هو الفعل الذهبي الوحيد، وبقية الأفعال خلف «إجراءات أخرى»
+  await expect(bulk.getByRole('button', { name: 'اعتمد الجاهز (1)' })).toBeVisible();
+  await expect(page.locator('.stg-go:visible')).toHaveCount(1);
+  await expect(bulk.getByRole('button', { name: 'غيّر الحالة' })).toBeHidden();
+  await bulkMore(box);
+  await bulk.getByRole('button', { name: 'غيّر الحالة' }).click();
+  await expect(page.getByTestId('status-dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('status-dialog')).toHaveCount(0);
+  await bulkMore(box);
+  await bulk.getByRole('button', { name: 'انقل إلى دفعة أخرى' }).click();
   // النقل إلى دفعة أخرى: غير هذه الدفعة وغير المفتوحة
-  await expect(bulk.getByRole('combobox', { name: /نقل المحددين إلى دفعة أخرى/ }).locator('option')).toHaveText(['نقل إلى دفعة أخرى (استثناء)…', 'دفعة فارغة']);
+  const move = page.getByTestId('enroll-dialog');
+  await expect(move).toContainText('دفعة فارغة');
+  await expect(move).not.toContainText('دفعة نوفمبر');
+  await page.keyboard.press('Escape');
+  await expect(move).toHaveCount(0);
   // تحديد صف لا يفتح ملفه
   await expect(page).toHaveURL(/view=follow$/);
   await bulk.getByRole('button', { name: 'إلغاء التحديد' }).click();
@@ -307,20 +326,26 @@ test('دفعة بلا أعضاء: حالة فارغة واضحة. والدفعة
 });
 
 for (const width of [390, 768]) {
-  test(`عرض ${width}: بطاقات بلا تمرير أفقي، والبحث والفلتر والفتح تعمل`, async ({ page }) => {
+  test(`عرض ${width}: أسطر بلا تمرير أفقي، والبحث والفلتر والفتح تعمل`, async ({ page }) => {
     await setup(page, { width });
     const box = await openFollow(page);
     await expect(rows(page)).toHaveCount(8);
     expect(await noOverflow(page)).toBe(true);
-    // رؤوس الأعمدة مخفية، ولكل قيمة عنوانها
+    // رؤوس الأعمدة مخفية، وأرقام الصف سطر واحد تحت «أين وصل»
     await expect(box.locator('.cr-table thead')).toBeHidden();
-    await expect(rows(page).first().locator('td[data-label="المرحلة الحالية"]')).toBeVisible();
+    await expect(rows(page).first().locator('td[data-label="أين وصل"]')).toBeVisible();
+    await expect(rows(page).filter({ hasText: 'سارة العتيبي' }).locator('.cr-meta')).toContainText(/التقدم\s55%/);
+    // البحث و«تصفية» و«تصدير» في سطر واحد
+    const tops = await box.locator('.flt-head > :is(.flt-search, .flt-more, .cr-file)').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }));
+    expect(tops).toHaveLength(3);
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(6);
     await shot(page, `roster-${width}`);
     await box.getByRole('searchbox', { name: 'بحث' }).fill('055 111 2233');
     await expect(rows(page)).toHaveCount(1);
     expect(await noOverflow(page)).toBe(true);
     await shot(page, `roster-phone-search-${width}`);
     await box.getByRole('searchbox', { name: 'بحث' }).fill('');
+    await openFilters(box);
     await box.getByRole('combobox', { name: 'المراحل' }).selectOption('training');
     await expect(rows(page)).toHaveCount(3);
     expect(await noOverflow(page)).toBe(true);
@@ -366,12 +391,12 @@ for (const width of [1440, 390]) {
     } });
     const box = await openFollow(page);
     for (const name of ['سارة العتيبي', 'أسامة الحربي', 'ريم الدوسري', 'فهد القحطاني']) await box.getByRole('checkbox', { name: `تحديد ${name}` }).check();
-    await box.getByTestId('cr-bulk').getByRole('button', { name: 'المزيد' }).click();
-    await box.getByTestId('cr-bulk').getByRole('button', { name: 'سجّل حضورهم في جلسة…' }).click();
+    await box.getByTestId('cr-bulk').getByRole('button', { name: 'إجراءات أخرى' }).click();
+    await box.getByTestId('cr-bulk').getByRole('button', { name: 'سجّل حضورهم في جلسة' }).click();
     const pick = page.getByTestId('cr-pick-session');
     await expect(pick.getByRole('heading')).toHaveText('سجّل حضور المحددين (4) في جلسة');
     // المنعقدة من جلسات هذه الدفعة وحدها، الأحدث أولًا: لا القادمة ولا جلسة دفعة أخرى
-    await expect(pick.getByRole('combobox').locator('option')).toHaveText([/^اليوم 2 · /, /^اليوم 1 · /]);
+    await expect(pick.getByRole('combobox').locator('option')).toHaveText([/^اليوم 2، /, /^اليوم 1، /]);
     expect(await noOverflow(page)).toBe(true);
     await vshot(page, `roster-attend-pick-${width}`);
     await pick.getByRole('button', { name: 'افتح ورقة الحضور' }).click();
@@ -404,8 +429,8 @@ test('من «المتابعة»: دفعة بلا جلسة منعقدة تقول 
   await setup(page, { extra: (b) => (b.action === 'admin.activities' ? { success: true, requirements: [], workshops: [], coaching: [] } : undefined) });
   const box = await openFollow(page);
   await box.getByRole('checkbox', { name: 'تحديد سارة العتيبي' }).check();
-  await box.getByTestId('cr-bulk').getByRole('button', { name: 'المزيد' }).click();
-  await box.getByTestId('cr-bulk').getByRole('button', { name: 'سجّل حضورهم في جلسة…' }).click();
+  await box.getByTestId('cr-bulk').getByRole('button', { name: 'إجراءات أخرى' }).click();
+  await box.getByTestId('cr-bulk').getByRole('button', { name: 'سجّل حضورهم في جلسة' }).click();
   const pick = page.getByTestId('cr-pick-session');
   await expect(pick.getByRole('heading')).toHaveText('سجّل حضور المحدد في جلسة');
   await expect(pick).toContainText('لا جلسة منعقدة لهذه الدفعة بعد');

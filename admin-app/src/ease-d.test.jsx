@@ -70,26 +70,102 @@ const C = (x = {}) => ({ id: 'c1', name: 'سفراء', program_id: 'p1', program
 const journey = () => ({ success: true, at: new Date().toISOString(), visit: { since: null, first: true, stored: true }, roster: [M('سارة'), M('فهد', { status: 'pending_approval' })],
   journey_map: { program: { name: 'القادة' }, cohort: { name: 'سفراء', starts_on: plusDays(-10), today_stage: 'a', is_default: false }, lanes: { tracks: [] }, totals: { total: 2 }, stages: [{ key: 'a', title: 'التدريب', window: { from: plusDays(-10), to: plusDays(20) }, here: 2, done: 0, of: 2 }] } });
 
-describe('شريط المحددين في «المشاركون»', () => {
-  const src = () => ({ want: true, ask() {}, r: journey(), reload() {}, onRead() {} });
-  it('بعد القائمة لاصق بأسفلها: عدد و«ذكّر» و«إلغاء التحديد»، وبقية الأفعال كلها خلف «المزيد»', async () => {
-    net.reply['admin.programs'] = { success: true, cohorts: [], programs: [], organizations: [] };
-    const s = src();
-    await show(<CohortRoster c={C()} canWrite src={s} />);
-    const box = host.querySelector('input[aria-label="تحديد فهد"]');
-    expect(box.closest('label').className).toBe('cr-pick');
-    await press(box);
-    const bar = host.querySelector('[data-testid="cr-bulk"]');
-    expect(bar.textContent).toContain('1 محدد');
-    expect(host.querySelector('.cr-table').compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const more = bar.querySelector('#cr-bulk-more');
+describe('«المشاركون» في ملف الدفعة', () => {
+  const src = (r = journey()) => ({ want: true, ask() {}, r, reload: vi.fn(), onRead() {} });
+  const other = { success: true, cohorts: [{ id: 'c1', name: 'سفراء', status: 'running' }, { id: 'c2', name: 'دفعة الربيع', status: 'running' }], programs: [], organizations: [] };
+  const box = (n) => host.querySelector(`input[aria-label="تحديد ${n}"]`);
+  const dock = () => host.querySelector('[data-testid="cr-bulk"]');
+  const open = async (r, more = {}) => { net.reply['admin.programs'] = other; const s = src(r); await show(<CohortRoster c={C()} canWrite src={s} {...more} />); return s; };
+
+  it('شريط المحددين: ذهبي واحد «اعتمد الجاهز» وبجواره «ذكّر»، والبقية كلها خلف «إجراءات أخرى»', async () => {
+    await open();
+    expect(box('فهد').closest('label').className).toBe('dy-pick');
+    await press(box('فهد'));
+    expect(dock().textContent).toContain('1 محدد');
+    expect(host.querySelector('.cr-table').compareDocumentPosition(dock()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect([...dock().querySelectorAll('.stg-go')].map((b) => b.textContent)).toEqual(['اعتمد الجاهز']);
+    expect(button('ذكّر', dock())).toBeTruthy();
+    const more = dock().querySelector('.dy-menu');
     expect(more.hidden).toBe(true);
-    await press(button('المزيد', bar));
+    await press(button('إجراءات أخرى', dock()));
     expect(more.hidden).toBe(false);
-    for (const t of ['اعتماد جماعي (1)…', 'سجّل حضورهم في جلسة…', 'جلسة مع مستشار…', 'غيّر الحالة']) expect(button(t, more), t).toBeTruthy();
-    await press(button('إلغاء التحديد', bar));
-    expect(host.querySelector('[data-testid="cr-bulk"]')).toBeNull();
-    expect(css('cohort-journey.css')).toMatch(/\.la-bulk\.cr-bulk \{ position: sticky; inset-block-end: 0/);
+    for (const t of ['سجّل حضورهم في جلسة', 'جلسة مع مستشار', 'غيّر الحالة', 'انقل إلى دفعة أخرى']) expect(button(t, more), t).toBeTruthy();
+    await press(button('غيّر الحالة', more));
+    expect(document.querySelector('[data-testid="status-dialog"]')).toBeTruthy();
+    await press(button('إلغاء', document.querySelector('[data-testid="status-dialog"]')));
+    await press(button('إجراءات أخرى', dock())); await press(button('انقل إلى دفعة أخرى', dock()));
+    expect(document.querySelector('[data-testid="enroll-dialog"]').textContent).toContain('دفعة الربيع');
+    await press(button('إلغاء', document.querySelector('[data-testid="enroll-dialog"]')));
+    // مع من لا ينتظر الاعتماد يُذكر عدد من ينتظره، وبدونه «ذكّر» هو الذهبي
+    await press(box('سارة'));
+    expect(dock().querySelector('.stg-go').textContent).toBe('اعتمد الجاهز (1)');
+    await press(box('فهد'));
+    expect(dock().querySelector('.stg-go').textContent).toBe('ذكّر');
+    await press(button('إلغاء التحديد', dock()) || (await press(button('إجراءات أخرى', dock())), button('إلغاء التحديد', dock())));
+    expect(dock()).toBeNull();
+  });
+  it('فوق الخمسين: كل فعل يقول إنه لأول 50، والحد مكتوب في الشريط', async () => {
+    await open({ ...journey(), roster: Array.from({ length: 60 }, (_, i) => M(`عضو ${i + 1}`)) });
+    await press(host.querySelector('input[aria-label="تحديد الكل"]'));
+    expect(dock().textContent).toContain('60 محددًا 50 في كل مرة');
+    expect(dock().querySelector('.stg-go').textContent).toBe('ذكّر أول 50');
+    for (const t of ['سجّل حضور أول 50 في جلسة', 'جلسة مع مستشار لأول 50']) expect(button(t, dock()), t).toBeTruthy();
+    await press(dock().querySelector('.stg-go'));
+    expect(sent('admin.nudge-preview')[0].participant_ids).toHaveLength(50);
+  });
+  it('الصف: من ينتظر الاعتماد «راجع» إلى طابور المراجعة، ومن عليه الدور «ذكّر» وحده ولا يمس التحديد ولا يفتح ملفه', async () => {
+    const seen = [];
+    await open(journey(), { onPerson: (id) => seen.push(id) });
+    const go = host.querySelector('a[aria-label="راجع طلب فهد"]');
+    expect(go.getAttribute('href')).toMatch(/^#\/leaders\/review\?/);
+    expect(decodeURIComponent(go.getAttribute('href'))).toContain('فهد');
+    await press(box('فهد'));
+    await press(host.querySelector('button[aria-label="ذكّر سارة"]'));
+    expect(sent('admin.nudge-preview')[0].participant_ids).toEqual(['سارة']);
+    expect(dock().textContent).toContain('1 محدد');
+    expect(seen).toEqual([]);
+    await press(host.querySelector('.cr-table tbody tr'));
+    expect(seen).toHaveLength(1);
+  });
+  it('المطّلع: لا خانات ولا أفعال في الصفوف، والدور يُقرأ نصًا', async () => {
+    await open(journey(), { canWrite: false });
+    expect(host.querySelectorAll('.cr-table input, .cr-table tbody button, .cr-table tbody a')).toHaveLength(0);
+    expect(host.querySelectorAll('.cr-table tbody tr')).toHaveLength(2);
+  });
+  it('«تصدير»: الملفان و«تحديث» في قائمة، ونافذة التصدير تبقى بعد إغلاقها', async () => {
+    const s = await open();
+    const list = host.querySelector('.cr-file-in');
+    expect(list.className).toBe('cr-file-in');
+    await press(button('تصدير'));
+    expect(list.className).toContain('open');
+    expect([...list.querySelectorAll(':scope > button')].map((b) => b.textContent.trim())).toEqual(['تصدير Excel', 'تنزيل البيانات', 'تحديث']);
+    await press(button('تصدير Excel', list));
+    expect(list.className).toBe('cr-file-in');
+    expect(document.querySelector('[role="dialog"][aria-label="تصدير Excel"], form[aria-label="تصدير Excel"]')).toBeTruthy();
+    await press(button('تصدير')); await press(button('تحديث', list));
+    expect(s.reload).toHaveBeenCalledTimes(1);
+    expect(css('cohort-journey.css')).toMatch(/\.cr-file-in:not\(\.open\) > button \{ display: none; \}/);
+  });
+  it('«منذ آخر زيارة»: ثلاثة سطور والباقي خلف «المزيد»، والسطر يصفّي، والمدة خلف «غيّر المدة»', async () => {
+    const at = new Date().toISOString(); const h = (n) => new Date(Date.now() - n * 36e5).toISOString();
+    const roster = [M('سارة', { joined_at: h(2) }), M('فهد', { late: true, late_at: h(3), state: 'late' }), M('ريم', { ws: [{ id: 'w', title: 'ورشة', at: h(5), attended_at: h(4) }], waiting: [h(3)], done_at: [h(2)] })];
+    await open({ ...journey(), at, visit: { since: h(48), first: false, stored: true }, roster });
+    const lines = () => [...host.querySelectorAll('.cs-line')];
+    const n = lines().length;
+    expect(n).toBeGreaterThan(0); expect(n).toBeLessThanOrEqual(3);
+    const rest = [...host.querySelectorAll('.cs-quiet')].find((b) => b.textContent.startsWith('المزيد'));
+    if (rest) { await press(rest); expect(lines().length).toBeGreaterThan(3); }
+    await press(lines()[0]);
+    expect(host.querySelector('[data-testid="cs-only"]')).toBeTruthy();
+    expect(lines()[0].getAttribute('aria-pressed')).toBe('true');
+    await press(button('اعرض الكل'));
+    expect(host.querySelectorAll('.cr-table tbody tr')).toHaveLength(3);
+    const panel = host.querySelector('#cs-span');
+    expect(panel.hidden).toBe(true);
+    await press(button('غيّر المدة'));
+    expect(panel.hidden).toBe(false);
+    expect([...panel.querySelectorAll('[role="group"] button')].map((b) => b.textContent)).toEqual(['آخر زيارة', 'أمس', '7 أيام']);
+    expect(button('اعتبرها مقروءة', panel)).toBeTruthy();
   });
 });
 
@@ -169,7 +245,7 @@ describe('التذكير', () => {
     net.reply['admin.nudge-preview'] = preview(1);
     net.reply['admin.nudge'] = { success: false, message: 'تعذّر الاتصال' };
     await show(<NudgeSheet ids={ids} onClose={closed} />);
-    expect(host.querySelector('[role="dialog"] h3').textContent).toBe('تذكير عبدالرحمن');
+    expect(host.querySelector('[role="dialog"] h2').textContent).toBe('تذكير عبدالرحمن');
     await press(button('أرسل تذكيرًا واحدًا'));
     expect(host.querySelector('.act-err').textContent).toContain('تعذّر الاتصال');
     expect(host.querySelector('.nd-sample')).toBeTruthy();

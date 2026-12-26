@@ -5,6 +5,7 @@
 import React, { useMemo, useState } from 'react';
 import { L } from '../leaders.js';
 import { useEscape, useGuardedClose } from '../ui.jsx';
+import { exportCount } from '../ExportButton.jsx';
 import { checkImport, decodeImportFile, IMPORT_MAX, IMPORT_STATUS_AR, importCounts, importLimitIssue, parseImport } from '../../../supabase/functions/leaders-api/import.js';
 
 const TONE = { ok: 'ok', created: 'ok', invalid: 'warn', duplicate: 'warn', failed: 'warn', exists: '' };
@@ -49,11 +50,11 @@ export default function ImportParticipants({ orgs, onClose }) {
 
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="la-form mi-form la-import" role="dialog" aria-modal="true" aria-label="استيراد مشاركين">
+      <div className="la-form mi-form dy-form la-import" role="dialog" aria-modal="true" aria-label="استيراد مشاركين">
         <h3>استيراد مشاركين</h3>
         {!done && (
           <>
-            <p className="la-import-hint">الصق الصفوف من Excel أو اختر ملف CSV. لكل صف: الاسم والبريد، ويجوز الجوال والمسمى الوظيفي. الأعمدة تُعرف بمحتواها فلا يهم ترتيبها. الحد {IMPORT_MAX} صفًا.</p>
+            <p className="la-import-hint">الصق الصفوف من Excel أو اختر ملف CSV: الاسم والبريد، ويجوز الجوال والمسمى، بأي ترتيب. الحد {IMPORT_MAX} صفًا.</p>
             <label className="la-import-field"><span>الجهة الراعية</span>
               <select className="filter-select" value={org} onChange={(e) => { setOrg(e.target.value); setServer(null); }}>
                 <option value="">بدون جهة</option>
@@ -71,7 +72,7 @@ export default function ImportParticipants({ orgs, onClose }) {
             <div className="la-import-table"><table className="la-table">
               <thead><tr><th>السطر</th><th>الاسم</th><th>البريد</th><th>الجوال</th><th>المسمى</th><th>الحال</th></tr></thead>
               <tbody>{rows.map((r, i) => (
-                <tr key={`${r.email}-${i}`}><td>{r.line ?? '·'}</td><td>{r.full_name || '·'}</td><td dir="ltr">{r.email}</td><td dir="ltr">{r.phone || '·'}</td><td>{r.job_title || '·'}</td>
+                <tr key={`${r.email}-${i}`}><td>{r.line ?? ''}</td><td>{r.full_name || ''}</td><td dir="ltr">{r.email}</td><td dir="ltr">{r.phone || ''}</td><td>{r.job_title || ''}</td>
                   <td><span className={`la-chip ${TONE[r.status]}`}>{IMPORT_STATUS_AR[r.status]}</span>{r.reason && <small> {r.reason}</small>}</td></tr>
               ))}</tbody>
             </table></div>
@@ -81,9 +82,9 @@ export default function ImportParticipants({ orgs, onClose }) {
         {note && !done && <p className="la-import-hint" role="status">{note}</p>}
         {over && !done && <p className="la-err" role="alert">{over}</p>}
         {error && <p className="la-err" role="alert">{error}</p>}
-        <div className="la-row">
+        <div className="la-row exp-actions">
           {!done && !server && <button type="button" className="btn-sm primary" disabled={busy || !parsed.length || !!over} onClick={() => run(true)}>تحقق من المسجلين</button>}
-          {!done && server?.dry_run && <button type="button" className="btn-sm primary" disabled={busy || !(counts.ok > 0)} onClick={() => run(false)}>أضف {counts.ok || 0} مشاركًا</button>}
+          {!done && server?.dry_run && <button type="button" className="btn-sm primary" disabled={busy || !(counts.ok > 0)} onClick={() => run(false)}>أضف {exportCount(counts.ok || 0, 'مشارك')}</button>}
           <button type="button" className="btn-sm ghost" onClick={close}>{done ? 'تم' : 'إلغاء'}</button>
         </div>
       </div>

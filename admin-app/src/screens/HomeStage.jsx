@@ -4,9 +4,9 @@ import React, { useState } from 'react';
 import glass from '../../../leaders-app/src/assets/gem-glass.webp';
 import gold from '../../../leaders-app/src/assets/gem-gold.webp';
 import { INBOX_LADDER_AR, PERSON_QUEUE_AR, QUEUE_KIND_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { ageAr, INBOX_KINDS } from '../../../supabase/functions/leaders-api/inbox.js';
+import { INBOX_KINDS } from '../../../supabase/functions/leaders-api/inbox.js';
 import { dayFull } from '../dates.js';
-import { bulkLabelAr, doneShare, firstOf, kindLateAr, kindRows, kindSub, lateAr, moreKindsAr, seenPeak, useReadyApprovals, verbAr, waitingAr } from '../home.js';
+import { bulkLabelAr, doneShare, firstOf, headAr, headSub, kindLateAr, kindRows, kindSub, moreKindsAr, seenPeak, useReadyApprovals, verbAr } from '../home.js';
 import { REVIEW_TAB } from '../leaders-tabs.js';
 import { refreshPending } from '../pending.js';
 import { openFromList } from '../review-queue.js';
@@ -27,12 +27,11 @@ export function HomeStage({ d, nums, name, canWrite, onRetry }) {
   // الذهب يصعد من قاعدة الماسة مع كل قرار، وتكتسي كلها حين لا يبقى شيء. ما لم يُقرأ كله لا يُقال فيه «اكتمل»
   const share = n == null || (n === 0 && plus) ? 0 : doneShare(n, seenPeak(n));
   // «30 قرارًا ينتظرك»: الرقم وحده كبير، وما لا رقم فيه («قرار واحد ينتظرك») جملة
-  const head = n > 0 ? waitingAr(n, plus) : '';
+  const head = n > 0 ? headAr(n, plus) : '';
   const [, num, unit] = head.match(/^(\d+\+?) (.+)$/) || [];
-  const say = failed ? 'تعذّرت قراءة ما ينتظرك' : n == null ? 'نقرأ ما ينتظرك' : n === 0 ? (plus ? 'لا شيء فيما قرأناه' : 'لا شيء ينتظرك') : head;
-  const sub = failed ? d.message
-    : n > 0 ? (nums.late > 0 ? <><a href={`${WAITING}?view=late`}>{lateAr(nums.late, plus ? 0 : n)}</a>{first?.days != null && `، ${n === 1 ? '' : 'وأقدمها '}${ageAr(first.days)}`}</> : first?.days != null && `${n === 1 ? 'وصل' : 'أقدمها'} ${ageAr(first.days)}`)
-      : n === 0 ? (plus ? 'بعض الأنواع لم يُقرأ، فقد يكون فيها ما ينتظر.' : 'كل القرارات محسومة.') : '';
+  const say = failed ? 'تعذّرت قراءة ما ينتظرك' : n == null ? 'نقرأ ما ينتظرك' : headAr(n, plus);
+  const x = n == null ? {} : headSub(n, nums.late, first, plus);
+  const sub = failed ? d.message : x.late ? <><a href={`${WAITING}?view=late`}>{x.late}</a>{x.rest}</> : x.rest;
   return (
     <Stage id="home-n" className="home-stage" plain busy={n == null && !failed} num={num} unit={unit} say={say} sub={sub}
       title={<span className="home-hi">{greetingAr()}{name ? `، ${name}` : ''}<span>{dayFull()}</span>{canWrite === false && <span>عرض فقط</span>}</span>}

@@ -54,20 +54,20 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
     await expect(row(page, 'إدارة المشروعات')).toHaveAttribute('aria-expanded', 'false');
     await expect(row(page, 'تمكين القائد')).toHaveAttribute('aria-expanded', 'false');
     await expect(row(page, 'تحويل المشروع إلى أثر')).toHaveAttribute('aria-expanded', 'true');
-    await expect(row(page, 'تحويل المشروع إلى أثر')).toContainText('⚠2');
+    await expect(row(page, 'تحويل المشروع إلى أثر')).toContainText('علامتان: قريب من المتوسط، ممارسة بأعلى درجة في كل العبارات');
     const det = card(page).locator('#lc-det-impact');
     await expect(det.locator('.lc-flags li')).toHaveText(['حالة حدّية: المستوى التالي في متناول هامش صغير', 'ممارسة بأعلى درجة في كل العبارات']);
     await expect(det).toContainText('يفصله سؤالان عن المستوى التالي');
     // لا شارات أعلام مكدسة في الملخص، ولا حقل ملاحظة دائم الظهور
     await expect(card(page).locator('.la-chip.warn', { hasText: 'ممارسة بأعلى' })).toHaveCount(0);
     await expect(card(page).getByLabel('ملاحظة تحويل المشروع إلى أثر')).toHaveCount(0);
-    await expect(det.getByRole('button', { name: '+ ملاحظة' })).toBeVisible();
+    await expect(det.getByRole('button', { name: 'أضف ملاحظة' })).toBeVisible();
     // مقياس المؤشر بحدود المستويات من النموذج
     await expect(card(page).getByRole('img', { name: 'المؤشر 48 من 100. حد متوسط 55، وحد احترافي 80' })).toBeVisible();
     await expect(card(page).getByRole('img', { name: 'ممارسة 90%' })).toBeVisible();
-    // المسار سطر واحد، و«المزيد» يكشف الملخص
+    // المسار باسمه في الرأس، و«عن المسار» يكشف الملخص
     await expect(page.getByText('ملخص المسار الطويل')).toHaveCount(0);
-    await card(page).getByRole('button', { name: 'المزيد' }).click();
+    await card(page).getByRole('button', { name: 'عن المسار' }).click();
     await expect(page.getByText('ملخص المسار الطويل')).toBeVisible();
     // لا تمرير أفقي في الصفحة
     await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
@@ -76,11 +76,11 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
 
 test('بطاقة المستوى بلوحة المفاتيح: Enter يفتح الصف، والاعتماد الناقص ينقل التركيز إلى التعليل ولا يُرسل', async ({ page }) => {
   const calls = await open(page);
-  // دليل الرموز مطوي في «كيف تُقرأ» لا بين الصفوف
+  // دليل القراءة مطوي في «كيف تُقرأ» لا بين الصفوف
   await expect(page.getByTestId('how-level-card')).not.toHaveAttribute('open', '');
   await expect(page.locator('.lc-legend')).toBeHidden();
   await page.getByTestId('how-level-card').locator('summary').click();
-  await expect(page.locator('.lc-legend')).toContainText('م ممارسة');
+  await expect(page.locator('.lc-legend')).toContainText('حدّا المستوى');
   if (process.env.GL_SHOTS) await page.screenshot({ path: `${process.env.GL_SHOTS}/gl2-level-card-${page.viewportSize().width}.png` });
   await page.getByTestId('how-level-card').locator('summary').click();
   await row(page, 'إدارة المشروعات').focus();

@@ -108,6 +108,20 @@ Deno.test('المشرف والخبير والإدارة متفقون على صا
   }
 });
 
+Deno.test('جهة صاحب البند تصل معه من صفه نفسه، عند الإدارة وعند غيرها، ومن لا جهة له بلا حقل', async () => {
+  const f = setup({ more: (w) => {
+    w.participants.find((p: any) => p.id === P2).organization_name = 'جهة أ';
+    w.participants.push({ id: id(5), full_name: 'طلب', status: 'pending_approval', organization_name: 'جهة ب', updated_at: ago(1), is_demo: false, is_test: false });
+  } });
+  try {
+    const b: any = await A.inbox();
+    const of = (list: any[], k: string) => list.find((i) => key(i) === k);
+    assertEquals([of(b.items, `approval:${id(5)}`).org, of(b.items, `approval:${id(5)}`).sub], ['جهة ب', 'جهة ب']);
+    assertEquals([of(b.items, `model_gate:${id(13)}`).org, of(b.elsewhere.items, `model_gate:${id(11)}`).org], ['جهة أ', 'جهة أ']);
+    assertEquals('org' in of(b.items, `core_update:${P1}`), false);
+  } finally { f.restore(); }
+});
+
 Deno.test('تعذّر معرفة المراجع: بنود المراجعة كلها عند الإدارة لا تضيع', async () => {
   const f = setup({ fail: (t) => (t === 'enrollments' ? { message: 'down' } : null) });
   try {

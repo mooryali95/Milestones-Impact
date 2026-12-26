@@ -68,7 +68,7 @@ export function ParticipantsExportDialog({ sets, contact, narrow = null, title =
   const sensitive = groups.filter((g) => g.sensitive && picked.includes(g.key));
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <form ref={form} className="la-form mi-form exp-form" role="dialog" aria-modal="true" aria-label="تنزيل بيانات المشاركين" onSubmit={run}>
+      <form ref={form} className="la-form mi-form dy-form exp-form" role="dialog" aria-modal="true" aria-label="تنزيل بيانات المشاركين" onSubmit={run}>
         <h3>تنزيل بيانات المشاركين</h3>
         <fieldset className="exp-set">
           <legend>من</legend>

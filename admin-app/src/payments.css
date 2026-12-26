@@ -124,23 +124,61 @@
   .payf .payf-stg .stg-hero { min-height: 0; }
   .payf-fig { --y-big: 44px; }
   .pay-set .stg-do { width: 100%; }
-  .pay-pg .pay-org { flex: 1 1 100%; min-width: 0; }
-  .pay-pg .pay-org select { flex: 1 1 100%; width: 100%; min-width: 0; }
-  .pay-pg .la-row > .btn-sm { max-width: 100%; white-space: normal; text-align: start; }
   .pay-pg .pay-all { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--y4) var(--y5); }
 }
 
-/* طلبات الرعاية على الهاتف (تخطيط la-cards): من طلب، ثم ما كتبه والجهة التي يُربط بها، ثم القرار كاملًا داخل الشاشة */
-.pay-pg :is(.pay-org, .pay-reqs) select { min-height: var(--y-tap); border: 0; border-bottom: 1px solid var(--s-rule); border-radius: 0; background-color: transparent; color: inherit; font: inherit; }
-@media (max-width: 640px) {
-  .pay-pg .la-table.pay-reqs tbody td { padding: var(--y1) 0; border: 0; }
-  .pay-pg .la-table.pay-reqs tbody tr { position: relative; padding: var(--y4) 0; border-bottom: 1px solid var(--s-hair); }
-  .pay-reqs tr:has(> td > input) { padding-inline-start: var(--y7); }
-  .pay-pg .la-table.pay-reqs td:has(> input) { position: absolute; inset-block-start: var(--y3); inset-inline-start: 0; display: grid; place-items: center start; width: var(--y-tap); height: var(--y-tap); }
-  .pay-reqs td[data-label] { justify-content: start; }
-  .pay-reqs td[data-label]::before { min-width: 52px; }
-  .pay-reqs td > :is(span, select, form) { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
-  .pay-reqs td:empty { display: none; }
-  .pay-reqs td .la-link { text-align: start; }
-  .pay-reqs td .btn-sm { min-height: var(--y-tap); }
+/* ── طلبات الرعاية: سطر لكل طلب: كم مضى، ومن طلب، وما كتبه، والجهة التي يُربط بها، ثم القرار ── */
+.pay-rq { --rq: 88px minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.6fr) 210px; }
+.pay-rq .dy-list > li { grid-template-columns: var(--rq); min-height: 84px; }
+.pay-rq .dy-list.has-pick > li { grid-template-columns: 18px var(--rq); }
+.pay-rq .dy-list > li > div { min-width: 0; }
+.pay-rq .dy-s bdi { overflow-wrap: anywhere; }
+.pay-rq .dy-bar .stg-act { min-width: 0; }
+.pay-rq-l { display: none; }
+.pay-rq-match .dy-sel select:disabled { opacity: 1; cursor: default; }
+.pay-rq-match .dy-sel:has(:disabled)::after { display: none; }
+.pay-rq .dy-a { align-items: center; }
+.pay-rq .dy-a .is-ok { color: var(--st-ok-text); }
+.pay-rq .dy-a .is-bad { color: var(--st-bad); }
+.pay-rq .dy-a .is-warn { color: var(--brand-muted); }
+.pay-rq .la-blank p { font-size: var(--fs-md); }
+.pay-rq .pay-rq-note { padding-top: var(--y5); }
+.pay-why { display: grid; gap: var(--y3); max-width: 640px; padding: var(--y2) 0 var(--y4); }
+.pay-why label { display: grid; gap: var(--y1); color: var(--brand-muted); }
+.pay-rq textarea { box-sizing: border-box; width: 100%; min-height: var(--y-tap); padding: var(--y2) 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-body); resize: none; field-sizing: content; }
+.pay-rq textarea:is(:focus, :focus-visible) { outline: none; border-bottom-color: var(--brand-gold); }
+.pay-why-a, .pay-rq .sp-bulk .la-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--y1) var(--y6); }
+/* قرار المحددين يبقى في الشاشة مهما نزلت القائمة، وفعله هو الذهبي الواحد */
+.pay-rq .sp-bulk { position: sticky; inset-block-start: 0; z-index: 2; gap: var(--y3); margin: 0; padding: var(--y4) 0; border: 0; border-bottom: 1px solid var(--y-rule); background: var(--brand-cream-faint); }
+.pay-rq .sp-bulk p b { font-size: var(--y-word); font-weight: 300; color: var(--ui-text-graphite); }
+.pay-rq .sp-bulk p > span { display: block; font-size: var(--fs-md); }
+.pay-rq .sp-bulk label { gap: var(--y1); max-width: 640px; color: var(--brand-muted); font-size: var(--fs-md); }
+.pay-rq .sp-bulk .btn-sm { min-height: var(--y-tap); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
+.pay-rq .sp-bulk .btn-sm.primary { min-height: 48px; padding: 0 var(--y7); background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); font-weight: 600; }
+.pay-rq .sp-bulk [role="alert"] { color: var(--st-bad); }
+@media (min-width: 821px) and (max-width: 1240px) {
+  .pay-rq { --rq: 84px minmax(0, 1fr) minmax(0, 1.15fr) 220px; }
+  .pay-rq .dy-list > li > div { grid-row: 1 / span 2; }
+  .pay-rq .dy-list > li > .pay-rq-typed { grid-row: 1; align-self: end; }
+  .pay-rq .dy-list > li > .pay-rq-match { grid-column: -3 / -2; grid-row: 2; align-self: start; }
+  .pay-rq .dy-list > li > .dy-a { grid-column: -2 / -1; }
+  .pay-rq .dy-list > li > .dy-full { grid-row: 3; }
+}
+@media (max-width: 820px) {
+  .pay-rq .dy-bar { flex-direction: column; align-items: flex-start; padding-bottom: var(--y2); }
+  .pay-rq .dy-bar .dy-end { margin: 0; }
+  .pay-rq .dy-list > li, .pay-rq .dy-list.has-pick > li { grid-template-columns: minmax(0, 1fr) auto; gap: var(--y1) var(--y4); padding: var(--y4) 0; }
+  .pay-rq .dy-list > li > :is(.pay-rq-typed, .pay-rq-match, .dy-a, .dy-full) { grid-column: 1 / -1; }
+  .pay-rq .pay-rq-age { grid-column: 2; grid-row: 1; align-self: start; text-align: end; }
+  .pay-rq .pay-rq-who { grid-column: 1; grid-row: 1; align-self: start; }
+  .pay-rq li:has(.dy-pick) > .pay-rq-who { padding-inline-start: var(--y-day); }
+  .pay-rq-pick { position: absolute; z-index: 1; inset-block-start: var(--y2); inset-inline-start: 0; }
+  .pay-rq-pick .dy-pick { width: var(--y-tap); }
+  .pay-rq-pick:empty, .pay-rq .dy-a:empty, .pay-rq-match:empty { display: none; }
+  .pay-rq :is(.pay-rq-typed, .pay-rq-match) { display: flex; align-items: baseline; gap: var(--y3); }
+  .pay-rq :is(.pay-rq-typed, .pay-rq-match) > :not(small) { min-width: 0; }
+  .pay-rq-l { display: block; flex: none; min-width: 48px; color: var(--brand-muted); font-size: var(--fs-sm); }
+  .pay-rq .dy-a { justify-content: flex-start; gap: 0 var(--y6); }
+  .pay-rq .dy-n button { min-height: var(--y-tap); margin-block: calc(var(--y2) * -1); }
+  .pay-rq .sp-bulk { position: static; }
 }

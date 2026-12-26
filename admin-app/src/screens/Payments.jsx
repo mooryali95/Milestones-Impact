@@ -17,7 +17,10 @@ import FilterBar, { useFilters } from '../FilterBar.jsx';
 import { Stage, StagePage } from '../Stage.jsx';
 import { HeldBar, MonthLine } from '../PayStage.jsx';
 import { amountAr, amountOf, heldGap, heldWhyAr, isOpenEnded, isRefunded, monthAr, monthLine, monthOf, monthSay, unitOf } from '../payments-view.js';
-import { relDate } from '../dates.js';
+import { daysSince, relDate } from '../dates.js';
+import { Days, PickBox, PickList } from '../Daily.jsx';
+import { INBOX_KINDS } from '../../../supabase/functions/leaders-api/inbox.js';
+import { workingDaysSince } from '../../../supabase/functions/leaders-api/working-days.js';
 import { PRODUCT_WARN } from '../../../supabase/functions/_shared/creem-product.js';
 import { applyFilters, sortRows } from '../filters.js';
 import TableWrap from '../TableWrap.jsx';
@@ -135,7 +138,7 @@ function PaySettings({ d, canWrite, reload, onBack, guard }) {
           {row(h.api_key, 'مفتاح Creem', h.api_key ? (h.mode === 'test' ? 'وضع الاختبار' : 'وضع الإنتاج') : 'أضف CREEM_API_KEY في أسرار الدالة')}
           {s.enabled && h.mode === 'test' && row(false, 'المفتاح تجريبي والدفع مفعّل', 'الدفعات التجريبية تمنح وصولًا حقيقيًا بلا تحصيل. بدّل المفتاح وسرّ الإشعارات إلى الحيّين قبل استقبال مشاركين')}
           {row(h.webhook_secret, 'سرّ الإشعارات', h.webhook_secret ? 'موجود' : 'أضف CREEM_WEBHOOK_SECRET')}
-          {row(!!h.last_event, 'آخر إشعار', h.last_event ? `${h.last_event.type} · ${when(h.last_event.received_at)}` : 'لم يصل إشعار بعد')}
+          {row(!!h.last_event, 'آخر إشعار', h.last_event ? `${h.last_event.type}، ${when(h.last_event.received_at)}` : 'لم يصل إشعار بعد')}
           {row(!h.failed_events, 'معالجة الإشعارات', h.failed_events ? `${h.failed_events} إشعار تعذّرت معالجته من آخر 20` : 'سليمة')}
         </ul>
         <p className="la-muted small">رابط الإشعارات في Creem: <code dir="ltr">{h.webhook_url}</code></p>
@@ -519,15 +522,15 @@ export function ApproveHeld({ x, onSubmit, onCancel }) {
   const need = !!w.label;
   const ok = !need || why.trim().length >= 5;
   return (
-    <form className="la-stack" onSubmit={async (e) => { e.preventDefault(); if (!ok || busy) return; setBusy(true); try { await onSubmit(why.trim()); } finally { setBusy(false); } }}>
+    <form className="pay-why" onSubmit={async (e) => { e.preventDefault(); if (!ok || busy) return; setBusy(true); try { await onSubmit(why.trim()); } finally { setBusy(false); } }}>
       {need ? (
-        <label className="small">{w.label}
-          <textarea rows={2} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="سبب القبول (مطلوب)" aria-label="سبب القبول" />
+        <label>{w.label}
+          <textarea rows={2} autoFocus value={why} onChange={(e) => setWhy(e.target.value)} placeholder="سبب القبول (مطلوب)" aria-label="سبب القبول" />
         </label>
-      ) : <p className="small">العقد ساري الآن وفيه متسع: يُقبل قبولًا معتادًا.</p>}
-      <div className="la-row">
-        <button type="submit" className="btn-sm primary" disabled={!ok || busy}>{x.exception ? 'اقبل استثناءً' : 'اقبل وأعفِ'}</button>
-        <button type="button" className="btn-sm ghost" onClick={onCancel}>إلغاء</button>
+      ) : <p>العقد ساري الآن وفيه متسع: يُقبل قبولًا معتادًا.</p>}
+      <div className="pay-why-a">
+        <button type="submit" className="dy-gold" disabled={!ok || busy}>{x.exception ? 'اقبل استثناءً' : 'اقبل وأعفِ'}</button>
+        <button type="button" className="stg-act quiet" onClick={onCancel}>إلغاء</button>
       </div>
     </form>
   );
@@ -543,6 +546,11 @@ export const inactiveOrgName = (requests, id) => {
   return `${r ? (r.organization_name || r.participants.organization_name) : 'جهة غير نشطة'} (غير نشطة)`;
 };
 export const reqOrgOf = (x) => x.organization_id || x.participants?.organization_id || null;
+// المتأخر بمهلة الصندوق نفسها، فلا يحمرّ هنا ما هو في وقته هناك
+const lateReq = (x) => x.status === 'pending' && workingDaysSince(x.created_at) > INBOX_KINDS.sponsor.sla;
+// البريد الطويل ينكسر عند @ لا في وسط كلمة
+const mailOf = (m) => { const [a, b] = String(m || '').split('@'); return <bdi dir="ltr">{a}{b && <><wbr />@{b}</>}</bdi>; };
+const askedAt = (x) => Date.parse(x.created_at) || 0;
 export function SponsorRequests({ canWrite, onPerson, onChange, onRead, startOrg = '', startPick = false }) {
   const { toast, confirm, prompt } = useUI();
   const [d, setD] = useState(null);
@@ -557,6 +565,9 @@ export function SponsorRequests({ canWrite, onPerson, onChange, onRead, startOrg
   if (!d) return <Spinner />;
   if (!d.success) return <LoadError message={d.message} onRetry={load} />;
   const list = d.requests.filter((x) => (all || x.status === 'pending') && (!org || reqOrgOf(x) === org));
+  // الأقدم أولًا فيما ينتظر، وما انتهى بعده بأحدثه
+  const pending = list.filter((x) => x.status === 'pending').sort((a, b) => askedAt(a) - askedAt(b));
+  const ended = list.filter((x) => x.status !== 'pending').sort((a, b) => askedAt(b) - askedAt(a));
   // ما حُسم أو أُخفي بالتصفية لا يبقى محددًا
   const chosen = canWrite ? list.filter((x) => picked.includes(x.id) && canPick(x)) : [];
   const ids = chosen.map((x) => x.id);
@@ -564,9 +575,13 @@ export function SponsorRequests({ canWrite, onPerson, onChange, onRead, startOrg
   const heldOrg = chosen[0]?.organization_id || org || (new Set(list.filter(canPick).map((x) => x.organization_id)).size === 1 ? list.find(canPick)?.organization_id : '');
   const rest = heldOrg ? heldOf(list, heldOrg) : [];
   const nameOf = (id) => d.orgs.find((o) => o.id === id)?.name || inactiveOrgName(d.requests, id);
+  const isSeat = (x) => x.kind === 'seats' || x.kind === 'contract';
+  const orgFor = (x) => (isSeat(x) ? x.organization_id : pick[x.id] ?? x.suggestions[0]?.id);
+  // الذهبي واحد: قرار أقدم طلب ما دام جاهزًا، ويختفي ما دام نموذج قبول أو تحديد مفتوحًا
+  const next = !open && !ids.length && pending[0] && orgFor(pending[0]) ? pending[0].id : null;
   const decide = async (x, approve, given) => {
-    const held = x.kind === 'seats' || x.kind === 'contract';
-    const orgId = held ? x.organization_id : pick[x.id] || x.suggestions[0]?.id;
+    const held = isSeat(x);
+    const orgId = orgFor(x);
     let reason = '';
     if (approve && held) {
       // طلب المقعد أو العقد: القبول من نموذجه (ApproveHeld) بسببه المكتوب، استثناءً لهذا المشارك وحده إن كان خارج المدة أو فوق المقاعد
@@ -574,7 +589,8 @@ export function SponsorRequests({ canWrite, onPerson, onChange, onRead, startOrg
       reason = given;
     } else if (approve) {
       const org = d.orgs.find((o) => o.id === orgId);
-      if (!org || !(await confirm(`ربط ${x.participants?.full_name} برعاية «${org.name}» وإعفاؤه من الرسوم؟`, { ok: 'اربطه وأعفه' }))) return;
+      if (!org) { toast('اختر الجهة أولًا'); document.querySelector(`[data-req="${x.id}"] select`)?.focus(); return; }
+      if (!(await confirm(`ربط ${x.participants?.full_name} برعاية «${org.name}» وإعفاؤه من الرسوم؟`, { ok: 'اربطه وأعفه' }))) return;
     } else {
       const who = x.participants?.full_name || 'المشارك';
       reason = held ? await prompt(`رفض طلب ${who} وتركه للدفع الفردي؟ يصله السبب إن كتبته`, '', { danger: true, ok: 'دفع فردي' })
@@ -585,46 +601,68 @@ export function SponsorRequests({ canWrite, onPerson, onChange, onRead, startOrg
     toast(r.success ? (approve ? [x.exception ? 'قُبل استثناءً وأُعفي' : 'رُبط بجهته وأُعفي', stayNote(r)].filter(Boolean).join('. ') : 'رُفض الطلب') : r.message, !r.success && 'error');
     if (r.success) { setOpen(null); load(); onChange?.(); window.dispatchEvent(new Event('leaders:sponsor-decided')); }
   };
+  const one = (x) => {
+    const who = x.participants?.full_name || 'المشارك';
+    const wait = x.status === 'pending';
+    const org = orgFor(x) || '';
+    const near = x.suggestions?.find((g) => g.id === org);
+    const [st, tone] = reqStatus(x);
+    const form = wait && canWrite && !ids.length && open === x.id;
+    return (
+      <li key={x.id} data-req={x.id} className={lateReq(x) ? 'is-late' : undefined}>
+        {pickable && <div className="pay-rq-pick">{canPick(x) && <PickBox aria-label={`حدد ${x.participants?.full_name || ''}`} checked={ids.includes(x.id)} disabled={!sameOrg(ids, x, list)}
+          title={sameOrg(ids, x, list) ? undefined : 'القرار الواحد لجهة واحدة'} onChange={() => setPicked(togglePick(ids, x, list))} />}</div>}
+        <div className="pay-rq-age" title={when(x.created_at)}>{wait ? <Days n={daysSince(x.created_at)} /> : <time className="dy-s" dateTime={x.created_at}>{relDate(x.created_at)}</time>}</div>
+        <div className="pay-rq-who">
+          <p className="dy-n"><button type="button" onClick={() => onPerson?.(x.participant_id)}>{who}</button></p>
+          <p className="dy-s">{mailOf(x.participants?.email)}</p>
+        </div>
+        <div className="pay-rq-typed">
+          <small className="pay-rq-l">كُتبت</small>
+          <div><p className="dy-w">{x.typed_name}</p>{x.contact_email && <p className="dy-s">مسؤول الجهة<br />{mailOf(x.contact_email)}</p>}</div>
+        </div>
+        <div className="pay-rq-match">
+          {isSeat(x) ? <p className={wait ? 'dy-warn' : 'dy-s'}>{wait ? (heldWhy(x)?.chip || '') : x.kind === 'seats' ? 'اكتملت مقاعد العقد' : 'خارج مدة العقد'}</p>
+            : wait ? (
+              <><small className="pay-rq-l">الجهة</small>
+                <div><PickList label={`الجهة التي يُربط بها ${x.participants?.full_name || ''}`} value={org} title={org ? nameOf(org) : undefined} disabled={!canWrite} onChange={(v) => setPick({ ...pick, [x.id]: v })}>
+                  <option value="">اختر الجهة</option>
+                  {x.suggestions.length > 0 && <optgroup label="الأقرب">{x.suggestions.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</optgroup>}
+                  <optgroup label="كل الجهات">{d.orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</optgroup>
+                </PickList>
+                {near && <p className="dy-s">تطابق {Math.round(near.score * 100)}%</p>}</div></>
+            ) : x.reason ? <p className="dy-s">{x.reason}</p> : null}
+        </div>
+        <div className="dy-a">
+          {!wait || !canWrite ? <span className={tone ? `is-${tone}` : 'dy-s'}>{st}</span> : !ids.length && !form && <>
+            <button type="button" className={next === x.id ? 'dy-gold' : 'stg-act'} onClick={() => decide(x, true)}>{x.exception ? 'قبول استثنائي' : isSeat(x) ? 'اقبل وأعفِ' : 'اربط وأعفِ'}</button>
+            <button type="button" className="stg-act quiet" onClick={() => decide(x, false)}>{isSeat(x) ? 'دفع فردي' : 'ارفض'}</button>
+          </>}
+        </div>
+        {form && <div className="dy-full"><ApproveHeld x={x} onSubmit={(why) => decide(x, true, why)} onCancel={() => setOpen(null)} /></div>}
+      </li>
+    );
+  };
+  const rows = (xs, label) => <ul className={`dy-list${pickable ? ' has-pick' : ''}`} role="list" aria-label={label}>{xs.map(one)}</ul>;
   return (
-    <section className="la-card">
-      <div className="la-row between"><p className="la-muted small">لا يرى المشارك قائمة الجهات: الاقتراحات أدناه لك وحدك، مرتبة بقرب الاسم ونطاق بريده.</p>
-        <span className="la-row pay-org">
-          <select aria-label="الجهة" value={org} onChange={(e) => setOrg(e.target.value)}>
-            <option value="">كل الجهات</option>
-            {d.orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-            {org && !d.orgs.some((o) => o.id === org) && <option value={org}>{inactiveOrgName(d.requests, org)}</option>}
-          </select>
-          <label className="small"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> اعرض المنتهية</label>
-        </span></div>
-      {pickable && rest.length > 1 && ids.length < rest.length && <div className="la-row"><button type="button" className="btn-sm ghost" onClick={() => setPicked(rest)}>حدد معلقي «{nameOf(heldOrg)}» كلهم ({rest.length})</button></div>}
+    <section className="dy pay-rq">
+      <div className="dy-bar">
+        <PickList label="الجهة" value={org} onChange={setOrg} title={org ? nameOf(org) : undefined}>
+          <option value="">كل الجهات</option>
+          {d.orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          {org && !d.orgs.some((o) => o.id === org) && <option value={org}>{inactiveOrgName(d.requests, org)}</option>}
+        </PickList>
+        <PickBox checked={all} onChange={(e) => setAll(e.target.checked)}>اعرض المنتهية</PickBox>
+        {pickable && rest.length > 1 && ids.length < rest.length && <button type="button" className="stg-act dy-end" onClick={() => setPicked(rest)}>حدد معلقي «{nameOf(heldOrg)}» كلهم ({rest.length})</button>}
+      </div>
       <SponsorBulk rows={chosen} orgName={nameOf(heldOrg)} onClear={() => setPicked([])}
         onDone={(r) => { setPicked(r.failed.map((f) => f.id)); setOpen(null); load(); onChange?.(); window.dispatchEvent(new Event('leaders:sponsor-decided')); }} />
-      {list.length ? (
-        <TableWrap><table className="la-table la-cards pay-reqs">
-          <thead><tr>{pickable && <th><span className="sr-only">تحديد</span></th>}<th>المشارك</th><th>الجهة كما كتبها</th><th>أقرب الجهات المسجلة</th><th>الحالة</th><th /></tr></thead>
-          <tbody>{list.map((x) => (
-            <tr key={x.id}>
-              {pickable && <td>{canPick(x) && <input type="checkbox" aria-label={`حدد ${x.participants?.full_name || ''}`} checked={ids.includes(x.id)} disabled={!sameOrg(ids, x, list)}
-                title={sameOrg(ids, x, list) ? undefined : 'القرار الواحد لجهة واحدة'} onChange={() => setPicked(togglePick(ids, x, list))} />}</td>}
-              <td><span><button className="la-link" onClick={() => onPerson?.(x.participant_id)}>{x.participants?.full_name}</button><br /><small className="la-muted" dir="ltr">{x.participants?.email}</small></span></td>
-              <td data-label="كتب"><span><b>{x.typed_name}</b>{x.contact_email && <><br /><small className="la-muted">مسؤول الجهة: <bdi>{x.contact_email}</bdi></small></>}<br /><small className="la-muted">{when(x.created_at)}</small></span></td>
-              <td data-label={x.status === 'pending' ? 'الجهة' : 'السبب'}>{x.kind === 'seats' || x.kind === 'contract' ? <span className="la-chip warn">{x.status === 'pending' ? (heldWhy(x)?.chip || '') : x.kind === 'seats' ? 'اكتملت مقاعد العقد' : 'خارج مدة العقد'}</span> : x.status === 'pending' ? (
-                <select aria-label={`الجهة التي يُربط بها ${x.participants?.full_name || ''}`} value={pick[x.id] || x.suggestions[0]?.id || ''} disabled={!canWrite} onChange={(e) => setPick({ ...pick, [x.id]: e.target.value })}>
-                  <option value="">اختر جهة…</option>
-                  {x.suggestions.length > 0 && <optgroup label="الأقرب">{x.suggestions.map((g) => <option key={g.id} value={g.id}>{g.name} · {Math.round(g.score * 100)}%</option>)}</optgroup>}
-                  <optgroup label="كل الجهات">{d.orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</optgroup>
-                </select>
-              ) : x.reason || ''}</td>
-              <td data-label="الحالة"><span className={`la-chip ${reqStatus(x)[1]}`}>{reqStatus(x)[0]}</span></td>
-              <td>{x.status === 'pending' && canWrite && !ids.length && (open === x.id
-                ? <ApproveHeld x={x} onSubmit={(why) => decide(x, true, why)} onCancel={() => setOpen(null)} />
-                : <div className="la-row">
-                  <button className="btn-sm primary" onClick={() => decide(x, true)}>{x.exception ? 'قبول استثنائي' : x.kind === 'seats' || x.kind === 'contract' ? 'اقبل وأعفِ' : 'اربط وأعفِ'}</button>
-                  <button className="btn-sm ghost" onClick={() => decide(x, false)}>{x.kind === 'seats' || x.kind === 'contract' ? 'دفع فردي' : 'ارفض'}</button></div>)}</td>
-            </tr>
-          ))}</tbody>
-        </table></TableWrap>
-      ) : <Empty compact title={all ? 'لا طلبات رعاية' : 'لا طلبات رعاية قيد المراجعة'} hint="يظهر هنا من كتب جهة راعية عند التسجيل ولم تُطابق جهة مسجلة." />}
+      {pending.length > 0 && ended.length > 0 && <h2 className="dy-h">تنتظر القرار <b>{pending.length}</b></h2>}
+      {pending.length > 0 && rows(pending, 'طلبات تنتظر القرار')}
+      {ended.length > 0 && <h2 className="dy-h">المنتهية <b>{ended.length}</b></h2>}
+      {ended.length > 0 && rows(ended, 'الطلبات المنتهية')}
+      {pending.some((x) => !isSeat(x)) && <p className="dy-s pay-rq-note">الجهة المقترحة هي الأقرب للاسم المكتوب ونطاق البريد، ولا يراها المشارك.</p>}
+      {!list.length && <Empty compact title={all ? 'لا طلبات رعاية' : 'لا طلبات رعاية قيد المراجعة'} hint="يظهر هنا من كتب جهة راعية عند التسجيل ولم تُطابق جهة مسجلة." />}
     </section>
   );
 }
@@ -658,7 +696,7 @@ export function PersonAccess({ participantId, canWrite, name = '' }) {
         <ul className="pay-person-list" aria-label="عمليات الدفع">
           {pays.map((x) => (
             <li key={x.id}><a className="la-link" href={`#/leaders/payments/${encodeURIComponent(x.id)}`}>{ITEM[x.item] || x.item}: <b dir="ltr">{money(x.amount_cents, x.currency || undefined)}</b></a>
-              {' '}<span>{(PAY_ST[x.status] || [x.status])[0]}</span> <span className="la-muted">{date(x.paid_at || x.created_at)}{x.mode === 'test' ? ' · تجريبية' : ''}</span></li>
+              {' '}<span>{(PAY_ST[x.status] || [x.status])[0]}</span> <span className="la-muted">{date(x.paid_at || x.created_at)}{x.mode === 'test' ? '، تجريبية' : ''}</span></li>
           ))}
         </ul>
       )}

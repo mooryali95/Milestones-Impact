@@ -67,7 +67,7 @@ const daysSince = (iso, now) => (iso ? Math.max(0, Math.floor((now - Date.parse(
 
 /**
  * يبني قائمة الصندوق من صفوف مصادرها.
- * @param {Record<string, any[]>} src صفوف لكل نوع: { id, participant_id?, title, sub?, at }
+ * @param {Record<string, any[]>} src صفوف لكل نوع: { id, participant_id?, title, sub?, org?, at }
  * @param {number} [now]
  */
 export function inboxOf(src, now = Date.now()) {
@@ -79,6 +79,8 @@ export function inboxOf(src, now = Date.now()) {
         // participant_id: صاحب البند إن كان عن مشارك، يعدّ به نبض الدفعات في «مكتب اليوم» ما ينتظر من أعضاء كل دفعة
         kind, kind_ar: def.label, id: r.id, participant_id: r.participant_id || null, title: r.title || '', sub: r.sub || '', at: r.at || null, days,
         ...toneOf(def, r.at, days, now),
+        // org: جهة صاحب البند إن عُرفت، تُعرض تحت اسمه في «القائمة الكاملة». إضافة: قارئ أقدم لا يعرفها لا يتأثر
+        ...(r.org ? { org: r.org } : {}),
         // promoted: متطوع رُقّي من قائمة الانتظار لشغور مقعد، يتقدم الصندوق كله حتى يُقرَّر فيه (panelInboxSrc)
         ...(r.promoted ? { top: true } : {}),
         // لماذا وصل البند الإدارة في سلّم الملكية (inbox-ladder.js)

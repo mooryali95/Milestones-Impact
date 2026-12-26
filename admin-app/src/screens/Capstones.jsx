@@ -9,7 +9,7 @@ import { EXAMPLES } from '../../../supabase/content/initiative-guide/v1/examples
 import { copiedFromExamples } from '../../../supabase/functions/leaders-api/example-check.js';
 import { createPortal } from 'react-dom';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { DIM, L as rawL, date, dateOnly } from '../leaders.js';
+import { DIM, L as rawL, date, dateOnly, dayMonth } from '../leaders.js';
 import { CHAPTER_STANDING_AR, CHARTER_KEY, docScaleAr, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CARD_FILTER_AR, GAP_PANEL_AR, CARD_STATE_AR, CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, TERMS, decidedByAr, DOC_QR_AR, DOC_TERMS_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN, SUBMISSION_STATUS_STAFF_AR, PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
@@ -57,9 +57,9 @@ import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js'
 import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
 import { boardJumps, checkTarget, openDocAt, scrollDocTo } from '../../../shared/ui/doc-scroll.js';
-import { changedSinceRead, chapterChecks, chapterState, hasOpenNote, STATE_AR } from '../../../supabase/content/initiative-guide/v1/spine.js';
+import { changedSinceRead, chapterChecks, chapterState, STATE_AR } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
-import { canResetBaseline, chapterBoardRow, chapterCheck, chapterSummaryAr, FINAL_VIEW_AR, finalCompact, frameCriteria, journeyEmptyAr } from '../../../supabase/functions/leaders-api/detail-view.js';
+import { canResetBaseline, chapterBoardRow, chapterCheck, FINAL_VIEW_AR, finalCompact, frameCriteria, journeyEmptyAr } from '../../../supabase/functions/leaders-api/detail-view.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
@@ -70,7 +70,8 @@ import { SECOND_AR, SECOND_NOTE_MIN } from '../../../supabase/functions/leaders-
 import TableWrap from '../TableWrap.jsx';
 import { mergeProgressCols, mergedSortKey, progressPct } from '../cap-progress.js';
 import Moment from '../Moment.jsx';
-import { chapterPhase, CHIP_MEANS, CHIPS_LEGEND_AR, neighbours, nextUnread, noteWho, phaseCountAr, readCountAr, readerEscape, readerKey, spineUnits } from '../chapter-reader.js';
+import { chapterPhase, CHIPS_LEGEND_AR, isSubmitted, neighbours, nextUnread, noteWho, readerEscape, readerKey, spineUnits } from '../chapter-reader.js';
+import { byNeed, CAP_CHAPTERS_AR, chapterCounts, chapterNeed, chaptersLineAr, hasThread, noteOf, openThread, stripKeyAr, threaded } from '../cap-chapters.js';
 import { agoAr } from '../../../supabase/functions/leaders-api/ops-health.js';
 import DecisionForm, { DECISION_UI_ADMIN } from '../../../shared/ui/DecisionForm.jsx';
 import { chapterFromQuery, pushChapter, useWsMode } from '../cap-workspace.js';
@@ -82,7 +83,8 @@ import { GapReportButton, useGapInspect } from '../GapInspect.jsx';
 // onPartial (المرحلة د): { get, apply } لنسخة المبادرة، فيُدمج رد الإجراء في الفصل وحده بلا إعادة جلب الصفحة؛ بدونه onSaved كما كان
 // مساحة العمل (المرحلة هـ): منطقة القارئ الثالثة (host) والفصل المفتوح في الرابط (urlSync). خارجها القارئ في موضعه كما كان
 export const WsCtx = React.createContext(null);
-export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, participantId, onReadFull, openReq = null, scores = null, onPartial = null }) {
+// active: قسم «الفصول» ظاهر الآن. tools: ما تضعه الصفحة بجوار مفتاح الشريط
+export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, participantId, onReadFull, openReq = null, scores = null, onPartial = null, active = true, tools = null }) {
   const { toast, confirm } = useUI();
   const phone = usePhoneUi();
   const ws = React.useContext(WsCtx);
@@ -117,9 +119,20 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
   // (empties في GapInspect)، و«اقرأ» يبقى للقارئ
   const units = useMemo(() => spineUnits(sections), [sections]);
   const order = useMemo(() => units.flatMap((u) => u.items), [units]);
-  const fresh = (sections || []).filter(changedSinceRead).length;
-  // قواعد العرض من المصدر الواحد (detail-view.js): شارة الفحص باسم الفحص الفاشل ولا تظهر على فصل لم يبدأ، وخلاصة القائمة فوقها
-  const rowOf = (x) => { const state = chapterState(x); const warn = chapterChecks(checks, x, sections, CHECK_CHAPTERS); return { state, optional: x.optional, missing: x.complete ? 0 : x.missing, check: chapterCheck(warn, state) }; };
+  // قواعد العرض من المصدر الواحد (detail-view.js): الفحص باسمه ولا يظهر على فصل لم يبدأ، وحال الفصل وترتيبه من cap-chapters.js
+  const info = useMemo(() => new Map(order.map((x) => {
+    const st = chapterState(x);
+    const check = chapterCheck(chapterChecks(checks, x, sections, CHECK_CHAPTERS), st);
+    const b = chapterBoardRow(x, st, check, STATE_AR, isClosingSection(x));
+    return [x.key, { st, b, j: boardJumps(x, b), need: chapterNeed(x, b.checks.length > 0) }];
+  })), [order, checks, sections]);
+  const needOf = (x) => info.get(x.key).need;
+  const counts = chapterCounts(order, needOf);
+  const [byDoc, setByDoc] = useState(false);
+  const [notesOf, setNotesOf] = useState(null);   // الفصل الذي فُتحت ملاحظاته تحت سطره
+  // العمود الرملي لا يبدأ فارغًا: أول فصل لم يُقرأ معروض فيه حتى يُفتح فصل أو يُغلق القارئ. عرض هادئ: لا يأخذ التركيز ولا المفاتيح ولا الرابط
+  const [first, setFirst] = useState(() => (reading ? null : byNeed(order, needOf).find((x) => changedSinceRead(x) && !x.draft_hidden)?.key || null));
+  useEffect(() => { if (reading) setFirst(null); }, [reading]);
   // المرحلة 5: القراءة والملاحظة فعلان منفصلان. mark_read يكتب وقت القراءة وحده فلا يمسح ملاحظة قائمة، وnote_only يكتب الملاحظة
   // وحدها فلا يمسح تقدير الفصل (admin.ts reviewSubmissionBy). استبدال ملاحظة قائمة أو حذفها بتأكيد يسمي كاتبها
   // المرحلة د: مع onPartial يُطلب من الخادم شريحة الفصل (slice) فيُدمج وحده، و«قرأته» يظهر فورًا (متفائل) ويُسترجع إن فشل.
@@ -175,89 +188,103 @@ export function ExpertSpine({ doc, sections, checks, canWrite, onSaved, particip
   const inZone = !!ws?.host && !phone;
   // في مساحة العمل ينتظر القارئ منطقته الثالثة، فلا يُركّب في موضعه ثم يُنقل (وميض وفقد تركيز في الرابط العميق)
   const waitHost = !!ws && !ws.host && !phone;
-  const reader = open ? <ChapterReader key={open.key} at={readAt?.section === open.key ? readAt : null} doc={doc} x={open} order={order} sections={sections} onGo={setReading} onClose={closeReader} follow={follow} participantId={participantId} phone={phone} scores={scores} /> : null;
+  const quiet = !open && inZone && active && first ? order.find((x) => x.key === first) || null : null;
+  const shown = open || quiet;
+  const reader = shown ? <ChapterReader key={shown.key} quiet={!open} at={readAt?.section === shown.key ? readAt : null} doc={doc} x={shown} order={order} onGo={setReading} onClose={closeReader} follow={follow} participantId={participantId} phone={phone} scores={scores} /> : null;
+  const list = (items) => (
+    <ol className="cps-secs dy-list">{items.map((x) => <ChapterRow key={x.id} x={x} {...info.get(x.key)} follow={follow} on={reading === x.key} inReader={shown?.key === x.key}
+      notes={notesOf === x.id} onNotes={() => setNotesOf(notesOf === x.id ? null : x.id)} onRead={() => setReading(reading === x.key ? null : x.key)} />)}</ol>
+  );
   return (
-    <div className="xsp" data-expert-spine>
+    <div className="xsp dy" data-expert-spine>
       {inZone && reader && createPortal(reader, ws.host)}
-      <p className="xsp-sum" data-testid="chapters-summary"><b>{chapterSummaryAr((sections || []).filter((x) => !isClosingSection(x)).map(rowOf))}</b></p>
-      <p className="la-muted" data-testid="chapters-fresh">{fresh ? `${fresh} من الفصول تغيّرت منذ قراءتك الأخيرة.` : 'لا جديد منذ قراءتك الأخيرة.'}</p>
-      {/* دليل الشارات والإرشاد خلف إفصاح واحد مطوي (طلب المالك: الصفحة مليئة بالكلام)، ومعنى كل شارة في تلميحها أيضًا */}
-      <details className="xsp-how" data-testid="how-to-read">
-        <summary className="small">{GAP_PANEL_AR.howToRead}</summary>
-        <p className="la-muted small xsp-legend" data-testid="chips-legend">{CHIPS_LEGEND_AR.map(([chip, means], i) => <span key={chip}>{i ? ' · ' : ''}<b>{chip}</b>: {means}</span>)}</p>
-        <p className="la-muted small">ملاحظتك على الفصل لا تقفله، ويرى المشارك «{DOC_TERMS_AR.readByAdvisor}» حين تقرؤه.</p>
-      </details>
-      <div className="la-row xsp-tools">
-        <span className="la-chip" aria-live="polite" data-testid="read-counter">{readCountAr(sections)}</span>
-        <span className="la-chip" data-testid="phase-counter">{phaseCountAr(sections)}</span>
-        {onReadFull && <button type="button" className="btn-sm ghost" data-testid="read-full" onClick={onReadFull}>{CHAPTER_READ_AR.readFull}</button>}
+      <h2 aria-live="polite" data-testid="read-counter">{chaptersLineAr(counts)}</h2>
+      {/* الشريط زينة ومفتاحه يقوله بالكلمات والأعداد، والنقر على قطعته اختصار لـ«اقرأ» في سطرها */}
+      {counts.total > 0 && <div className="chl-strip" aria-hidden="true">{order.filter((x) => needOf(x).seg).map((x) => <i key={x.key} className={`is-${needOf(x).seg}${reading === x.key ? ' is-on' : ''}`} title={`${x.n ? `${x.n}. ` : ''}${x.title}`} onClick={() => setReading(x.key)} />)}</div>}
+      <div className="chl-key">
+        {counts.total > 0 && <p data-testid="strip-key">{stripKeyAr(counts).map(([k, t, n]) => <span key={k} className={`is-${k}`}>{t} {n}</span>)}</p>}
+        <div className="chl-tools">
+          {order.length > 1 && <button type="button" className="stg-act quiet" data-testid="chapters-order" onClick={() => setByDoc((v) => !v)}>{byDoc ? CAP_CHAPTERS_AR.byNeed : CAP_CHAPTERS_AR.byDoc}</button>}
+          {tools}
+        </div>
       </div>
       <div className={`xsp-body${open && !phone && !inZone && !waitHost ? ' reading' : ''}`}>
-      <div className="xsp-list">
-      {units.map((u) => (
+      <div className="xsp-list" data-order={byDoc ? 'doc' : 'need'}>
+      {!byDoc ? list(byNeed(order, needOf)) : units.map((u) => (
         <div key={u.key} className="xsp-unit" data-unit={u.key} data-closing-group={u.closing || undefined}>
-          {(u.items.length > 1 || u.closing) && <b className="xsp-unit-t">{u.title}</b>}
-          {u.line && <small className="la-muted">{u.line}</small>}
+          {(u.items.length > 1 || u.closing) && <h3 className="xsp-unit-t">{u.title}</h3>}
+          {u.line && <p className="dy-s">{u.line}</p>}
           {/* معيار الإطار مرة واحدة في رأس الوحدة لا تحت كل فصل (قرار المالك 2026-12-06)، والتلميح على شارة المستوى باقٍ */}
-          {frameCriteria(u.items).map((t) => <small key={t} className="la-muted cps-crit-line" data-testid="frame-criteria">{t}</small>)}
-          <ol className="cps-secs" style={{ listStyle: 'none', paddingInlineStart: 0 }}>{u.items.map((x) => {
-            const { state: st, check } = rowOf(x);
-            // لوحة حالة الفصول (تصور لوحة الفجوات م1): شارة الحالة برمز ونص، وما ينقص والفحوص نصًا ظاهرًا خارج الفتح؛
-            // المتابعة (الملاحظة والقراءة) وحدها خلف الفتح، ويُفتح وحده حين فيه جديد أو ملاحظة أو تحرير
-            const b = chapterBoardRow(x, st, check, STATE_AR, isClosingSection(x));
-            const j = boardJumps(x, b);
-            return (
-              <li key={x.id} className={`${st === 'done' ? 'ok' : ''}${reading === x.key ? ' xsp-on' : ''}`} data-chapter={x.key} data-state={st} data-standing={x.standing || undefined}>
-                {/* لا عنصر تفاعلي داخل summary (قرار المالك 2026-12-18): قفزتا العنوان والشارة في رأس الصف بجوار الطي، والطي للمتابعة وحدها */}
-                {(() => {
-                  const chip = <><span aria-hidden="true">{b.chip.icon}</span> {b.chip.text}</>; const cls = `la-chip xsp-state${b.chip.tone ? ` ${b.chip.tone}` : ''}`; const tip = CHIP_MEANS.get(b.chip.text) || undefined;
-                  const label = <>{x.n ? `${x.n}. ` : ''}{x.title}</>;
-                  const marks = <><ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn" title={CHIP_MEANS.get('جديد')}> جديد</span>}{chapterPhase(x) === 'draft' && <span className="la-chip xsp-draft-chip" data-testid="chapter-draft"> {CHAPTER_READ_AR.draftChip}</span>}{check && <span className="la-chip bad" title={check.title} data-testid="chapter-check"> {check.label}</span>}</>;
-                  const open = (edit === x.id && reading !== x.key) || changedSinceRead(x) || hasOpenNote(x) || undefined;
-                  if (!j) {
-                    return (
-                      <details className="xsp-row" open={open}>
-                        <summary><span>{label}{marks}</span>{' '}<span className={cls} data-testid="chapter-state-chip" data-state-chip={b.chip.key} title={tip}>{chip}</span></summary>
-                        {reading !== x.key && <ChapterFollow x={x} f={follow} />}
-                      </details>
-                    );
-                  }
-                  return <>
-                    <div className="xsp-head" data-testid="chapter-head">
-                      <span><button type="button" className="la-link gap-jump xsp-title" data-testid="chapter-title-jump" onClick={() => openDocAt(j.title)} aria-label={GAP_PANEL_AR.jump(x.title, null)}>{label}</button>{marks}</span>
-                      {' '}<button type="button" className={`${cls} gap-jump`} data-testid="chapter-state-chip" data-state-chip={b.chip.key} data-section={j.chip.section} data-field={j.chip.field || undefined} data-key={j.chip.key || undefined} title={tip} onClick={() => openDocAt(j.chip)}>{chip}</button>
-                    </div>
-                    <details className="xsp-row xsp-row-follow" open={open}>
-                      <summary>{GAP_PANEL_AR.follow}<span className="sr-only">: {x.title}</span></summary>
-                      {reading !== x.key && <ChapterFollow x={x} f={follow} />}
-                    </details>
-                  </>;
-                })()}
-                {/* ما ينقص والفحوص روابط تفتح الفصل نفسه في القارئ (طلب المالك: أضغط على الفجوة فأنتقل إليها) */}
-                {/* كل حقل ناقص رابط إلى مرساته في «الوثيقة» (openDocAt)، والعدد وحده إلى بداية الفصل؛ الفصل المخفي نص بلا رابط */}
-                {b.missingCount > 0 && <small className="xsp-miss" data-testid="chapter-missing">{!j ? (b.missing.length ? CHAPTER_BOARD_AR.missingOf(b.missing.join('، ')) : CHAPTER_READ_AR.missing(b.missingCount))
-                  : j.missing.length ? <>{CHAPTER_BOARD_AR.missingOf('')}{j.missing.map((m, i) => <React.Fragment key={m.label}>{i ? '، ' : ''}<button type="button" className="la-link gap-jump" data-testid="chapter-gap-jump" data-section={m.target.section} data-field={m.target.field} data-key={m.target.key || undefined} onClick={() => openDocAt(m.target)} aria-label={GAP_PANEL_AR.jump(x.title, m.label)}>{m.label}</button></React.Fragment>)}</>
-                  : <button type="button" className="la-link gap-jump" data-testid="chapter-gap-jump" data-section={j.title.section} onClick={() => openDocAt(j.title)} aria-label={GAP_PANEL_AR.jump(x.title, null)}>{CHAPTER_READ_AR.missing(b.missingCount)}</button>}</small>}
-                {b.checks.length > 0 && <small className="xsp-checks" data-testid="chapter-checks-text">{j?.check ? <button type="button" className="la-link gap-jump" data-testid="chapter-check-jump" data-section={j.check.section} onClick={() => openDocAt(j.check)} aria-label={GAP_PANEL_AR.jumpCheck(x.title)}>{CHAPTER_BOARD_AR.checkLine}: {b.checks.join('، ')}</button> : <>{CHAPTER_BOARD_AR.checkLine}: {b.checks.join('، ')}</>}</small>}
-                <button type="button" className="la-link xsp-read" data-testid="chapter-read" aria-expanded={reading === x.key} aria-controls={reading === x.key ? 'xsp-reader' : undefined} onClick={() => setReading(reading === x.key ? null : x.key)}>{CHAPTER_READ_AR.read} <span className="sr-only">{x.title}</span></button>
-              </li>
-            );
-          })}</ol>
+          {frameCriteria(u.items).map((t) => <p key={t} className="dy-s cps-crit-line" data-testid="frame-criteria">{t}</p>)}
+          {list(u.items)}
         </div>
       ))}
       </div>
       {open && !inZone && !waitHost && reader}
       </div>
+      <div className="chl-foot">
+        {onReadFull && <button type="button" className="stg-act quiet" data-testid="read-full" onClick={onReadFull}>{CHAPTER_READ_AR.readFull}</button>}
+        {/* دليل الكلمات والإرشاد خلف إفصاح واحد مطوي (طلب المالك: الصفحة مليئة بالكلام) */}
+        <details className="xsp-how" data-testid="how-to-read">
+          <summary>{GAP_PANEL_AR.howToRead}</summary>
+          <dl data-testid="chips-legend">{[...CAP_CHAPTERS_AR.legend, ...CHIPS_LEGEND_AR.slice(2)].map(([chip, means]) => <div key={chip}><dt>{chip}</dt><dd>{means}</dd></div>)}</dl>
+          <p className="dy-s">ملاحظتك على الفصل لا تقفله، ويرى المشارك «{DOC_TERMS_AR.readByAdvisor}» حين تقرؤه.</p>
+        </details>
+      </div>
     </div>
+  );
+}
+
+// سطر الفصل: رقمه واسمه وجملة حاله، ثم ما يُفعل به. العنوان والناقص والفحص تقفز إلى موضعها في «الوثيقة» (openDocAt)،
+// و«اقرأ» يفتح القارئ وفيه القراءة والملاحظة. الفصل المخفي (مسودة لم تُكشف) نص بلا قفزات
+function ChapterRow({ x, b, j, st, need, follow: f, on, inReader, notes, onNotes, onRead }) {
+  const { kind } = need;
+  const note = noteOf(x);
+  const draft = chapterPhase(x) === 'draft';
+  const editing = !inReader && (f.edit === x.id || f.edit === `${x.id}:reply`);
+  const openNotes = !inReader && notes && threaded(x);
+  const missing = b.missingCount > 0 && (
+    <span className="xsp-miss" data-testid="chapter-missing">{CAP_CHAPTERS_AR.missing}{!j ? (b.missing.length ? b.missing.join('، ') : CAP_CHAPTERS_AR.missingN(b.missingCount))
+      : j.missing.length ? j.missing.map((m, i) => <React.Fragment key={m.label}>{i ? '، ' : ''}<button type="button" className="gap-jump" data-testid="chapter-gap-jump" data-section={m.target.section} data-field={m.target.field} data-key={m.target.key || undefined} onClick={() => openDocAt(m.target)} aria-label={GAP_PANEL_AR.jump(x.title, m.label)}>{m.label}</button></React.Fragment>)
+      : <button type="button" className="gap-jump" data-testid="chapter-gap-jump" data-section={j.title.section} onClick={() => openDocAt(j.title)} aria-label={GAP_PANEL_AR.jump(x.title, null)}>{CAP_CHAPTERS_AR.missingN(b.missingCount)}</button>}</span>
+  );
+  const fails = b.checks.length > 0 && <p className="dy-s is-late" data-testid="chapter-checks-text">{j?.check ? <button type="button" className="gap-jump" data-testid="chapter-check-jump" data-section={j.check.section} onClick={() => openDocAt(j.check)} aria-label={GAP_PANEL_AR.jumpCheck(x.title)}>{CHAPTER_BOARD_AR.checkLine}: {b.checks.join('، ')}</button> : <>{CHAPTER_BOARD_AR.checkLine}: {b.checks.join('، ')}</>}</p>;
+  const notSent = draft ? <span data-testid="chapter-draft">{CHAPTER_READ_AR.draft}</span> : isSubmitted(x) ? null : CHAPTER_READ_AR.notStarted;
+  // الفحص والنقص لا يخفيان أن الفصل جديد أو تغيّر بعد القراءة
+  const news = !changedSinceRead(x) ? '' : !x.reviewed_at ? CAP_CHAPTERS_AR.unread : note ? CAP_CHAPTERS_AR.changedNote(note.who) : CAP_CHAPTERS_AR.changed;
+  const say = kind === 'reply' ? <span className="dy-warn">{CHAPTER_THREAD_AR.awaiting}</span>
+    : kind === 'note' && note ? <span className="dy-warn chl-note" data-testid="chapter-note">{note.who}{note.at ? `، ${dayMonth(note.at)}` : ''}: {note.text}</span>
+    : kind === 'gap' ? <>{news}{news && missing && '، '}<span className="is-late">{notSent}{notSent && missing && '، '}{missing}</span></>
+    : ['check', 'changed', 'unread'].includes(kind) ? news : kind === 'read' ? CAP_CHAPTERS_AR.read
+    : <>{x.optional ? CAP_CHAPTERS_AR.optional : isClosingSection(x) ? CAP_CHAPTERS_AR.closing : ''}{(draft || !(x.optional || isClosingSection(x))) && <>{x.optional || isClosingSection(x) ? '، ' : ''}{notSent}</>}</>;
+  const go = `stg-act${need.rank > 4 ? ' quiet' : ''}`;
+  return (
+    <li className={on ? 'xsp-on' : undefined} data-chapter={x.key} data-state={st} data-need={kind} data-standing={x.standing || undefined}>
+      <span className="chl-n">{x.n || ''}</span>
+      <div className="chl-t">
+        <p className="dy-n">{j ? <button type="button" className="gap-jump xsp-title" data-testid="chapter-title-jump" onClick={() => openDocAt(j.title)} aria-label={GAP_PANEL_AR.jump(x.title, null)}>{x.title}</button> : x.title}<ChapterLevel s={x} /></p>
+        {say && <p className="dy-s" data-testid="chapter-state">{say}</p>}
+        {kind !== 'gap' && missing && <p className="dy-s is-late">{missing}</p>}
+        {fails}
+      </div>
+      <div className="dy-a">
+        {!inReader && threaded(x) && <button type="button" className={go} data-testid="chapter-notes" aria-expanded={openNotes} onClick={onNotes}>{CAP_CHAPTERS_AR.notes}<span className="sr-only">: {x.title}</span></button>}
+        {canNote(x, f) && !x.threads_ready && x.note && !editing && <button type="button" className={go} data-testid="note-edit" onClick={() => startNote(x, f)}>{CHAPTER_READ_AR.editNote}<span className="sr-only">: {x.title}</span></button>}
+        <button type="button" className={go} data-testid="chapter-read" aria-expanded={on} aria-controls={on ? 'xsp-reader' : undefined} onClick={onRead}>{CHAPTER_READ_AR.read} <span className="sr-only">{x.title}</span></button>
+      </div>
+      {(editing || openNotes) && <div className="dy-full"><ChapterFollow x={x} f={f} /></div>}
+    </li>
   );
 }
 
 // ملاحظة الفصل وقراءته (المرحلة 5): «علّمه مقروءًا» حين تغيّر بعد قراءتك، و«ملاحظة» أو «عدّل الملاحظة» فعل منفصل.
 // الملاحظة بكاتبها ووقتها من السجل (note_by)، و«عرض فقط» يقرأ ولا يرى زر كتابة
+// صف البطاقة (chapter_note=false) لا يرى أزرارًا يرفضها الخادم: قرارها في لوحة القرار
+const canNote = (x, f) => !!(f.canWrite && x.chapter_note !== false && x.sub_id && isSubmitted(x));
+const startNote = (x, f) => { f.setEdit(x.id); f.setText(x.threads_ready ? '' : x.note || ''); };
 function ChapterFollow({ x, f }) {
   const editing = f.edit === x.id;
-  // صف البطاقة (chapter_note=false) لا يرى أزرارًا يرفضها الخادم: قرارها في لوحة القرار
-  const can = f.canWrite && x.chapter_note !== false && x.sub_id && x.status && x.status !== 'draft';
+  const can = canNote(x, f);
   const who = noteWho(x.note_by);
   return (
     <div className="xsp-follow" data-testid="chapter-follow">
@@ -267,13 +294,13 @@ function ChapterFollow({ x, f }) {
         <span className="la-row">
           {changedSinceRead(x) && <button type="button" className="btn-sm" disabled={f.busy} data-testid="mark-read" onClick={() => f.markRead(x)}>{CHAPTER_READ_AR.markRead}</button>}
           {/* مع السلسلة: «ملاحظة جديدة» بمربع فارغ (رسالة تُضاف)، وبلاها «عدّل الملاحظة» كما كان */}
-          <button type="button" className="la-link" data-testid="note-edit" onClick={() => { f.setEdit(x.id); f.setText(x.threads_ready ? '' : x.note || ''); }}>{x.threads_ready ? (x.note || hasThread(x) ? CHAPTER_THREAD_AR.newNote : CHAPTER_READ_AR.note) : x.note ? CHAPTER_READ_AR.editNote : CHAPTER_READ_AR.note}</button>
-          {openRoot(x) && <button type="button" className="la-link" data-testid="thread-reply" onClick={() => { f.setEdit(`${x.id}:reply`); f.setText(''); }}>{CHAPTER_THREAD_AR.reply}</button>}
+          <button type="button" className="la-link" data-testid="note-edit" onClick={() => startNote(x, f)}>{x.threads_ready ? (x.note || hasThread(x) ? CHAPTER_THREAD_AR.newNote : CAP_CHAPTERS_AR.write) : x.note ? CHAPTER_READ_AR.editNote : CAP_CHAPTERS_AR.write}</button>
+          {openThread(x) && <button type="button" className="la-link" data-testid="thread-reply" onClick={() => { f.setEdit(`${x.id}:reply`); f.setText(''); }}>{CHAPTER_THREAD_AR.reply}</button>}
         </span>
       )}
       {can && f.edit === `${x.id}:reply` && (
         <div className="xsp-edit" data-testid="thread-reply-box">
-          <textarea className="la-input" rows={3} maxLength={2000} placeholder={CHAPTER_THREAD_AR.replyPlaceholder} aria-label={`${CHAPTER_THREAD_AR.replyPlaceholder}: ${x.title}`} value={f.text} onChange={(e) => f.setText(e.target.value)} />
+          <textarea autoFocus className="la-input" rows={3} maxLength={2000} placeholder={CHAPTER_THREAD_AR.replyPlaceholder} aria-label={`${CHAPTER_THREAD_AR.replyPlaceholder}: ${x.title}`} value={f.text} onChange={(e) => f.setText(e.target.value)} />
           <div className="la-row">
             <button type="button" className="btn-sm" disabled={f.busy || !f.text.trim()} data-testid="thread-send" onClick={() => f.replyNote(x)}>{CHAPTER_THREAD_AR.send}</button>
             <button type="button" className="btn-sm ghost" onClick={() => f.setEdit(null)}>{CHAPTER_READ_AR.cancel}</button>
@@ -283,7 +310,7 @@ function ChapterFollow({ x, f }) {
       {can && editing && (
         <div className="xsp-edit">
           {x.note && <small className="la-muted" data-testid="note-meta">{CHAPTER_READ_AR.at(who, x.note_by?.at ? date(x.note_by.at) : '')}</small>}
-          <textarea className="la-input" rows={3} maxLength={4000} placeholder={CHAPTER_READ_AR.placeholder} aria-label={`${CHAPTER_READ_AR.placeholder}: ${x.title}`} value={f.text} onChange={(e) => f.setText(e.target.value)} />
+          <textarea autoFocus className="la-input" rows={3} maxLength={4000} placeholder={CHAPTER_READ_AR.placeholder} aria-label={`${CHAPTER_READ_AR.placeholder}: ${x.title}`} value={f.text} onChange={(e) => f.setText(e.target.value)} />
           <div className="la-row">
             <button type="button" className="btn-sm" disabled={f.busy || !f.text.trim()} data-testid="note-save" onClick={() => f.saveNote(x)}>{CHAPTER_READ_AR.saveNote}</button>
             {x.note && <button type="button" className="btn-sm ghost danger" disabled={f.busy} data-testid="note-delete" onClick={() => f.deleteNote(x)}>{CHAPTER_READ_AR.deleteNote}</button>}
@@ -296,18 +323,13 @@ function ChapterFollow({ x, f }) {
 }
 
 // سلسلة ملاحظات الفصل (المرحلة 7، قرار المالك 2026-12-15): كل ملاحظة بكاتبها ووقتها وحالتها، وتحتها ردود الفريق والمشارك.
-// قبل الترحيل (threads_ready=false) الملاحظة الواحدة بلا «تمت»
-const hasThread = (x) => Array.isArray(x.thread) && x.thread.length > 0;
-// قبل الترحيل تبقى الملاحظة الواحدة بكاتبها من السجل (note_by) كما كانت
-const threaded = (x) => !!x.threads_ready && hasThread(x);
-const openRoot = (x) => x.threads_ready && hasThread(x) && x.thread.some((t) => t.id && t.status === 'open');
 const whoOf = (by) => (by?.mine ? CHAPTER_THREAD_AR.you : by?.label) || '';
 function ChapterThread({ x, f, can }) {
   return (
     <ol className="xsp-thread" data-testid="chapter-thread" aria-label={`${CHAPTER_THREAD_AR.title}: ${x.title}`}>
       {x.thread.map((t, i) => (
         <li key={t.id || i} className={`xsp-thread-root ${t.status}`} data-testid="thread-root" data-status={t.status}>
-          <small className="xsp-note" data-testid="chapter-note"><b>{whoOf(t.by)}{t.at ? ` · ${date(t.at)}` : ''}:</b> {t.body}</small>
+          <small className="xsp-note" data-testid="chapter-note"><b>{whoOf(t.by)}{t.at ? `، ${date(t.at)}` : ''}:</b> {t.body}</small>
           {x.threads_ready && t.id && <span className={t.status === 'open' ? 'la-chip warn' : 'la-chip ok'} data-testid="thread-status"> {CHAPTER_THREAD_AR[t.status]}</span>}
           {t.awaiting && <span className="la-chip warn" data-testid="thread-awaiting"> {CHAPTER_THREAD_AR.awaiting}</span>}
           {can && x.threads_ready && t.id && (
@@ -316,7 +338,7 @@ function ChapterThread({ x, f, can }) {
           )}
           {t.replies?.length > 0 && (
             <ul className="xsp-thread-replies">
-              {t.replies.map((r) => <li key={r.id} data-testid="thread-reply-item" data-kind={r.by?.kind}><small><b>{whoOf(r.by)}{r.at ? ` · ${date(r.at)}` : ''}:</b> {r.body}</small></li>)}
+              {t.replies.map((r) => <li key={r.id} data-testid="thread-reply-item" data-kind={r.by?.kind}><small><b>{whoOf(r.by)}{r.at ? `، ${date(r.at)}` : ''}:</b> {r.body}</small></li>)}
             </ul>
           )}
         </li>
@@ -328,17 +350,39 @@ function ChapterThread({ x, f, can }) {
 // مقاسات الوثيقة للورق (7.5 إلى 9 نقاط)، فعلى الشاشة لا ينزل خط عن 14px (10.5 نقطة). نمط الطباعة لا يُمس
 export const screenType = (css) => String(css || '').replace(/(font(?:-size)?:[^;{}]*?)(\d+(?:\.\d+)?)pt/g, (m, a, n) => (Number(n) < 10.5 ? `${a}10.5pt` : m));
 
+// الهاتف الداكن: ورقة الفصل شفافة على الصفحة، ونصها وخطوطها من رموز الصفحة نفسها. ألوان الوثيقة ثابتة للطباعة، فتُستبدل هنا وحدها،
+// والرسوم وألوان مفاتيحها تُعكس مع حفظ صبغتها. الإطار معزول لا تصله الرموز، فتُقرأ قيمها من الصفحة. وcolor-scheme كالصفحة، وإلا رسمه المتصفح معتمًا
+const DARK_MQ = '(prefers-color-scheme: dark)';
+function usePhoneDark(phone) {
+  const [dark, setDark] = useState(() => !!globalThis.matchMedia?.(DARK_MQ)?.matches);
+  useEffect(() => {
+    const mq = globalThis.matchMedia?.(DARK_MQ);
+    const upd = () => setDark(!!mq?.matches);
+    mq?.addEventListener?.('change', upd);
+    return () => mq?.removeEventListener?.('change', upd);
+  }, []);
+  return phone && dark;
+}
+export function nightPaper(token) {
+  const v = Object.entries({ ink: '--ui-text-graphite', soft: '--brand-muted', line: '--brand-line', gold: '--brand-gold-deep' }).map(([k, t]) => `--n-${k}:${token(t)};`).join('');
+  const own = ':not(svg,svg *,.cp-heat,.cp-heat *)';
+  return `:root{${v}color-scheme:dark}body{color:var(--n-ink)}body *${own}{color:inherit!important;border-color:var(--n-line)!important}`
+    + `body :is(small,th,figcaption,.cp-f>b,.cp-ref,.cp-why,.cp-legend,.mi-legend)${own}{color:var(--n-soft)!important}body :is(a,.cp-rev,.tag)${own}{color:var(--n-gold)!important}`
+    + 'svg,.cp-heat,:is(.cp-legend,.mi-legend) i{filter:invert(.87) hue-rotate(180deg) brightness(1.15)}';
+}
+
 // قارئ الفصل (المرحلة 4): إجابات الفصل بعارض ملف العمل الكامل نفسه (chapterHtml في brand/capstone.js) داخل إطار معزول
 // بلا نصوص برمجية، فلا يتسرب نمط الوثيقة إلى اللوحة. السابق والتالي بترتيب الوثيقة، و«التالي غير المقروء» يلتف،
 // ومفاتيح الطابور نفسها (navKey) والقارئ مفتوح يُسكت طابور المبادرات (data-qbusy). على الهاتف لوح بعرض الشاشة
-function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, participantId, phone, scores = null, at = null }) {
+// quiet: عرض أول فصل لم يُقرأ في العمود الرملي قبل أن يُختار فصل، فلا تركيز ولا مفاتيح ولا تنقل.
+function ChapterReader({ doc, x, order, onGo, onClose, follow, participantId, phone, scores = null, at = null, quiet = false }) {
   const head = useRef(null);
   const frame = useRef(null);
   const [html, setHtml] = useState(null);
   const [failed, setFailed] = useState(false);
   const { prev, next, index } = neighbours(order, x.key);
   const unread = nextUnread(order, x.key);
-  useEffect(() => { head.current?.focus(); }, [x.key]);
+  useEffect(() => { if (!quiet) head.current?.focus(); }, [x.key, quiet]);
   useEffect(() => {
     let live = true;
     setHtml(null); setFailed(false);
@@ -346,10 +390,11 @@ function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, partici
     return () => { live = false; };
   }, [doc, x.key]);
   useEffect(() => {
+    if (quiet) return undefined;
     const k = (e) => { const to = readerKey(e); const dest = to === 'next' ? next : to === 'prev' ? prev : null; if (dest) { e.preventDefault(); onGo(dest); } else if (readerEscape(e)) onClose(); };
     document.addEventListener('keydown', k);
     return () => document.removeEventListener('keydown', k);
-  }, [next, prev, onGo, onClose]);
+  }, [next, prev, onGo, onClose, quiet]);
   // الارتفاع من المحتوى نفسه (body)، لا من scrollHeight الجذر الذي لا ينزل عن ارتفاع الإطار الحالي فيبقى فراغ تحت الفصل القصير
   const fit = () => {
     const d = frame.current?.contentDocument; const b = d?.body;
@@ -374,47 +419,50 @@ function ChapterReader({ doc, x, order, sections, onGo, onClose, follow, partici
   // المسودة تُعرض للقراءة وحدها بشريط ظاهر (المرحلة ب): الإدارة ترى ما كتبه المشارك ولو لم يُرسله. ما لم يبدأ وحده فارغ
   const draft = chapterPhase(x) === 'draft';
   const empty = !x.status;
-  const src = html?.body ? `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="/fonts/fonts.css">${html.style}<style>html,body{max-width:100%}body{margin:0;padding:.75rem;background:white;overflow-x:auto;font-family:"Noto Kufi Arabic","Noto Sans",system-ui,sans-serif;font-size:10.5pt;line-height:1.7}small{font-size:10.5pt}table{display:block;max-width:100%;overflow-x:auto}</style></head><body>${html.body}</body></html>` : '';
+  const night = usePhoneDark(phone);
+  const src = html?.body ? `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="/fonts/fonts.css">${html.style}<style>:root body *{font-family:inherit}html,body{max-width:100%}body{margin:0;padding:.25rem 0;background:transparent;overflow-x:auto;font-family:"Noto Kufi Arabic","Noto Sans",system-ui,sans-serif;font-size:10.5pt;line-height:1.7}small{font-size:10.5pt}table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse}th,td{text-align:start;vertical-align:top;padding:.35rem 0;padding-inline-end:.8rem;border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent)}${night ? nightPaper((t) => getComputedStyle(head.current || document.body).getPropertyValue(t).trim()) : ''}</style></head><body>${html.body}</body></html>` : '';
   return (
-    <section id="xsp-reader" className={`la-card xsp-reader${phone ? ' phone' : ''}`} data-testid="chapter-reader" data-reading={x.key} data-qbusy="" aria-labelledby="xsp-reader-h">
-      <div className="la-row between xsp-reader-head">
-        <h4 id="xsp-reader-h" ref={head} tabIndex={-1}>{x.n ? `${x.n}. ` : ''}{x.title}</h4>
-        <button type="button" className="btn-sm ghost" data-testid="reader-close" onClick={onClose} aria-label={CHAPTER_READ_AR.close}>×</button>
+    <section id={quiet ? undefined : 'xsp-reader'} className={`xsp-reader${phone ? ' phone' : ''}`} data-testid={quiet ? 'chapter-preview' : 'chapter-reader'} data-reading={x.key} data-qbusy={quiet ? undefined : ''} aria-labelledby="xsp-reader-h">
+      <div className="xsp-reader-head">
+        <h3 id="xsp-reader-h" ref={head} tabIndex={-1}>{x.n ? `${x.n}. ` : ''}{x.title}</h3>
+        {!quiet && <button type="button" className="stg-act quiet" data-testid="reader-close" onClick={onClose} aria-label={CHAPTER_READ_AR.close}>أغلق</button>}
       </div>
-      <nav className="la-row xsp-reader-nav" aria-label={CHAPTER_READ_AR.keysHint}>
-        <button type="button" className="btn-sm ghost" disabled={!prev} data-testid="reader-prev" onClick={() => onGo(prev)} title={`${CHAPTER_READ_AR.prev} (→ أو K)`}>→ {CHAPTER_READ_AR.prev}</button>
-        <small className="la-muted">{index + 1} / {order.length}</small>
-        <button type="button" className="btn-sm ghost" disabled={!next} data-testid="reader-next" onClick={() => onGo(next)} title={`${CHAPTER_READ_AR.next} (← أو J)`}>{CHAPTER_READ_AR.next} ←</button>
-        <button type="button" className="btn-sm" disabled={!unread} data-testid="reader-next-unread" onClick={() => onGo(unread)}>{unread ? CHAPTER_READ_AR.nextUnread : CHAPTER_READ_AR.noUnread}</button>
-        <span className="la-chip" data-testid="reader-counter">{readCountAr(sections)}</span>
-      </nav>
-      {changedSinceRead(x) && x.reviewed_at && <p className="la-muted small" data-testid="reader-changed">{CHAPTER_READ_AR.changedAt(x.updated_at ? date(x.updated_at) : '')}</p>}
+      {isSubmitted(x) && (changedSinceRead(x) && x.reviewed_at ? <p className="dy-s" data-testid="reader-changed">{CHAPTER_READ_AR.changedAt(x.updated_at ? date(x.updated_at) : '')}</p>
+        : <p className="dy-s">{changedSinceRead(x) ? CAP_CHAPTERS_AR.unread : CAP_CHAPTERS_AR.read}</p>)}
+      {!quiet && (
+        <nav className="xsp-reader-nav" aria-label={`${CHAPTER_READ_AR.keysHint}. الفصل ${index + 1} من ${order.length}`}>
+          <button type="button" className="stg-act quiet" disabled={!prev} data-testid="reader-prev" onClick={() => onGo(prev)} title={`${CHAPTER_READ_AR.prev} (→ أو K)`}>{CHAPTER_READ_AR.prev}</button>
+          <button type="button" className="stg-act quiet" disabled={!next} data-testid="reader-next" onClick={() => onGo(next)} title={`${CHAPTER_READ_AR.next} (← أو J)`}>{CHAPTER_READ_AR.next}</button>
+          <button type="button" className="stg-act" disabled={!unread} data-testid="reader-next-unread" onClick={() => onGo(unread)}>{unread ? CHAPTER_READ_AR.nextUnread : CHAPTER_READ_AR.noUnread}</button>
+        </nav>
+      )}
       {changedSinceRead(x) && x.reviewed_at && participantId && <ChapterSince participantId={participantId} chapterKey={x.key} />}
       {draft && !x.deferred && <DraftBanner at={x.updated_at} />}
       {x.deferred && x.lock_ar ? <p className="la-muted" data-testid="reader-locked">{x.lock_ar}</p>
-        : empty ? <p className="la-muted" data-testid="reader-empty">{x.missing && !x.complete ? `${CHAPTER_READ_AR.notStarted} · ${CHAPTER_READ_AR.missing(x.missing)}` : CHAPTER_READ_AR.notStarted}</p>
+        : empty ? <p className="la-muted" data-testid="reader-empty">{x.missing && !x.complete ? `${CHAPTER_READ_AR.notStarted}، ${CAP_CHAPTERS_AR.missing}${CAP_CHAPTERS_AR.missingN(x.missing)}` : CHAPTER_READ_AR.notStarted}</p>
         : failed ? <p className="la-muted" role="alert">{CHAPTER_READ_AR.failed}</p>
         : !html ? <p className="la-muted">{CHAPTER_READ_AR.loading}</p>
         : !html.body ? <p className="la-muted" data-testid="reader-empty">{CHAPTER_READ_AR.empty}</p>
-        : <iframe ref={frame} className={`xsp-frame${draft ? ' draft' : ''}`} data-testid="reader-frame" data-draft={draft || undefined} title={x.title} sandbox="allow-same-origin" srcDoc={src} onLoad={onFrameLoad} />}
+        : <div className={quiet ? 'xsp-peek' : undefined}><iframe ref={frame} className={`xsp-frame${draft ? ' draft' : ''}`} data-testid="reader-frame" data-draft={draft || undefined} title={x.title} sandbox="allow-same-origin" srcDoc={src} onLoad={onFrameLoad} /></div>}
+      {quiet && <button type="button" className="stg-act" data-testid="preview-open" onClick={() => onGo(x.key)}>{CAP_CHAPTERS_AR.more}</button>}
       {/* ما ينقص الفصل: كل حقل رابط يقفز إلى موضعه في القارئ نفسه (المسودة المخفية بلا روابط) */}
       {!x.complete && !x.optional && !empty && !isClosingSection(x) && (
         html?.body && !x.draft_hidden && Array.isArray(x.missing_fields) && x.missing_fields.length
-          ? <small className="la-muted" data-testid="reader-missing">{CHAPTER_BOARD_AR.missingOf('')}{x.missing_fields.map((f, i) => <React.Fragment key={f}>{i ? '، ' : ''}<button type="button" className="la-link gap-jump" data-testid="reader-field-jump" data-field={f} data-key={x.missing_keys?.[i] || undefined} onClick={() => jumpTo(f, x.missing_keys?.[i] || null)} aria-label={GAP_PANEL_AR.jump(x.title, f)}>{f}</button></React.Fragment>)}</small>
-          : <small className="la-muted">{CHAPTER_READ_AR.missing(x.missing)}</small>)}
+          ? <small className="la-muted xsp-lack" data-testid="reader-missing">{CHAPTER_BOARD_AR.missingOf('')}{x.missing_fields.map((f, i) => <React.Fragment key={f}>{i ? '، ' : ''}<button type="button" className="la-link gap-jump" data-testid="reader-field-jump" data-field={f} data-key={x.missing_keys?.[i] || undefined} onClick={() => jumpTo(f, x.missing_keys?.[i] || null)} aria-label={GAP_PANEL_AR.jump(x.title, f)}>{f}</button></React.Fragment>)}</small>
+          : Number(x.missing) > 0 && <small className="la-muted xsp-lack">{CAP_CHAPTERS_AR.missing}{CAP_CHAPTERS_AR.missingN(x.missing)}</small>)}
       <ChapterCriteria criteria={x.criteria} scores={scores} assessed={doc?.rubric || null} />
       <ChapterFollow x={x} f={follow} />
     </section>
   );
 }
 
-// شريط المسودة (المرحلة ب): «مسودة لم تُرسل · آخر تعديل منذ …» لما في اليوم، وإلا لحظته بتوقيت المشاهد (Moment)
+// شريط المسودة (المرحلة ب): «مسودة لم تُرسل، آخر تعديل منذ …» لما في اليوم، وإلا لحظته بتوقيت المشاهد (Moment)
 function DraftBanner({ at }) {
   const ago = at ? agoAr(at) : null;
   return (
     <div className="xsp-draft" role="note" data-testid="reader-draft">
       <b>{CHAPTER_READ_AR.draft}</b>
-      {at && <> · {CHAPTER_READ_AR.draftEdited} {ago || <Moment at={at} />}</>}
+      {at && <>، {CHAPTER_READ_AR.draftEdited} {ago || <Moment at={at} />}</>}
       <small className="la-muted">{CHAPTER_READ_AR.draftReadOnly}</small>
     </div>
   );
@@ -656,7 +704,8 @@ export function OpenChangeRequest({ r }) {
 
 // قرار الوثيقة بمكوّن واحد مع بوابة المستشار (تقرير خبراء الوثيقة، المرحلة 3): shared/ui/DecisionForm.jsx. ما يخص الإدارة هنا:
 // الاعتماد دون تأييد الراعي بسبب مكتوب حين يُفعَّل التأييد، وتنبيهات بريد الراعي، و«قرر ثم التالي» في طابور القائمة
-function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
+// onReady: هل اكتمل التقييم وهل القرار جاهز، فينتقل الذهبي من «اقرأ الوثيقة» إلى القرار (Detail)
+function Review({ d, canWrite, onSaved, onFailed, hasNext = false, onReady = null }) {
   const { toast, confirm } = useUI();
   const c = d.capstone;
   const [waive, setWaive] = useState('');
@@ -675,7 +724,7 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
   // أي خطأ يعيد تحميل الوثيقة، فلا تبقى الشاشة على حالة تغيّرت على الخادم. ومنه 409 stale: قرر غيرك للتو، فتظهر رسالة الخادم ثم القرار القائم.
   // المسودة في الجلسة تبقى، فإعادة التحميل لا تمحو ما كتبته
   return (
-      <DecisionForm role="admin" view={(x) => <DecisionStage {...x} unsent={unsent} />} pid={d.participant_id} rubric={d.rubric} priority={d.priority || null} ai={d.ai} round={round}
+      <DecisionForm role="admin" view={(x) => <DecisionStage {...x} unsent={unsent} onReady={onReady} />} pid={d.participant_id} rubric={d.rubric} priority={d.priority || null} ai={d.ai} round={round}
         changeRequest={d.change_request?.enabled === true ? d.change_request : null} endorse={endorse} ui={DECISION_UI_ADMIN} confirm={confirm} inlineErrors={false}
         initial={{ scores: c.scores || {}, notes: c.notes || {}, note: c.review_note || '' }} disabled={!canWrite} hasNext={hasNext}
         weightNote={d.priority ? `أبعاد ${DIM[d.priority]} وزنها ×${PRIORITY_WEIGHT}.` : 'المستويات الثلاثة متساوية، فكل الأبعاد بوزن واحد.'}
@@ -1265,6 +1314,9 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   const seen = useRef(new Set()).current;
   seen.add(tab);
   const [host, setHost] = useState(null);
+  // الفعل الذهبي واحد في الشاشة: القراءة حتى يكتمل التقييم، ثم القرار، وفي قسم «القرار» زر القرار نفسه
+  const [ready, setReady] = useState(null);
+  const toDecision = () => { setTab('decision'); requestAnimationFrame(() => { const b = document.querySelector('.cdz [data-testid="decision-send"], .cdz [data-testid="send-request"]'); b?.scrollIntoView?.({ block: 'center' }); b?.focus({ preventScroll: true }); }); };
   const wsCtx = useMemo(() => (wide ? { host, urlSync: true } : null), [wide, host]);
   const gap = useGapInspect(d?.success ? d : null, { onOpen: () => setTab('chapters') });
   const near = useMemo(() => (d?.success ? copiedFromExamples(d.doc, EXAMPLES) : []), [d]);
@@ -1306,13 +1358,14 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   const closeStep = () => { const k = openStep?.key; setStep(null); requestAnimationFrame(() => document.getElementById(`ist-step-${k}`)?.focus()); };
   // حالة تغيرت على الخادم رغم الخطأ تطوي نموذج القرار ومعه سطره، فتبقى رسالته في التنبيه
   const reviewFailed = async (r) => { const x = await load({ keep: !!r }); if (r && x?.success && x.capstone?.status !== 'submitted') toast(r.message, 'error'); };
-  const review = c.status === 'submitted' && <Review d={d} canWrite={canWrite} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={reviewFailed} />;
+  const review = c.status === 'submitted' && <Review d={d} canWrite={canWrite} onReady={setReady} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={reviewFailed} />;
   const panel = (key, children) => <div role="tabpanel" id={`cap-panel-${key}`} aria-labelledby={`cap-tab-${key}`} hidden={tab !== key} data-testid={`cap-${key}`}>{children}</div>;
   const strip = queue.left || openStep || blocked;
   return (<>
     <CapHead d={d} row={row} nav={nav} headRef={headRef} tab={tab} onTab={setTab} step={openStep?.key || null} onStep={(x) => (x.tab ? setTab('after') : setStep(openStep?.key === x.key ? null : x.key))}
       name={m.initiative || <Untitled name={m.participant?.name} />}
-      act={<button type="button" className="stg-go" onClick={gap.inspect} data-testid="gap-inspect-btn">اقرأ الوثيقة</button>}
+      act={ready?.label && tab !== 'decision' && <button type="button" className="stg-go" onClick={toDecision} data-testid="to-decision">{ready.label}</button>}
+      act2={<button type="button" className={(tab === 'decision' ? ready?.send : ready?.label) ? 'stg-go2' : 'stg-go'} onClick={gap.inspect} data-testid="gap-inspect-btn">اقرأ الوثيقة</button>}
       links={<>
         {listBtn}
         <button type="button" onClick={() => { const q = readQueue(CAP_Q); openFromList(id, { ids: q?.ids?.includes(id) ? q.ids : [], label: q?.label || PERSON_QUEUE_AR.capstones }); onPerson(id); }}>ملف المشارك</button>
@@ -1366,9 +1419,8 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
           <FinalScore d={d} />
         </>)}
         {panel('chapters', <>
-          <div className="stg-h"><h2>الفصول</h2>{gap.toggle('stg-act', 'الوثيقة وما ينقصها')}</div>
           <WsCtx.Provider value={wsCtx}>
-            <ExpertSpine doc={d.doc} sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} onPartial={partial} participantId={id} onReadFull={openWorking} openReq={openReq} scores={d.review?.scores || d.doc?.review?.scores || null} />
+            <ExpertSpine doc={d.doc} sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} onPartial={partial} participantId={id} onReadFull={openWorking} openReq={openReq} active={tab === 'chapters'} tools={gap.toggle('stg-act quiet', 'الوثيقة وما ينقصها')} scores={d.review?.scores || d.doc?.review?.scores || null} />
           </WsCtx.Provider>
         </>)}
         {panel('checks', <CheckList d={d} near={near} />)}

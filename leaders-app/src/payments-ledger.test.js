@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  cleanNotify, creemOrderUrl, ECO_DISCOUNT_ORIGINS, ecoDiscounted, ecoPct, isAbandoned, isExpirable, keepOverpaid, ledgerFields, money, NOTIFY_KEYS, overpaidBy, overpaidNote, overpaidOf, paidTotal, paymentTimeline, refundFields, whatsappUrl,
+  amountAr, cleanNotify, creemOrderUrl, ECO_DISCOUNT_ORIGINS, ecoDiscounted, ecoPct, heldNote, heldReasons, isAbandoned, isExpirable, keepOverpaid, ledgerFields, money, NOTIFY_KEYS, overpaidBy, overpaidNote, overpaidOf, paidTotal, paymentTimeline, refundFields, whatsappUrl,
 } from '../../supabase/functions/leaders-api/payments-ledger.js';
 
 const src = (p) => readFileSync(join(process.cwd(), p), 'utf8');
@@ -130,7 +130,16 @@ describe('الدفع الزائد والمدفوع شامل الضريبة', () 
     const t = paymentTimeline({ created_at: '2026-11-23T09:00:00Z' }, [], [], [{ action: 'payment.overpaid', actor: 'creem', created_at: '2026-11-23T09:01:00Z', after: { expected_cents: 100, paid_cents: 199, currency: 'USD' } }]);
     const row = t.find((x) => x.text.includes('أعلى من المطلوب'));
     expect(row.tone).toBe('warn');
-    expect(row.detail).toBe('المطلوب 1.00 USD والمدفوع 1.99 USD');
+    expect(row.detail).toBe('المطلوب 1 دولار والمدفوع 1.99 دولارًا');
+  });
+  it('نص الإدارة بعملة عربية بلا أصفار، والمحفوظ وصيغة الفاتورة كما هما', () => {
+    expect([100, 300, 9900, 10000, 1250000].map((c) => amountAr(c))).toEqual(['1 دولار', '3 دولارات', '99 دولارًا', '100 دولار', '12,500 دولار']);
+    expect([amountAr(37500, 'SAR'), amountAr(1950, 'SAR'), amountAr(500, 'KWD'), amountAr(null)]).toEqual(['375 ريالًا', '19.5 ريالًا', '5 KWD', '']);
+    const note = heldNote(['المبلغ 5000 أقل من 9900', 'العملة SAR لا USD']);
+    expect(note).toBe('held: المبلغ 5000 أقل من 9900؛ العملة SAR لا USD');
+    expect(heldReasons(note, 'USD')).toEqual(['المدفوع 50 والمطلوب 99 دولارًا', 'دُفع بعملة الريال والمطلوب الدولار']);
+    expect(heldReasons(note)[0]).toBe('المدفوع 50 والمطلوب 99');
+    expect(money(9900, 'USD')).toBe('99.00 USD');
   });
 });
 

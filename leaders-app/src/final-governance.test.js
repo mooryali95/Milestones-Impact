@@ -51,7 +51,7 @@ describe('الشاشات', () => {
   it('الدرجة الآلية تُعرض قبل أي تعديل، وما بعد تعديل الخبير سطر مستقل (التدقيق admin-eval-1)', () => {
     const fe = read('admin-app/src/screens/FinalEval.jsx');
     const xf = read('leaders-app/src/screens/ExpertFile.jsx');
-    for (const s of [fe, xf]) expect(s).toContain('وبعد تعديل الخبير ${live.score}٪');
+    for (const s of [fe, xf]) expect(s).toMatch(/وبعد تعديل الخبير \$\{live\.score\}[٪%]/);
     expect(fe).toContain('placeholder={live.formula_score');
   });
 });

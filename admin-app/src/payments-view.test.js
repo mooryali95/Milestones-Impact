@@ -31,7 +31,7 @@ describe('المعلّقة', () => {
     expect(heldSay(short, 'القياس')).toBe('المدفوع أقل من سعر القياس');
     const cur = { status: 'pending', note: 'held: العملة SAR لا USD' };
     expect(heldGap(cur)).toBeNull();
-    expect(heldSay(cur, 'القياس')).toBe('دُفع بعملة SAR والمطلوب USD');
+    expect(heldSay(cur, 'القياس')).toBe('دُفع بعملة الريال والمطلوب الدولار');
     expect(heldGap({ note: 'held: المبلغ 5000 أقل من 9900؛ العملة SAR لا USD' })).toBeNull();
   });
   it('المعلّقة ليست «لم تكتمل»، والمستردة جزئيًا من المستردة', () => {

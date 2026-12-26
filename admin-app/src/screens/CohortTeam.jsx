@@ -7,6 +7,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { session } from '../api.js';
+import { PickBox, PickList } from '../Daily.jsx';
 import { Empty, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { EXPERT_ROLE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { canApproveDeputy, canChangeRole, coverageBadge, coverageNotes, deputyState, enableBlockedAr, journeyApproved, leadChangeAr, loadText, OVER_AR, expertsAr, peopleAr, periodAr, MIN_EVALUATIONS_MAX, minEvaluationsAr, policyChoice, policyExtras, policyStatusAr, POLICY_OPTIONS, SEPARATION_OPTIONS, rankForAdd, reachText, roleAr, rolesAr, scopeText, statusChip, TEAM_ROLE_AR, teamNotice, teamRoleText, teamRoleTone } from '../team.js';
@@ -15,6 +16,8 @@ import CohortPanel from './CohortPanel.jsx';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 
 // لجنة التحكيم (التصور 2026-12-06، المرحلة الثانية): تبويب ثالث، وكل ما فيه خلف تفعيلها في الدفعة
+// أجزاء السطر بفواصل: نص الحمل في team.js يفصل بنقطة وسطى
+const joinAr = (xs) => [...new Set(xs.filter(Boolean))].join('، ').replaceAll(' · ', '، ');
 const TABS = [['team', 'الفريق'], ['groups', 'المجموعات ونمط العمل'], ['panel', 'لجنة التحكيم']];
 
 // نص تأكيد استبدال النائب: من الواجهة لا من رسالة الخادم (التي تطلب خفضه أولًا وتناقض زر الاستبدال)
@@ -80,7 +83,7 @@ function AddMember({ d, preset, onDone, onCancel }) {
 
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
-      <form className="la-form mi-form ct-add" role="dialog" aria-modal="true" aria-label={`أضف إلى فريق «${d.cohort.name}»`} onSubmit={submit} noValidate>
+      <form className="la-form mi-form dy-form ct-add" role="dialog" aria-modal="true" aria-label={`أضف إلى فريق «${d.cohort.name}»`} onSubmit={submit} noValidate>
         <h3>أضف إلى فريق «{d.cohort.name}»</h3>
         <div className="la-subtabs" role="group" aria-label="من تضيف">
           <button type="button" aria-pressed={mode === 'pick'} className={mode === 'pick' ? 'on' : ''} onClick={() => setMode('pick')}>خبير من الشبكة</button>
@@ -95,9 +98,9 @@ function AddMember({ d, preset, onDone, onCancel }) {
               {list.slice(0, 30).map((x) => (
                 <label key={x.id} className={`ct-opt${pick === x.id ? ' on' : ''}`}>
                   <input type="radio" name="ct-expert" value={x.id} checked={pick === x.id} onChange={() => setPick(x.id)} />
-                  <span><b>{x.full_name}</b>{x.in_team && <small className="la-chip">في الفريق</small>}{x.load?.full && <small className="la-chip warn">▲ بلغ سعته</small>}
-                    <small className="la-muted">{[x.title, rolesAr(x.roles)].filter(Boolean).join(' · ')}</small>
-                    <small className="la-muted">{loadText(x.load)}</small></span>
+                  <span><b>{x.full_name}</b>{x.in_team && <small className="la-chip">في الفريق</small>}{x.load?.full && <small className="la-chip warn">بلغ سعته</small>}
+                    <small className="la-muted">{joinAr([x.title, rolesAr(x.roles)])}</small>
+                    <small className="la-muted">{joinAr([loadText(x.load)])}</small></span>
                 </label>
               ))}
             </div>
@@ -117,7 +120,7 @@ function AddMember({ d, preset, onDone, onCancel }) {
           <legend>دوره في هذه الدفعة</legend>
           {mode === 'pick' && !picked ? <p className="la-muted small">اختر الخبير أولًا لتظهر أدوار ملفه.</p> : (
             <div className="ct-radios">{roles.map((k) => (
-              <label key={k}><input type="radio" name="ct-role" value={k} checked={role === k} onChange={() => setRole(k)} /> {roleAr(k)} <small className="la-muted">{EXPERT_ROLE_AR[k][1]}</small></label>
+              <label key={k}><input type="radio" name="ct-role" value={k} checked={role === k} onChange={() => setRole(k)} /><span>{roleAr(k)} <small className="la-muted">{EXPERT_ROLE_AR[k][1]}</small></span></label>
             ))}</div>
           )}
           {mode === 'invite' && <small className="la-muted">يصير هذا الدور أول أدوار ملفه.</small>}
@@ -125,28 +128,28 @@ function AddMember({ d, preset, onDone, onCancel }) {
         <fieldset className="ct-fs">
           <legend>النطاق</legend>
           <div className="ct-radios">
-            <label><input type="radio" name="ct-scope" checked={scope === 'cohort'} onChange={() => setScope('cohort')} /> عضو في فريق الدفعة <small className="la-muted">يُعرض على مشاركيها أولًا حين يطلبون خبيرًا</small></label>
+            <label><input type="radio" name="ct-scope" checked={scope === 'cohort'} onChange={() => setScope('cohort')} /><span>عضو في فريق الدفعة <small className="la-muted">يُعرض على مشاركيها أولًا حين يطلبون خبيرًا</small></span></label>
             <div className="ct-radio-row">
-              <label><input type="radio" name="ct-scope" checked={scope === 'group'} disabled={mode === 'invite' || !d.groups.length} onChange={() => setScope('group')} /> خبير مجموعة</label>
+              <label><input type="radio" name="ct-scope" checked={scope === 'group'} disabled={mode === 'invite' || !d.groups.length} onChange={() => setScope('group')} /><span>خبير مجموعة</span></label>
               <select aria-label="المجموعة" value={groupId} disabled={scope !== 'group'} onChange={(e) => setGroupId(e.target.value)}>
                 {d.groups.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.count})</option>)}
               </select>
               <small className="la-muted">{d.groups.length ? 'يصله تسليم أعضائها ويقيّمهم بدل مستشار الدفعة' : 'لا مجموعات في الدفعة بعد'}</small>
             </div>
-            <label><input type="radio" name="ct-scope" checked={scope === 'advisor'} disabled={mode === 'invite'} onChange={() => setScope('advisor')} /> مستشار الدفعة <small className="la-muted">يصله كل تسليم في الدفعة إلا أعضاء المجموعات التي لها خبير</small></label>
+            <label><input type="radio" name="ct-scope" checked={scope === 'advisor'} disabled={mode === 'invite'} onChange={() => setScope('advisor')} /><span>مستشار الدفعة <small className="la-muted">يصله كل تسليم في الدفعة إلا أعضاء المجموعات التي لها خبير</small></span></label>
           </div>
         </fieldset>
         {scope === 'cohort' && rolesReady && mode === 'pick' && (
           <fieldset className="ct-fs" data-testid="ct-team-role">
             <legend>الدور في الفريق</legend>
             <div className="ct-radios">
-              <label><input type="radio" name="ct-team-role" checked={teamRole === 'reviewer'} onChange={() => setTeamRole('reviewer')} /> {TEAM_ROLE_AR.reviewer} <small className="la-muted">يطّلع على مبادرات الدفعة حين يُفعَّل اطلاع الفريق، ولا يقرّر</small></label>
-              <label><input type="radio" name="ct-team-role" checked={teamRole === 'deputy'} onChange={() => setTeamRole('deputy')} /> {TEAM_ROLE_AR.deputy} <small className="la-muted">يقرّر حيث يقرّر مستشار الدفعة، بعد اعتماد دوره من مدير آخر</small></label>
+              <label><input type="radio" name="ct-team-role" checked={teamRole === 'reviewer'} onChange={() => setTeamRole('reviewer')} /><span>{TEAM_ROLE_AR.reviewer} <small className="la-muted">يطّلع على مبادرات الدفعة حين يُفعَّل اطلاع الفريق، ولا يقرّر</small></span></label>
+              <label><input type="radio" name="ct-team-role" checked={teamRole === 'deputy'} onChange={() => setTeamRole('deputy')} /><span>{TEAM_ROLE_AR.deputy} <small className="la-muted">يقرّر حيث يقرّر مستشار الدفعة، بعد اعتماد دوره من مدير آخر</small></span></label>
             </div>
           </fieldset>
         )}
         <p className="la-muted small">المدة: {periodAr(d.cohort)}. يسري التكليف مدة الدفعة.</p>
-        {picked?.load && <p className={`small ${picked.load.full ? 'ct-warn' : 'la-muted'}`} role={picked.load.full ? 'status' : undefined}>{picked.load.full ? `▲ ${OVER_AR}. ` : ''}{loadText(picked.load)}</p>}
+        {picked?.load && <p className={`small ${picked.load.full ? 'ct-warn' : 'la-muted'}`} role={picked.load.full ? 'status' : undefined}>{picked.load.full ? `${OVER_AR}. ` : ''}{joinAr([loadText(picked.load)])}</p>}
         {err && <div className="la-err" role="alert">{err}</div>}
         <div className="la-row">
           <button className="btn-sm primary" type="submit" disabled={busy}>{busy ? 'لحظة…' : mode === 'invite' ? 'ادعُ وأضف' : 'أضف'}</button>
@@ -161,22 +164,24 @@ function AddMember({ d, preset, onDone, onCancel }) {
 function TeamRole({ r, d, canWrite, busy, onRole, onApprove }) {
   const ready = d.cohort.roles_ready === true;
   const st = deputyState(r);
+  const pickable = canChangeRole(r, { canWrite, ready });
   const ap = st ? canApproveDeputy(r, { me: session.load()?.user?.email || '', canWrite, ready }) : null;
   return (
     <div className="ct-role" data-testid="ct-role" data-role={r.display_role}>
-      <span className={`la-chip ${teamRoleTone(r)}`}>{teamRoleText(r)}</span>
-      <small className="la-muted">{reachText(r)}{r.would_see ? ` · بعد التفعيل يطّلع على ${peopleAr(r.would_see)}` : ''}</small>
-      {canChangeRole(r, { canWrite, ready }) && (
-        <select aria-label={`دور ${r.expert.full_name} في الفريق`} value={r.display_role} disabled={busy} onChange={(e) => onRole(r, e.target.value)}>
+      {/* الدور يُقال مرة: في المنتقي لمن يغيّره، ونصًا لغيره. وحالة اعتماد النائب نص دائمًا */}
+      {(!pickable || st) && <span className={`la-chip ${teamRoleTone(r)}`}>{teamRoleText(r)}</span>}
+      {pickable && (
+        <PickList label={`دور ${r.expert.full_name} في الفريق`} value={r.display_role} disabled={busy} onChange={(v) => onRole(r, v)}>
           <option value="reviewer">{TEAM_ROLE_AR.reviewer}</option>
           <option value="deputy">{TEAM_ROLE_AR.deputy}</option>
-        </select>
+        </PickList>
       )}
+      <span className="dy-s">{reachText(r)}{r.would_see ? `، وبعد التفعيل يطّلع على ${peopleAr(r.would_see)}` : ''}</span>
       {st && canWrite && (
-        <button type="button" className="btn-sm ghost" disabled={busy || !ap.ok} title={ap.why || undefined} onClick={() => onApprove(r, st !== 'approved')}>
+        <button type="button" className={`dy-txt${st === 'approved' ? '' : ' is-do'}`} disabled={busy || !ap.ok} title={ap.why || undefined} onClick={() => onApprove(r, st !== 'approved')}>
           {st === 'approved' ? 'اسحب الاعتماد' : 'اعتمد النائب'}</button>
       )}
-      {st && canWrite && !ap.ok && ap.why && <small className="la-muted">{ap.why}</small>}
+      {st && canWrite && !ap.ok && ap.why && <span className="dy-s">{ap.why}</span>}
     </div>
   );
 }
@@ -215,7 +220,7 @@ function ApprovalPolicy({ d, cohortId, canWrite, onSaved }) {
       <small className={ap.pending ? 'ct-warn' : 'la-muted'} role={ap.pending ? 'status' : undefined}>{policyStatusAr(ap)}</small>
       <div className="ct-radios" role="radiogroup" aria-labelledby="ct-policy">
         {POLICY_OPTIONS.map(([k, t, hint]) => (
-          <label key={k}><input type="radio" name="ct-policy" value={k} checked={cur === k} disabled={!canWrite || busy} onChange={() => pick(k)} /> {t} <small className="la-muted">{hint}</small></label>
+          <label key={k}><input type="radio" name="ct-policy" value={k} checked={cur === k} disabled={!canWrite || busy} onChange={() => pick(k)} /><span>{t} <small className="la-muted">{hint}</small></span></label>
         ))}
       </div>
       {cohortPolicy && (
@@ -224,7 +229,7 @@ function ApprovalPolicy({ d, cohortId, canWrite, onSaved }) {
           <div className="ct-radios" role="radiogroup" aria-labelledby="ct-separation" data-testid="ct-separation">
             {SEPARATION_OPTIONS.map(([k, t, hint]) => (
               <label key={k}><input type="radio" name="ct-separation" value={k} checked={extras.separation === k} disabled={!canWrite || busy}
-                onChange={() => k !== extras.separation && saveExtra({ separation: k }, `الفصل: ${t}`)} /> {t} <small className="la-muted">{hint}</small></label>
+                onChange={() => k !== extras.separation && saveExtra({ separation: k }, `الفصل: ${t}`)} /><span>{t} <small className="la-muted">{hint}</small></span></label>
             ))}
           </div>
           <label className="stack" data-testid="ct-min-evaluations">
@@ -249,7 +254,7 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
   const load = useCallback(async () => setD(await L('admin.cohort-team', { cohort_id: cohortId })), [cohortId]);
   useEffect(() => { load(); }, [load]);
   if (!d) return <Spinner />;
-  if (!d.success) return <div className="la-err" role="alert">{d.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div>;
+  if (!d.success) return <div className="la-err" role="alert">{d.message} <button className="stg-act" onClick={load}>حاول مرة أخرى</button></div>;
   const advisor = d.rows.find((r) => r.advisor);
   const notes = coverageNotes(d.coverage);
   const badge = coverageBadge(d.coverage);
@@ -315,55 +320,56 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
 
   return (
     <>
+    <div className="dy ct-team">
       {d.cohort.is_default ? <p className="la-muted">الدفعة المفتوحة بلا فريق خاص: يُرشَّح لمشاركيها من الشبكة كلها.</p> : null}
       {teamNotice(d.cohort) && <p className="la-muted small" role="status" data-testid="ct-team-notice">{teamNotice(d.cohort)}</p>}
       {'team_enabled' in d.cohort && !d.cohort.is_default && d.cohort.roles_ready !== false && (
-        <div className="la-row ct-enable" data-testid="ct-team-enable">
-          <label><input type="checkbox" checked={!!d.cohort.team_enabled} disabled={!canWrite || roleBusy || !!enableBlockedAr(d.cohort)} onChange={(e) => enable(e.target.checked)} /> تفعيل اطلاع فريق الدفعة</label>
-          {enableBlockedAr(d.cohort) && <small className="la-muted" data-testid="ct-enable-closed">{enableBlockedAr(d.cohort)}</small>}
-          <small className="la-muted">{d.cohort.team_enabled ? 'أعضاء الفريق يطّلعون على مبادرات مشاركي الدفعة، والقرار للقائد والنائب المعتمد وحدهما.' : 'مطفأ: يرى كل خبير من يقرّر لهم وحدهم. التفعيل يُطلع الفريق على مبادرات الدفعة.'}</small>
+        <div className="ct-enable" data-testid="ct-team-enable">
+          <PickBox checked={!!d.cohort.team_enabled} disabled={!canWrite || roleBusy || !!enableBlockedAr(d.cohort)} onChange={(e) => enable(e.target.checked)}>تفعيل اطلاع فريق الدفعة</PickBox>
+          {enableBlockedAr(d.cohort) && <p className="dy-s" data-testid="ct-enable-closed">{enableBlockedAr(d.cohort)}</p>}
+          <p className="dy-s">{d.cohort.team_enabled ? 'أعضاء الفريق يطّلعون على مبادرات مشاركي الدفعة، والقرار للقائد والنائب المعتمد وحدهما.' : 'مطفأ: يرى كل خبير من يقرّر لهم وحدهم. التفعيل يُطلع الفريق على مبادرات الدفعة.'}</p>
         </div>
       )}
-      {badge && <div className="la-row" data-coverage={badge.tone}>
+      {badge && <div className="ct-cover" data-coverage={badge.tone}>
         <span className={`la-chip ${badge.tone}`}>{badge.text}</span>
-        {d.fallback?.full_name && badge.tone === 'warn' && <small className="la-muted">المشرف الافتراضي: {d.fallback.full_name}</small>}
+        {d.fallback?.full_name && badge.tone === 'warn' && <span className="dy-s">المشرف الافتراضي: {d.fallback.full_name}</span>}
       </div>}
-      {notes.length > 0 && <div role="status"><ul className="ct-notes">{notes.map((n) => <li key={n}>⚠ {n}</li>)}</ul></div>}
+      {notes.length > 0 && <div role="status"><ul className="ct-notes">{notes.map((n) => <li key={n} className={n.includes('بلا أحد') ? 'is-late' : undefined}>{n}</li>)}</ul></div>}
       <section className="stack ct-sec" aria-labelledby="ct-adv">
         <div className="la-row between"><h4 id="ct-adv">مستشار الدفعة</h4>
-          {canWrite && !d.cohort.is_default && <span className="la-row">
-            <button className="btn-sm ghost" onClick={() => setAdding({ scope: 'advisor' })}>{advisor ? 'تغيير' : 'عيّن مستشارًا'}</button>
-            {advisor && <button className="la-link" onClick={noAdvisor}>بلا مستشار</button>}</span>}</div>
+          {canWrite && !d.cohort.is_default && <span className="dy-a">
+            <button type="button" className="dy-txt is-do" onClick={() => setAdding({ scope: 'advisor' })}>{advisor ? 'غيّر المستشار' : 'عيّن مستشارًا'}</button>
+            {advisor && <button type="button" className="dy-txt" onClick={noAdvisor}>بلا مستشار</button>}</span>}</div>
         {advisor ? (
-          <div className="ct-row">
-            <b>{advisor.expert.full_name}</b>
-            <span className={`la-chip ${statusChip(advisor.expert.status)[1]}`}>{statusChip(advisor.expert.status)[0]}</span>
-            {advisor.expert.load?.full && <span className="la-chip warn" title={OVER_AR}>▲ بلغ سعته</span>}
-            <small className="la-muted">{[advisor.expert.title, `يخدم هنا ${peopleAr(advisor.serves_here)}`, loadText(advisor.expert.load)].filter(Boolean).join(' · ')}</small>
+          // حمله وحالته في سطره من الفريق أسفل، فلا تُقال هنا إلا حالة غير المعتمد
+          <div className="ct-adv">
+            <p className="dy-n">{advisor.expert.full_name}</p>
+            <p className="dy-s">{joinAr([advisor.expert.title, `يخدم هنا ${peopleAr(advisor.serves_here)}`])}{advisor.expert.status !== 'active' && <>، <span className={`ct-${statusChip(advisor.expert.status)[1]}`}>{statusChip(advisor.expert.status)[0]}</span></>}</p>
           </div>
         ) : <p className="la-muted">بلا مستشار: يتولى المشرف الافتراضي من ليس لمجموعته خبير.</p>}
       </section>
       <ApprovalPolicy d={d} cohortId={cohortId} canWrite={canWrite} onSaved={() => { onChanged(); load(); }} />
       <section className="stack ct-sec" aria-labelledby="ct-team">
-        <div className="la-row between"><h4 id="ct-team">الفريق <small className="la-muted">· {d.rows.length} من {d.team_max}</small></h4>
-          {canWrite && !d.cohort.is_default && <button className="btn-sm primary" onClick={() => setAdding({ scope: 'cohort' })}>+ أضف إلى الفريق</button>}</div>
-        <p className="la-muted small">المدة: {periodAr(d.cohort)}. الأدوار من ملف كل خبير، والحمل تنبيه لا يمنع التكليف.</p>
+        <div className="la-row between"><h4 id="ct-team">الفريق <small className="la-muted">{d.rows.length} من {d.team_max}</small></h4>
+          {canWrite && !d.cohort.is_default && <button type="button" className="dy-gold" onClick={() => setAdding({ scope: 'cohort' })}>أضف إلى الفريق</button>}</div>
+        <p className="dy-s">المدة: {periodAr(d.cohort)}. الأدوار من ملف كل خبير، والحمل تنبيه لا يمنع التكليف.</p>
         {!d.rows.length ? <Empty compact title="لا فريق لهذه الدفعة بعد" hint="أضف مستشارها وخبراءها هنا، أو ادعُ شخصًا جديدًا ببريده. يُعرض الفريق على مشاركي الدفعة أولًا حين يطلبون خبيرًا." /> : (
-          <ul className="ct-list">{d.rows.map((r) => {
+          <ul className="dy-list ct-list">{d.rows.map((r) => {
             const [st, tone] = statusChip(r.expert.status);
             return (
               <li key={r.expert_id} className="ct-row">
-                <div className="ct-who"><b>{r.expert.full_name}</b><small className="la-muted">{r.expert.title || ''}</small></div>
-                <div className="ct-what"><span>{scopeText(r)}</span><small className="la-muted">{rolesAr(r.expert.roles)}</small></div>
-                <div className="ct-state"><span className={`la-chip ${tone}`}>{st}</span>{r.expert.load?.full && <span className="la-chip warn" title={OVER_AR}>▲ بلغ سعته</span>}</div>
-                <div className="ct-load"><small className="la-muted">{[(r.advisor || r.groups.length) && journeyApproved(r.expert) ? `يخدم هنا ${peopleAr(r.serves_here)}` : null, loadText(r.expert.load)].filter(Boolean).join(' · ')}</small></div>
+                <div className="ct-who"><p className="dy-n">{r.expert.full_name}</p><p className="dy-s">{r.expert.title || ''}</p></div>
+                <div className="ct-what"><p>{scopeText(r)}</p><p className="dy-s">{rolesAr(r.expert.roles)}</p></div>
+                <div className="ct-load"><p><span className={`ct-${tone}`}>{st}</span>{r.expert.load?.full && <>، <span className="ct-warn" title={OVER_AR}>بلغ سعته</span></>}</p>
+                  <p className="dy-s">{joinAr([(r.advisor || r.groups.length) && journeyApproved(r.expert) ? `يخدم هنا ${peopleAr(r.serves_here)}` : null, loadText(r.expert.load)])}</p></div>
+                {canWrite && <button type="button" className="dy-txt ct-off" onClick={() => remove(r)} aria-label={`إزالة ${r.expert.full_name} من الفريق`}>إزالة</button>}
                 {d.cohort.roles_ready && r.display_role && <TeamRole r={r} d={d} canWrite={canWrite} busy={roleBusy} onRole={setRole} onApprove={approveDeputy} />}
-                {canWrite && <button className="la-link" onClick={() => remove(r)} aria-label={`إزالة ${r.expert.full_name} من الفريق`}>إزالة</button>}
               </li>
             );
           })}</ul>
         )}
       </section>
+    </div>
       {adding && <AddMember d={d} preset={adding} onDone={done} onCancel={() => setAdding(null)} />}
     </>
   );
@@ -374,7 +380,7 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
 function InlineGroups({ onChanged, ...p }) {
   const [failed, setFailed] = useState(false);
   const saved = useRef(false);
-  if (failed) return <p className="la-err" role="alert">تعذّرت قراءة المجموعات <button type="button" className="la-link" onClick={() => setFailed(false)}>أعد المحاولة</button></p>;
+  if (failed) return <p className="la-err" role="alert">تعذّرت قراءة المجموعات <button type="button" className="stg-act" onClick={() => setFailed(false)}>أعد المحاولة</button></p>;
   return <GroupsPanel {...p} onChanged={() => { saved.current = true; onChanged(); }} onFail={() => { if (!saved.current) setFailed(true); }} />;
 }
 
@@ -427,7 +433,7 @@ export default function CohortTeam({ cohort, canWrite = true, initialTab = 'team
   if (inline) return <div className="ct ct-inline" data-testid="cohort-team">{body}</div>;
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="la-form mi-form wide ct" role="dialog" aria-modal="true" aria-label={`الفريق والمجموعات: ${cohort.name}`}>
+      <div className="la-form mi-form wide dy-form ct" role="dialog" aria-modal="true" aria-label={`الفريق والمجموعات: ${cohort.name}`}>
         <div className="la-row between"><h3>الفريق والمجموعات: «{cohort.name}»</h3>
           <button type="button" className="modal-close" aria-label="إغلاق" onClick={close}>✕</button></div>
         {body}

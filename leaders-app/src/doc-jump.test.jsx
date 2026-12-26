@@ -86,7 +86,7 @@ describe('blindDoc', () => {
 describe('النصوص من مصدر واحد', () => {
   it('«كيف تُقرأ» وتبويبا الوثيقة والتقييم في labels', () => {
     expect(HOW_TO_READ_AR.summary).toBe('كيف تُقرأ');
-    expect(HOW_TO_READ_AR.levelCard).toContain('م ممارسة');
+    expect(HOW_TO_READ_AR.levelCard).toContain('حدّا المستوى');
     expect(GAP_PANEL_AR.splitTabs.map(([k]) => k)).toEqual(['doc', 'form']);
   });
   it('الحقل القريب من المثال يحمل مفتاح فصله فيصير رابطًا', () => {

@@ -4,10 +4,20 @@
 // العرض وحده: المستوى والأعلام من evaluatePlacement في الخادم، وشرط التعليل من overrideNeedsReason
 // نفسها التي يرفض بها الخادم، وحدود المقياس من نموذج التسكين (placement_model). لا قرار هنا.
 // (تصور بطاقة المستوى وإجابات القياس، المرحلة 1، 2026-11-11)
-import { DEFAULT_MODEL, OVERRIDE_REASON_MIN, overrideNeedsReason } from '../../supabase/functions/leaders-api/logic.js';
+import { LEVEL_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { DEFAULT_MODEL, LEVELS, OVERRIDE_REASON_MIN, overrideNeedsReason } from '../../supabase/functions/leaders-api/logic.js';
 
 // ما يستحق انتباه المدير في الصف: الحالة الحدّية وكل علم معلوماتي
 export const attentionCount = (ev) => (ev?.borderline ? 1 : 0) + (ev?.flags || []).length;
+
+// علامات البُعد بالكلام: عددها ثم هي. قياس بلا علامات يُقال عنه ذلك، وما لم يُقيَّم لا يُقال عنه شيء
+export function flagLine(ev) {
+  if (!ev) return '';
+  const next = LEVEL_AR[LEVELS[LEVELS.indexOf(ev.level) + 1]];
+  const list = [ev.borderline && (next ? `قريب من ال${next}` : 'حالة حدّية'), ...(ev.flags || []).map((f) => f.reason_ar)].filter(Boolean);
+  if (!list.length) return 'بلا علامات';
+  return `${list.length === 1 ? 'علامة واحدة' : list.length === 2 ? 'علامتان' : `${list.length} علامات`}: ${list.join('، ')}`;
+}
 
 // حالة صف البُعد: هل يخالف المستوى القائم، وهل ينقصه التعليل، وهل يُفتح تلقائيًا
 // current: المستوى القائم (المعتمد أو المحسوب) · chosen: ما في القائمة الآن · note: التعليل المكتوب

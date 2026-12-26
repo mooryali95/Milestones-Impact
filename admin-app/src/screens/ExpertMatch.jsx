@@ -6,6 +6,8 @@
 import { openFromList } from '../review-queue.js';
 import { PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useCallback, useEffect, useState } from 'react';
+import '../expert-match.css';
+import { PickList } from '../Daily.jsx';
 import { date, L } from '../leaders.js';
 import { Empty, LoadError, Missing, NoMatch, Spinner, StatusChip, useUI } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
@@ -19,13 +21,13 @@ const LIVE = ['open', 'offered', 'accepted'];
 const roleAr = (r) => EXPERT_ROLE_AR[r]?.[0] || r;
 const ReqChip = ({ status }) => <StatusChip status={status} labels={EXPERT_REQUEST_STATUS} tones={EXPERT_REQUEST_STATUS_TONE} />;
 
-function Breakdown({ parts }) {
-  return (
-    <span className="xm-bars" aria-label="تفصيل النقاط">{Object.entries(MATCH_WEIGHTS).map(([k, max]) => (
-      <span key={k} title={`${PART_AR[k]}: ${parts[k]} من ${max}`}><i style={{ width: `${(parts[k] / max) * 100}%` }} /><small>{PART_AR[k]}</small></span>
-    ))}</span>
-  );
-}
+// تفصيل النقاط بأسمائها وأعدادها، خلف «لماذا» في سطر المرشح
+const Breakdown = ({ id, parts }) => (
+  <dl className="xm-why" id={id} aria-label="تفصيل النقاط">{Object.entries(MATCH_WEIGHTS).map(([k, max]) => {
+    const v = parts?.[k] || 0;
+    return <div key={k}><dt>{PART_AR[k]}</dt><dd>{v} من {max}</dd><i aria-hidden="true"><u style={{ inlineSize: `${(v / max) * 100}%` }} /></i></div>;
+  })}</dl>
+);
 
 // في ملف المشارك: طلبات الإسناد القائمة، ومعاينة الترشيح، والإسناد
 export function ExpertAssign({ participantId, canWrite }) {
@@ -35,6 +37,7 @@ export function ExpertAssign({ participantId, canWrite }) {
   const [dim, setDim] = useState('');
   const [m, setM] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState(null);   // المرشح المفتوح تفصيل نقاطه
   const loadReqs = useCallback(async () => {
     const r = await L('admin.expert-requests', { participant_id: participantId });
     // التصفية هنا تبقى حارسًا إن رد خادم أقدم بطلبات الجميع
@@ -59,42 +62,52 @@ export function ExpertAssign({ participantId, canWrite }) {
   const live = (reqs || []).filter((x) => LIVE.includes(x.status));
   const taken = new Set(live.map((x) => x.role));
 
+  const listed = m !== 'loading' && !!m?.success && m.candidates.length > 0;
+
   return (
     <section className="la-card xm">
-      <div className="la-row between"><h3>الخبراء المسندون</h3>{reqs && <small className="la-muted">{live.length} قائم · {reqs.length} إجمالًا</small>}</div>
+      <h3>الخبراء المسندون</h3>
       {!reqs ? <Spinner /> : reqs.length ? (
-        <ul className="la-reqs">{reqs.map((x) => (
-          <li key={x.id}><span><b>{roleAr(x.role)}</b>{x.dimension ? ` · ${DIM_AR[x.dimension]}` : ''} {x.experts?.full_name && <>· {x.experts.full_name}</>} <ReqChip status={x.status} /></span>
-            <small className="la-muted">{x.status === 'offered' && x.expires_at ? `حتى ${date(x.expires_at)} · ` : ''}{(x.tried || []).length ? `اعتذر أو فات ${x.tried.length} · ` : ''}{date(x.created_at)}</small></li>
+        <ul className="xm-list">{reqs.map((x) => (
+          <li key={x.id} className="xm-req">
+            <div className="xm-who"><b>{x.experts?.full_name || roleAr(x.role)}</b><small>{[x.experts?.full_name && roleAr(x.role), x.dimension && DIM_AR[x.dimension]].filter(Boolean).join('، ')}</small></div>
+            <ReqChip status={x.status} />
+            <small className="xm-when">{[x.status === 'offered' && x.expires_at && `حتى ${date(x.expires_at)}`, x.tried?.length > 0 && `اعتذر أو فات ${x.tried.length}`, date(x.created_at)].filter(Boolean).join('، ')}</small>
+          </li>
         ))}</ul>
-      ) : <p className="la-muted">لم يُسند إليه خبير بعد.</p>}
+      ) : <p className="stg-m">لم يُسند إليه خبير بعد.</p>}
 
       {canWrite && (
         <div className="xm-new">
-          <div className="la-row">
-            <select className="filter-select" aria-label="الدور المطلوب" value={role} onChange={(e) => setRole(e.target.value)}>
+          <div className="xm-ask">
+            <PickList label="الدور المطلوب" value={role} onChange={setRole}>
               {Object.entries(EXPERT_ROLE_AR).map(([k, [l]]) => <option key={k} value={k} disabled={taken.has(k)}>{l}{taken.has(k) ? ' (قائم)' : ''}</option>)}
-            </select>
-            <select className="filter-select" aria-label="البُعد" value={dim} onChange={(e) => setDim(e.target.value)}>
+            </PickList>
+            <PickList label="البُعد" value={dim} onChange={setDim}>
               <option value="">أي بُعد</option>{Object.entries(DIM_AR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </select>
-            <button className="btn-sm ghost" onClick={preview} disabled={taken.has(role)}>اعرض الترشيح</button>
-            <button className="btn-sm primary" onClick={() => assign(null, true)} disabled={busy || taken.has(role)}>أسند للأنسب</button>
+            </PickList>
+            {!listed && <>
+              <button type="button" className="stg-act" onClick={preview} disabled={m === 'loading' || taken.has(role)}>اعرض الترشيح</button>
+              <button type="button" className="stg-act" onClick={() => assign(null, true)} disabled={busy || taken.has(role)}>أسند للأنسب</button>
+            </>}
           </div>
-          {m === 'loading' ? <Spinner /> : m && !m.success ? <div className="la-err">{m.message}</div> : m && (
-            <div className="xm-list">
-              <p className="la-muted">المطلوب: {roleAr(m.need.role)}{m.need.dimension ? ` · ${DIM_AR[m.need.dimension]}` : ''}{m.need.level ? ` · مستوى ${LEVEL_AR[m.need.level]}` : ''}{m.need.sector ? ` · قطاع ${m.need.sector}` : ''}</p>
-              {!m.candidates.length ? <p className="la-empty-note" role="status">لا خبير نشط بهذا الدور وبطاقة متاحة. أضف خبيرًا أو فعّل أحدهم.</p> : (
-                <ol>{m.candidates.map((e, i) => (
-                  <li key={e.id} className={i === 0 ? 'top' : ''}>
-                    <span className="xm-score"><b>{e.match.total}</b><small>من 100</small></span>
-                    <span className="xm-who"><b>{e.full_name}</b><small>{e.title || ''}{e.served ? ' · خدمه من قبل' : ''} · حِمله {e.load.requests + e.load.upcoming} من {e.weekly_hours ?? 0} س</small><Breakdown parts={e.match.parts} /></span>
-                    <button className={`btn-sm ${i === 0 ? 'primary' : 'ghost'}`} disabled={busy} onClick={() => assign(e, i === 0)}>أسند</button>
-                  </li>
-                ))}</ol>
-              )}
-            </div>
-          )}
+          {m === 'loading' ? <Spinner /> : m && !m.success ? <div className="la-err" role="alert">{m.message}</div> : m && <>
+            <p className="stg-m">{['المطلوب: ' + roleAr(m.need.role), m.need.dimension && DIM_AR[m.need.dimension], m.need.level && `مستوى ${LEVEL_AR[m.need.level]}`, m.need.sector && `قطاع ${m.need.sector}`].filter(Boolean).join('، ')}</p>
+            {!m.candidates.length ? <p className="la-empty-note" role="status">لا خبير نشط بهذا الدور وبطاقة متاحة. أضف خبيرًا أو فعّل أحدهم.</p> : (
+              <ol className="xm-list" aria-label="الخبراء المرشحون">{m.candidates.map((e, i) => (
+                <li key={e.id} className="xm-cand">
+                  <span className="xm-score" title={`المطابقة ${e.match.total} من 100`}><b>{e.match.total}</b><small>من 100</small></span>
+                  <div className="xm-who"><b>{e.full_name}</b>{' '}{i === 0 && <em>الأنسب</em>}
+                    <small>{[e.title, e.served && 'خدمه من قبل', `حِمله ${e.load.requests + e.load.upcoming} من ${e.weekly_hours ?? 0} ساعة`].filter(Boolean).join('، ')}</small></div>
+                  <div className="xm-do">
+                    <button type="button" className="stg-act quiet" aria-expanded={why === e.id} aria-controls={`xm-why-${e.id}`} aria-label={`لماذا ${e.full_name}`} onClick={() => setWhy(why === e.id ? null : e.id)}>لماذا</button>
+                    <button type="button" className="stg-act" disabled={busy} aria-label={`أسند إلى ${e.full_name}`} onClick={() => assign(e, i === 0)}>أسند</button>
+                  </div>
+                  {why === e.id && <Breakdown id={`xm-why-${e.id}`} parts={e.match.parts} />}
+                </li>
+              ))}</ol>
+            )}
+          </>}
         </div>
       )}
     </section>
