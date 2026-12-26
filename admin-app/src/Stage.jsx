@@ -50,7 +50,10 @@ export function StageTabs({ tabs, on, onTab, label, aria }) {
   // المختار يبقى ظاهرًا في صف يتمرر على الهاتف، بلا أن تتحرك الصفحة
   useEffect(() => {
     const el = row.current?.querySelector('[aria-pressed="true"], [aria-selected="true"]');
-    if (el && row.current.scrollWidth > row.current.clientWidth) el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (!el || row.current.scrollWidth <= row.current.clientWidth) return;
+    // يتحرك الصف وحده: scrollIntoView كان ينزل بالصفحة نفسها على الهاتف حين يكون الصف تحت الشاشة
+    const r = row.current.getBoundingClientRect(), t = el.getBoundingClientRect();
+    if (t.left < r.left) row.current.scrollLeft += t.left - r.left; else if (t.right > r.right) row.current.scrollLeft += t.right - r.right;
   }, [on]);
   if (aria) {
     return (

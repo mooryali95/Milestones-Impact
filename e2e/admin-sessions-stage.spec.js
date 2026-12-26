@@ -106,3 +106,12 @@ test('لا جلسات بعد: طرق الإضافة معروضة، وتعذّر 
   await expect(page.getByRole('heading', { name: 'تعذّرت قراءة الجلسات' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'حاول مرة أخرى' })).toBeVisible();
 });
+
+test('على الهاتف تُفتح الصفحة من أولها ولو كان صف التبويبات تحت الشاشة', async ({ page }) => {
+  await open(page, { width: 390 });
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'كل الجلسات' })).toBeAttached();
+  await expect(page.locator('.ses-held')).toBeAttached();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
