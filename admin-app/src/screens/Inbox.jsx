@@ -19,7 +19,7 @@ import { refreshPending, useInbox } from '../pending.js';
 import { badgeTabOf, INBOX_KINDS } from '../../../supabase/functions/leaders-api/inbox.js';
 import InboxElsewhere from './InboxElsewhere.jsx';
 import { INBOX_VIEWS, inboxView, STALE_DAYS, todayNumbers } from '../today.js';
-import { contactsAct, contactsHref, firstOf, headAr, headSub, repliesAr, verbAr } from '../home.js';
+import { contactsAct, contactsHref, firstOf, headAr, headSub, repliesAr, sectionDone, verbAr } from '../home.js';
 import { HOME_AR } from '../BackHome.jsx';
 import { Days, PickBox, PickList, SelDock } from '../Daily.jsx';
 import { Stage, StagePage } from '../Stage.jsx';
@@ -192,6 +192,8 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
   // يُبدأ بأقدم المعروض، فلا يفتح الزر بندًا خارج النوع المختار
   const first = firstOf(shown.length ? shown : items);
   const top = headSub(total, section ? d.by_tab?.[section]?.late ?? items.filter((i) => i.late).length : nums.late, firstOf(items), plus);
+  // قسم خلا وفي القائمة غيره: باسمه وما بقي في سواه، وفعله العودة إلى القائمة كلها
+  const done = section && !total ? sectionDone(TAB_LABEL[section], d.total || 0, nums.late, { plus, plusAll: d.capped?.length || d.skipped?.length ? '+' : '' }) : null;
   const tabs = onView && total > 0 ? [['', 'كلها', total], ['late', 'المتأخر', inboxView(items, 'late').length], ['stale', `أكثر من ${STALE_DAYS} أيام`, inboxView(items, 'stale').length]]
     .filter(([k, , n]) => !k || n > 0 || view === k).map(([key, label, n]) => ({ key, label, n })) : undefined;
   const row = (i) => {
@@ -247,9 +249,9 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
   </>;
   return (
     <div className="dy wt">
-      <Stage {...stage} say={<>{headAr(total, plus)}</>} sub={top.late ? <><span className="stg-late">{top.late}</span>{top.rest}</> : top.rest}
-        more={section && <p className="stg-sub wt-in">من قسم «{TAB_LABEL[section]}» وحده. <button type="button" className="stg-in-link" onClick={onSection}>اعرض القائمة كلها</button></p>}
-        act={first && <a className="stg-go" href={`${formatRoute({ ctx: 'leaders', tab: REVIEW_TAB })}?${toReview(first).query}`}>{!writer ? 'اعرض الأقدم' : total === 1 ? 'ابدأ به' : 'ابدأ بالأقدم'}</a>}
+      <Stage {...stage} say={<>{done ? done.say : headAr(total, plus)}</>} sub={done ? <>{done.rest}{done.late && <span className="stg-late">{done.late}</span>}</> : top.late ? <><span className="stg-late">{top.late}</span>{top.rest}</> : top.rest}
+        more={section && !done && <p className="stg-sub wt-in">من قسم «{TAB_LABEL[section]}» وحده. <button type="button" className="stg-in-link" onClick={onSection}>اعرض القائمة كلها</button></p>}
+        act={done ? <button type="button" className="stg-go" onClick={onSection}>اعرض القائمة كلها</button> : first && <a className="stg-go" href={`${formatRoute({ ctx: 'leaders', tab: REVIEW_TAB })}?${toReview(first).query}`}>{!writer ? 'اعرض الأقدم' : total === 1 ? 'ابدأ به' : 'ابدأ بالأقدم'}</a>}
         tabs={tabs} on={at} onTab={onView} tabsLabel="منذ متى" />
       {/* لا قرار ينتظر: ما عند غيرك وطلبات التواصل هما الصفحة، فلا عمود جانبي بجوار فراغ */}
       {!total ? (aside || plus) && <StagePage className="wt-calm">{aside}{notes}</StagePage> : (

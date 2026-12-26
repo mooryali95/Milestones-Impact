@@ -43,23 +43,24 @@ async function setup(page, hash, { size = DESKTOP, replies = {}, role = 'super_a
   await page.goto(BASE + hash);
   await page.reload();
 }
+const WAS = [['الرؤية الشاملة', 'مواضع التعثر'], ['جدول التقدم الموحد', 'تقدم الدفعات'], ['مركز البريد', 'البريد'], ['قياس الأثر', 'الأثر والتحليل'], ['التحليل العام', 'الأثر والتحليل'], ['كتاب القائد', 'تحرير الكتاب والاختبارات'], ['الكتاب الأم', 'مراجعة الكتاب وإصداره']];
 const side = (page) => page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
 const more = (page) => side(page).getByRole('button', { name: /^كل الأقسام/ });
 const panel = (page) => page.getByRole('dialog', { name: 'كل الأقسام' });
 const noHScroll = (page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 
 test('اللوحة: تُصفّى بالاسم القديم، وEsc يمسح ثم يغلق ويعيد التركيز، وTab يبقى داخلها، وتُغلق بلمسة خارجها', async ({ page }) => {
-  await setup(page, '#/leaders/participants', { store: { mi_nav_more: '1', mi_nav_groups: '{"المحتوى":false}' } });
+  await setup(page, '#/leaders/participants', { store: { 'la.nav.more.v1': '1' } });
   await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
   await more(page).click();
   const all = panel(page), find = all.getByRole('searchbox', { name: 'ابحث في الأقسام' });
   await expect(more(page)).toHaveAttribute('aria-expanded', 'true');
   await expect(find).toBeFocused();
-  // ما كان القسم يُعرف به يوصل إليه، والاسم الظاهر هو الجديد
+  // ما كان القسم يُعرف به يوصل إليه أول النتائج (وEnter يفتح أولها)، والاسم الظاهر هو الجديد
   const results = all.getByRole('list', { name: 'نتائج البحث' }).getByRole('button');
-  for (const [old, now] of [['الرؤية الشاملة', 'مواضع التعثر'], ['جدول التقدم الموحد', 'تقدم الدفعات'], ['مركز البريد', 'البريد'], ['قياس الأثر', 'الأثر والتحليل'], ['التحليل العام', 'الأثر والتحليل'], ['كتاب القائد', 'تحرير الكتاب والاختبارات'], ['الكتاب الأم', 'مراجعة الكتاب وإصداره']]) {
+  for (const [old, now] of WAS) {
     await find.fill(old);
-    await expect(results.filter({ hasText: now }).first(), old).toBeVisible();
+    await expect(results.first().locator('span').first(), old).toHaveText(now);
     await expect(all.getByRole('button', { name: old, exact: true }), old).toHaveCount(0);
   }
   await find.fill('لا وجود له');
@@ -103,8 +104,46 @@ test('التنقل من اللوحة: يفتح القسم ويغلقها ويض�
   await page.goBack();
   await expect(page).toHaveURL(/#\/leaders\/participants/);
   await page.keyboard.press('Control+k');
-  await expect(page.getByRole('dialog').getByRole('combobox').or(page.getByRole('dialog').getByRole('searchbox')).first()).toBeFocused();
+  const find = page.getByRole('dialog').getByRole('combobox');
+  await expect(find).toBeFocused();
+  // والاسم القديم يقدّم صاحبه هنا أيضًا
+  for (const [old, now] of WAS) {
+    await find.fill(old);
+    await expect(page.getByRole('dialog').getByRole('option').first().locator('b'), old).toHaveText(now);
+  }
+  await find.fill('الكتاب الأم');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#\/leaders\/book/);
 });
+
+for (const width of [768, 1024]) {
+  test(`صف الأقسام على ${width}: كل عدد هدف 44 في 44 لا يعلو جاره، ويفتح قائمته لا القسم`, async ({ page }) => {
+    await setup(page, '#/leaders/capstones', { size: { width, height: 900 } });
+    await expect(side(page).getByRole('link', { name: /«المشاركون»: 1 بانتظارك/ })).toBeVisible();
+    const seen = await side(page).evaluate((nav) => [...nav.querySelectorAll('a.side-n')].map((a) => {
+      const r = a.getBoundingClientRect(), b = a.parentElement.querySelector('button').getBoundingClientRect();
+      return { w: r.width >= 44, h: r.height >= 43.5, over: Math.min(r.right, b.right) - Math.max(r.left, b.left) > 0.5 };
+    }));
+    expect(seen).toEqual([{ w: true, h: true, over: false }, { w: true, h: true, over: false }]);
+    // اللمسة على حافة الهدف البعيدة عن الرقم تبقى للعدد
+    const link = side(page).getByRole('link', { name: /«المشاركون»: 1 بانتظارك/ });
+    await link.click({ position: { x: 3, y: 22 } });
+    await expect(page).toHaveURL(/#\/leaders\/waiting\?tab=participants$/);
+  });
+}
+
+for (const [tab, name] of [['book', 'مراجعة الكتاب وإصداره'], ['handbook', 'تحرير الكتاب والاختبارات']]) {
+  test(`أضيق هاتف (320): عنوان «${name}» يلتف ولا يُقص ولا تتسع الصفحة`, async ({ page }) => {
+    await setup(page, `#/leaders/${tab}`, { size: { width: 320, height: 700 }, replies: {
+      'admin.catalog': { success: true, handbook_modules: [], learning_models: [], tracks: [] },
+      'admin.handbook': { success: true, modules: [], models: [], frames: [] },
+    } });
+    const h1 = page.getByRole('heading', { level: 1, name });
+    await expect(h1).toBeVisible();
+    await noHScroll(page);
+    await expect.poll(() => h1.evaluate((x) => { const r = x.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth && x.scrollWidth <= x.clientWidth + 1; })).toBe(true);
+  });
+}
 
 for (const size of [{ width: 1024, height: 768 }, { width: 1280, height: 600 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
   test(`اللوحة على ${size.width}×${size.height}: كل بند يُبلغ بتمريرها، والصفحة تحتها لا تتحرك`, async ({ page }) => {
@@ -149,6 +188,21 @@ test('عدد القسم رابط: قائمته وحدها باسمها، ويب�
   await expect(page.getByRole('button', { name: 'اعرض القائمة كلها' })).toHaveCount(0);
 });
 
+test('حسم آخر بنود القسم: تُسمّى القائمة الفارغة بقسمها وما بقي في غيره، والفعل يعيد القائمة كلها', async ({ page }) => {
+  let box = INBOX;
+  await setup(page, '#/leaders/programs', { replies: { 'admin.inbox': () => box } });
+  await side(page).getByRole('link', { name: /«المشاركون»: 1 بانتظارك/ }).click();
+  await expect(page.getByText('سارة الأحمد')).toBeVisible();
+  box = { ...INBOX, total: 3, late: 1, counts: { model: 3 }, by_tab: { handbook: { n: 3, late: 1 } }, items: INBOX.items.slice(1).map((x, i) => ({ ...x, late: !i })) };
+  await page.evaluate(() => window.dispatchEvent(new Event('mi:pending')));
+  await expect(page.getByRole('heading', { name: 'لا شيء ينتظر في «المشاركون»' })).toBeVisible();
+  await expect(page.getByText('في الأقسام الأخرى 3 قرارات تنتظرك، واحد منها تأخر')).toBeVisible();
+  await expect(page.getByText('كل القرارات محسومة.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'اعرض القائمة كلها' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/waiting$/);
+  await expect(page.getByText('نموذج رقم 1')).toBeVisible();
+});
+
 test('الشهادات: بابها من «الأثر والتحليل» والرجوع إليه، والرابطان القديم والمباشر يفتحانها', async ({ page }) => {
   await setup(page, '#/leaders/impact');
   await expect(side(page).getByRole('button', { name: 'الأثر والتحليل' })).toHaveAttribute('aria-current', 'page');
@@ -184,6 +238,25 @@ test('«إعداد الوثيقة» من المبادرات: برنامج واح
   await ask.getByRole('button', { name: /برنامج التنفيذيين/ }).click();
   await expect(dlg).toContainText('برنامج التنفيذيين');
   await expect(dlg.getByTestId('capstone-presets')).toBeVisible();
+});
+
+test('وقت التقديم في «وثيقة المبادرة» على هاتف داكن: التنبيه نص بلا صندوق، ولا سطح خلف الجدول', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const row = { level: 'advanced', minutes: { project: 180, program: 240, portfolio: 300 }, target: 240, over: true };
+  await setup(page, '#/leaders/capstones', { size: PHONE, replies: { 'admin.capstone-settings': { success: true, settings: capstoneConfig({}), custom: {}, defaults: CAPSTONE_DEFAULTS, blockable: BLOCKABLE_CHECKS,
+    rubric_base: effectiveRubric(null), rubric_limits: { min: 4, max: 6 }, rubric_levels: RUBRIC_LEVEL_NAMES_AR, rubric_lock: { locked: false, reason_min: 10 }, weights_preview: null, grace_days: 30, preview: [row], ai_gate: null } } });
+  await page.waitForFunction(() => document.documentElement.dataset.mobileUi === 'on');
+  await page.locator('.stg').getByRole('button', { name: 'المزيد' }).click();
+  await page.getByRole('button', { name: 'إعداد الوثيقة' }).click();
+  const dlg = page.getByRole('dialog', { name: 'وثيقة المبادرة' });
+  await dlg.getByText('الوقت المحسوب للتقديم الأول').click();
+  const note = dlg.getByText('يتجاوز بأكثر من 20%');
+  await expect(note).toBeVisible();
+  for (const x of [note, dlg.locator('.sd-table:has(.la-err)')]) {
+    await expect(x).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(x).toHaveCSS('background-image', 'none');
+    await expect(x).toHaveCSS('padding', '0px');
+  }
 });
 
 test('الهاتف 390: «المزيد» بمحتوى اللوحة نفسه، أهداف 44 ونص 14، وإغلاق ظاهر، والصفحة في موضعها، وعدد القسم يصفّي', async ({ page }) => {

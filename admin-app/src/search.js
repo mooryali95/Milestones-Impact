@@ -24,12 +24,15 @@ const spread = (words, it) => {
   const t = norm(it.title);
   return hasWords(words, t) ? (t.startsWith(words[0]) ? 3.75 : 0.75) : 0.5;
 };
+/** درجة اسم القسم: اسمه الحالي ثم ما كان اسمه (was) ثم لا شيء. فمن كتب الاسم القديم يجد القسم نفسه أولًا، لا قسمًا يذكره في كلماته.
+ *  مصدر الترتيب الواحد للبحث الشامل ولوحة «كل الأقسام» */
+export const nameScore = (q, name, was = []) => Math.max(scoreText(q, name) * 2, ...was.map((x) => { const n = scoreText(q, x); return n ? n * 2 - 0.5 : 0; }));
 const START = 0.5;
 // كلمة مكتوبة هي نفسها إحدى كلمات قسم أو أمر («الدفع» للمدفوعات) تسبق اسمًا يبدأ بها («الدفعة المفتوحة»)، ولا تسبق اسمه التام
 const WORD = 5;
 const isPlace = (it) => it.kind === 'tab' || it.kind === 'command';
 
-// items: [{ kind, id, title, sub?, keys?: [نصوص إضافية], phone? }] → أفضل النتائج مرتبة، بحد لكل نوع.
+// items: [{ kind, id, title, sub?, was?: [أسماء سابقة], keys?: [نصوص إضافية], phone? }] → أفضل النتائج مرتبة، بحد لكل نوع.
 // phone: جوال المشارك، يُطابَق بأي صيغة يُكتب بها (05 و5 و9665 و+9665) ولا يدخل في النصوص
 export function rank(query, items, { perKind = 6 } = {}) {
   const q = norm(query);
@@ -37,7 +40,7 @@ export function rank(query, items, { perKind = 6 } = {}) {
   const words = foldWords(query);
   const byPhone = !!phoneNeedle(query);
   const scored = items
-    .map((it) => ({ it, s: Math.max(scoreText(q, it.title) * 2, ...(it.keys || []).map((k) => { const n = scoreText(q, k); return n === 3 && isPlace(it) ? WORD : n; }), byPhone && phoneMatches(query, it.phone) ? 2 : 0, spread(words, it)) }))
+    .map((it) => ({ it, s: Math.max(nameScore(q, it.title, it.was), ...(it.keys || []).map((k) => { const n = scoreText(q, k); return n === 3 && isPlace(it) ? WORD : n; }), byPhone && phoneMatches(query, it.phone) ? 2 : 0, spread(words, it)) }))
     .filter((x) => x.s > 0)
     .map((x) => (words.length > 1 && norm(x.it.title).startsWith(words[0]) ? { ...x, s: x.s + START } : x))
     .sort((a, b) => b.s - a.s || String(a.it.title).localeCompare(String(b.it.title), 'ar'));

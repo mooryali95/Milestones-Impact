@@ -212,6 +212,30 @@ describe('مشهد القائمة الكاملة وأقسامها', () => {
     expect(host.querySelector('#inbox-h').textContent).toBe('لا شيء ينتظرك');
     expect(host.querySelector('.stg-go, .stg-pg')).toBeNull();
   });
+  it('قسم خلا بعد حسم آخر بنوده وفي غيره ما ينتظر: يُسمّى وحده، ويُقال ما بقي في سواه، وفعله القائمة كلها', async () => {
+    window.location.hash = '#/leaders/waiting?tab=capstones';
+    const say = () => host.querySelector('#inbox-h').textContent;
+    box = boxOf([Q('approval', 'p1', 9, { late: true }), Q('approval', 'p2', 2)], { late: 1, by_tab: { participants: { n: 2, late: 1 } } });
+    await show(<Waiting canWrite contacts={3} />);
+    expect(say()).toBe('لا شيء ينتظر في «المبادرات»');
+    expect(host.querySelector('.stg-say').textContent).toContain('في الأقسام الأخرى قراران ينتظرانك، واحد منها تأخر');
+    expect(host.textContent).not.toContain('كل القرارات محسومة');
+    expect(host.textContent).not.toContain('لا شيء ينتظرك');
+    expect(host.querySelectorAll('.stg-go')).toHaveLength(1);
+    await click(btn('اعرض القائمة كلها'));
+    expect(window.location.hash).toBe('#/leaders/waiting');
+    expect(say()).toBe('قراران ينتظرانك');
+    // ما لم يُقرأ في غيره لا يُقال معه إن كل شيء محسوم، ولا ينسب النقص إلى القسم
+    window.location.hash = '#/leaders/waiting?tab=capstones';
+    box = boxOf([], { skipped: ['approval'] });
+    await again(<Waiting canWrite />);
+    expect(say()).toBe('لا شيء ينتظر في «المبادرات»');
+    expect(host.textContent).toContain('بعض الأنواع لم يُقرأ');
+    expect(host.textContent).not.toContain('كل القرارات محسومة');
+    box = boxOf([], { skipped: ['capstone'] });
+    await again(<Waiting canWrite />);
+    expect(say()).toBe('لا شيء فيما قرأناه من «المبادرات»');
+  });
 });
 
 describe('الرؤية الشاملة', () => {

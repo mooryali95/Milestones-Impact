@@ -11,6 +11,8 @@
 .calm > .page-header { margin-bottom: var(--c5); padding: 0; border: 0; }
 .calm > .page-header .page-title { font-family: var(--font-ar); font-size: var(--fs-display); font-weight: 300; line-height: 1.5; letter-spacing: 0; color: var(--ui-text-graphite); }
 .calm > .page-header .page-title-ar { font-size: var(--fs-sm); color: var(--brand-muted); }
+/* الاسم الطويل يلتف على أضيق الهواتف، فلا يُقص ولا تتسع الصفحة به */
+@media (max-width: 640px) { .calm > .page-header .page-title { white-space: normal; text-wrap: balance; } }
 
 /* ── القسم: خط رفيع ومسافة ── */
 .calm :is(.la-card, .card, .ag-sec, .gd-sec, .cj-planbar, .cj-lanes-wrap, .cohort-demo, .cd-card, .ce-sec, .tr-pane, .db-frame, .er-act) {

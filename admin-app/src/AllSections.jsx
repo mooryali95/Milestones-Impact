@@ -1,11 +1,11 @@
 // ════════════════════════════════════════════════════════════════
 // «كل الأقسام»: لوحة واحدة بكل ما في الإدارة، تُفتح بعرض الصفحة بجوار القائمة، وفوق المحتوى على الهاتف
 // ════════════════════════════════════════════════════════════════
-// المجموعات من navGroups نفسها والمنصات من PLATFORMS، فلا قائمة ثانية للأقسام. البحث بالاسم وبما كان القسم يُعرف به (TAB_KEYWORDS).
+// المجموعات من navGroups نفسها والمنصات من PLATFORMS، فلا قائمة ثانية للأقسام. البحث بالاسم وبما كان القسم يُعرف به (TAB_WAS وTAB_KEYWORDS).
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from './nav-icons.jsx';
-import { norm } from './search.js';
-import { TAB_KEYWORDS } from './leaders-tabs.js';
+import { nameScore, norm } from './search.js';
+import { TAB_KEYWORDS, TAB_WAS } from './leaders-tabs.js';
 import { useEscape } from './ui.jsx';
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 
@@ -22,8 +22,8 @@ export default function AllSections({ id, columns, before = [], after = [], phon
   useEscape(() => (q ? clear() : onClose(true)));
   const n = norm(q).trim();
   const found = n ? [...before, ...columns.flat(), ...after].flatMap((g) => g.items.map((x) => ({ ...x, group: g.name })))
-    .filter((x) => [x.label, x.group, ...(x.words || []), ...(TAB_KEYWORDS[x.key] || [])].some((t) => norm(t).includes(n)))
-    .sort((a, b) => Number(!norm(a.label).includes(n)) - Number(!norm(b.label).includes(n))) : null;
+    .filter((x) => [x.label, x.group, ...(x.words || []), ...(TAB_WAS[x.key] || []), ...(TAB_KEYWORDS[x.key] || [])].some((t) => norm(t).includes(n)))
+    .map((x) => ({ ...x, score: nameScore(n, x.label, TAB_WAS[x.key]) })).sort((a, b) => b.score - a.score) : null;
   const row = (x, group) => (
     <li key={x.key} className={x.on ? 'on' : undefined}>
       <button type="button" aria-current={x.on || undefined} title={x.hidden ? 'مخفي عن المستخدمين' : undefined} onClick={x.open}>

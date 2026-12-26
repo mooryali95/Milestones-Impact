@@ -374,8 +374,8 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
             <div className="sd-table">
               <table className="la-table"><thead><tr><th scope="col">المستوى</th>{Object.values(SCOPE_AR).map((x) => <th key={x} scope="col">{x}</th>)}<th scope="col">المستهدف</th></tr></thead>
                 <tbody>{d.preview.map((p) => (
-                  <tr key={p.level}><th scope="row">{levelAr(p.level)}</th>{Object.keys(SCOPE_AR).map((s) => <td key={s}>{p.minutes[s]} د</td>)}
-                    <td>{p.target} د{p.over && <small className="la-err"> يتجاوز بأكثر من 20%</small>}</td></tr>
+                  <tr key={p.level}><th scope="row">{levelAr(p.level)}</th>{Object.keys(SCOPE_AR).map((s) => <td key={s}>{p.minutes[s]} د</td>)}
+                    <td>{p.target} د{p.over && <small className="la-err"> يتجاوز بأكثر من 20%</small>}</td></tr>
                 ))}</tbody></table>
             </div>
           </Fold>

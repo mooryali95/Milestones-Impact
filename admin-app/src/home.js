@@ -25,6 +25,14 @@ export function headSub(n, late, first, plus = '') {
   return { rest: age && `${n === 1 ? 'وصل' : 'أقدمها'} ${age}` };
 }
 
+/** قسم من القائمة خلا (عدده فتحها، ثم حُسم ما فيه): الجملة باسمه وحده، ثم ما بقي في غيره. rest وlate ما في القائمة كلها،
+ *  وplus: من القسم ما لم يُقرأ، وplusAll: من القائمة كلها. فلا يُقال «كل القرارات محسومة» وفي غيره ما ينتظر أو ما لم يُقرأ */
+export function sectionDone(name, rest, late, { plus = '', plusAll = '' } = {}) {
+  const say = plus ? `لا شيء فيما قرأناه من «${name}»` : `لا شيء ينتظر في «${name}»`;
+  if (!rest) return { say, rest: plusAll ? 'بعض الأنواع لم يُقرأ، فقد يكون فيها ما ينتظر.' : 'كل القرارات محسومة.' };
+  return { say, rest: `في الأقسام الأخرى ${waitingAr(rest, plusAll)}${late > 0 ? '، ' : ''}`, late: late > 0 ? lateAr(late, plusAll ? 0 : rest) : '' };
+}
+
 // أكبر عدد رآه المدير في هذه الجلسة: منه يُحسب ما اكتسى ذهبًا من الماسة. على مستوى الوحدة فلا يضيع بالتنقل، ويمحوه تبديل الجلسة (App.jsx)
 let peak = 0;
 export const seenPeak = (n) => { peak = Math.max(peak, n || 0); return peak; };

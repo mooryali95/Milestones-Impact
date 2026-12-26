@@ -63,11 +63,13 @@
 .sd-doc fieldset.sd-sec .sd-lbl { flex: 0 0 100px; }
 .la-form.sd-doc .sd-in fieldset .sd-row > .la-input { flex: 1 1 auto; font-size: var(--fs-md); }
 .sd-doc .sd-table { overflow-x: auto; }
+/* طبقة الهاتف الداكنة تصبغ حاوية كل جدول، وهنا لا سطح ثانٍ خلفه */
+.dash-body .mi-form.dy-form.sd-doc .sd-table { background: none; }
 .sd-doc .sd-table table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .sd-doc .sd-table caption { padding: var(--y2) 0; text-align: start; }
 .sd-doc .sd-table :is(th, td) { padding: var(--y2) 0; padding-inline-end: var(--y4); border: 0; border-top: 1px solid var(--y-hair); background: none; color: var(--brand-ink-text); font-size: var(--fs-md); font-weight: 400; text-align: start; }
 .sd-doc .sd-table thead th { border-top: 0; color: var(--brand-muted); }
-.sd-doc .sd-table .la-err { color: var(--st-bad); }
+.sd-doc .sd-table .la-err { display: block; padding: 0; border-radius: 0; background: none; color: var(--st-bad); }
 .sd-doc .stack { gap: var(--y3); margin: 0; padding: 0; list-style: none; }
 
 .sd-doc .sd-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--y1) var(--y6); flex: none; padding: var(--y4) var(--y8) var(--y5); border-top: 1px solid var(--y-rule); }

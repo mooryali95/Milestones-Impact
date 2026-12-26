@@ -146,7 +146,8 @@
   .adm-side .la-tabs-grouped .side-all { position: sticky; inset-inline-end: calc(var(--sd-d) * -1); z-index: 1; margin-inline-start: auto; background: var(--brand-night); }
   .adm-side .la-tab-group-label { display: none; }
   .adm-side .side-row { display: flex; }
-  .adm-side .side-n { padding-inline-end: var(--sd-d); }
+  /* العدد بجوار اسم يفتح صفحة أخرى: هدفه 44 كاملًا فلا تقع اللمسة على جاره، ويلي اسمه فلا يُحسب لما بعده */
+  .adm-side .side-n { min-width: var(--side-tap); justify-content: flex-start; }
   .adm-side .la-tab-group button { flex: none; min-height: var(--side-tap); padding: 0 var(--sd-d); border-bottom: 2px solid transparent; }
   .adm-side .la-tab-group button .ico { display: none; }
   .adm-side .la-tab-group button.on, .adm-side .la-tab-group button.active { border-bottom-color: var(--brand-copper); }

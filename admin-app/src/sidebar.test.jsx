@@ -104,8 +104,8 @@ describe('الصلاحيات والعدّادات والحال', () => {
     expect(links.some((a) => a.getAttribute('href').includes('tab=orgs'))).toBe(false);
     expect(links.every((a) => !a.closest('button'))).toBe(true);
   });
-  it('مفاتيح الطي القديمة المحفوظة في المتصفح لا تغيّر شيئًا', async () => {
-    for (const k of ['mi_nav_more', 'mi_nav_open', 'mi_nav_groups']) localStorage.setItem(k, '{"المتابعة":true}');
+  it('من ترك «كل الأقسام» مفتوحة في القائمة السابقة (la.nav.more.v1) تبقى لوحته مطوية حتى يفتحها', async () => {
+    localStorage.setItem('la.nav.more.v1', '1');
     await show();
     expect(host.querySelector('.side-more').getAttribute('aria-expanded')).toBe('false');
     expect(host.querySelector('.als')).toBeNull();
@@ -137,12 +137,17 @@ describe('لوحة «كل الأقسام»', () => {
     expect(host.querySelector('.als')).toBeNull();
     expect(document.activeElement).toBe(more);
   });
-  it('البحث يجد القسم باسمه الجديد وبما كان يُعرف به، وما لا يُوجد يُقال ومعه مخرج', async () => {
+  it('البحث يجد القسم باسمه الجديد، ومن كتب الاسم القديم فصاحبه أول النتائج وEnter يفتحه، وما لا يُوجد يُقال ومعه مخرج', async () => {
     await show(); await openAll();
     for (const [was, now] of [['مركز البريد', 'البريد'], ['الرؤية الشاملة', 'مواضع التعثر'], ['جدول التقدم الموحد', 'تقدم الدفعات'], ['قياس الأثر', 'الأثر والتحليل'], ['التحليل العام', 'الأثر والتحليل'], ['الكتاب الأم', 'مراجعة الكتاب وإصداره'], ['كتاب القائد', 'تحرير الكتاب والاختبارات']]) {
       await type(was);
-      expect([...host.querySelectorAll('.als-found button span')].map((x) => x.textContent), was).toContain(now);
+      expect(host.querySelector('.als-found button span').textContent, was).toBe(now);
     }
+    await type('الكتاب الأم');
+    nav.mockClear();
+    await act(async () => host.querySelector('.als-find input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(nav.mock.calls[0][0]).toMatchObject({ ctx: 'leaders', tab: 'book' });
+    await openAll();
     await type('ققققق');
     expect(host.querySelector('.als-none').textContent).toContain('لا قسم بهذا الاسم');
     await click(host.querySelector('.als-none button'));
