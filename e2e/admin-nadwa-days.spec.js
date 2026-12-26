@@ -4,6 +4,7 @@
 // بالقواعد النقية نفسها (nadwa-days.js)، واليوم 1 ديسمبر 2026.
 import { goSection } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 import { workshopStatus } from '../supabase/functions/leaders-api/logic.js';
 import { cleanDayEdit, cleanGenerator, copyDays, generateDays, mergeDays, nextDayFrom, planSummaryAr } from '../supabase/functions/leaders-api/nadwa-days.js';
 
@@ -236,7 +237,8 @@ test('المشارك: «تدريبك» بأيام مجموعته وحدها، ح
   await app.route(/functions\/v1\/leaders-api/, (route) => route.fulfill({ json: journey }));
   await app.addInitScript(() => { localStorage.setItem('mi_leaders_session', 'tok-123456789012345678901234'); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
   await app.goto(APP);
-  await app.getByText('حضور الأيام التدريبية').first().click();
+  await openRow(app, 'stages');
+  await app.locator('details[data-row="stages"]').getByText('حضور الأيام التدريبية').first().click();
   const t = app.getByTestId('training-days');
   await expect(t).toBeVisible();
   const days = t.getByTestId('training-day');

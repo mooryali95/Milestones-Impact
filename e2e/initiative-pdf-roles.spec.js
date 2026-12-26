@@ -3,6 +3,7 @@
 // يُتحقق أن الملف يُبنى فعلًا: PDF بحجم معتبر وعدد صفحات في مداه، وباسم عربي يدل عليه. الخلفية مُحاكاة.
 // PDF_OUT=<مجلد>: تُحفظ الملفات فيه باسم الدور للمعاينة اليدوية.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 import { readFileSync, mkdirSync } from 'node:fs';
 
 const LEADERS = 'http://localhost:4304/';
@@ -84,6 +85,7 @@ test.use({ launchOptions: { ...(process.env.PW_CHROMIUM ? { executablePath: proc
 
 test('المشارك: «تحميل PDF» مباشرة يعطي ملف العمل الكامل بملحقه، والوثيقة المؤسسية من نافذتها', async ({ page }) => {
   await participant(page, FULL);
+  await openRow(page, 'more');
   // الملفات في «المزيد» (المرحلة 1 من تصور سهولة الاستخدام): تُفتح إن كانت مطوية
   await page.getByTestId('export-more').evaluate((e) => { e.open = true; });
   const dl = page.waitForEvent('download', { timeout: 150000 });
@@ -95,6 +97,7 @@ test('المشارك: «تحميل PDF» مباشرة يعطي ملف العمل
 
 test('المشارك: الوثيقة المؤسسية محجوبة برسالة ما ينقص حين لم تكتمل، ولا نافذة ولا ملف', async ({ page }) => {
   await participant(page, PARTIAL);
+  await openRow(page, 'more');
   // الملفات في «المزيد» (المرحلة 1 من تصور سهولة الاستخدام): تُفتح إن كانت مطوية
   await page.getByTestId('export-more').evaluate((e) => { e.open = true; });
   let downloads = 0;

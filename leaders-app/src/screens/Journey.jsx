@@ -33,7 +33,7 @@ import { CommitmentCard } from './Commitments.jsx';
 import { GuidancePanel } from './Guidance.jsx';
 import { openConsult, useConsultNews, useConsultReady } from '../consult.js';
 import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
-import { COACH_UNSET_AR, coachingHeld, currentStages, unscheduledCoaching } from '../../../supabase/functions/leaders-api/journey-map.js';
+import { COACH_UNSET_AR, coachingHeld, currentStages, inHand, unscheduledCoaching } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { FINAL_ASK_DETAIL_AR, FINAL_NO_DETAIL_AR, finalDetailView, finalView, fmtDate, fmtTime, fmtWhen, holdLine, lateBannerAr, lateByAr, MILESTONE_DEF_AR, lateShortAr, stageDates, stageOffAr, stageTally, stagesOfAr } from '../journey-copy.js';
 import { foldStore, stageFoldId } from '../journey-folds.js';
 import { canReplaceFile } from '../../../supabase/functions/leaders-api/upload-file.js';
@@ -581,6 +581,11 @@ export function nextStep(journey) {
   }
   return null;
 }
+
+/** بند يكتمل آليًا ولا يكمله إلا المشارك (inHand، ويقرؤه التذكير)، كالقياس البعدي: خطوته حين لا يبقى غيره، فلا يُقال
+ * «رحلتك مفتوحة» وما يلزمه في سطر مطوي @param {any[]} journey */
+export const ownStep = (journey, now = new Date()) => journey.filter((s) => s.status === 'active' && (s.stage_mode || 'required') === 'required')
+  .flatMap((stage) => (stage.items || []).filter((i) => countsItem(i) && i.status === 'pending' && i.auto && inHand(i, now)).map((item) => ({ stage, item })))[0] || null;
 
 /** لا خطوة بيده وبقيت جلسة توجيه لم يُحدد موعدها في مرحلة جارية: يُقال من يحدده بدل شاشة بلا خطوة ولا سبب @param {any[]} journey */
 export const sessionUnset = (journey) => journey.filter((s) => s.status === 'active' && s.lane !== 'service' && (s.stage_mode || 'required') === 'required')
@@ -1136,7 +1141,9 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   const [closeOpen, setCloseOpen] = useState(false);
   // في القاعة وقد سجّل حضوره: فعله «ادخل القاعة» في بطاقة يومه، لا عمل المرحلة التالية
   const inHall = !!closing?.attended && closing.state !== 'after';
-  const next = inHall ? null : sp ? kit.nextIn(sp, nowAt) || nextStep(journey.filter((s) => !s.sprint).map((s) => ({ ...s, items: (s.items || []).filter((i) => i.required !== false && !i.waits) }))) : nextStep(journey);
+  const own = !sp && opened ? ownStep(journey, nowAt) : null;
+  // القياس البعدي يسبق «أكمل الفصل التالي»، وغيره بعده
+  const next = inHall ? null : sp ? kit.nextIn(sp, nowAt) || nextStep(journey.filter((s) => !s.sprint).map((s) => ({ ...s, items: (s.items || []).filter((i) => i.required !== false && !i.waits) }))) : nextStep(journey) || (own?.item.code === 'E-POST' || !lastRead.get() ? own : null);
   // «اذهب إليها» يصل إلى البند نفسه لا إلى رأس مرحلته: يُمرَّر إليه ويأخذ التركيز ويُبرز لحظة. وبلا بند (التذكير) رأس المرحلة
   const goTo = (key, wanted = null) => {
     const st = journey.find((x) => x.key === key);
@@ -1194,10 +1201,12 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   // إثبات المستوى: بطاقة في الرحلة ما دام ينتظره، وزره في الشريط حين يسبق خطوته التالية
   const proof = opened && onProof ? proofCard(me.level_proof, nowAt) : null;
   const act0 = participant.status === 'completed' || inHall ? null : nextAction({ next, reading: closing ? null : reading, approved: opened, proof, proofFirst: proofLeads(me.level_proof, next, journey, nowAt) });
-  const act = act0?.kind === 'item' && step ? { ...act0, label: step.label } : act0;
+  const post = act0?.kind === 'item' && next.item.code === 'E-POST' && onImpact;
+  const act = act0?.kind === 'item' && (step || post) ? { ...act0, label: post ? 'ابدأ القياس البعدي' : step.label } : act0;
   const runAct = () => {
     if (!act || act.disabled) return;
     if (act.kind === 'proof') { onProof(); return; }
+    if (post && act.kind === 'item') { onImpact(); return; }
     // خطوة السبرنت تفتح مكان العمل نفسه: الكتاب أو النموذج أو المختبر، وما يُنجز في الرحلة يُذهب إليه فيها
     const a = act.kind === 'item' && step ? next.item.activity : null;
     if (a && step.target === 'book') onHandbook(kit.readTarget(next.stage, next.item));

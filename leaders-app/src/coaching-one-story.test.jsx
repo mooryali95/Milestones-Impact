@@ -13,7 +13,7 @@ import { completionMoment, nextIn, sprintMap, sprintNow, waitingOn } from './spr
 
 const store = new Map();
 vi.stubGlobal('localStorage', { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) });
-const { default: Journey, NextSession, nextSession, nextStep, sessionUnset } = await import('./screens/Journey.jsx');
+const { default: Journey, NextSession, nextSession, nextStep, ownStep, sessionUnset } = await import('./screens/Journey.jsx');
 const { SprintWeek, SprintMap } = await import('./screens/SprintHome.jsx');
 
 const NOW = new Date('2027-01-20T09:00:00Z');
@@ -103,6 +103,12 @@ describe('المراحل: الخطوة التالية والتذكير من قا
     // وحدها: لا خطوة ولا تذكير بما ليس بيده
     expect(nextStep(st([PHASES[k]]))).toBeNull();
     expect(remind(st([PHASES[k]]))).toEqual({ ok: false, why: 'nothing' });
+  });
+  it('القياس البعدي يكتمل آليًا وبيد المشارك وحده: خطوته حين لا يبقى غيره، وما ينتظر غيره ليس خطوة', () => {
+    const auto = (code, x = {}) => ({ id: code, code, title_ar: code, kind: 'auto', auto: true, required: true, status: 'pending', ...x });
+    expect(ownStep(st([auto('E-360'), auto('E-POST')])).item.id).toBe('E-POST');
+    for (const items of [[auto('E-360')], [auto('R-ISSUE')], [auto('E-POST', { status: 'done' })], [auto('E-POST', { required: false })]]) expect(ownStep(st(items))).toBeNull();
+    expect(ownStep([{ ...st([auto('E-POST')])[0], status: 'locked' }])).toBeNull();
   });
   it('ما يحجزه بنفسه خطوته في الاثنين', () => {
     const j = st([coach([], {}, 'https://cal.example/x'), doc()]);
