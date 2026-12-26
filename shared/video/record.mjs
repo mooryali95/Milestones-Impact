@@ -207,7 +207,7 @@ async function participantFlow() {
       await beginLine(i);
       await cue('ببريدك', 'ببريده');
       await type(page.getByLabel('البريد الإلكتروني'), 'sara@company.sa');
-      await click(page.getByRole('button', { name: 'متابعة' }));
+      await click(page.getByRole('button', { name: 'إرسال رمز الدخول' }));
       await page.getByRole('heading', { name: 'أرسلنا لك رابطًا ورمزًا' }).waitFor();
       // الاسم بعد الرمز (التدقيق 2026-11-10): البريد ثم الرمز ثم الاسم ورمز الجهة
       await type(page.locator('input[inputmode="numeric"], input[autocomplete="one-time-code"]').first(), '246810');
@@ -316,7 +316,7 @@ async function tourFlow() {
   await begin(1);
   await atWord('ببريده');
   await type(page.getByLabel('البريد الإلكتروني'), 'sara@company.sa');
-  await click(page.getByRole('button', { name: 'متابعة' }));
+  await click(page.getByRole('button', { name: 'إرسال رمز الدخول' }));
   await page.getByRole('heading', { name: 'أرسلنا لك رابطًا ورمزًا' }).waitFor();
   const code = page.locator('input[inputmode="numeric"], input[autocomplete="one-time-code"]').first();
   await type(code, '246810');

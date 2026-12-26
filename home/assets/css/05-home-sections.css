@@ -1219,12 +1219,8 @@
 }
 
 .partner-card__label {
-  font-family: var(--font-en);
-  font-style: italic;
-  font-size: 11px;
-  letter-spacing: 0.18em;
+  font-size: 14px;
   color: var(--gold-text);
-  text-transform: uppercase;
   margin-bottom: 14px;
 }
 .partner-card--center .partner-card__label {

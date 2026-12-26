@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { render } from '../../scripts/assistant/knowledge.mjs';
 
 const root = join(__dirname, '../..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -16,6 +17,13 @@ describe('معرفة المساعد', () => {
     const est = Math.round(K.split('\n').filter((l) => !l.startsWith('>')).join('\n').length / 2.2);
     expect(est).toBeGreaterThan(3000);
     expect(est).toBeLessThan(6000);
+  });
+
+  it('الشريك بحسب المنتج كما في صفحات الموقع، وknowledge.js مولَّد من المصدر نفسه', () => {
+    expect(K).toContain('شريك Milestone Impact هو «القيمة الغارقة»');
+    expect(K).toContain('شريك برنامج إدارة المشروعات للقادة هو «منظومة»');
+    expect(K).not.toMatch(/بدعم من|القيمة المؤسسية/);
+    expect(read('supabase/functions/agent-chat/knowledge.js')).toBe(render());
   });
 
   it('لا سعر لبرنامج القادة: لا رقم بعملة في قسمه، ولا القيم الافتراضية لإعداد الدفع', () => {

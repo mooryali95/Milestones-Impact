@@ -99,7 +99,7 @@ test('رحلة المشارك: التسجيل والملف والقياس حتى
 
   // التسجيل: البريد ثم الرمز، والاسم بعد إثبات ملكية البريد
   await page.getByLabel('البريد الإلكتروني').fill('sara@x.sa');
-  await page.getByRole('button', { name: 'متابعة' }).click();
+  await page.getByRole('button', { name: 'إرسال رمز الدخول' }).click();
   await page.getByLabel('رمز التحقق').fill('000000');
   await expect(page.getByText('الرمز غير صحيح')).toBeVisible();
   await page.getByLabel('رمز التحقق').fill('246810');

@@ -1,0 +1,184 @@
+/* ════ دخول المشارك (SignIn.jsx): مشهد داكن فيه طريق صاعد من المعالم، ثم ورقة بلا بطاقة ولا إطار ════
+   اللغة نفسها لدخول الإدارة. كل القواعد تحت ‎.sgn‎ أو بوجودها، فلا تمس بوابتي الخبير والجهة */
+.sgn {
+  --g1: 8px; --g2: 12px; --g3: 16px; --g4: 24px; --g5: 32px; --g6: 40px;
+  --sg-tap: 44px; --sg-go: 52px;
+  --sg-side: clamp(32px, 5vw, 88px); --sg-top: clamp(28px, 7vh, 72px);
+  --sg-line: clamp(38px, 4.2vw, 72px); --sg-sub: clamp(17px, 1.5vw, 24px);
+  --sg-title: clamp(28px, 2.6vw, 40px); --sg-in: 20px; --sg-code: 32px;
+  /* الهاتف بالعرض: حافة الكاميرا يمينًا أو يسارًا تأخذ من الهامش، وشريط الجهاز السفلي من الأسفل */
+  --sg-start: max(var(--sg-side), calc(env(safe-area-inset-right) + var(--g1))); --sg-end: max(var(--g5), calc(env(safe-area-inset-left) + var(--g1)));
+  /* خانة الرمز: سدس عرض الورقة وأقل بقليل، فلا تدفع الخانات الست حافة الورقة */
+  --sg-cell: calc((42vw - var(--g5) - var(--sg-end)) / 6.2);
+  --sg-paper: var(--brand-cream-faint); --sg-bad: var(--st-bad);
+  --sg-rule: color-mix(in srgb, var(--fg) 24%, transparent);
+  --sg-night: radial-gradient(900px 620px at 12% -10%, var(--brand-teal), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--brand-graphite) 88%, var(--brand-teal)), var(--brand-night));
+  display: grid; grid-template-columns: minmax(0, 58fr) minmax(0, 42fr); background: var(--sg-paper);
+}
+:root[data-theme="dark"] .sgn { --sg-paper: var(--bg); --sg-bad: var(--st-bad-dark); }
+
+/* الصفحة بارتفاع الشاشة: الترويسة، ثم المشهد والورقة، والتذييل في أسفل الورقة فلا يقطع المشهد شريط فاتح */
+#root:has(> main .sgn) { --sg-bar: clamp(16px, 5vw, 88px); --sg-foot: 16px; position: relative; min-height: 100vh; min-height: 100dvh; }
+#root:has(> main .sgn) > main { flex: 1 0 auto; display: grid; }
+#root:has(> main .sgn) > .foot { position: absolute; inset-inline-end: 0; bottom: 0; width: 42%; padding: var(--sg-foot); padding-bottom: max(var(--sg-foot), calc(env(safe-area-inset-bottom) + var(--sg-foot) / 2)); }
+/* اسم البرنامج وشعاره في المشهد، فلا يتكرر الرمز فوقه مباشرة في الترويسة */
+#root:has(> main .sgn) .topbar .tag { visibility: hidden; }
+#root:has(> main .sgn) .topbar-in { max-width: none; padding-inline: max(var(--sg-bar), env(safe-area-inset-left)); }
+
+/* ── المشهد ── يبقى في مكانه إن طالت الورقة وتمررت. وطوله ما بقي من الشاشة تحت الترويسة وشريطي التحديث والانقطاع */
+.sgn-scene { --sg-over: calc(var(--topbar-h, 0px) + var(--strips-h, 0px)); position: sticky; top: var(--sg-over); align-self: start; height: calc(100vh - var(--sg-over)); height: calc(100dvh - var(--sg-over)); overflow: hidden; display: flex; flex-direction: column; padding: var(--sg-top) var(--sg-start) max(var(--g5), calc(env(safe-area-inset-bottom) + var(--g1))) var(--sg-side); color: var(--ui-on-fill); background: var(--sg-night); }
+.sgn-scene > :not(.sgn-road) { position: relative; }
+.sgn-logo { width: clamp(212px, 19vw, 300px); margin-inline-start: calc(var(--g1) * -1); }
+.sgn-logo svg { width: 100%; height: auto; }
+.sgn .pm-logo-on-light { display: none !important; }
+.sgn .pm-logo-on-dark { display: block !important; }
+.sgn-line { margin: var(--sg-top) 0 0; font-size: var(--sg-line); font-weight: 200; line-height: 1.35; }
+.sgn-line small { display: block; color: var(--brand-mist-dark); font-size: var(--sg-sub); font-weight: 300; line-height: 1.8; }
+.sgn-partner { margin-block-start: auto; align-self: flex-start; display: inline-flex; align-items: center; gap: var(--g4); min-height: var(--sg-tap); color: var(--brand-mist-dark); font-size: var(--fs-md); text-decoration: none; }
+.sgn-partner img { display: block; width: auto; height: 46px; }
+.sgn-partner:hover { color: var(--ui-on-fill); }
+.sgn-partner:focus-visible { outline: 2px solid var(--ui-on-fill); outline-offset: 4px; }
+
+/* الطريق: صندوق واحد بنسب ثابتة، يتغير مكانه ومقاسه مع الشاشة ولا يتغير شكله */
+.sgn-road { --d: 46px; position: absolute; left: 10.5%; right: 24px; top: 40%; bottom: 13%; }
+.sgn-road svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sgn-road path { fill: none; stroke: var(--brand-copper); stroke-width: 1.2; vector-effect: non-scaling-stroke; stroke-opacity: .72; }
+.sgn-road path:nth-child(1) { stroke-opacity: .36; }
+.sgn-road path:nth-child(2) { stroke-opacity: .54; }
+.sgn-road i { position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); translate: -50% -50%; rotate: 45deg; border: 1.4px solid var(--brand-copper); background: var(--brand-graphite); }
+.sgn-road i:nth-of-type(1) { --x: 100%; --y: 100%; --s: calc(var(--d) * .54); }
+.sgn-road i:nth-of-type(2) { --x: 69%; --y: 79%; --s: calc(var(--d) * .66); }
+.sgn-road i:nth-of-type(3) { --x: 32%; --y: 44%; --s: calc(var(--d) * .78); }
+.sgn-road .done { --x: 0%; --y: 0%; --s: var(--d); background: var(--brand-copper); }
+
+/* ── الورقة ── */
+.sgn-paper { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; justify-items: center; padding: var(--g6) var(--g5) calc(var(--g6) * 2) var(--sg-end); }
+.sgn-form { width: 100%; max-width: 372px; }
+.sgn-form h1, .sgn-title { margin: 0; font-size: var(--sg-title); font-weight: 300; line-height: 1.5; }
+.sgn-form .muted { font-size: var(--fs-body); line-height: 1.9; }
+.sgn-form .small, .sgn-form .muted.small { font-size: var(--fs-md); line-height: 1.8; }
+.sgn-form .eyebrow { color: var(--gold-text); }
+.sgn-form .ltr { overflow-wrap: anywhere; }
+
+.sgn-form .field { margin-block-start: var(--g5); }
+.sgn-form .field + .field { margin-block-start: var(--g4); }
+.sgn-form .field > span:first-child { margin: 0; color: var(--muted); font-size: var(--fs-md); font-weight: 400; }
+.sgn .sgn-form .input { min-height: 50px; padding: 0; border: 0; border-bottom: 1px solid var(--sg-rule); border-radius: 0; background: none; color: var(--fg); font-size: var(--sg-in); caret-color: var(--gold); }
+.sgn .sgn-form .input.ltr { text-align: right; }
+.sgn .sgn-form .input::placeholder { color: var(--muted); opacity: .72; }
+.sgn .sgn-form .input:is(:focus, :focus-visible) { outline: 2px solid transparent; border-color: var(--gold); box-shadow: 0 2px 0 var(--gold); }
+.sgn .email-ar-hint { color: var(--sg-bad) !important; font-size: var(--fs-md) !important; }
+
+/* ست خانات بستة أسطر وهي حقل واحد، فيملؤه الجهاز من الرسالة */
+.sgn .sgn-form .code-input { --w: min(62px, var(--sg-cell)); --nudge: 5px; display: block; width: calc(var(--w) * 6); max-width: 100%; min-height: 66px; margin: var(--g4) 0 0; margin-inline-start: auto; padding: 0; padding-left: calc((var(--w) - 1ch) / 2 - var(--nudge)); overflow: hidden;
+  border: 0; box-shadow: none; font: 300 var(--sg-code) ui-monospace, 'SF Mono', Menlo, Consolas, monospace; letter-spacing: calc(var(--w) - 1ch); text-align: left;
+  background: repeating-linear-gradient(90deg, var(--sg-rule) 0 calc(var(--w) - 12px), transparent calc(var(--w) - 12px) var(--w)) left bottom / 100% 1px no-repeat; }
+.sgn .sgn-form .code-input:is(:focus, :focus-visible) { box-shadow: none; background-image: repeating-linear-gradient(90deg, var(--gold) 0 calc(var(--w) - 12px), transparent calc(var(--w) - 12px) var(--w)); background-size: 100% 2px; }
+.sgn .sgn-form .code-input::placeholder { color: transparent; }
+.sgn .sgn-form .code-input[aria-busy="true"] { opacity: .6; }
+
+/* الأفعال: ذهبي واحد، وما دونه نص بمساحة لمس كاملة */
+.sgn-form .btn { min-height: var(--sg-go); border-radius: 0; background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); font-weight: 600; text-decoration: none; }
+.sgn-form p + .btn, .sgn-form [data-door]:nth-child(2) { margin-block-start: var(--g4); }
+.sgn-form .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--brand-copper) 84%, var(--brand-white)); }
+.sgn-form .btn.ghost, .sgn-form .btn.block ~ .btn.block, .sgn-form :has(.gbtn) > .sgn-mail { min-height: var(--sg-tap); background: none; box-shadow: none; color: var(--fg); font-weight: 500; }
+.sgn-form .btn.ghost:hover:not(:disabled), .sgn-form .btn.block ~ .btn.block:hover:not(:disabled), .sgn-form :has(.gbtn) > .sgn-mail:hover:not(:disabled) { background: none; color: var(--gold-text); }
+.sgn-form .field ~ .btn:not(.ghost) { margin-block-start: var(--g4); }
+.sgn-form .btn.ghost { margin-block-start: var(--g1); }
+.sgn-form button.link { min-height: var(--sg-tap); color: var(--muted); text-decoration: none; }
+.sgn-form button.link:hover { color: var(--gold-text); }
+/* من كتب بريده اختار طريقه: الذهبي لزر البريد، وزر Google يهدأ ويبقى يعمل */
+.sgn .sgn-form [data-way="mail"] > .btn.sgn-mail { min-height: var(--sg-go); background: var(--brand-copper); color: var(--brand-night); font-weight: 600; }
+.sgn .sgn-form [data-way="mail"] > .btn.sgn-mail:hover:not(:disabled) { background: color-mix(in srgb, var(--brand-copper) 84%, var(--brand-white)); color: var(--brand-night); }
+
+/* وجه زر Google بذهبي المنصة، والنقر لزر Google الرسمي الشفاف فوقه (GoogleButton.jsx) */
+.sgn-form .gbtn { margin-block-start: var(--g5); border-radius: 0; }
+.sgn-form .gbtn-face { border: 0; box-shadow: none; background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); letter-spacing: 0; transform: none; }
+.sgn-form .gbtn-g { box-shadow: none; }
+.sgn-form .gbtn-label { white-space: nowrap; }
+.sgn-form .gbtn:hover .gbtn-face { box-shadow: none; transform: none; background: color-mix(in srgb, var(--brand-copper) 84%, var(--brand-white)); }
+.sgn-form .gbtn:focus-within .gbtn-face { box-shadow: none; transform: none; outline-color: var(--gold); }
+.sgn-form [data-way="mail"] .gbtn-face, .sgn-form [data-way="mail"] .gbtn:hover .gbtn-face { background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--fg); }
+
+/* الرسائل والجهة: سطر رفيع عند البداية بدل الصندوق */
+.sgn-form .alert { padding: 0; background: none; font-size: var(--fs-md); line-height: 1.8; }
+.sgn-form .alert.err { color: var(--sg-bad); }
+.sgn-form :is(.alert.info, .role-note, .org-ribbon, .switch-note) { padding: 0; padding-inline-start: var(--g3); border: 0; border-inline-start: 2px solid var(--org, var(--brand-copper)); border-radius: 0; background: none; color: var(--muted); }
+.sgn-form > :is(.org-ribbon, .alert.info, .switch-note) { margin-block-end: var(--g5); }
+.sgn-form .alert button.link { color: var(--fg); text-decoration: underline; text-underline-offset: 4px; }
+.sgn-form .switch-note { text-align: start; }
+.sgn-form .switch-note p { margin: 0; }
+.sgn-form .switch-note button.link { color: var(--fg); text-decoration: underline; text-underline-offset: 4px; }
+.sgn-form .org-dot { display: none; }
+.sgn-form .org-ribbon b { display: block; color: var(--fg); font-size: var(--fs-lead); font-weight: 600; }
+.sgn-form .role-note { margin-block-start: var(--g4); }
+.sgn-form .role-note b { color: var(--fg); }
+.sgn-form .consent-note { margin-block-start: var(--g4); text-align: start; }
+.sgn-form :is(.consent-note, .role-note) a { color: var(--fg); text-underline-offset: 4px; }
+
+.sgn-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--g3); }
+.sgn-form .sgn-links { margin-block-start: var(--g4); }
+.sgn-links nav { display: flex; gap: var(--g4); }
+.sgn-links .intro-link > span { display: none; }
+.sgn-links :is(a, .intro-link) { display: inline-flex; align-items: center; min-width: var(--sg-tap); min-height: var(--sg-tap); margin: 0; font-size: var(--fs-sm); text-decoration: none; }
+.sgn-links a { color: var(--muted); }
+.sgn-links a:hover { color: var(--gold-text); }
+.sgn-form .sgn-links > .intro-link { color: var(--gold-text); font-weight: 600; }
+
+/* وصف زر اللوحة: سطر داخل الزر. والزر الثاني بلا ذهبي، فوصفه رمادي مقروء ولا يتغير حين يمر المؤشر */
+.sgn-form .btn small { display: block; font-size: var(--fs-sm); font-weight: 400; }
+.sgn-form .btn.block ~ .btn.block small { color: var(--muted); }
+
+.sgn .enter-screen { background: var(--sg-night); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sgn-road :is(i, path) { animation: sgn-in .5s cubic-bezier(.22, 1, .36, 1) calc(.1s + var(--n, 0) * .11s) both; }
+  .sgn-road :is(path:nth-child(1), i:nth-of-type(2)) { --n: 1; }
+  .sgn-road :is(path:nth-child(2), i:nth-of-type(3)) { --n: 2; }
+  .sgn-road :is(path:nth-child(3), i:nth-of-type(4)) { --n: 3; }
+}
+@keyframes sgn-in { from { opacity: 0; } }
+
+/* ── الهاتف والتابلت بالطول: المشهد شريط علوي والورقة تحته ── */
+@media (max-width: 600px), (max-width: 860px) and (min-height: 561px) {
+  .sgn { --sg-line: 34px; --sg-sub: 16px; --sg-title: 28px; --sg-in: 18px; --sg-side: 24px; --sg-top: 24px; --sg-cell: 14.2vw; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  #root:has(> main .sgn) > .foot { position: static; width: auto; background: var(--brand-cream-faint); }
+  :root[data-theme="dark"] #root:has(> main .sgn) > .foot { background: var(--bg); }
+  #root:has(> main .sgn) { --sg-bar: 16px; }
+  /* زر القائمة فوق المشهد في صف الشعار، فلا شريط ثانيًا يعلوه. ومع شريط تحديث أو انقطاع تبقى الترويسة في مكانها */
+  #root:has(> main .sgn):not(:has(> :is(.update-bar, .offline-bar))) > .topbar { position: absolute; inset-inline: 0; top: 0; border-color: transparent; background: none; }
+  .sgn-scene { position: relative; top: auto; align-self: auto; height: auto; min-height: 264px; padding-block: calc(env(safe-area-inset-top) + var(--g3)) var(--g3); }
+  .sgn-logo { width: 196px; }
+  .sgn-line { margin-block-start: var(--g4); }
+  .sgn-partner { font-size: var(--fs-body); }
+  .sgn-partner img { height: 38px; }
+  .sgn-road { --d: 20px; left: 30px; right: auto; width: 102px; top: auto; bottom: -14px; height: 134px; }
+  .sgn-paper { align-items: start; padding: var(--g4) var(--g4) var(--g4); }
+  .sgn-form { max-width: 400px; }
+  .sgn-form .field, .sgn-form .gbtn { margin-block-start: var(--g4); }
+  /* بعد الخطوة الأولى يُطوى المشهد إلى الشعارين، فتظهر الخطوة كاملة فوق لوحة المفاتيح */
+  .sgn:not([data-step="email"]) .sgn-line { display: none; }
+  .sgn:not([data-step="email"]) .sgn-scene { min-height: 0; gap: var(--g3); }
+  .sgn:not([data-step="email"]) .sgn-road { --d: 14px; left: 84px; width: 78px; height: 66px; }
+}
+
+/* الهاتف بالعرض والنافذة القصيرة: العمودان باقيان والمشهد أقصر. حده يبدأ حيث ينتهي ما فوقه، فلا يجتمعان */
+@media (min-width: 601px) and (max-height: 560px) {
+  .sgn { --sg-top: 16px; --sg-line: 32px; --sg-sub: 16px; --sg-title: 26px; --sg-cell: calc((50vw - var(--g4) - var(--sg-end)) / 6.2); --sg-end: max(var(--g4), calc(env(safe-area-inset-left) + var(--g1))); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #root:has(> main .sgn) > .foot { width: 50%; }
+  .sgn-scene { padding-block-end: max(var(--g3), calc(env(safe-area-inset-bottom) + var(--g1))); }
+  .sgn-logo { width: 196px; }
+  /* عرض الطريق ما يبقى بعد سطر الشريك، فلا يقترب معلم من شعاره */
+  .sgn-road { --d: 26px; right: auto; width: min(28%, 100% - 240px - env(safe-area-inset-right)); top: 52%; bottom: 14%; }
+  .sgn-partner { gap: var(--g3); }
+  .sgn-partner img { height: 38px; }
+  .sgn-paper { padding-block-start: var(--g3); padding-right: var(--g4); }
+  .sgn-form .gbtn, .sgn-form .field { margin-block-start: var(--g4); }
+}
+
+/* وضع التباين العالي يسقط الخلفيات والظلال: الحد الشفاف حول الحقل يظهر وحده عند التركيز، وخانات الرمز تأخذ سطرًا.
+   والمشهد يبقى داكنًا، فلا يختفي الشعاران الأبيضان */
+@media (forced-colors: active) {
+  .sgn-scene { forced-color-adjust: none; }
+  .sgn .sgn-form .code-input { border-bottom: 1px solid; }
+}

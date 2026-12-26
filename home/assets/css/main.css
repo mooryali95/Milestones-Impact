@@ -767,11 +767,8 @@ body::after {
 }
 
 .footer__powered-label {
-  font-family: var(--font-en);
-  font-size: 11px;
-  letter-spacing: 0.3em;
-  color: rgba(242, 235, 217, 0.5);
-  text-transform: uppercase;
+  font-size: 14px;
+  color: rgba(242, 235, 217, 0.82);
 }
 
 .footer__powered-brands {
@@ -802,17 +799,11 @@ body::after {
   .footer__brand-logo { height: 52px; }
 }
 
-/* القيمة الغارقة: العلامة أصغر من منظومة لأنها أعرض، ومعها الاسم */
-.footer__brand--lockup { gap: 10px; font-family: var(--font-en); font-weight: 600; letter-spacing: 0.06em; }
+/* القيمة الغارقة: العلامة أصغر من منظومة لأنها أعرض، ومعها الاسم بالعربية فلا تباعد بين حروفه */
+.footer__brand--lockup { gap: 10px; min-height: 44px; font-weight: 600; letter-spacing: 0; }
 .footer__brand--lockup .footer__brand-logo { height: 22px; }
 @media (min-width: 768px) {
   .footer__brand--lockup .footer__brand-logo { height: 26px; }
-}
-
-.footer__brand-sep {
-  width: 1px;
-  height: 16px;
-  background: rgba(200, 164, 92, 0.3);
 }
 
 .footer__bottom {
@@ -3286,12 +3277,8 @@ body::after {
 }
 
 .partner-card__label {
-  font-family: var(--font-en);
-  font-style: italic;
-  font-size: 11px;
-  letter-spacing: 0.18em;
+  font-size: 14px;
   color: var(--gold-text);
-  text-transform: uppercase;
   margin-bottom: 14px;
 }
 .partner-card--center .partner-card__label {
