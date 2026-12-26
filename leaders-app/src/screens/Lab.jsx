@@ -13,6 +13,7 @@ import { call } from '../api.js';
 import { useUnsavedFlag } from '../../../shared/ui/unsaved-registry.js';
 import { DIMENSIONS, dimOf, levelOf } from '../labels.js';
 import { computeSchedule, KINDS, labLevel, LINK_LABEL, LINK_TYPES, MASTERY } from '../../../supabase/functions/leaders-api/lab.js';
+import CalmRun from './CalmLab.jsx';
 import LabBoard, { BOARD_LEVEL_AR, BoardInsight, boardReady, scaffoldText } from '../../../shared/lab/LabBoard.jsx';
 import { LAB_CHECK_LATER_AR, LAB_CONSULT_AR, RUBRIC_LEVEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
@@ -452,7 +453,7 @@ function BoardPlay({ step, value, onChange, result, attempt, at, init }) {
 }
 
 // ── تشغيل أداة أو موقف ──
-function Runner({ id, onExit, onPoints }) {
+function Runner({ id, tried, owner, onExit, onPoints, onCapstone }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
   const [phase, setPhase] = useState('intro');
@@ -487,6 +488,8 @@ function Runner({ id, onExit, onPoints }) {
   if (err) return <div className="lab-run"><div className="alert err">{err}</div><button className="btn ghost sm" onClick={onExit}>→ المختبر</button></div>;
   if (!d) return <div className="center-load"><div className="spinner" /></div>;
   const { item, spec } = d;
+  // العرض الهادئ: سؤال واحد في كل شاشة، ثم مبادرة المشارك
+  if (spec.view === 'calm') return <CalmRun key={d.attempt.id} d={d} tried={tried} owner={owner} onRestart={() => load(true)} onStale={() => load(false)} onExit={onExit} onPoints={onPoints} onCapstone={onCapstone} />;
   const step = spec.steps[cur];
   const dim = dimOf(item.dimension);
   // الخطوات الخاصة بمستوى آخر (رؤوس اللوحة للاحترافي مثلًا) لا تُعد في عدد الخطوات
@@ -617,10 +620,10 @@ export function ChapterLab({ items, onOpen }) {
   );
 }
 
-export function Lab({ items, open, onOpen, onPoints, reload }) {
+export function Lab({ items, open, onOpen, onPoints, reload, owner, onCapstone }) {
   // الأداة المفتوحة مدخل في سجل المتصفح (history-layer.js): الرجوع يعيد إلى قائمة الأدوات ولا يغادر القسم
   useHistoryLayer('lab', open, (v) => { if (open && !v) reload?.(); onOpen(v); });
-  if (open) return <Runner id={open} onExit={() => { onOpen(null); reload(); }} onPoints={onPoints} />;
+  if (open) return <Runner id={open} tried={(items || []).find((x) => x.id === open)?.progress.attempts > 0} owner={owner} onCapstone={onCapstone} onExit={() => { onOpen(null); reload(); }} onPoints={onPoints} />;
   if (!items) return <div className="center-load"><div className="spinner" /></div>;
   const mastered = items.filter((it) => it.progress.best >= MASTERY).length;
   return (
@@ -649,7 +652,7 @@ export function Lab({ items, open, onOpen, onPoints, reload }) {
 }
 
 // القسم المستقل: صفحة المختبر من الرحلة أو من الشريط العلوي
-export default function LabScreen({ items, points, open, onOpen, reload, onBack }) {
+export default function LabScreen({ items, points, open, onOpen, reload, onBack, owner, onCapstone }) {
   const [toast, setToast] = useState('');
   useEffect(() => {
     if (!toast) return undefined;
@@ -662,7 +665,7 @@ export default function LabScreen({ items, points, open, onOpen, reload, onBack 
         <button className="link small" onClick={onBack}>→ رحلتي</button>
         {points && <span className="chip gold">{points.total} نقطة · {points.rank.title}</span>}
       </div>
-      <Lab items={items} open={open} onOpen={onOpen} reload={reload} onPoints={(r) => { if (r.gained) setToast(`+${r.gained} نقطة`); }} />
+      <Lab items={items} open={open} onOpen={onOpen} reload={reload} owner={owner} onCapstone={onCapstone} onPoints={(r) => { if (r.gained) setToast(`+${r.gained} نقطة`); }} />
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );

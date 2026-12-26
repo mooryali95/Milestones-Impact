@@ -725,7 +725,7 @@ function Participant() {
   else if (!paidFor('program') && opened && me.retake) screen = <><div className="page narrow" style={{ paddingBottom: 0 }}><RetakeOpen retake={me.retake} onGo={() => go('assessment')} /></div><Paywall item="program" me={me} onUpdate={accept} /></>;
   // D04: رسم البرنامج بعد فتح الرحلة بمستوى معتمد أو مبدئي؛ ومن ينتظر اعتماد مساره يرى حالة انتظار مؤرخة بلا بوابة دفع
   else if (!paidFor('program')) screen = opened ? <Paywall item="program" me={me} onUpdate={accept} /> : <AwaitingApproval me={me} onProfile={() => go('profile')} onMessages={() => go('messages')} />;
-  else if (view === 'lab' && hasLab) screen = <LabScreen items={lab.items} points={lab.points} open={labOpen} onOpen={setLabOpen} reload={loadLab} onBack={() => { setLabOpen(null); go('home'); }} />;
+  else if (view === 'lab' && hasLab) screen = <LabScreen items={lab.items} points={lab.points} open={labOpen} onOpen={setLabOpen} reload={loadLab} owner={me.participant?.id} onCapstone={() => { setLabOpen(null); go('capstone'); }} onBack={() => { setLabOpen(null); go('home'); }} />;
   else if (view === 'handbook' && opened) screen = <Handbook me={me} lab={lab?.items} onLab={openLab} onBack={() => { setBookTarget(null); go('home'); }} target={bookTarget} onCapstone={() => go('capstone')} onReturn={bookTarget && !bookTarget.model_key && !['guide', 'sprint'].includes(bookTarget.via) ? () => { setBookTarget(null); go('capstone', false, { reloadable: false }); } : null} />;
   else if (ft.katon && view === 'katon' && opened) screen = <Katon onBack={() => go('home')} />;
   else if (ft.hall && view === 'hall' && opened) screen = <HallScreen userId={me.participant?.id} onBack={() => go('home')} onHidden={featureGone} />;

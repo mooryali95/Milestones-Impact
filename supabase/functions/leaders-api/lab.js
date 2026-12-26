@@ -382,7 +382,7 @@ export function publicStep(step, level = null) {
   if (step.type === 'order') return { ...base, items: step.items || [] };
   if (step.type === 'classify') return { ...base, bins: step.bins || [], items: (step.items || []).map(({ id, label }) => ({ id, label })) };
   if (step.type === 'match') return { ...base, left: (step.left || []).map(({ id, label }) => ({ id, label })), right: step.right || [] };
-  if (step.type === 'choice') return { ...base, options: (step.options || []).map(({ id, label }) => ({ id, label })) };
+  if (step.type === 'choice') return { ...base, ...(step.hold_best ? { hold_best: true } : {}), options: (step.options || []).map(({ id, label }) => ({ id, label })) };
   if (step.type === 'allocate') return { ...base, total: Number(step.total) || 100, unit_ar: step.unit_ar || '', items: step.items || [] };
   if (step.type === 'schedule') return { ...base, tasks: step.tasks || [], rules_ar: step.rules_ar || [] };
   if (step.type === 'plot') return { ...base, size: Number(step.size) || 2, x_ar: step.x_ar || [], y_ar: step.y_ar || [], cells_ar: step.cells_ar || null, items: (step.items || []).map(({ id, label }) => ({ id, label })) };
@@ -392,11 +392,31 @@ export function publicStep(step, level = null) {
 
 // ترتيب العرض يُخلط بالبذرة (معرّف المحاولة) فلا يحفظ المشارك موضع الإجابة
 // level: مستوى المشارك في إطار الأداة، تُحسم به سقالة اللوحة والخطوات الخاصة بمستويات
+// ── العرض الهادئ (view: 'calm'): سؤال واحد في كل شاشة، ثم أسئلة عن مبادرة المشارك تُحفظ في فصول وثيقته ──
+/** أطول مسار يمر به المشارك بمستواه: عدد قراراته، فتضيء نوافذ الصورة بعددها @param {any} spec @param {string | null} [level] */
+export function longestPath(spec, level = null) {
+  const steps = spec?.steps || [];
+  const memo = {};
+  const from = (i) => {
+    if (i < 0) return 0;
+    if (memo[i] != null) return memo[i];
+    memo[i] = 0;   // حلقة في القفزات لا تعلّق الحساب
+    const outs = steps[i].type === 'choice' ? steps[i].options.map((o) => o.id) : [null];
+    memo[i] = 1 + Math.max(...outs.map((a) => from(nextIndex(spec, i, a, level))));
+    return memo[i];
+  };
+  return from(steps.findIndex((s) => stepFor(s, level)));
+}
+const publicCalm = (s, level) => ({
+  view: 'calm', total: longestPath(s, level), retry_ar: s.retry_ar || '', talk: s.talk || null,
+  own: (s.own || []).filter((x) => stepFor(x, level)).map(({ only_levels, ...x }) => x),
+});
 /** @param {any} spec @param {(list: any[], salt: string) => any[]} [shuffle] @param {string | null} [level] */
 export function publicSpec(spec, shuffle = (list) => list, level = null) {
   const s = spec || {};
   return {
     story_ar: s.story_ar || '', role_ar: s.role_ar || '', closing_ar: s.closing_ar || '',
+    ...(s.view === 'calm' ? publicCalm(s, level) : {}),
     meters: (s.meters || []).map(({ id, label, start }) => ({ id, label, start: Number(start) || 50 })),
     steps: (s.steps || []).map((st, i) => {
       const p = publicStep(st, level);
@@ -581,7 +601,7 @@ export function validateLab(input) {
         };
       });
       if (options.length < 2 || !options.some((o) => o.score > 0)) throw new Error(`${at}: خياران على الأقل، وأحدهما بدرجة`);
-      return { ...base, options };
+      return { ...base, ...(st.hold_best ? { hold_best: true } : {}), options };
     }
     if (st.type === 'allocate') {
       const items = ids(st.items, `${at} بند`).map(({ id, label }) => ({ id, label }));
@@ -629,7 +649,36 @@ export function validateLab(input) {
     if (computeSchedule(tasks, expected).cycle) throw new Error(`${at}: في الاعتماديات حلقة مغلقة`);
     return { ...base, tasks, expected, rules_ar: (Array.isArray(st.rules_ar) ? st.rules_ar : []).map((r) => str(r, 400)).filter(Boolean) };
   });
-  return { story_ar: str(spec.story_ar, 4000), role_ar: str(spec.role_ar, 400), closing_ar: str(spec.closing_ar, 2000), meters, steps: out };
+  return { story_ar: str(spec.story_ar, 4000), role_ar: str(spec.role_ar, 400), closing_ar: str(spec.closing_ar, 2000), ...calmOf(spec, out), meters, steps: out };
+}
+
+// العرض الهادئ: قرارات اختيار وحدها، وبعدها «own»: سؤال عن مبادرة المشارك وفصل وثيقته وحقله، ثم «talk» الختامية
+function calmOf(spec, steps) {
+  if (!spec.view) return {};
+  if (spec.view !== 'calm') throw new Error('عرض غير معروف');
+  if (!steps.every((s) => s.type === 'choice')) throw new Error('العرض الهادئ لخطوات الاختيار وحدها');
+  const list = Array.isArray(spec.own) ? spec.own : [];
+  const own = list.map((x, i) => {
+    const at = `سؤال المبادرة ${i + 1}`;
+    const [id, model, field] = [str(x?.id, 40), str(x?.model, 60), str(x?.field, 60)];
+    if (![id, model, field].every((v) => /^[a-z0-9_-]{1,60}$/i.test(v))) throw new Error(`${at}: معرّف أو فصل أو حقل غير صالح`);
+    if (!str(x.ask_ar)) throw new Error(`${at}: بلا سؤال`);
+    const prev = str(x.prev, 40);
+    if (prev && !list.slice(0, i).some((y) => y.id === prev)) throw new Error(`${at}: السؤال السابق ${prev} غير موجود`);
+    const only = Array.isArray(x.only_levels) ? [...new Set(x.only_levels.map(String))] : [];
+    if (!only.every((l) => LEVELS.includes(l))) throw new Error(`${at}: مستوى غير معروف في only_levels`);
+    return {
+      id, model, field, who_ar: str(x.who_ar, 40), say_ar: str(x.say_ar, 300), ask_ar: str(x.ask_ar, 300), frame_ar: str(x.frame_ar, 300),
+      ...(str(x.example_ar) ? { example_ar: str(x.example_ar, 600), example_by_ar: str(x.example_by_ar, 80) } : {}),
+      ...(prev ? { prev, prev_ar: str(x.prev_ar, 40) } : {}), ...(only.length ? { only_levels: only } : {}),
+    };
+  });
+  if (new Set(own.map((x) => x.id)).size !== own.length) throw new Error('معرّفات أسئلة المبادرة مكررة');
+  const t = spec.talk;
+  return {
+    view: 'calm', retry_ar: str(spec.retry_ar, 400), own,
+    ...(t ? { talk: { lead_ar: str(t.lead_ar, 200), ask_ar: str(t.ask_ar, 200), then_ar: str(t.then_ar, 300), rest_ar: str(t.rest_ar, 200) } } : {}),
+  };
 }
 
 // خطوات الاختيار التي يكشف فيها طول الخيار الصحيح الإجابة (lengthCue)، لكل أداة: { step, prompt } بترتيب الخطوات
