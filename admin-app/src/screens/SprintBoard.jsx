@@ -4,7 +4,7 @@
 // المكتبة والسبرنتات وما حولها جنبًا إلى جنب. كل عملية بالسحب أو بلوحة المفاتيح أو بنافذة «انقل» على الهاتف، وكلها تُتراجع.
 // الحساب والعمليات في sprint-board.js (على محرك الخادم نفسه)، وهنا العرض والتفاعل والحفظ الواحد (admin.sprint-save) ثم «راجع وانشر».
 // اختيار مستوى يعرض ما يصل ذلك المسار بعينه، وكل رفض يقول سببه ويعرض حله.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { formToReq, REQ_GROUPS_AR, reqFields, reqPanelFields, reqToForm, stagesAr } from '../methodology.js';
 import Form from '../Form.jsx';
@@ -23,7 +23,10 @@ import {
 } from '../sprint-board.js';
 import { firstTour, GUIDE_KEY, guideLines, readFlag, sprintLines, tourSteps, writeFlag } from '../sprint-guide.js';
 import { Beside, EachSprint, Tour } from './SprintGuide.jsx';
+import { lazyRetry } from '../lazy-retry.js';
 import '../sprint-board.css';
+
+const BuildDemo = lazyRetry(() => import('./BuildDemo.jsx'));
 
 const DIMS = Object.entries(SPRINT_DIM_AR);
 const DAYS = [7, 14, 21, 28, 42];
@@ -121,6 +124,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
   const [typing, setTyping] = useState(false);    // حقل يُكتب فيه الآن: الحفظ متاح والمغادرة محروسة قبل أن يغادر المؤشر الحقل
   const phone = useWide('(max-width: 760px)');
   const [guide, setGuide] = useState(() => readFlag(GUIDE_KEY));
+  const [demo, setDemo] = useState(false);       // «شاهد كيف تُبنى رحلة»
   const [tour, setTour] = useState(null);         // { i, auto } أثناء الجولة
   const root = useRef(null);
   const guideBtn = useRef(null);
@@ -567,6 +571,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
         <span className="sg-open">
           <button ref={guideBtn} type="button" className="sg-link" aria-expanded={guide} onClick={() => { setGuide(!guide); writeFlag(GUIDE_KEY, !guide); }}>{guide ? 'أخفِ الشرح' : 'اشرح القرارات'}</button>
           {!ro && !tour && <button type="button" className="sg-link" onClick={() => setTour({ i: 0, auto: false })}>الجولة</button>}
+          <button type="button" className="sg-link" onClick={() => setDemo(true)}>شاهد كيف تُبنى</button>
         </span>
       </div>
       {stop('set')}
@@ -631,6 +636,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
       {sheet?.kind === 'move' && <MoveSheet d={d} ctx={ctx} an={an} what={sheet.what} onMove={(w, to) => drop(w, to)} onNudge={shift} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'add' && <AddSheet d={d} ctx={ctx} uid={sheet.uid} onClose={() => setSheet(null)} onAdd={(x, to) => { if (refusal(d, ctx, an, x, to).no || PARTS.find((p) => p.kind === x.key && x.type === 'part')?.form) setSheet(null); drop(x, to); }} />}
       {sheet?.kind === 'who' && <WhoSheet d={d} an={an} uid={sheet.uid} onSet={(uid, w) => commit(setFor(d, ctx, uid, w), w === 'auto' ? 'المتلقون بالحساب التلقائي في البرنامج كله.' : `«${sprintName(d, uid)}» ${w ? toTracksAr(w.length) : 'للجميع'} الآن.`)} onClose={() => setSheet(null)} />}
+      {demo && <Suspense fallback={null}><BuildDemo onClose={() => setDemo(false)} end={{ label: 'ارجع إلى اللوحة', run: () => setDemo(false) }} /></Suspense>}
       {sheet?.kind === 'publish' && <PublishSheet pid={programId} board={board} d={d} an={an} onDone={(x) => setBoard((b) => ({ ...b, published: { number: x.version?.number ?? (b.published?.number || 0) + 1, same: true } }))} onClose={() => setSheet(null)} onCohort={() => { setSheet(null); onCohort(); }} />}
       {(editing || sheet?.kind === 'new') && <ItemForm key={editing?.uid || sheet.what.key} item={editing} part={sheet?.kind === 'new' ? PARTS.find((p) => p.kind === sheet.what.key) : null} ctx={ctx} board={board}
         onClose={() => setSheet(null)} onSave={(v) => { if (editing) commit(patchItem(d, editing.uid, v), `حُدّث «${v.title_ar}».`); else drop({ ...sheet.what, init: v }, sheet.to, null, true); }} />}

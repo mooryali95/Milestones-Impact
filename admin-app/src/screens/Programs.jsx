@@ -4,7 +4,7 @@
 // البرنامج: ماذا يمر به القائد (المراحل والمتطلبات)، يُبنى مرة ويُحفظ بنسخ.
 // الدفعة: الجهة والبرنامج ونسخته والتواريخ وطريقة تنفيذ كل نشاط.
 // المشارك يتبع دفعة جهته الجارية تلقائيًا، ومن ليس له جهة يتبع الدفعة المفتوحة.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { date, dateOnly, L, LVL, STATUS } from '../leaders.js';
 import { programReach } from '../program-reach.js';
 import CohortEditor from './CohortEditor.jsx';
@@ -31,6 +31,9 @@ import { useToday } from './CohortPulse.jsx';
 import { BeforeNext, BoardHead, CohortColumns, HowItWorks, NoPrograms, PastCohorts, ProgramRows } from './ProgramsBoard.jsx';
 import { splitCohorts, todayIso } from '../cohort-board.js';
 import { Stage, StagePage } from '../Stage.jsx';
+import { lazyRetry } from '../lazy-retry.js';
+
+const BuildDemo = lazyRetry(() => import('./BuildDemo.jsx'));
 
 // العدد والمعدود بقاعدة countAr: «عضوان» و«3 أعضاء» و«11 عضوًا»، و«دفعتان» و«3 دفعات» و«12 دفعة»
 const membersAr = (n) => countAr(n, 'عضو واحد', 'عضوان', 'أعضاء', 'عضوًا');
@@ -69,6 +72,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
   const [d, setD] = useState(null);
   const [wizard, setWizard] = useState(null);
   const [fresh, setFresh] = useState(false);
+  const [demo, setDemo] = useState(false);   // «شاهد كيف تُبنى رحلة»
   const onWizard = (preset) => setWizard(preset);
   const [editor, setEditor] = useState(null);
   const [open, setOpen] = useState(null);
@@ -208,8 +212,11 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
 
   const shown = cohortId ? d.cohorts.find((c) => c.id === cohortId) : null;
   // النوافذ واحدة للجدول ولصفحة الدفعة
+  // في الهاتف فُتح العرض من «المزيد» وقد طُويت: التركيز إلى زرها الظاهر
+  const closeDemo = () => { setDemo(false); requestAnimationFrame(() => { if (document.activeElement === document.body) document.querySelector('.stg-links .stg-more')?.focus(); }); };
   const dialogs = (
     <>
+      {demo && <Suspense fallback={null}><BuildDemo onClose={closeDemo} end={{ label: canWrite ? 'ابدأ برنامجك' : 'أغلق العرض', run: () => { if (canWrite) { setDemo(false); setFresh(true); } else closeDemo(); } }} /></Suspense>}
       {fresh && <NewProgram programs={programs.filter((p) => !p.archived_at)} onClose={() => setFresh(false)}
         onCreated={(id, sprints) => { setFresh(false); toast(sprints ? 'أُنشئ البرنامج' : 'أُنشئ البرنامج بنسخة من المراحل والمتطلبات'); editJourney({ id, ...(sprints && { sprints }) }); }} />}
       {editor && <CohortEditor cohort={editor} data={d} canWrite={canWrite} onClose={(saved) => { setEditor(null); if (saved) { toast('تم الحفظ'); load(); } }}
@@ -320,7 +327,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
   return (
     <>
       <BoardHead programs={active.length} cohorts={d.cohorts.length} split={split} today={today} canWrite={canWrite} notes={notes || null}
-        onCohort={() => onWizard({})} onProgram={() => setFresh(true)} how={how}
+        onCohort={() => onWizard({})} onProgram={() => setFresh(true)} onDemo={() => setDemo(true)} how={how}
         onHow={programs.length ? () => { writeHow(!how); setHowPref(how ? '0' : '1'); } : null} />
       <StagePage className="prog-page">
         {how && <HowItWorks />}
@@ -331,7 +338,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
           <section aria-labelledby="pg-progs-h">
             <div className="stg-h"><h2 id="pg-progs-h">البرامج</h2>
               {archived.length > 0 && <button type="button" className="stg-act" aria-expanded={showOld} aria-controls="pg-old" onClick={() => setShowOld((x) => !x)}>المؤرشفة {archived.length}</button>}</div>
-            {active.length ? programRows(active) : <NoPrograms />}
+            {active.length ? programRows(active) : <NoPrograms onDemo={() => setDemo(true)} />}
             {showOld && archived.length > 0 && <div id="pg-old" className="prog-archived"><h3>المؤرشفة</h3>{programRows(archived)}</div>}
           </section>
           {next && <BeforeNext c={next} items={hubOf(next).items} act={(i) => (i.action && nextActs[i.action] && (canWrite || OPEN_TO_ALL.has(i.action)) ? { label: ACTION_LABEL[i.action], run: () => nextActs[i.action](i) } : null)} />}
