@@ -35,7 +35,7 @@ async function open(page, cap) {
     const json = { me, 'capstone.get': cap, 'models.get': MODEL, certificate: { success: true, certificate: null } }[b.action];
     await r.fulfill({ json: json ?? { success: true } });
   });
-  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-docphase2-00000000000000'); });
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_write_view', 'full'); localStorage.setItem('mi_leaders_session', 'tok-docphase2-00000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();

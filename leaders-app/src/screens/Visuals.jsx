@@ -65,16 +65,9 @@ export default function Visuals({ initiative, sections, onBack, onOpenChapter, e
     <div className="viz-page">
       <button className="link small" onClick={onBack}>→ وثيقة مبادرتك</button>
       <header className="sh-hero">
-        <span className="book-eyebrow">لوحة المبادرة</span>
         <h1>{initiative || 'مبادرتك'} مرئية</h1>
         <p>رسوم تُولَّد من فصولك كما كتبتها، فتتحدث كلما عدّلت فصلًا، وتُطبع في الوثيقة الاحترافية وملفها. {narrow ? VISUALS_AR.touchHint : VISUALS_AR.pointerHint}</p>
       </header>
-      <div className="viz-stats" role="list">
-        <div role="listitem"><b>{st.activities}</b><span>نشاطًا في الجدول</span></div>
-        <div role="listitem"><b>{st.cycle ? '·' : st.finish}</b><span>{st.linked ? 'يومًا على المسار الحرج' : 'يومًا أطول نشاط'}</span></div>
-        {st.linked && <div role="listitem" className={st.critical ? 'crit' : ''}><b>{st.cycle ? '·' : st.critical}</b><span>نشاطًا حرجًا</span></div>}
-        <div role="listitem" className={st.broken || st.cycle ? 'bad' : 'ok'}><b>{st.cycle ? 'حلقة' : st.broken}</b><span>{st.cycle ? 'في العلاقات' : 'مخالفة للعلاقات'}</span></div>
-      </div>
       {boards.length > 1 && (
         <div className="book-tablist sh-tabs viz-tabs" role="tablist" aria-label="اللوحات">
           {boards.map((b) => <button key={b.key} role="tab" aria-selected={board?.key === b.key} className={board?.key === b.key ? 'on' : ''} onClick={() => setTab(b.key)}>{b.title}</button>)}
@@ -115,8 +108,18 @@ export default function Visuals({ initiative, sections, onBack, onOpenChapter, e
             : <p className="small muted" data-unlinked="1">لم تُربط الأنشطة بعلاقات بعد، فالمدة هي أطول نشاط: {st.finish} يومًا.</p>)}
         </section>
       )}
+      <p className="viz-stats">{statsAr(st)}{!st.cycle && st.broken > 0 && <b> {countAr(st.broken, 'علاقة واحدة مخالفة', 'علاقتان مخالفتان', 'علاقات مخالفة', 'علاقة مخالفة')} للتواريخ.</b>}</p>
     </div>
   );
+}
+
+/** أرقام الجدول في جملة تحت الرسم: «4 أنشطة في 69 يومًا، 3 منها حرجة.» */
+function statsAr(st) {
+  const acts = countAr(st.activities, 'نشاط واحد', 'نشاطان', 'أنشطة', 'نشاطًا');
+  const days = countAr(st.finish, 'يوم واحد', 'يومين', 'أيام', 'يومًا');
+  if (st.cycle) return `${acts}، وفي علاقاتها حلقة، فلا يُحسب المسار الحرج قبل فكّها.`;
+  if (!st.linked) return `${acts}، وأطولها ${days}.`;
+  return `${acts} في ${days}، ${st.critical} منها على المسار الحرج.`;
 }
 
 /** بطاقة في صفحة المبادرة تفتح اللوحة */

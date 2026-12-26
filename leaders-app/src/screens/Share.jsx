@@ -192,7 +192,6 @@ export default function SharePanel({ initiative, sections, onBack, onChanged = (
     <div className="sh-panel">
       <button className="link small" onClick={onBack}>→ وثيقة مبادرتك</button>
       <header className="sh-hero">
-        <span className="book-eyebrow">المشاركة والملاحظات</span>
         <h1>شارك «{initiative || 'مبادرتك'}»</h1>
         <p>رابط خاص لكل من تعطيه: يقرأ الوثيقة بتصميمها كاملة دون حساب، ويفعل ما تسمح به في رابطه وحده. الملاحظات تصلك أنت فقط.</p>
       </header>

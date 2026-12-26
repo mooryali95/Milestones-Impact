@@ -35,7 +35,7 @@ function server(sub) {
 }
 async function openCard(page, srv) {
   await page.route(/functions\/v1\/leaders-api/, srv.route);
-  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-cardchk-0000000000000000000'); });
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_write_view', 'full'); localStorage.setItem('mi_leaders_session', 'tok-cardchk-0000000000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
   // على الحاسوب من «كل الفصول»، وعلى الهاتف من زر «تابع» في رأس الوثيقة

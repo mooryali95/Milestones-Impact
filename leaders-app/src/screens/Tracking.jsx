@@ -8,6 +8,9 @@ import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { drafts, useUnsavedGuard } from '../unsaved.js';
+import TrackWriter, { dueAr } from './TrackWriter.jsx';
+import { readWriteView, saveWriteView } from '../chapter-steps.js';
+import { onPhone } from '../on-phone.js';
 import ChooseExpert from './ChooseExpert.jsx';
 import { openConsult, trackingContext, useConsultReady } from '../consult.js';
 import { CONSULT_TEXT, fmtPct } from '../../../supabase/functions/leaders-api/labels.js';
@@ -42,6 +45,9 @@ export default function Tracking({ owner = '', onDue = null }) {
   // النموذج مغلق، أو مفتوح لتحديث الشهر («update») أو لمراجعة الأثر («checkpoint»)
   const [open, setOpen] = useState('');
   const consultOn = useConsultReady();
+  // سؤالًا سؤالًا أو النموذج كاملًا: الاختيار نفسه في الفصول، محفوظ على الجهاز
+  const [write, setWrite] = useState(() => readWriteView(onPhone()));
+  const view = (x) => { saveWriteView(x); setWrite(x); };
   const apply = (r) => { setD(r); if (r.success && r.tracking) setV(draftFrom(r.tracking, r.current)); };
   const key = `tracking:${owner}`;
   useEffect(() => {
@@ -99,6 +105,15 @@ export default function Tracking({ owner = '', onDue = null }) {
       : { ok: r.invited ? 'أُرسلت المراجعة، ووصل الراعي رابط تأكيد الأرقام.' : 'حُفظ تحديث هذا الشهر.' });
   };
 
+  const close = () => { setOpen(''); setV(draftFrom(t, d.current)); setMsg(null); };
+  // في الأسئلة «→» رجوع لا «إلغاء»: لا يضيع به ما كُتب بلا سؤال
+  const leave = async () => { if (!dirty || (await askConfirm('لم تحفظ ما كتبته في هذه المتابعة. تتركه؟', { ok: 'اتركه', danger: true }))) close(); };
+  if (open && v && write === 'step') {
+    return <section className="tr"><TrackWriter t={t} v={v} cp={cp} title={cp ? cp.title : `متابعة ${monthName(s.current)}`} setM={setM} setB={setB} setV={setV} busy={busy} err={msg?.err} info={msg?.info}
+      onSave={save} onBack={leave} onFull={() => view('full')} /></section>;
+  }
+  const late = s.milestones.late || 0;
+
   return (
     <section className={`card tr${d.simulated ? ' tr-demo' : ''}`}>
       <div className="tr-head">
@@ -112,10 +127,11 @@ export default function Tracking({ owner = '', onDue = null }) {
         <span className={`chip ${HEALTH_CHIP[s.health] || ''}`}>{s.health_title}</span>
       </div>
 
+      {s.milestones.total > 0 && <p className="tr-say" data-testid="tracking-say">{s.milestones.done ? `وصل ${s.milestones.done} من ${s.milestones.total} معالم` : `لم يصل بعد أي من ${s.milestones.total} معالم`}{late ? `، وتأخر ${late === 1 ? 'واحد' : late}` : ''}.</p>}
       <div className="tr-kpis">
         <div><b>{s.day}</b><small>{d.simulated ? 'يومًا منذ فتحها للعرض' : 'يومًا منذ الاعتماد'}</small></div>
-        <div><b>{pct(s.milestones.on_time)}</b><small>معالم في موعدها · {s.milestones.done} من {s.milestones.total} تحققت</small></div>
-        <div><b>{pct(s.benefits.realization)}</b><small>تحقق المنافع · {s.benefits.measured} من {s.benefits.total} مقيسة</small></div>
+        {s.milestones.on_time != null && <div><b>{pct(s.milestones.on_time)}</b><small>معالم في موعدها · {s.milestones.done} من {s.milestones.total} تحققت</small></div>}
+        {s.benefits.realization != null && <div><b>{pct(s.benefits.realization)}</b><small>تحقق المنافع · {s.benefits.measured} من {s.benefits.total} مقيسة</small></div>}
         <div><b>{s.updates}</b><small>تحديث شهري</small></div>
       </div>
 
@@ -140,10 +156,11 @@ export default function Tracking({ owner = '', onDue = null }) {
         <div className="tr-form">
           {msg?.info && <div className="alert info" role="status">{msg.info}</div>}
           {cp && <div className="alert info">{cp.title}: اكتب القيمة الحالية لكل منفعة، وما تغيّر فعلًا في الجهة ودليله. يصل الراعي رابطًا يؤكد به الأرقام.</div>}
+          <p className="row"><button type="button" className="link small" data-write-step onClick={() => view('step')}>اكتبه سؤالًا سؤالًا</button></p>
           <h3>المعالم</h3>
           {t.state.milestones.map((m) => (
             <div key={m.key} className="tr-row">
-              <div className="tr-t"><b>{m.title}</b><small>{m.due ? `المستهدف ${m.due}` : ''}{m.criterion ? ` · ${m.criterion}` : ''}</small></div>
+              <div className="tr-t"><b>{m.title}</b><small>{m.due ? `المستهدف ${dueAr(m.due)}` : ''}{m.criterion ? ` · ${m.criterion}` : ''}</small></div>
               <select className="input" aria-label={`حالة ${m.title}`} value={v.milestones[m.key].status} onChange={(e) => setM(m.key, { status: e.target.value })}>
                 <option value="">لم يتغير</option>{Object.entries(t.statuses).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
@@ -174,7 +191,7 @@ export default function Tracking({ owner = '', onDue = null }) {
           {msg?.err && <div className="alert err">{msg.err}</div>}
           <div className="row">
             <button className="btn gold" disabled={busy} onClick={save}>{busy ? 'لحظة…' : cp ? 'أرسل المراجعة للراعي' : 'احفظ التحديث'}</button>
-            <button className="btn ghost" disabled={busy} onClick={() => { setOpen(''); setV(draftFrom(t, d.current)); setMsg(null); }}>إلغاء</button>
+            <button className="btn ghost" disabled={busy} onClick={close}>إلغاء</button>
           </div>
         </div>
       )}
