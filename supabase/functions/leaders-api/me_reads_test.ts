@@ -5,6 +5,7 @@ import './_test_env.ts';
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
 const { db } = await import('./core.ts');
 const { mePayload } = await import('./participant.ts');
+const { install } = await import('./_reads_probe.ts');
 const { batchActive, freshScope, withSharedReads } = await import('./batch-reads.ts');
 type Row = Record<string, any>;
 
@@ -25,46 +26,6 @@ const world = (): Record<string, Row[]> => ({
   capstones: [{ id: 'k1', participant_id: 'p1', status: 'draft', title_ar: 'مبادرة', data: {}, sections: {} }],
   cohort_group_members: [{ cohort_id: 'c1', participant_id: 'p1', group_id: 'g1', cohort_groups: { name: 'المجموعة أ' } }],
 });
-
-// قاعدة في الذاكرة ترد على كل ما ينتظر دفعة واحدة، فعدد الدفعات طول السلسلة المتتابعة: عدّ لا توقيت، فلا يتأثر بسرعة الآلة
-function install(tables: Record<string, Row[]>) {
-  const reads: string[] = [];
-  let waves = 0, waiting: (() => void)[] = [];
-  const turn = () => new Promise<void>((z) => {
-    if (!waiting.length) setTimeout(() => { waves++; const all = waiting; waiting = []; for (const f of all) f(); }, 1);
-    waiting.push(z);
-  });
-  const from = (table: string) => {
-    const calls: unknown[] = [];
-    const filters: ((r: Row) => boolean)[] = [];
-    let head = false, single = false;
-    const run = async () => {
-      reads.push(`${table} ${JSON.stringify(calls)}`);
-      await turn();
-      const out = (tables[table] || []).filter((r) => filters.every((f) => f(r)));
-      if (head) return { data: null, count: out.length, error: null };
-      return { data: single ? structuredClone(out[0] ?? null) : structuredClone(out), error: null };
-    };
-    const q: any = new Proxy({}, {
-      get: (_t, k: string) => {
-        if (k === 'then') return (ok: any, bad: any) => run().then(ok, bad);
-        return (...a: any[]) => {
-          calls.push([k, ...a]);
-          if (k === 'select' && a[1]?.head) head = true;
-          // عمود غائب عن صف الاختبار لا يُسقطه
-          if (k === 'eq' || k === 'is') filters.push((r) => !(a[0] in r) || (r[a[0]] ?? null) === a[1]);
-          if (k === 'in') filters.push((r) => !(a[0] in r) || a[1].includes(r[a[0]]));
-          if (k === 'maybeSingle' || k === 'single') single = true;
-          return q;
-        };
-      },
-    });
-    return q;
-  };
-  const prev = { from: (db as any).from, rpc: (db as any).rpc };
-  Object.assign(db as any, { from, rpc: () => Promise.resolve({ data: null, error: null }) });
-  return { reads, waves: () => waves, restore: () => { Object.assign(db as any, prev); } };
-}
 
 // قبل التوازي والمشاركة: 25 لهذه العيّنة
 const CHAIN_MAX = 13;

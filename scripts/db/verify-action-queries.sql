@@ -19,3 +19,13 @@ from (select action, sum(n) - sum(cold) warm, sum(cold) cold_n, sum(sum_ms) - su
 select true as ok, coalesce(string_agg(action || '=' || share || '%', ' | ' order by total desc), 'لا عينات بعد') as detail
 from (select action, sum(sum_ms) total, round(100.0 * sum(db_ms) / nullif(sum(sum_ms), 0)) share
       from leaders.action_timings where db_n > 0 group by action order by 2 desc limit 20) s;
+-- 4) الأفعال المسرَّعة يومًا بيوم (UTC) لآخر 7 أيام، فيُقرأ ما قبل النشر وما بعده بلا طرح: اليوم=الدافئ×عدده/البارد×عدده/متوسط الاستعلامات
+select true as ok, coalesce(string_agg(action || ' ' || line, ' | ' order by action), 'لا عينات بعد') as detail
+from (select action, string_agg(d || '=' || coalesce(warm_ms::text, '-') || 'ms×' || warm || '/' || coalesce(cold_avg::text, '-') || 'ms×' || cold_n || '/' || coalesce(per::text, '-') || 'q', ' ' order by d) as line
+      from (select action, to_char(hour, 'MM-DD') d, sum(n) - sum(cold) warm, sum(cold) cold_n,
+                   round((sum(sum_ms) - sum(cold_ms))::numeric / nullif(sum(n) - sum(cold), 0)) warm_ms,
+                   round(sum(cold_ms)::numeric / nullif(sum(cold), 0)) cold_avg,
+                   round(sum(db_n)::numeric / nullif(sum(n) filter (where db_n > 0), 0), 1) per
+            from leaders.action_timings
+            where hour >= now() - interval '7 days' and action in ('me', 'auth.verify', 'capstone.get', 'models.get', 'models.save')
+            group by 1, 2) x group by action) s;

@@ -179,7 +179,7 @@ describe('سطر المشارك وبند «راجع بطاقتك»', () => {
     const mod = read('leaders-app/src/screens/Models.jsx');
     expect(mod).toContain('cardReadLineAr(d.card_gate, who)');
     expect(mod).not.toContain('قبل أن تبني عليها');
-    expect(read('supabase/functions/leaders-api/participant.ts')).toMatch(/card_gate: m\.key === CHARTER_KEY \? cardGateOf\(/);
+    expect(read('supabase/functions/leaders-api/participant.ts')).toMatch(/isCharter \? cohortOf\(p\)[^\n]*cardGateOf\([\s\S]*card_gate: cardGate,/);
   });
   it('الفصول المتأثرة من حقول مربوطة بالبطاقة (charterBinds)', () => {
     const bound = cardBoundChapters([
