@@ -20,7 +20,7 @@ const isNum = (x) => x != null && Number.isFinite(Number(x));
 // التبويب ومكانه في العنوان: قسما «قياس الأثر» و«التحليل العام» في القائمة صفحة واحدة، ولكل تبويب رابطه
 export const TABS = [
   ['measure', 'قياس الأثر', 'impact', ''], ['path', 'مسار المشاركين', 'analytics', ''], ['levels', 'المستويات', 'analytics', 'tab=levels'],
-  ['initiatives', 'المبادرات', 'impact', 'tab=initiatives'], ['voice', 'آراء المشاركين', 'impact', 'tab=voice'], ['certs', 'الشهادات', 'certs', ''],
+  ['initiatives', 'المبادرات', 'impact', 'tab=initiatives'], ['voice', 'آراء المشاركين', 'impact', 'tab=voice'],
 ];
 export const RULES = ['rules', 'إعدادات الحكم', 'impact', 'tab=rules'];
 export function tabOf(section, query) {
@@ -84,6 +84,7 @@ export function ImpactHead({ r, postOff, orgs, org, setOrg, on, onTab, onReport,
         : paired ? report : postOff ? <button type="button" className="stg-go" onClick={onAssessment}>راجع القياس البعدي وفعّله</button> : null}
       links={<>
         {r?.success && !paired && <button type="button" onClick={onReport}>تقرير للطباعة</button>}
+        <a href="#/leaders/certs">الشهادات</a>
         <button type="button" onClick={onGlossary}>تعريفات الأرقام</button>
         <button type="button" aria-current={on === 'rules' ? 'page' : undefined} onClick={() => onTab('rules')}>إعدادات الحكم</button>
       </>}

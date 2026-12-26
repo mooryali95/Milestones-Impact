@@ -1,6 +1,6 @@
 // لوحة الإدارة الجديدة: استوديو كتاب القائد (الخطوة ٥). الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
+import { goSection } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const ch = { id: 'h1', dimension: 'milestone', sort: 1, title_ar: 'المعلم', min_level: 'beginner', body_md: '## المفهوم\nنص للجميع\n:::min=advanced\nفقرة الاحترافي\n:::', reflection_ar: 'ما معلمك؟', quiz_md: 'س: ما المعلم؟\n- تاريخ\n* نقطة قرار\nلماذا: لأنه قرار' };
@@ -32,8 +32,7 @@ async function setup(page) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
-  await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'كتاب القائد' }).click();
+  await goSection(page, 'تحرير الكتاب والاختبارات');
   return calls;
 }
 
@@ -137,7 +136,7 @@ test('«للقراءة»: ما سُلّم مجمّعًا بالمشارك، و«
 
 test('المرحلة 18: الترويسة الموحدة، وشارة الجاهزية، ونقل الباب بالزر وبـAlt مع السهم', async ({ page }) => {
   const calls = await setup(page);
-  await expect(page.getByRole('heading', { name: 'كتاب القائد', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'تحرير الكتاب والاختبارات', level: 1 })).toBeVisible();
   await expect(page.locator('.tx-hero')).toHaveCount(0);
   const rows = page.locator('.hb-list').first().locator('.hb-ch');
   await expect(rows.nth(0).locator('.st-chip')).toHaveText('جاهز');

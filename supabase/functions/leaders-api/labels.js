@@ -1972,14 +1972,14 @@ export const ADMIN_NAV_AR = Object.freeze({
   content: 'المحتوى',
   ops: 'التشغيل',
   platforms: 'المنصات الأخرى',
-  analytics: 'التحليل العام',
-  analyticsOpen: 'افتح التحليل العام',
+  analytics: 'الأثر والتحليل',
+  analyticsOpen: 'افتح الأثر والتحليل',
 });
 
 // ── جدول التقدم الموحد (تصور جدول التقدم، المرحلة 1، اعتمده المالك 2026-12-13): نصوص الشاشة والتصفيات والأعمدة ──
 // القيم نفسها من مصادرها (cohort-roster.js وcapstone-stage.js وcapstone.js وdoc-summary.js)، وهنا أسماؤها وحدها
 export const PROGRESS_TABLE_AR = Object.freeze({
-  title: 'جدول التقدم الموحد',
+  title: 'تقدم الدفعات',
   cohort: 'الدفعة',
   pickCohort: 'اختر دفعة لعرض تقدم أعضائها',
   empty: 'لا أعضاء في هذه الدفعة',
@@ -2044,7 +2044,7 @@ export const METRIC_AR = Object.freeze({
 });
 export const METRICS_GLOSSARY_AR = Object.freeze({
   title: 'تعريفات الأرقام',
-  intro: 'كل رقم من هذه يُحسب في الخادم في مكان واحد بالتعريف نفسه، فيظهر بالقيمة نفسها في النظرة العامة والرؤية الشاملة والتحليل العام والأثر. السكان في كلها من يُعدّون في الأرقام.',
+  intro: 'كل رقم من هذه يُحسب في الخادم في مكان واحد بالتعريف نفسه، فيظهر بالقيمة نفسها في «الرئيسية» و«مواضع التعثر» و«الأثر والتحليل». السكان في كلها من يُعدّون في الأرقام.',
   open: 'تعريفات الأرقام',
   info: (name) => `تعريف «${name}»`,
 });
@@ -2343,7 +2343,7 @@ export const LOCAL_MOMENT_AR = Object.freeze({ riyadh: 'بتوقيت الريا�
 
 // وصف القائمة التي فُتح منها ملف المشارك في شريط التنقل (المرحلة 4 من ملف الرحلة الموحد، admin-app/src/review-queue.js openFromList)
 export const PERSON_QUEUE_AR = Object.freeze({
-  progress: 'جدول التقدم',
+  progress: 'تقدم الدفعات',
   stuck: (cohort) => (cohort ? `المتوقفون · ${cohort}` : 'المتوقفون'),
   pending: 'بانتظار الاعتماد',
   requests: 'طلبات الخبراء',

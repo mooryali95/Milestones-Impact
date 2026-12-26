@@ -114,7 +114,7 @@ describe('مفتاح المرافق في نموذج الجهة وتبويب ال
     for (const k of ['agent', 'guidance', 'guidance-access']) expect(TABS.some(([x]) => x === k), k).toBe(false);
     expect([...OWNER_TABS]).toEqual(['ai']);
     expect(AI_TABS.map(([k, l]) => [k, l])).toEqual([['site', 'مساعد الموقع'], ['guidance', 'التوجيه والإرشاد'], ['access', 'الإتاحة']]);
-    expect(TAB_ALIASES).toEqual({ agent: ['ai', 'site'], guidance: ['ai', 'guidance'], 'guidance-access': ['ai', 'access'] });
+    expect(TAB_ALIASES).toEqual({ agent: ['ai', 'site'], guidance: ['ai', 'guidance'], 'guidance-access': ['ai', 'access'], certificates: ['certs'] });
     // في مجموعة «التشغيل» منذ القائمة الجانبية الموحدة (leaders-tabs.js NAV_GROUPS)
     expect(GROUP_OF.ai).toBe('التشغيل');
     expect(NAV_GROUPS.flatMap(([, k]) => k).filter((k) => k === 'ai')).toHaveLength(1);

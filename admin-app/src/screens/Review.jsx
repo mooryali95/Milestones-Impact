@@ -129,7 +129,10 @@ export default function Review({ canWrite }) {
 
   const pos = cur ? queue.findIndex((i) => keyOf(i) === key) + 1 : 0;
   const status = <Status waits={(i) => items.some((x) => keyOf(x) === keyOf(i))} wait={wait} failed={failed} onUndo={undo} onNow={() => pend.current?.flush()} onBack={(f) => { if (items.some((i) => keyOf(i) === keyOf(f.i))) go(f.i); setFailed((l) => l.filter((x) => x !== f)); }} />;
-  const other = Object.keys(INBOX_KINDS).find((k) => k !== kind && counts[k] > 0);
+  // النوع التالي بعد المفتوح بترتيب الصندوق ثم من أوله، فلا يدور الانتقال بين نوعين ويفوت غيرهما
+  const order = Object.keys(INBOX_KINDS), here = order.indexOf(kind);
+  const other = [...order.slice(here + 1), ...order.slice(0, Math.max(here, 0))].find((k) => k !== kind && counts[k] > 0);
+  const toOther = () => { setAt({ kind: other, item: '' }); writeQuery(`kind=${other}${back}`); window.scrollTo({ top: 0 }); };
   const list = around(queue, key);
   return (
     <div className="rvw">
@@ -149,6 +152,8 @@ export default function Review({ canWrite }) {
           })}
         </ol>
         {list.after > 0 && <p className="rvw-note">وبعدها {list.after}</p>}
+        {/* الانتقال إلى نوع آخر قبل أن تنتهي القائمة، والمتروك يبقى في مكانه */}
+        {cur && other && <button type="button" className="rvw-next" onClick={toOther}><small>التالي</small><span>{QUEUE_KIND_AR[other] || INBOX_KINDS[other].label}</span><b>{counts[other]}</b></button>}
         {box.capped?.includes(kind) && <p className="rvw-note">{INBOX_LADDER_AR.capped([label])}</p>}
         {box.skipped?.length > 0 && <p className="rvw-note">تعذّرت قراءة: {box.skipped.map((k) => QUEUE_KIND_AR[k] || INBOX_KINDS[k]?.label || k).join('، ')}</p>}
       </aside>
@@ -158,7 +163,7 @@ export default function Review({ canWrite }) {
         : (
           <main className="rvw-end">
             <div><Gem full /><h2>{box.skipped?.includes(kind) ? `تعذّرت قراءة «${label}»` : queue.length ? 'انتهت القائمة' : 'لا شيء بانتظارك هنا'}</h2>
-              {other ? <button type="button" className="rvw-main" onClick={() => { setAt({ kind: other, item: '' }); writeQuery(`kind=${other}`); }}>{QUEUE_KIND_AR[other] || INBOX_KINDS[other].label}، {counts[other]}</button>
+              {other ? <button type="button" className="rvw-main" onClick={toOther}>{QUEUE_KIND_AR[other] || INBOX_KINDS[other].label}، {counts[other]}</button>
                 : <button type="button" className="rvw-main" onClick={leave}>ارجع إلى «{LIST_AR}»</button>}</div>
             <div className="rvw-bar">{status}</div>
           </main>

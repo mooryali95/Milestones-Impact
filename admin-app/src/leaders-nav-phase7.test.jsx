@@ -50,18 +50,20 @@ describe('شريط تطبيق القادة', () => {
     await act(async () => root.render(<Shell />));
     await flush();
     expect(host.querySelectorAll('nav[aria-label="أقسام تطبيق القادة"]')).toHaveLength(1);
-    expect(host.querySelectorAll('#la-nav [aria-current="page"]')).toHaveLength(1);
-    expect(host.querySelector('#la-nav [aria-current="page"]').textContent).toContain('الرئيسية');
+    expect(host.querySelectorAll('nav[aria-label="أقسام تطبيق القادة"] [aria-current="page"]')).toHaveLength(1);
+    expect(host.querySelector('nav[aria-label="أقسام تطبيق القادة"] [aria-current="page"]').textContent).toContain('الرئيسية');
     const grp = (g) => host.querySelector(`[role="group"][aria-label="${g}"]`);
-    expect(grp('العمل اليومي').className).not.toContain('side-rest');
-    expect(host.querySelector('#la-nav').className).toContain('shut');
-    expect(grp(TRIAL_GROUP).className).toContain('side-rest');
-    expect([...host.querySelectorAll('nav[aria-label="أقسام تطبيق القادة"] [role="group"]')].at(-1).getAttribute('aria-label')).toBe(TRIAL_GROUP);
-    const chip = grp(TRIAL_GROUP).querySelector('.la-tab-group-label .la-chip.la-trial-chip');
-    expect(chip.textContent).toBe('تجريبي');
-    expect(chip.className).not.toMatch(/\b(ok|warn|bad)\b/);
-    expect(grp(TRIAL_GROUP).querySelectorAll('.ft-hidden-dot')).toHaveLength(3);
-    expect(grp('المتابعة').textContent).not.toContain('القاعة الحية');
+    expect(grp('العمل اليومي')).toBeTruthy();
+    expect([...host.querySelectorAll('nav[aria-label="أقسام تطبيق القادة"] [role="group"]')].at(-1).getAttribute('aria-label')).toBe('كل الأقسام');
+    const more = host.querySelector('.side-more');
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector('.als')).toBeNull();
+    await act(async () => more.click());
+    const sec = (g) => host.querySelector(`.als section[aria-label="${g}"]`);
+    expect([...host.querySelectorAll('.als section')].at(-1).getAttribute('aria-label')).toBe(TRIAL_GROUP);
+    expect(sec(TRIAL_GROUP).querySelector('h2').textContent).toBe('تجريبي');
+    expect([...sec(TRIAL_GROUP).querySelectorAll('button')].map((b) => b.textContent)).toEqual(['القاعة الحية', 'تقييم 360', 'بنك كاتون'].map((t) => `${t}، مخفي عن المستخدمين`));
+    expect(sec('المتابعة').textContent).not.toContain('القاعة الحية');
   });
   it('التبديل بين الأقسام ينقل التركيز إلى h1، والتحميل الأول لا يسحبه', async () => {
     await act(async () => root.render(<Shell />));
@@ -71,7 +73,7 @@ describe('شريط تطبيق القادة', () => {
     await act(async () => { btn.click(); window.dispatchEvent(new HashChangeEvent('hashchange')); });
     await flush();
     expect(window.location.hash).toContain('participants');
-    expect(host.querySelector('#la-nav [aria-current="page"]').textContent).toContain('المشاركون');
+    expect(host.querySelector('nav[aria-label="أقسام تطبيق القادة"] [aria-current="page"]').textContent).toContain('المشاركون');
     expect(document.activeElement).toBe(host.querySelector('h1'));
   });
 });
@@ -86,18 +88,19 @@ describe('الروابط القديمة بعد إعادة تنظيم الشري�
   it('الاسم البديل القديم يُستبدل بعنوانه الجديد مع فلاتره', async () => {
     await at('#/leaders/guidance-access?q=%D8%B3%D8%A7%D8%B1%D8%A9');
     expect(window.location.hash).toBe('#/leaders/ai/access?q=%D8%B3%D8%A7%D8%B1%D8%A9');
-    expect(host.querySelector('#la-nav [aria-current="page"]').textContent).toContain('المساعد الذكي');
+    expect(host.querySelector('nav[aria-label="أقسام تطبيق القادة"] [aria-current="page"]').textContent).toContain('المساعد الذكي');
   });
   it('الاسم البديل بلا سؤال يبقى بلا سؤال', async () => {
     await at('#/leaders/agent');
     expect(window.location.hash).toBe('#/leaders/ai/site');
   });
-  it('الرؤية الشاملة برابطها القديم وسؤاله تبقى في مكانها، والتحليل العام قسم مستقل', async () => {
+  it('«مواضع التعثر» برابطها القديم وسؤاله تبقى في مكانها، والتحليل العام صار داخل «الأثر والتحليل»', async () => {
     await at('#/leaders/insight?cohort=c1');
     expect(window.location.hash).toBe('#/leaders/insight?cohort=c1');
-    expect(host.querySelector('#la-nav [aria-current="page"]').textContent).toContain('الرؤية الشاملة');
+    expect(host.querySelector('nav[aria-label="أقسام تطبيق القادة"] [aria-current="page"]').textContent).toContain('مواضع التعثر');
     await at('#/leaders/analytics');
-    expect(host.querySelector('#la-nav [aria-current="page"]').textContent).toContain('التحليل العام');
-    expect(host.querySelector('[role="group"][aria-label="المتابعة"]').textContent).toContain('التحليل العام');
+    expect(window.location.hash).toBe('#/leaders/analytics');
+    expect(host.querySelectorAll('nav[aria-label="أقسام تطبيق القادة"] [aria-current]')).toHaveLength(1);
+    expect(host.querySelector('nav[aria-label="أقسام تطبيق القادة"] [aria-current="true"]').textContent).toContain('الأثر والتحليل');
   });
 });

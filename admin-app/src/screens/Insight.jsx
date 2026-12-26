@@ -226,7 +226,7 @@ export default function Insight({ onPerson, onExpert, onTab }) {
         <div className="stat-card"><div className="stat-label">اعتُمد مسارهم</div><div className="stat-value s-replied">{t ? `${t.approved_pct}%` : '·'}</div><div className="stat-sub">من القائمين (بلا المنسحبين)</div></div>
       </div>}
       <section className="la-card">
-        <div className="la-subtabs" role="tablist" aria-label="أقسام الرؤية الشاملة" ref={tabs} onKeyDown={keys}>
+        <div className="la-subtabs" role="tablist" aria-label="أقسام مواضع التعثر" ref={tabs} onKeyDown={keys}>
           {VIEWS.map(([k, l]) => <button key={k} id={`ins-tab-${k}`} type="button" role="tab" aria-selected={view === k} aria-controls={view === k ? `ins-panel-${k}` : undefined} tabIndex={view === k ? 0 : -1} className={view === k ? 'on' : ''} onClick={() => pick(k)}>{l}</button>)}
         </div>
         <div role="tabpanel" id={`ins-panel-${view}`} aria-labelledby={`ins-tab-${view}`}>

@@ -25,7 +25,7 @@ export default function MailGallery({ canWrite }) {
     for (const m of d?.mails || []) (g[m.family] ||= []).push(m);
     return Object.entries(g);
   }, [d]);
-  if (!d?.success) return <><MailSub id="mg-h" say="كل رسالة كما تصل" /><StagePage className="ml-pg">{d ? <LoadError message={d.message} onRetry={load} /> : <Spinner />}</StagePage></>;
+  if (!d?.success) return <><MailSub id="mg-h" say="قوالب البريد" /><StagePage className="ml-pg">{d ? <LoadError message={d.message} onRetry={load} /> : <Spinner />}</StagePage></>;
   const m = d.mails.find((x) => x.key === pick);
   const send = async () => {
     setBusy(true);
@@ -35,7 +35,7 @@ export default function MailGallery({ canWrite }) {
   };
   return (
     <>
-      <MailSub id="mg-h" say="كل رسالة كما تصل" sub={`${msgs(d.mails.length)}، بنصها وشكلها في صندوق الوارد`} />
+      <MailSub id="mg-h" say="قوالب البريد" sub={`${msgs(d.mails.length)}، كل رسالة كما تصل`} />
       <StagePage className="ml-pg ml-gal">
         <nav aria-label="القوالب">
           <select aria-label="اختر رسالة" value={pick || ''} onChange={(e) => setPick(e.target.value)}>

@@ -97,36 +97,41 @@ test.describe('الهاتف 390×844', () => {
     const before = (await cards.boundingBox()).y;
     const toggle = page.locator('.la-nav-toggle');
     await toggle.click();
-    const nav = page.locator('nav.la-tabs-grouped.open');
+    const nav = page.getByRole('dialog', { name: 'كل الأقسام' });
     await expect(nav).toBeVisible();
-    expect(await nav.evaluate((n) => getComputedStyle(n.closest('#la-nav')).position)).toBe('fixed');
+    const over = page.locator('.als-over');
+    expect(await over.evaluate((n) => getComputedStyle(n).position)).toBe('fixed');
     expect((await cards.boundingBox()).y).toBe(before);
     const nb = await nav.boundingBox();
     expect(nb.x).toBeGreaterThanOrEqual(0);
     expect(nb.x + nb.width).toBeLessThanOrEqual(390);
     // القائمة بين الترويسة والشريط السفلي، فالاثنان ظاهران وما لا يتسع يُمرَّر داخلها
-    const mb = await page.locator('#la-nav').boundingBox();
+    const mb = await over.boundingBox();
     expect(mb.y).toBeGreaterThanOrEqual(0);
     expect(mb.y + mb.height).toBeLessThanOrEqual((await toggle.boundingBox()).y + 1);
     await shot(page, 'nav-open');
     // اختيار قسم يطويها كما كان
-    await nav.getByRole('button', { name: 'المشاركون' }).first().click();
+    await nav.getByRole('button', { name: 'الجهات' }).click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('قائمة «الأقسام» تُطوى بلمسة خارجها أو بـ Escape، واللمسة لا تفتح البطاقة تحتها', async ({ page }) => {
+  test('قائمة «الأقسام» تُطوى من ترويستها أو بـ Escape أو بزرها، ولا تُفتح البطاقة تحتها', async ({ page }) => {
     await mock(page);
     await signIn(page, { flag: true });
     const cards = page.getByTestId('cap-cards');
     await expect(cards).toBeVisible();
     const toggle = page.locator('.la-nav-toggle');
     await toggle.click();
-    const nav = page.locator('nav.la-tabs-grouped.open');
+    const nav = page.getByRole('dialog', { name: 'كل الأقسام' });
     await expect(nav).toBeVisible();
-    // لمسة على بطاقة مغطاة خارج القائمة: تُطوى، والمبادرة لا تُفتح
+    // اللوحة تملأ ما بين الترويسة والشريط، فلا بطاقة تُلمس تحتها: لمسة في فراغها لا تفتح المبادرة
     const nb = await nav.boundingBox();
-    await page.mouse.click(195, Math.min(nb.y + nb.height + 40, 830));
+    expect(nb.height).toBeGreaterThanOrEqual((await page.locator('.als-over').boundingBox()).height - 1);
+    await page.mouse.click(4, nb.y + 300);
+    await expect(page).toHaveURL(/#\/leaders\/capstones(?:\?|$)/);
+    await nav.getByRole('button', { name: 'إغلاق' }).click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toBeFocused();
     await expect(nav).toHaveCount(0);
     await expect(page).toHaveURL(/#\/leaders\/capstones(?:\?|$)/);
     await toggle.click();

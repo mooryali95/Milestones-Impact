@@ -31,6 +31,11 @@
 .rvw-gem.full { fill: var(--brand-copper); stroke: var(--brand-copper); }
 .rvw .rvw-note { font-size: var(--fs-sm); margin-top: var(--rv4); }
 
+/* النوع التالي: سطر هادئ تحت الأسماء، بخط رفيع يفصله عن الطابور */
+.rvw-next { display: flex; align-items: baseline; gap: var(--rv2); width: 100%; min-height: var(--rv-tap); margin-top: var(--rv5); padding: var(--rv3) 0; border-top: 1px solid rgba(var(--rgb-brand-white), .14); color: var(--ui-on-fill); font-size: var(--fs-md); text-align: start; }
+.rvw-next small { color: var(--brand-mist-dark); font-size: var(--fs-sm); }
+.rvw-next b { margin-inline-start: auto; color: var(--brand-copper); font-weight: 400; font-variant-numeric: tabular-nums; }
+
 /* ── القراءة ── */
 .rvw-item, .rvw-end { display: flex; flex-direction: column; min-width: 0; min-height: 100dvh; }
 .rvw-body { flex: 1; width: 100%; max-width: 860px; box-sizing: border-box; padding: var(--rv7) var(--rv7) var(--rv6); }
@@ -81,7 +86,7 @@ a.rvw-text { display: inline-flex; align-items: center; }
 .rvw-text.soft { color: var(--brand-muted); }
 @media (hover: hover) {
   .rvw-main:hover { background: var(--brand-gold-pale); }
-  .rvw-text:hover { text-decoration: underline; }
+  .rvw-text:hover, .rvw-next:hover span { text-decoration: underline; text-underline-offset: 6px; }
   .rvw-queue li button:not(:disabled):hover { color: var(--ui-on-fill); }
 }
 .rvw-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--rv5); padding-bottom: var(--rv2); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
@@ -114,6 +119,10 @@ a.rvw-text { display: inline-flex; align-items: center; }
   .rvw .rvw-queue h1 { margin: 0; flex: 1; font-size: var(--fs-lead); text-align: center; }
   .rvw .rvw-pos { margin: 0; }
   .rvw-queue ol, .rvw .rvw-note { display: none; }
+  /* النوع التالي سطر تحت رأس الشاشة، فلا يزاحم العنوان */
+  .rvw-queue:has(.rvw-next) { flex-wrap: wrap; row-gap: 0; }
+  .rvw .rvw-queue:has(.rvw-next) h1 { flex: 1 1 0; }
+  .rvw-next { flex: 1 0 100%; margin: 0; padding: 0; align-items: center; }
   .rvw-item, .rvw-end { min-height: calc(100dvh - 52px); }
   .rvw-body { padding: var(--rv5) var(--rv4) var(--rv6); }
   .rvw .rvw-body > h2 { font-size: var(--fs-h1); }

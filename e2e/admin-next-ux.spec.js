@@ -1,5 +1,5 @@
 // لوحة الإدارة الجديدة: الروابط، وما ينتظر القرار، وحماية التعديل. الخلفية مُحاكاة.
-import { openLaNav } from './support/la-nav.js';
+import { goSection } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -33,10 +33,14 @@ async function setup(page, hash = '', inbox = INBOX, extra = {}) {
   await page.waitForFunction(() => window.location.hash.length > 2);
 }
 
+// عدد ما ينتظر في القسم رابط بجوار اسمه في العمود، ومن الرئيسية وهي مفتوحة يبقى مسموعًا في بندها وحده (الرقم الكبير في الصفحة)
+const countOf = (page, name) => page.locator('.side-menu .side-row').filter({ has: page.getByRole('button', { name }) }).locator('.side-n');
+const home = (page) => page.locator('.side-menu').getByRole('button', { name: /^الرئيسية/ });
+
 test('لكل شاشة رابط: التحديث يبقيك فيها، وزر الرجوع يعيد السابقة', async ({ page }) => {
   await setup(page);
   await page.getByRole('button', { name: /تطبيق القادة/ }).click();
-  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: /^المشاركون/ }).click();
+  await goSection(page, 'المشاركون');
   await page.getByText('سارة الأحمد').first().click();
   await expect(page).toHaveURL(/#\/leaders\/participants\/p1$/);
   await page.reload();
@@ -48,23 +52,25 @@ test('لكل شاشة رابط: التحديث يبقيك فيها، وزر ال
 
 test('رابط مباشر إلى تبويب يفتحه من أول تحميل', async ({ page }) => {
   await setup(page, '#/leaders/handbook');
-  await expect(page.getByRole('heading', { name: 'كتاب القائد' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'تحرير الكتاب والاختبارات' })).toBeVisible();
 });
 
 test('أعداد ما ينتظر القرار على السياقات والتبويبات', async ({ page }) => {
   await setup(page);
   // ما لم يُرد عليه ينتظر، جديدًا كان أو مقروءًا، وما رُد عليه خارج العدّ
   await expect(page.getByRole('button', { name: /طلبات التواصل/ }).locator('.ctx-badge')).toHaveText('2');
-  await expect(page.locator('#la-nav').getByRole('button', { name: /^الرئيسية/ }).locator('.la-badge')).toHaveText('3');
+  await expect(home(page)).toContainText('3 بانتظارك');
+  await expect(countOf(page, /^الرئيسية/)).toHaveCount(0);
   await page.getByRole('button', { name: /تطبيق القادة/ }).click();
   const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
-  await expect(tabs.getByRole('button', { name: /المشاركون/ }).locator('.la-badge')).toHaveText('1');
-  // كتاب القائد تحت «كل الأقسام» المطوية افتراضيًا: عدّاده على عنوانها، وحين تُفتح ينتقل إلى القسم
+  await expect(countOf(page, /^المشاركون/)).toHaveText('1');
+  await expect(countOf(page, /^المشاركون/)).toHaveAttribute('href', '#/leaders/waiting?tab=participants');
+  // «تحرير الكتاب والاختبارات» في «كل الأقسام»: عدّاده على زرها، وحين تُفتح ينتقل إلى القسم
   const more = tabs.getByRole('button', { name: /^كل الأقسام/ });
   await expect(more.locator('.la-badge')).toHaveText('2');
   await more.click();
   await expect(more.locator('.la-badge')).toHaveCount(0);
-  await expect(tabs.getByRole('button', { name: /كتاب القائد/ }).locator('.la-badge')).toHaveText('2');
+  await expect(page.getByRole('dialog', { name: 'كل الأقسام' }).getByRole('link', { name: /«تحرير الكتاب والاختبارات»/ })).toHaveText('2');
   await tabs.getByRole('button', { name: 'الرئيسية' }).click();
   await expect(page.locator('.home-att li[data-key="contacts"]')).toBeVisible();
 });
@@ -78,14 +84,12 @@ test('العدّاد يحمرّ حين يتأخر بند عن مهلته، و«9
   });
   const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
   // طلب الحذف متعذر: تبويب المشاركين بلا عدّاد بدل رقم ناقص، والمجموع معلَّم بأنه قد يزيد
-  // كتاب القائد تحت «كل الأقسام» المطوية افتراضيًا: عدّاده على عنوانها
+  // «تحرير الكتاب والاختبارات» في «كل الأقسام»: عدّاده على زرها
   await expect(tabs.getByRole('button', { name: /^كل الأقسام/ }).locator('.la-badge')).toHaveText('99+');
   // طلبات الرعاية عدّادها على «الجهات» (badge في INBOX_KINDS)، في العمل اليومي
-  await expect(tabs.getByRole('button', { name: /^الجهات/ }).locator('.la-badge')).toHaveText('7');
-  await expect(tabs.getByRole('button', { name: /^المشاركون/ }).locator('.la-badge')).toHaveCount(0);
-  const ctx = page.locator('#la-nav').getByRole('button', { name: /^الرئيسية/ }).locator('.la-badge');
-  await expect(ctx).toHaveText('99+');
-  await expect(ctx).toHaveAttribute('aria-label', '127 أو أكثر بانتظارك');
+  await expect(countOf(page, /^الجهات/)).toHaveText('7');
+  await expect(countOf(page, /^المشاركون/)).toHaveCount(0);
+  await expect(home(page)).toContainText('127 أو أكثر بانتظارك');
   // طلب واحد لـ admin.inbox يرسم الصندوق والعدّادات معًا، ولا طلب لمصادر العدّ القديمة
   await expect(page.locator('.home-stage h2')).toBeVisible();
   await expect.poll(() => calls.filter((a) => a === 'admin.inbox').length).toBe(1);
@@ -96,11 +100,11 @@ test('عدّاد أحمر بوصف مسموع لما تأخر عن مهلته', 
   await setup(page, '#/leaders/overview', {
     success: true, total: 5, late: 2, skipped: [], counts: { approval: 5 }, by_tab: { participants: { n: 5, late: 2 } }, items: [],
   });
-  const b = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: /^المشاركون/ }).locator('.la-badge');
+  const b = countOf(page, /^المشاركون/);
   await expect(b).toHaveText('5');
   await expect(b).toHaveClass(/late/);
-  await expect(b).toHaveAttribute('aria-label', '5 بانتظارك، منها 2 متأخر');
-  await expect(page.locator('#la-nav').getByRole('button', { name: /^الرئيسية/ }).locator('.la-badge')).toHaveClass(/late/);
+  await expect(b).toHaveAttribute('aria-label', 'اعرض ما ينتظر في «المشاركون»: 5 بانتظارك، منها 2 متأخر');
+  await expect(home(page)).toContainText('5 بانتظارك، منها 2 متأخر');
 });
 
 test('قرار في نوع من الصندوق يحدّث عدّاده فورًا', async ({ page }) => {
@@ -118,14 +122,14 @@ test('قرار في نوع من الصندوق يحدّث عدّاده فورً�
     'admin.sponsor-decide': () => { decided = true; return { success: true }; },
   });
   const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
-  const pay = tabs.getByRole('button', { name: /^الجهات/ }).locator('.la-badge');
+  const pay = countOf(page, /^الجهات/);
   await expect(pay).toHaveText('1');
   await page.getByRole('button', { name: 'طلبات الرعاية' }).click();
   await page.getByRole('button', { name: 'اربط وأعفِ' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'اربطه وأعفه' }).click();
   await expect.poll(() => inboxCalls.includes(true)).toBe(true);
   await expect(pay).toHaveCount(0);
-  await expect(page.locator('#la-nav').getByRole('button', { name: /^الرئيسية/ }).locator('.la-badge')).toHaveCount(0);
+  await expect(countOf(page, /^الرئيسية/)).toHaveCount(0);
 });
 
 test('«كل الأقسام» المطوية: نوع متعذر فيها يجعل عددها ناقصًا («+»)، واسم زرها يحمل الوصف المسموع', async ({ page }) => {
@@ -139,7 +143,7 @@ test('«كل الأقسام» المطوية: نوع متعذر فيها يجع�
   await expect(more.locator('.la-badge')).toHaveText('3+');
   await expect(more.locator('.la-badge')).toHaveClass(/late/);
   await expect(more).toHaveAttribute('aria-label', 'كل الأقسام، 3 أو أكثر بانتظارك، منها 1 متأخر');
-  await expect(nav.getByRole('button', { name: /^الحضور والجلسات/ }).locator('.la-badge')).toHaveText('2');
+  await expect(countOf(page, /^الحضور والجلسات/)).toHaveText('2');
 });
 
 test('المحرر يحمي التعديل: تأكيد قبل الإغلاق، ومسودة تُستعاد', async ({ page }) => {
@@ -309,11 +313,11 @@ test('الدخول يفتح رئيسية تطبيق القادة، وخطأ في
   });
   await page.goto(`${BASE}#/leaders/participants`);
   await expect(page.getByRole('alert').filter({ hasText: 'تعذّر عرض هذه الشاشة' })).toBeVisible();
-  await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الرئيسية' }).click();
+  await goSection(page, 'الرئيسية');
   await expect(page.getByRole('alert').filter({ hasText: 'تعذّر عرض هذه الشاشة' })).toHaveCount(0);
 });
 
-test('الرؤية الشاملة: الخانة تفتح أصحابها في قائمة المشاركين، وحِمل الخبراء، وماذا تغيّر', async ({ page }) => {
+test('مواضع التعثر: الخانة تفتح أصحابها في قائمة المشاركين، وحِمل الخبراء، وماذا تغيّر', async ({ page }) => {
   await setup(page);
   const stages = (o) => ({ profile: 0, assessment_todo: 0, assessment_doing: 0, approval: 0, placed: 0, enrolled: 0, completed: 0, out: 0, ...o });
   const g = (key, name, total, st, extra = {}) => ({ key, name, total, stages: stages(st), stuck: (st.profile || 0) + (st.assessment_doing || 0), waiting: st.approval || 0, active_week: 1, approved_pct: 50, completed_pct: 0, active_pct: 50, metrics: { registered: total, approved: 0, started: 0, in_program: 0, awaiting_approval: st.approval || 0, awaiting_admin: st.approval || 0 }, ...extra });

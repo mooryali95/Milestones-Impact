@@ -290,7 +290,10 @@ function SetReview({ canWrite, onChanged, focus }) {
   );
 }
 
-function StatusPart({ d, reload, setD }) {
+// المفتاح والتوجيهات الإضافية محررهما هنا وحده. المالك الذي ليس مديرًا أعلى يحفظهما بمسار الإعدادات العامة كما كان، بالصلاحية نفسها في الخادم
+const saveGuidance = (d, action, body, values) => (d.can_write ? L(action, body) : L('admin.settings-save', { group: 'guidance', values }));
+
+function StatusPart({ d, reload, setD, canSet }) {
   const { toast } = useUI();
   const [busy, setBusy] = useState(false);
   const open = d.blockers.length === 0;
@@ -308,7 +311,7 @@ function StatusPart({ d, reload, setD }) {
     // يظهر التغيير فورًا، ويعود بإعادة التحميل إن رفضه الخادم
     setD((x) => ({ ...x, settings: { ...x.settings, enabled: on } }));
     setBusy(true);
-    const r = await L('admin.guide-toggle', { on });
+    const r = await saveGuidance(d, 'admin.guide-toggle', { on }, { enabled: on });
     setBusy(false);
     if (!r.success) { toast(r.message, 'error'); reload(); return; }
     toast(on ? 'شُغّل المساعد (يعمل حين تكتمل بقية الشروط)' : 'أُوقف المساعد لكل المشاركين');
@@ -321,7 +324,7 @@ function StatusPart({ d, reload, setD }) {
       {health && <p className={health.ok ? 'ops-flag on' : 'ops-flag off'} role="status">{health.ok ? '✓ الاتصال بالنموذج سليم' : <>✕ <bdi>{health.line}</bdi></>}</p>}
       {d.can_write && <div className="la-row"><button type="button" className="btn-sm" disabled={busy} onClick={check}>افحص الاتصال بالنموذج</button></div>}
       <Switch id="gd-enable" label="التوجيه والإرشاد للمشاركين" checked={!!d.settings.enabled} on="مشغّل من اللوحة" off="متوقف من اللوحة"
-        disabled={busy || !d.can_write} onChange={flip} />
+        disabled={busy || !canSet} onChange={flip} />
       <dl className="ag-grid">
         <div className="ops-row"><dt>النموذج</dt><dd><code dir="ltr">{d.model}</code></dd></div>
         <div className="ops-row"><dt>نسخة السياسة</dt><dd>{d.policy_version || 'لم تُنشر بعد (G4b)'}</dd></div>
@@ -395,7 +398,7 @@ export function RulesEditor({ d, canWrite, onSaved, draft }) {
   useLeaveGuard(dirty, confirm, 'في توجيهات المساعد');
   const save = async () => {
     setBusy(true);
-    const r = await L('admin.guide-rules', { extra_rules: text });
+    const r = await saveGuidance(d, 'admin.guide-rules', { extra_rules: text }, { extra_rules: text });
     setBusy(false);
     if (!r.success) { toast(r.message, 'error'); return; }
     setKept(text);
@@ -412,7 +415,7 @@ export function RulesEditor({ d, canWrite, onSaved, draft }) {
   );
 }
 
-export default function GuidanceAdmin() {
+export default function GuidanceAdmin({ canSet = false }) {
   const [d, setD] = useState(null);
   const [evalKey, setEvalKey] = useState(0);
   const [focus, setFocus] = useState(null);
@@ -426,23 +429,23 @@ export default function GuidanceAdmin() {
   useEffect(() => { load(true); }, []);
   if (!d) return <AiSkeleton cards={3} />;
   if (!d.success) return <LoadError message={d.message} onRetry={() => load()} />;
-  const open = d.blockers.length === 0;
+  const open = d.blockers.length === 0, maySet = d.can_write || canSet;
   const m30 = (d.report?.windows || []).find((w) => w.days === 30);
   const cap = Math.max(Number(d.settings.cap_usd) || 0, 0.01);
   const ratio = Number(d.today?.usd || 0) / cap;
   return (
     <div className="ag">
-      <TabIntro text="مساعد التوجيه داخل رحلة المشارك: الحالة والإنفاق والاستعمال والدقة." readOnly={!d.can_write} />
+      <TabIntro text="مساعد التوجيه داخل رحلة المشارك: الحالة والإنفاق والاستعمال والدقة." readOnly={!maySet} />
       <Kpis label="مؤشرات التوجيه والإرشاد" items={[
         { label: 'الحال', value: guideWord(open), sub: open ? null : `${d.blockers.length} ${d.blockers.length === 1 ? 'شرط' : 'شروط'} قبل الفتح`, tone: open ? 'green' : 'amber' },
         d.today && { label: 'إنفاق اليوم', value: usd(d.today.usd), sub: `من ${usd(d.settings.cap_usd)} (${Math.round(ratio * 100)}٪)`, tone: ratio >= 1 ? 'red' : ratio >= 0.8 ? 'amber' : 'green' },
         m30 && { label: 'الأسئلة', value: m30.asked, sub: `في 30 يومًا من ${m30.participants} مشاركًا` },
         m30 && m30.confirm_rate != null && { label: '«أريد التأكد»', value: `${m30.confirm_rate}٪`, sub: 'مؤشر الدقة، والحد 10٪', tone: m30.confirm_rate > 10 ? 'amber' : 'green' },
       ]} />
-      <Section id="gd-state" title="الحالة والتحكم" level={open ? 'green' : 'amber'}><StatusPart d={d} reload={load} setD={setD} /></Section>
+      <Section id="gd-state" title="الحالة والتحكم" level={open ? 'green' : 'amber'}><StatusPart d={d} reload={load} setD={setD} canSet={maySet} /></Section>
       <Section id="gd-spend" title="الإنفاق" summary={`اليوم ${dollarsOf(d.today.usd, d.settings.cap_usd)}`}><SpendPart d={d} /></Section>
       <Section id="gd-usage" title="الاستعمال" summary={d.report?.windows?.[1] ? `${d.report.windows[1].asked} سؤالًا في 30 يومًا` : 'لا استعمال بعد'}><UsagePart d={d} /></Section>
-      <Section id="gd-accuracy" title="الدقة"><GuidanceEval key={evalKey} canWrite={d.can_write} onEdit={(id) => setFocus({ id, n: Date.now() })} /><SetReview canWrite={d.can_write} focus={focus} onChanged={() => setEvalKey((k) => k + 1)} /><RulesEditor d={d} canWrite={d.can_write} draft={ruleDraft} onSaved={() => { load(); setEvalKey((k) => k + 1); }} /></Section>
+      <Section id="gd-accuracy" title="الدقة"><GuidanceEval key={evalKey} canWrite={d.can_write} onEdit={(id) => setFocus({ id, n: Date.now() })} /><SetReview canWrite={d.can_write} focus={focus} onChanged={() => setEvalKey((k) => k + 1)} /><RulesEditor d={d} canWrite={maySet} draft={ruleDraft} onSaved={() => { load(); setEvalKey((k) => k + 1); }} /></Section>
       <Section id="gd-answers" title="بطاقات الإجابة" summary="أسئلة متكررة يجيبها المساعد من قسم في الكتاب بلا نموذج. لا يُنشر شيء آليًا."><GuideAnswers draft={cardDraft} /></Section>
       <Section id="gd-unanswered" title="أسئلة بلا إجابة" summary="ما تكرر سؤاله ولم يجد جوابًا، مجمّعًا بلا هوية. حوّل المهم منه إلى بطاقة."><GuideUnanswered canWrite={d.can_write} onConvert={(x) => { setCardDraft(x); document.getElementById('gd-answers')?.scrollIntoView({ behavior: 'smooth' }); }} /></Section>
       {transcripts && <Section id="gd-review" title="مراجعة الأسبوع" summary="ما تعثر فيه المساعد هذا الأسبوع، مجمّعًا بالموضع. كل حالة تضيفها تصير اختبارًا يمر به قبل كل إطلاق."><WeeklyReview onSuggest={d.can_write ? (line) => setRuleDraft({ line, n: Date.now() }) : null} /></Section>}

@@ -7,11 +7,13 @@ import { isSuperAdmin, L, withRunningReason } from '../leaders.js';
 import { ActionError, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { capstoneConfig, capstoneSettingsDiff, rubricPreview } from '../../../supabase/functions/leaders-api/capstone.js';
 import { daysAr } from '../../../supabase/functions/leaders-api/journey.js';
-import { DIM_AR, LEVELS, RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, DIM_AR, LEVELS, RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { INITIATIVE_TYPES, INITIATIVE_TYPE_OTHER } from '../../../supabase/functions/leaders-api/initiative-type.js';
 import { AI_AGREEMENT_MIN, AI_AR, AI_EVAL_DEFAULT_DOCS, AI_EVAL_MAX_DOCS, AI_EVAL_MIN_DOCS } from '../../../supabase/functions/leaders-api/capstone-ai.js';
 import { calPct, SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import { applyPreset, CAPSTONE_PRESETS, presetOf, REVIEW_DAYS_AR, REVIEW_DAYS_MAX, SELF_AR, workDaysAr } from '../../../supabase/functions/leaders-api/doc-loop.js';
+import '../daily.css';
+import '../doc-settings.css';
 
 const levelAr = (k) => LEVELS.find((l) => l.key === k)?.title || k;
 
@@ -24,7 +26,7 @@ const SCOPE_AR = { project: 'مشروع', program: 'برنامج', portfolio: '�
 const EDITS_SHORT = { revision_request: 'تحديث بعد الاعتماد بطلب', closing_only: 'الختامية وحدها بعد الاعتماد', off: 'لا تعديل بعد الاعتماد' };
 
 // ملخص ما يختلف عن الافتراض: من capstoneSettingsDiff وحده (ما يُحفظ فعلًا)، فلا يُحسب الفرق في مكانين
-function customChips(c) {
+function customList(c) {
   const x = capstoneSettingsDiff(c);
   const out = [];
   if ('ready_min' in x) out.push(`جاهزية ${x.ready_min}٪`);
@@ -53,9 +55,33 @@ function customChips(c) {
   return out;
 }
 
-// هل خُصّص شيء في المتقدم المطوي؟ من capstoneSettingsDiff وحده، فيُفتح ولا يخفى تخصيص قائم
-const ADVANCED_KEYS = ['initiative_types', 'sla_reviewer_days', 'sla_participant_days', 'sla_sponsor_days', 'blocking'];
-const advancedCustom = (c) => ADVANCED_KEYS.some((k) => k in capstoneSettingsDiff(c));
+// قيم كل قسم في سطر عنوانه وهو مطوي، منظفة كما تُحفظ (capstoneConfig)
+const list = (...x) => x.filter(Boolean).join('، ');
+const valuesAr = (c, grace) => {
+  const v = capstoneConfig(c);
+  return {
+    send: list(`جاهزية ${v.ready_min}٪`, v.max_revisions ? countAr(v.max_revisions, 'جولة تحسين واحدة', 'جولتا تحسين', 'جولات تحسين', 'جولة تحسين') : 'بلا جولات تحسين', v.sponsor_required ? 'الراعي مشترط' : 'الراعي اختياري',
+      v.sponsor_endorsement && 'يؤيد الراعي بعد القبول', v.change_requests && 'طلب تعديل فصول', v.ai_suggest && 'رأي آلي', v.second_opinion && 'رأي ثانٍ', v.self_assessment && 'تقييم ذاتي'),
+    edit: list(v.withdraw_before_review ? 'السحب قبل المراجعة متاح' : 'لا سحب بعد الإرسال',
+      v.post_approval_edits === 'revision_request' && v.max_post_approval_revisions ? `${countAr(v.max_post_approval_revisions, 'تحديث واحد', 'تحديثان', 'تحديثات', 'تحديثًا')} بعد الاعتماد` : EDITS_SHORT[v.post_approval_edits],
+      `إعادة الإرسال بعد الدفعة ${Number(grace) ? daysAr(Number(grace)) : 'مغلقة'}`),
+    score: list(`العتبة ${v.doc_threshold} من 100`, Array.isArray(c.rubric) ? `معيار مخصص من ${countAr(c.rubric.length, 'بند واحد', 'بندين', 'بنود', 'بندًا')}` : 'المعيار الأصل'),
+    types: v.initiative_types.length === INITIATIVE_TYPES.length ? 'كل الأنواع' : v.initiative_types.length ? countAr(v.initiative_types.length, 'نوع واحد', 'نوعان', 'أنواع', 'نوعًا') : `«${INITIATIVE_TYPE_OTHER}» وحده`,
+    sla: list(`المراجع ${daysAr(v.sla_reviewer_days)}`, `المشارك ${daysAr(v.sla_participant_days)}`, `الراعي ${daysAr(v.sla_sponsor_days)}`),
+    block: v.blocking.length ? countAr(v.blocking.length, 'فحص واحد مانع', 'فحصان مانعان', 'فحوص مانعة', 'فحصًا مانعًا') : 'لا فحص مانع',
+  };
+};
+const timeAr = (rows) => { const over = rows.filter((p) => p.over).map((p) => levelAr(p.level)); return over.length ? `يتجاوز المستهدف: ${over.join('، ')}` : 'ضمن المستهدف'; };
+
+// قسم مطوي: اسمه وقيمته الحالية في سطر واحد، وحقوله تحته حين يُفتح
+function Fold({ id, title, value, valueId, children, ...rest }) {
+  return (
+    <details className="sd-fold" {...rest}>
+      <summary><h4 id={id}>{title}</h4><span className="sd-val" data-testid={valueId}>{value}</span></summary>
+      <div className="sd-in">{children}</div>
+    </details>
+  );
+}
 
 const WEIGHT_AR = { continuous: 'التقييم المستمر', milestones: 'المعالم', project: 'الوثيقة', post: 'القياس النهائي' };
 const DIM_OPTS = { '': RUBRIC_ONE_AR.dimRequired, ...DIM_AR };
@@ -148,10 +174,8 @@ export function AiEvalPanel() {
   };
   const gateLine = s.gate?.ok ? AI_AR.evalPassed : s.gate?.message || AI_AR.evalNone;
   return (
-    <section className="sd-sec" aria-labelledby="sd-h-ai-eval" data-testid="ai-eval">
-      <h4 id="sd-h-ai-eval">{AI_AR.evalTitle}</h4>
+    <Fold id="sd-h-ai-eval" title={AI_AR.evalTitle} value={gateLine} valueId="ai-gate" data-testid="ai-eval">
       <p className="sd-help">{AI_AR.evalNote} الحد {AI_AGREEMENT_MIN}٪ على {AI_EVAL_MIN_DOCS} وثائق على الأقل.</p>
-      <p className={s.gate?.ok ? 'la-chip ok' : 'la-chip warn'} role="status" data-testid="ai-gate">{gateLine}</p>
       {e && (
         <div className="stack" data-testid="ai-eval-report">
           <p className="small">آخر تشغيل: {e.status === 'running' ? `${AI_AR.evalRunning} (${s.progress?.done || 0} من ${s.progress?.total || 0})` : e.status === 'done' ? 'اكتمل' : e.status === 'cancelled' ? 'أُوقف' : 'تعذّر'}
@@ -181,7 +205,7 @@ export function AiEvalPanel() {
             </>}
         </div>
       )}
-    </section>
+    </Fold>
   );
 }
 
@@ -201,8 +225,7 @@ export function CalibrationPanel() {
   useEffect(() => { if (open && !r) L('admin.capstone-calibration', {}).then((x) => (x.success ? setR(x.report) : toast(x.message, 'error'))); }, [open]);
   const head = (first) => <thead><tr><th scope="col">{first}</th><th scope="col">{SECOND_AR.calDocs}</th>{CAL_COLS.map(([k, l]) => <th key={k} scope="col">{l}</th>)}</tr></thead>;
   return (
-    <details className="sd-sec" data-testid="calibration" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary><h4 style={{ display: 'inline' }}>{SECOND_AR.calTitle}</h4></summary>
+    <Fold id="sd-h-cal" title={SECOND_AR.calTitle} value={r ? countAr(r.overall.docs, 'وثيقة واحدة', 'وثيقتان', 'وثائق', 'وثيقة') : 'يُقرأ عند فتحه'} data-testid="calibration" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <p className="sd-help">{SECOND_AR.calNote}</p>
       {open && !r && <Spinner />}
       {r && (!r.overall.docs ? <p className="la-muted">{SECOND_AR.calEmpty}</p> : (<>
@@ -212,11 +235,11 @@ export function CalibrationPanel() {
         <h5>{SECOND_AR.calByProgram}</h5>
         <div className="sd-table"><table className="la-table" data-testid="calibration-programs">{head('البرنامج')}<tbody><CalRows rows={r.programs} /></tbody></table></div>
       </>))}
-    </details>
+    </Fold>
   );
 }
 
-// صف إعداد: التسمية ووصفها في جهة، والتحكم في الجهة الأخرى على السطر نفسه
+// صف إعداد: التسمية ووصفها في جهة، والتحكم في الجهة الأخرى على السطر نفسه. check: مربع اختيار من قائمة، فيسبق اسمه
 function Row({ label, hint, children, check = false }) {
   return (
     <label className={`sd-row${check ? ' sd-check' : ''}`}>
@@ -226,6 +249,9 @@ function Row({ label, hint, children, check = false }) {
     </label>
   );
 }
+
+// إطار النافذة وهي تُقرأ، يعرضه أيضًا «إعداد الوثيقة» قبل أن يعرف البرامج (DocSetup.jsx)
+export const DocFrame = ({ children }) => <div className="mid-ov"><div className="la-form mi-form dy-form sd-doc is-load" role="dialog" aria-modal="true" aria-label="وثيقة المبادرة">{children}</div></div>;
 
 export default function CapstoneSettings({ program, canWrite = true, onClose }) {
   const { toast, prompt } = useUI();
@@ -246,7 +272,7 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
   const dirty = !!d && (JSON.stringify(asSent(c)) !== JSON.stringify(asSent(d.settings)) || String(grace) !== String(d.grace_days));
   const close = useGuardedClose(dirty, () => onClose(false));
   useEscape(close);
-  if (!d || !c) return <div className="mid-ov"><div className="la-form mi-form" role="dialog" aria-modal="true" aria-label="وثيقة المبادرة"><Spinner /></div></div>;
+  if (!d || !c) return <DocFrame><Spinner /></DocFrame>;
   const save = async () => {
     setBusy(true); setErr('');
     // تعليل الدفعة الجارية يُحفظ من الجولة الأولى فلا يُسأل مرة ثانية عند إعادة الإرسال بسبب قفل المعيار
@@ -261,51 +287,39 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
   const types = c.initiative_types || [];
   const toggleType = (k) => setC({ ...c, initiative_types: types.includes(k) ? types.filter((x) => x !== k) : [...types, k] });
   const toggle = (k) => setC({ ...c, blocking: c.blocking.includes(k) ? c.blocking.filter((x) => x !== k) : [...c.blocking, k] });
-  const chips = customChips(c);
+  const custom = customList(c), val = valuesAr(c, grace), preset = presetOf(c);
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="la-form mi-form sd-dialog" role="dialog" aria-modal="true" aria-label="وثيقة المبادرة">
-        <header className="sd-head">
-          <div className="sd-title">
-            <small className="sd-eyebrow">إعداد البرنامج</small>
-            <h3>وثيقة المبادرة: «{program.name}»</h3>
-          </div>
-          {dirty && <span className="la-chip warn sd-dirty" role="status">تعديلات غير محفوظة</span>}
-        </header>
+      <div className="la-form mi-form dy-form sd-doc" role="dialog" aria-modal="true" aria-label="وثيقة المبادرة">
         <div className="sd-body">
-          <p className="la-muted sd-intro">بلا تخصيص يأخذ البرنامج الافتراض: جاهزية {d.defaults.ready_min}%، وتحسين واحد، والراعي اختياري، والفحوص الأربعة مانعة، والسحب قبل المراجعة متاح، وتحديث واحد لفصول الوثيقة بعد اعتمادها. التعديل يصل الدفعات بعد حفظ نسخة للبرنامج.</p>
-          <div className="sd-chips" role="group" aria-label="ما يختلف عن الافتراض">
-            {chips.length ? chips.map((x) => <span key={x} className="la-chip">{x}</span>) : <span className="la-chip ok">على الافتراض كاملًا</span>}
-          </div>
+          <header className="sd-head">
+            <h3>وثيقة المبادرة</h3>
+            <p>{program.name}</p>
+          </header>
           {/* قوالب جاهزة (تقرير خبراء الوثيقة، المرحلة 5): تكتب الحقول القائمة نفسها ولا تحفظ حتى «حفظ»، وما بعدها يُعدَّل كما هو */}
-          <section className="sd-sec" aria-labelledby="sd-h-presets" data-testid="capstone-presets">
-            <h4 id="sd-h-presets">قالب جاهز</h4>
-            <p className="sd-help">اختر قالبًا يضبط الإرسال والتحسين والراعي والرأي الثاني معًا، ثم عدّل ما شئت. الحالي: {CAPSTONE_PRESETS.find((p) => p.key === presetOf(c))?.title || 'مخصص'}.</p>
-            <div className="la-row" role="group" aria-label="قالب جاهز">
-              {CAPSTONE_PRESETS.map((p) => (
-                <button key={p.key} type="button" className={`btn-sm${presetOf(c) === p.key ? ' primary' : ' ghost'}`} aria-pressed={presetOf(c) === p.key} title={p.note} disabled={!canWrite || busy} onClick={() => setC(applyPreset(c, p.key))} data-testid={`preset-${p.key}`}>{p.title}</button>
-              ))}
-            </div>
+          <section className="sd-pre" role="group" aria-label="قالب جاهز" data-testid="capstone-presets">
+            {CAPSTONE_PRESETS.map((p) => (
+              <button key={p.key} type="button" aria-pressed={preset === p.key} disabled={!canWrite || busy} onClick={() => setC(applyPreset(c, p.key))} data-testid={`preset-${p.key}`}><b>{p.title}</b><span>{p.note}</span></button>
+            ))}
           </section>
+          <p className="sd-help" data-testid="capstone-custom">{custom.length ? `${preset ? '' : 'إعداد مخصص. '}يختلف عن الافتراض في: ${custom.join('، ')}` : 'على الافتراض كاملًا'}. يصل التعديل الدفعات بعد حفظ نسخة للبرنامج.</p>
           <fieldset className="sd-fields" disabled={!canWrite || busy}>
-            <section className="sd-sec" aria-labelledby="sd-h-send">
-              <h4 id="sd-h-send">الإرسال والتحسين</h4>
+            <Fold id="sd-h-send" title="الإرسال والتحسين" value={val.send}>
               <p className="sd-help">متى يُرسل المشارك وثيقته، وكم مرة يحسّنها بعد ملاحظات المراجع.</p>
               <Row label="أقل جاهزية للإرسال (٪)" hint="من 50 إلى 100"><input className="sd-num" type="number" min="50" max="100" value={c.ready_min} onChange={(e) => setC({ ...c, ready_min: e.target.value })} /></Row>
               <Row label="جولات التحسين بعد ملاحظات المراجع" hint="من 0 إلى 5"><input className="sd-num" type="number" min="0" max="5" value={c.max_revisions} onChange={(e) => setC({ ...c, max_revisions: e.target.value })} /></Row>
-              <Row check label="طلب تعديل فصول محددة بموعد" hint="قرار ثالث للمراجع بعد القبول والإعادة: يفتح للمشارك ما طُلب تعديله وحده، ويُحسب من جولات التحسين نفسها"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.change_requests} onChange={(e) => setC({ ...c, change_requests: e.target.checked })} data-testid="change-requests" /></Row>
-              <Row check label={AI_AR.setting} hint={d.ai_gate?.ok || c.ai_suggest ? AI_AR.settingHint : `${AI_AR.settingHint}. ${d.ai_gate?.message || AI_AR.gateBlocked}`}><input type="checkbox" className="sd-switch" role="switch" checked={!!c.ai_suggest} disabled={!c.ai_suggest && !d.ai_gate?.ok} onChange={(e) => setC({ ...c, ai_suggest: e.target.checked })} data-testid="ai-suggest" /></Row>
-              <Row check label={SECOND_AR.setting} hint={SECOND_AR.settingHint}><input type="checkbox" className="sd-switch" role="switch" checked={!!c.second_opinion} onChange={(e) => setC({ ...c, second_opinion: e.target.checked })} data-testid="second-opinion" /></Row>
-              <Row check label="يشترط راعيًا للمبادرة قبل الإرسال" hint="بريد الراعي في البطاقة"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_required} onChange={(e) => setC({ ...c, sponsor_required: e.target.checked })} /></Row>
-              <Row check label="تأييد الراعي بعد القبول" hint="مطفأ افتراضيًا: الاعتماد للمراجع وحده"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_endorsement} onChange={(e) => setC({ ...c, sponsor_endorsement: e.target.checked })} /></Row>
-              <Row check label={SELF_AR.setting} hint={SELF_AR.settingHint}><input type="checkbox" className="sd-switch" role="switch" checked={!!c.self_assessment} onChange={(e) => setC({ ...c, self_assessment: e.target.checked })} data-testid="self-assessment" /></Row>
+              <Row label="طلب تعديل فصول محددة بموعد" hint="قرار ثالث للمراجع بعد القبول والإعادة: يفتح للمشارك ما طُلب تعديله وحده، ويُحسب من جولات التحسين نفسها"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.change_requests} onChange={(e) => setC({ ...c, change_requests: e.target.checked })} data-testid="change-requests" /></Row>
+              <Row label={AI_AR.setting} hint={d.ai_gate?.ok || c.ai_suggest ? AI_AR.settingHint : `${AI_AR.settingHint}. ${d.ai_gate?.message || AI_AR.gateBlocked}`}><input type="checkbox" className="sd-switch" role="switch" checked={!!c.ai_suggest} disabled={!c.ai_suggest && !d.ai_gate?.ok} onChange={(e) => setC({ ...c, ai_suggest: e.target.checked })} data-testid="ai-suggest" /></Row>
+              <Row label={SECOND_AR.setting} hint={SECOND_AR.settingHint}><input type="checkbox" className="sd-switch" role="switch" checked={!!c.second_opinion} onChange={(e) => setC({ ...c, second_opinion: e.target.checked })} data-testid="second-opinion" /></Row>
+              <Row label="يشترط راعيًا للمبادرة قبل الإرسال" hint="بريد الراعي في البطاقة"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_required} onChange={(e) => setC({ ...c, sponsor_required: e.target.checked })} /></Row>
+              <Row label="تأييد الراعي بعد القبول" hint="مطفأ افتراضيًا: الاعتماد للمراجع وحده"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_endorsement} onChange={(e) => setC({ ...c, sponsor_endorsement: e.target.checked })} /></Row>
+              <Row label={SELF_AR.setting} hint={SELF_AR.settingHint}><input type="checkbox" className="sd-switch" role="switch" checked={!!c.self_assessment} onChange={(e) => setC({ ...c, self_assessment: e.target.checked })} data-testid="self-assessment" /></Row>
               <Row label={REVIEW_DAYS_AR.setting} hint={REVIEW_DAYS_AR.settingHint}><input className="sd-num" type="number" min="0" max={REVIEW_DAYS_MAX} value={c.review_days_announced ?? 0} onChange={(e) => setC({ ...c, review_days_announced: e.target.value })} data-testid="review-days-announced" /></Row>
-              <Row check label="إظهار التقييم الختامي قبل تقديم الوثيقة" hint="لهذا البرنامج: للإدارة والمراجع، ويُعلَّم «جزئي» ما لم تُقدَّم الوثيقة. لا يغير ما يراه المشارك"><input type="checkbox" className="sd-switch" role="switch" checked={c.show_final_before_submit !== false} onChange={(e) => setC({ ...c, show_final_before_submit: e.target.checked })} data-testid="show-final-before-submit" /></Row>
-            </section>
-            <section className="sd-sec" aria-labelledby="sd-h-edit">
-              <h4 id="sd-h-edit">التعديل بعد الإرسال والاعتماد</h4>
+              <Row label="إظهار التقييم الختامي قبل تقديم الوثيقة" hint="لهذا البرنامج: للإدارة والمراجع، ويُعلَّم «جزئي» ما لم تُقدَّم الوثيقة. لا يغير ما يراه المشارك"><input type="checkbox" className="sd-switch" role="switch" checked={c.show_final_before_submit !== false} onChange={(e) => setC({ ...c, show_final_before_submit: e.target.checked })} data-testid="show-final-before-submit" /></Row>
+            </Fold>
+            <Fold id="sd-h-edit" title="التعديل بعد الإرسال والاعتماد" value={val.edit}>
               <p className="sd-help">ما يبقى مفتوحًا للمشارك بعد أن يرسل وثيقته أو تُعتمد.</p>
-              <Row check label="يسحب المشارك تقديمه للتعديل" hint="ما لم تبدأ مراجعته"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.withdraw_before_review} onChange={(e) => setC({ ...c, withdraw_before_review: e.target.checked })} /></Row>
+              <Row label="يسحب المشارك تقديمه للتعديل" hint="ما لم تبدأ مراجعته"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.withdraw_before_review} onChange={(e) => setC({ ...c, withdraw_before_review: e.target.checked })} /></Row>
               <Row label="تقرير الأثر وقصة التحول بعد التنفيذ" hint="لا يُطلبان عند الإرسال، ويُفتحان في آخر أسبوعين من البرنامج، أو بعد اعتماد الوثيقة إن لم تُعرف نهايته">
                 <select className="sd-sel" value={c.closing_for === 'all' ? 'all' : 'beginner'} onChange={(e) => setC({ ...c, closing_for: e.target.value })} data-testid="closing-for">
                   {Object.entries(CLOSING_FOR_AR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -314,13 +328,12 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
                 <select className="sd-sel" value={c.post_approval_edits} onChange={(e) => setC({ ...c, post_approval_edits: e.target.value })}>
                   {Object.entries(EDITS_AR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                 </select></Row>
-              {c.post_approval_edits === 'off' && <p className="la-chip warn sd-warn" role="note" data-testid="closing-blocked">{c.closing_for === 'all' ? 'لن يستطيع أي مشارك' : 'لن يستطيع مشارك المستوى التأسيسي'} كتابة تقرير الأثر وقصة التحول: يُفتحان بعد الاعتماد، وهذا الاختيار يغلقهما. اختر «{EDITS_AR.closing_only}» لتبقى الوثيقة كما هي ويُكتبا.</p>}
+              {c.post_approval_edits === 'off' && <p className="sd-warn" role="note" data-testid="closing-blocked">{c.closing_for === 'all' ? 'لن يستطيع أي مشارك' : 'لن يستطيع مشارك المستوى التأسيسي'} كتابة تقرير الأثر وقصة التحول: يُفتحان بعد الاعتماد، وهذا الاختيار يغلقهما. اختر «{EDITS_AR.closing_only}» لتبقى الوثيقة كما هي ويُكتبا.</p>}
               {c.post_approval_edits === 'revision_request' && <Row label="تحديثات فصول الوثيقة المقبولة بعد الاعتماد" hint="من 0 إلى 5"><input className="sd-num" type="number" min="0" max="5" value={c.max_post_approval_revisions} onChange={(e) => setC({ ...c, max_post_approval_revisions: e.target.value })} /></Row>}
               <Row label="مهلة إعادة الإرسال بعد انتهاء الدفعة (أيام)" hint="من إعداد التقييم النهائي، من 0 إلى 180"><input className="sd-num" type="number" min="0" max="180" value={grace} onChange={(e) => setGrace(e.target.value)} /></Row>
-            </section>
+            </Fold>
             {/* المرحلة هـ: درجة الوثيقة المستقلة وعتبتها، والمعيار بيانات معلن للمشارك من اليوم الأول */}
-            <section className="sd-sec" aria-labelledby="sd-h-score">
-              <h4 id="sd-h-score">الدرجة والمعيار</h4>
+            <Fold id="sd-h-score" title="الدرجة والمعيار" value={val.score}>
               <p className="sd-help">درجة الوثيقة من 100 بالمعيار. في الصيغة المركّبة يجتاز المشارك بإتمام أيام التدريب ودرجة وثيقة تبلغ العتبة، وتخرج الوثيقة من أوزان المنصة.</p>
               <Row label="عتبة اجتياز الوثيقة" hint="من 0 إلى 100"><input className="sd-num" type="number" min="0" max="100" value={c.doc_threshold} onChange={(e) => setC({ ...c, doc_threshold: e.target.value })} data-testid="doc-threshold" /></Row>
               <Row label="مهلة إعادة التقديم الواحدة (أيام)" hint="من التقييم، من 1 إلى 60"><input className="sd-num" type="number" min="1" max="60" value={c.resubmit_days} onChange={(e) => setC({ ...c, resubmit_days: e.target.value })} /></Row>
@@ -331,53 +344,46 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
                   <thead><tr><th scope="col">المكوّن</th><th scope="col">الآن</th><th scope="col">بلا الوثيقة</th></tr></thead>
                   <tbody>{d.weights_preview.map((w) => <tr key={w.key}><th scope="row">{WEIGHT_AR[w.key] || w.key}</th><td>{w.before}%</td><td>{w.after}%{w.diff ? <small className="la-muted"> ({w.diff > 0 ? '+' : ''}{w.diff})</small> : null}</td></tr>)}</tbody></table></div>
               )}
-            </section>
-            {/* المتقدم مطوي (المرحلة 5): أنواع المبادرة ومهل الانتظار والفحوص المانعة، ويُفتح وحده إن خُصّص فيه شيء */}
-            <details className="sd-adv" data-testid="capstone-advanced" open={advancedCustom(c) || undefined}>
-              <summary><b>إعدادات متقدمة</b> <small className="la-muted">أنواع المبادرة، ومهل الانتظار، والفحوص المانعة</small></summary>
+            </Fold>
             {/* نوع المبادرة (م6): يغيّر الأمثلة وحدها للتأسيسي، لا المطلوب ولا الفحوص ولا الدرجة */}
-            <section className="sd-sec" aria-labelledby="sd-h-types">
-              <h4 id="sd-h-types">أنواع المبادرة المتاحة</h4>
+            <Fold id="sd-h-types" title="أنواع المبادرة المتاحة" value={val.types}>
               <p className="sd-help">يختار المشارك التأسيسي نوع مبادرته فتقترب الأمثلة منها، ولا يتغير المطلوب ولا الفحوص ولا الدرجة. «{INITIATIVE_TYPE_OTHER}» متاح دائمًا ويرى صاحبه الأمثلة العامة.</p>
               <div className="sd-grid">
                 {INITIATIVE_TYPES.map((t) => (
                   <Row key={t.key} check label={t.label}><input type="checkbox" checked={types.includes(t.key)} onChange={() => toggleType(t.key)} /></Row>
                 ))}
               </div>
-            </section>
+            </Fold>
             {/* مهل الانتظار لكل طرف (تصور صفحة المبادرات، المرحلة 4): عمود «ينتظر» يحمرّ بعدها، ومهلة الراعي يقرؤها تذكيره أيضًا */}
-            <section className="sd-sec" aria-labelledby="sd-h-sla" data-testid="sla-section">
-              <h4 id="sd-h-sla">مهل الانتظار لكل طرف</h4>
+            <Fold id="sd-h-sla" title="مهل الانتظار لكل طرف" value={val.sla} data-testid="sla-section">
               <p className="sd-help">بعدها تظهر المبادرة في قائمة الإدارة «تجاوز المهلة». مهلة الراعي هي أيضًا ما قبل انتهاء دعوته حين يُذكَّر.</p>
               <Row label="المراجع بعد التقديم (أيام)" hint="من 1 إلى 60"><input className="sd-num" type="number" min="1" max="60" value={c.sla_reviewer_days} onChange={(e) => setC({ ...c, sla_reviewer_days: e.target.value })} data-testid="sla-reviewer" /></Row>
               <Row label="المشارك بعد الإعادة (أيام)" hint="من 1 إلى 60"><input className="sd-num" type="number" min="1" max="60" value={c.sla_participant_days} onChange={(e) => setC({ ...c, sla_participant_days: e.target.value })} data-testid="sla-participant" /></Row>
               <Row label="الراعي بعد دعوته (أيام)" hint="من 1 إلى 60"><input className="sd-num" type="number" min="1" max="60" value={c.sla_sponsor_days} onChange={(e) => setC({ ...c, sla_sponsor_days: e.target.value })} data-testid="sla-sponsor" /></Row>
-            </section>
-            <section className="sd-sec" aria-labelledby="sd-h-block">
-              <h4 id="sd-h-block">الفحوص المانعة</h4>
+            </Fold>
+            <Fold id="sd-h-block" title="الفحوص المانعة" value={val.block}>
               <p className="sd-help">المانع لا يُرسل معه. يبقى تنبيهًا لمن مستواه تأسيسي في إطار فصله.</p>
               {Object.entries(d.blockable).map(([k, l]) => (
                 <Row key={k} check label={l}><input type="checkbox" checked={c.blocking.includes(k)} onChange={() => toggle(k)} /></Row>
               ))}
-            </section>
-            </details>
+            </Fold>
           </fieldset>
           <AiEvalPanel />
           <CalibrationPanel />
-          <section className="sd-sec" aria-labelledby="sd-h-time">
-            <h4 id="sd-h-time">الوقت المحسوب للتقديم الأول</h4>
+          <Fold id="sd-h-time" title="الوقت المحسوب للتقديم الأول" value={timeAr(d.preview)}>
             <div className="sd-table">
               <table className="la-table"><thead><tr><th scope="col">المستوى</th>{Object.values(SCOPE_AR).map((x) => <th key={x} scope="col">{x}</th>)}<th scope="col">المستهدف</th></tr></thead>
                 <tbody>{d.preview.map((p) => (
-                  <tr key={p.level}><th scope="row">{levelAr(p.level)}</th>{Object.keys(SCOPE_AR).map((s) => <td key={s}>{p.minutes[s]} د</td>)}
-                    <td>{p.target} د{p.over && <small className="la-err"> يتجاوز بأكثر من 20%</small>}</td></tr>
+                  <tr key={p.level}><th scope="row">{levelAr(p.level)}</th>{Object.keys(SCOPE_AR).map((s) => <td key={s}>{p.minutes[s]} د</td>)}
+                    <td>{p.target} د{p.over && <small className="la-err"> يتجاوز بأكثر من 20%</small>}</td></tr>
                 ))}</tbody></table>
             </div>
-          </section>
+          </Fold>
         </div>
         <footer className="sd-foot">
-          {canWrite && <button className="btn-sm primary" disabled={busy || !dirty} onClick={save}>{busy ? 'لحظة…' : 'حفظ'}</button>}
-          <button className="btn-sm ghost" onClick={close}>إغلاق</button>
+          {canWrite && <button type="button" className="btn-sm primary" disabled={busy || !dirty} onClick={save}>{busy ? 'لحظة…' : 'حفظ'}</button>}
+          <button type="button" className="btn-sm ghost" onClick={close}>إغلاق</button>
+          {dirty && <span className="sd-dirty" role="status">تعديلات غير محفوظة</span>}
           <ActionError message={err} />
         </footer>
       </div>

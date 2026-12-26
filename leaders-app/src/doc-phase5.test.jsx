@@ -247,12 +247,12 @@ describe('قوالب الإعداد الجاهزة', () => {
     expect(presetOf({ ...c, second_opinion: false })).toBeNull();
     expect(capstoneSettingsDiff(applyPreset({}, 'org'))).toEqual({ sponsor_required: true, sponsor_endorsement: true, change_requests: true });
   });
-  it('الشاشة: القوالب في أولها، والمتقدم مطوي ويُفتح إن خُصّص فيه شيء، والإعدادان الجديدان فيها', () => {
+  it('الشاشة: القوالب في أولها، وكل قسم مطوي وقيمته في سطره فلا يخفى ما خُصّص، والإعدادان الجديدان فيها', () => {
     const ui = read('admin-app/src/screens/CapstoneSettings.jsx');
     expect(ui).toMatch(/data-testid="capstone-presets"/);
     expect(ui).toMatch(/onClick=\{\(\) => setC\(applyPreset\(c, p\.key\)\)\}/);
-    expect(ui).toMatch(/<details className="sd-adv" data-testid="capstone-advanced" open=\{advancedCustom\(c\) \|\| undefined\}>/);
-    expect(ui.indexOf('data-testid="capstone-advanced"')).toBeLessThan(ui.indexOf('id="sd-h-sla"'));
+    expect(ui.indexOf('data-testid="capstone-presets"')).toBeLessThan(ui.indexOf('<fieldset className="sd-fields"'));
+    for (const [id, v] of [['send', 'val.send'], ['edit', 'val.edit'], ['score', 'val.score'], ['types', 'val.types'], ['sla', 'val.sla'], ['block', 'val.block'], ['time', 'timeAr(d.preview)']]) expect(ui, id).toMatch(new RegExp(`<Fold id="sd-h-${id}" title="[^"]+" value=\\{${v.replace(/[().]/g, '\\$&')}\\}`));
     expect(ui).toMatch(/data-testid="self-assessment"/);
     expect(ui).toMatch(/data-testid="review-days-announced"/);
   });

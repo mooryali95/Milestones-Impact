@@ -59,7 +59,7 @@ describe('الترويسة والتبويبات', () => {
   it('ترويسة الشاشة الموحدة بدل البطل، وسطر الحالة يعد ما ينتظر، والأرقام بالبطاقة الموحدة', async () => {
     await mount(<Handbook catalog={catalog()} reload={() => {}} canWrite />);
     expect(host.querySelector('.tx-hero')).toBeNull();
-    expect(host.querySelector('.screen-head h2').textContent).toBe('كتاب القائد');
+    expect(host.querySelector('.screen-head h2').textContent).toBe('تحرير الكتاب والاختبارات');
     expect(host.querySelector('.screen-head-status .st-chip.warn').textContent).toBe('3 بانتظار القراءة أو الاعتماد');
     expect(host.querySelectorAll('.hb-stats .stat-card')).toHaveLength(4);
   });

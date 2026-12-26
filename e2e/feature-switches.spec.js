@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { DEFAULTS, SETTINGS } from '../supabase/functions/leaders-api/settings.js';
 import { RATER_PAUSED_AR } from '../supabase/functions/leaders-api/features.js';
-import { openLaNav } from './support/la-nav.js';
+import { goSection, openLaNav } from './support/la-nav.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -141,14 +141,14 @@ for (const [label, size] of SIZES) {
       await expect(panel.getByText(/^مخفي(ة)? عن المستخدمين$/)).toHaveCount(3);
       // مفتاح 360 لا يُعرض مرة ثانية في مجموعة 360 (المجموعات مخفية حتى تُختار، فيُسأل عنها في الصفحة كلها)
       await expect(page.locator('form[data-group="feedback360"] input[type="checkbox"]')).toHaveCount(0);
-      const tabs = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
-      // قائمة الهاتف طبقة فوق الصفحة: تُطوى قبل العودة إلى ما تحتها
-      const shutNav = async () => { if (await page.locator('.la-nav-toggle[aria-expanded="true"]:visible').count()) await page.keyboard.press('Escape'); };
-      // الأقسام المخفية في مجموعة «تجريبي» أخيرة مطوية افتراضيًا (المرحلة 7)، فتُفتح أولًا
+      const all = page.getByRole('dialog', { name: 'كل الأقسام' });
+      // اللوحة فوق الصفحة: تُغلق قبل العودة إلى ما تحتها
+      const shutNav = async () => { await page.keyboard.press('Escape'); await expect(all).toHaveCount(0); };
+      // الأقسام المخفية في مجموعة «تجريبي» أخيرة (المرحلة 7)
       await openLaNav(page);
-      await expect(tabs.getByRole('group').last()).toHaveAttribute('aria-label', 'تجريبي');
-      for (const t of ['القاعة الحية', 'بنك كاتون', 'تقييم 360']) await expect(tabs.getByRole('button', { name: new RegExp(t) })).toContainText('مخفي عن المستخدمين');
-      await expect(tabs.getByRole('button', { name: /المشاركون/ })).not.toContainText('مخفي');
+      await expect(all.getByRole('region').last()).toHaveAttribute('aria-label', 'تجريبي');
+      for (const t of ['القاعة الحية', 'بنك كاتون', 'تقييم 360']) await expect(all.getByRole('region', { name: 'تجريبي' }).getByRole('button', { name: new RegExp(t) })).toContainText('مخفي عن المستخدمين');
+      await expect(all.getByRole('button', { name: /بنك المحتوى/ })).not.toContainText('مخفي');
       await shutNav();
 
       // المفتاح يتبع المخزن: يتغير بعد الحفظ لا قبله
@@ -156,24 +156,23 @@ for (const [label, size] of SIZES) {
       await expect(sw.nth(0)).toBeChecked();
       await expect(page.getByText('القاعة الحية: ظاهرة للمستخدمين')).toBeVisible();
       expect(calls.find((c) => c.action === 'admin.settings-save')).toMatchObject({ group: 'features', values: { hall: true } });
-      await openLaNav(page);   // خرج القسم من «تجريبي» إلى مجموعته، وقد تكون مطوية
-      await expect(tabs.getByRole('button', { name: /القاعة الحية/ })).not.toContainText('مخفي عن المستخدمين');
+      await openLaNav(page);   // خرج القسم من «تجريبي» إلى مجموعته
+      await expect(all.getByRole('button', { name: /القاعة الحية/ })).not.toContainText('مخفي عن المستخدمين');
       await shutNav();
       await sw.nth(2).click();
       await expect(sw.nth(2)).toBeChecked();
       await expect.poll(() => calls.filter((c) => c.action === 'admin.settings-save').at(-1)).toMatchObject({ group: 'feedback360', values: { enabled: true } });
-      await openLaNav(page);   // خرج القسم من «تجريبي» إلى مجموعته، وقد تكون مطوية
-      await expect(tabs.getByRole('button', { name: /تقييم 360/ })).not.toContainText('مخفي عن المستخدمين');
+      await openLaNav(page);   // خرج القسم من «تجريبي» إلى مجموعته
+      await expect(all.getByRole('button', { name: /تقييم 360/ })).not.toContainText('مخفي عن المستخدمين');
 
       // شاشة «كاتون» المخفية: شريط في أعلاها يقود إلى المفاتيح
-      await tabs.getByRole('button', { name: /بنك كاتون/ }).click();
+      await all.getByRole('button', { name: /بنك كاتون/ }).click();
       const banner = page.getByTestId('feature-hidden-banner');
       await expect(banner).toContainText('مخفي عن المستخدمين');
       await banner.getByRole('button', { name: 'أظهره من «الميزات قيد البناء»' }).click();
       await expect(page.getByRole('region', { name: 'الميزات قيد البناء' })).toBeVisible();
       // القاعة الظاهرة الآن: بلا شريط
-      await openLaNav(page);
-      await tabs.getByRole('button', { name: /القاعة الحية/ }).click();
+      await goSection(page, 'القاعة الحية');
       await expect(page.getByTestId('feature-hidden-banner')).toHaveCount(0);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow).toBeLessThanOrEqual(1);
