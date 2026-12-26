@@ -314,6 +314,7 @@
       --ui-text-graphite: var(--adm-dk-fg);
       --ui-text-brand-slate: var(--adm-dk-fg);
       --ui-edge-graphite: var(--adm-dk-band-hi);
+      --ui-bar: var(--adm-dk-hint);
       --rgb-surface: var(--rgb-brand-graphite);
       --c-new: var(--adm-dk-info);
       --c-read: var(--adm-dk-ok);

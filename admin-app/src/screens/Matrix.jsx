@@ -241,7 +241,7 @@ function RegDetail({ r, procs, canWrite, onBack, reload }) {
           <div className="table-wrap"><table className="data-table mx-sch">
             <thead><tr><th>#</th><th>العملية</th><th>المسار</th><th>الموعد</th><th>مؤكد</th></tr></thead>
             <tbody>{procs.map((p, j) => (
-              <tr key={p.key}><td>{j + 1}</td><td><b>{p.nameAr}</b></td><td style={{ color: p.trackColor }}>{p.trackNameAr}</td>
+              <tr key={p.key}><td>{j + 1}</td><td><b>{p.nameAr}</b></td><td className="mx-tk" style={{ '--mx-tk': p.trackColor }}>{p.trackNameAr}</td>
                 <td>{canWrite
                   ? <input type="date" className="mx-date" aria-label={`موعد ${p.nameAr}`} value={(dates[p.key] || '').slice(0, 10)}
                       onChange={(e) => { const v = e.target.value; setDates((d) => { const n = { ...d }; if (v) n[p.key] = v; else { delete n[p.key]; } return n; }); if (!v) setConf((c) => { const n = { ...c }; delete n[p.key]; return n; }); }} />

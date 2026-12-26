@@ -101,7 +101,7 @@ export const MAP = {
   'petrol-edge': { body: P('band-hi') }, 'petrol-mid-edge': { body: P('band-hi') }, 'petrol-s-edge': { body: P('band-hi') }, 'petrol-soft-edge': { body: P('band-hi') },
   'ink-fill': { body: P('band') }, 'ink-soft-fill': { body: P('band') }, 'ui-fill-ink': { body: P('band') }, 'ui-fill-ink-deep': { body: P('band') },
   'ink-edge': { body: P('line-strong') }, 'ink-soft-edge': { body: P('line-strong') }, 'ink-mid-edge': { body: P('line-strong') },
-  'ink-faint-text': { body: P('hint') }, 'ui-text-graphite': { body: P('fg') }, 'ui-text-brand-slate': { body: P('fg') }, 'ui-edge-graphite': { body: P('band-hi') },
+  'ink-faint-text': { body: P('hint') }, 'ui-text-graphite': { body: P('fg') }, 'ui-text-brand-slate': { body: P('fg') }, 'ui-edge-graphite': { body: P('band-hi') }, 'ui-bar': { body: P('hint') },
   'rgb-surface': { body: 'var(--rgb-brand-graphite)' },
 };
 // مكوّنات مشتركة بألوان ثابتة في مصدرها (لوحة المختبر وأرضيات ورقة الحضور): تأخذ أسطح اللوحة الداكنة نفسها.

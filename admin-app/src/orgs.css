@@ -6,7 +6,7 @@
 .og-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 var(--s3); font-size: var(--fs-md); }
 .og-steps li > div { display: grid; justify-items: center; align-content: start; color: var(--brand-muted); }
 .og-steps i { display: flex; align-items: flex-end; width: 100%; height: var(--o-h); border-bottom: 1px solid var(--s-rule); }
-.og-steps s { display: block; width: 100%; background: var(--brand-graphite); text-decoration: none; }
+.og-steps s { display: block; width: 100%; background: var(--ui-bar); text-decoration: none; }
 .og-steps li:last-child s { background: var(--brand-gold); }
 .og-steps b { padding-top: var(--s1); font-size: var(--f-name); font-weight: 400; color: var(--ui-text-graphite); }
 .og-steps span { text-align: center; }
@@ -24,7 +24,7 @@
 .og-seats { color: var(--brand-muted); font-size: var(--fs-md); }
 .og-seats b { font-weight: 600; color: var(--ui-text-graphite); }
 .og-bar { display: block; height: var(--o-bar); margin-bottom: var(--s2); background: color-mix(in srgb, var(--brand-graphite) 11%, transparent); }
-.og-bar i { display: block; height: 100%; background: var(--brand-graphite); }
+.og-bar i { display: block; height: 100%; background: var(--ui-bar); }
 .og-hold { padding-top: var(--p9); }
 .og-extra a { position: relative; z-index: 1; color: var(--brand-gold-deep); text-decoration: none; }
 .og-extra a:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }

@@ -30,10 +30,10 @@
 .ses-held > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) var(--e-act); }
 .ses-held > li > p:last-child { color: var(--ui-text-graphite); }
 .ses-tk { display: flex; flex-wrap: wrap; gap: var(--t-gap); }
-.ses-tk i { width: var(--t-w); height: var(--t-h); box-sizing: border-box; background: var(--brand-graphite); }
+.ses-tk i { width: var(--t-w); height: var(--t-h); box-sizing: border-box; background: var(--ui-bar); }
 .ses-tk i.no { background: none; border: 1px solid var(--brand-gold); }
 .ses-bar { display: block; height: var(--p10); border: 1px solid var(--brand-gold); }
-.ses-bar i { display: block; height: 100%; background: var(--brand-graphite); }
+.ses-bar i { display: block; height: 100%; background: var(--ui-bar); }
 
 /* ── الأسطر ── */
 .ses-rows > li { grid-template-columns: var(--e-time) minmax(0, 1fr) minmax(0, var(--e-note)) var(--e-act); min-height: 66px; }
