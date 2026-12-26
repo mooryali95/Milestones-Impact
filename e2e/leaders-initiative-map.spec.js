@@ -305,7 +305,7 @@ test('شريط العودة إلى الوثيقة على الهاتف: اسم ف
   expect(text.width).toBeGreaterThan(240);
   expect(back.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
   expect(hide.x + hide.width).toBeLessThanOrEqual(text.x + 1);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await page.evaluate(() => scrollTo(0, 0));
   await page.screenshot({ path: test.info().outputPath('seek.png') });
 });
