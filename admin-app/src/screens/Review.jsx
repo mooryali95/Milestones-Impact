@@ -42,6 +42,8 @@ export default function Review({ canWrite }) {
   // تصفية القائمة التي جاء منها (list): يعود إليها كما تركها
   const [listQuery] = useState(() => new URLSearchParams(new URLSearchParams(readQuery()).get('list') || '').toString());
   const LIST_AR = fromList ? 'القائمة الكاملة' : HOME_AR;
+  // يبقى في رابط كل بند، فلا يضيع طريق العودة بإعادة التحميل
+  const back = fromList ? `&from=waiting${listQuery ? `&list=${encodeURIComponent(listQuery)}` : ''}` : '';
   // رابط آخر وصل الشاشة وهي مفتوحة (البحث، زر الرجوع): يفتح بنده
   useEffect(() => {
     const q = readReview(readQuery());
@@ -65,7 +67,7 @@ export default function Review({ canWrite }) {
   const cur = queue.find((i) => keyOf(i) === curKey && !log[curKey]) || queue.find((i) => i.id === at.item && !log[keyOf(i)]) || queue.find((i) => !log[keyOf(i)]) || null;
   const key = cur ? keyOf(cur) : null;
   held.current.open = key;
-  useEffect(() => { if (cur) writeQuery(reviewQuery(cur)); }, [key]); // eslint-disable-line
+  useEffect(() => { if (cur) writeQuery(reviewQuery(cur) + back); }, [key]); // eslint-disable-line
   const go = (i) => { setCurKey(keyOf(i)); setAt({ kind: i.kind, item: String(i.id) }); window.scrollTo({ top: 0 }); };
 
   // قُرّر هنا ثم عاد ينتظر بتسليم أحدث (أُعيد فسُلِّم والشاشة مفتوحة): بند جديد لا «تم»

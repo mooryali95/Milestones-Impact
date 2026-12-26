@@ -17,7 +17,8 @@ async function signIn(page, flag) {
     if (on) localStorage.removeItem(`mi_admin_mobile_ui:${u.email}`); else localStorage.setItem(`mi_admin_mobile_ui:${u.email}`, 'off');
   }, { u: flag ? OWNER : ADMIN_USER, on: !!flag });
   await page.reload();
-  if (flag) await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBe('on');
+  // السمة للهاتف وحده: على الحاسوب لا توضع ولو شُغّل العلم
+  if (flag) await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBe(page.viewportSize().width <= 640 ? 'on' : null);
 }
 const SHOTS = process.env.MOBILE_SHOTS_DIR;
 const org = { id: 'o1', name: 'وزارة التجربة', short_name: 'وت', color: '#2C4148', invite_code: 'wt01', seats: 10, status: 'active', domains: [], stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } };
