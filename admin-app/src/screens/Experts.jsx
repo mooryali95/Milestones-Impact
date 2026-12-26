@@ -136,7 +136,7 @@ function Service({ s, rate }) {
         <Fact v={s.participants} label="مشارك خدمه" />
         <Fact v={s.attended} label="جلسة منعقدة" note={s.no_show ? `وغاب المشارك عن ${s.no_show}` : null} />
         <Fact v={s.upcoming} label="جلسة قادمة" />
-        <Fact v={reviews} label="مراجعة" note={reviews ? `${r.models || 0} نموذج، ${r.capstones || 0} وثيقة مبادرة، ${r.requirements || 0} متطلب` : null} />
+        <Fact v={reviews} label="مراجعة" note={reviews ? [r.models && countAr(r.models, 'نموذج واحد', 'نموذجان', 'نماذج', 'نموذجًا'), r.capstones && countAr(r.capstones, 'وثيقة مبادرة', 'وثيقتا مبادرة', 'وثائق مبادرات', 'وثيقة مبادرة'), r.requirements && countAr(r.requirements, 'متطلب واحد', 'متطلبان', 'متطلبات', 'متطلبًا')].filter(Boolean).join('، ') : null} />
         {/* التكلفة للإدارة وحدها، من سعر ساعته */}
         {s.cost != null ? <Fact v={money(s.cost)} label="التكلفة المحسوبة" note={rate == null ? 'حدّد سعر الساعة' : `${money(rate)} للساعة`} />
           : <Fact v={<Missing reason={rate == null ? 'لم يُحدَّد سعر الساعة' : 'لم تُحسب التكلفة'} />} label="التكلفة المحسوبة" />}

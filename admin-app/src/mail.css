@@ -115,13 +115,13 @@
 .ml-events > li > span { overflow-wrap: anywhere; }
 
 /* ── أرسل تنبيهًا ── */
-.ml-pg :is(.bc-form, .bc-preview) { display: grid; gap: var(--s6); max-width: var(--w-form); }
+.ml-pg :is(.bc-form, .bc-preview) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); max-width: var(--w-form); }
 .ml-pg .bc-set { display: grid; gap: var(--s1); min-width: 0; margin: 0; padding: 0; border: 0; }
 .ml-pg .bc-set legend { margin: 0 0 var(--s1); padding: 0; font-size: var(--fs-title); font-weight: 600; color: var(--ui-text-graphite); }
 .bc-kinds { display: flex; flex-wrap: wrap; gap: 0 var(--s7); }
 .ml-pg .bc-radio { cursor: pointer; display: flex; align-items: center; gap: var(--s3); min-height: var(--s-tap); }
 .ml-pg .bc-radio small { display: block; }
-.bc-field { display: grid; gap: var(--s1); }
+.bc-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
 .bc-field > span { color: var(--brand-muted); }
 .ml-pg .bc-field textarea { min-height: var(--h-area); padding: var(--s2) 0; line-height: 1.8; resize: vertical; }
 .ml-pg .bc-people { display: grid; gap: var(--s3); }

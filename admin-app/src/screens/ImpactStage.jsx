@@ -29,7 +29,7 @@ export function tabOf(section, query) {
   return ['initiatives', 'voice', 'rules'].includes(want) ? want : 'measure';
 }
 
-// أسماء متقاربة القيم لا تتراكب: يُدفع كل اسم عن سابقه بقدر سطر، والخط يبقى على قيمته
+// أسماء متقاربة القيم لا تتراكب: يُدفع كل اسم عن سابقه بقدر سطر، وطرف الخط يتبع رقمه فلا يُقرأ خط على رقم غيره
 const GAP = 17;
 function spread(items) {
   const sorted = [...items].sort((a, b) => a.y - b.y);
@@ -52,7 +52,7 @@ function Slope({ cohort }) {
     <div className="im-fig">
       <div className="im-slope" aria-hidden="true">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-          {rows.map((x) => <path key={x.d} className={x === best ? 'is-best' : ''} d={`M100 ${y(x.a)}L0 ${y(x.b)}`} vectorEffect="non-scaling-stroke" />)}
+          {rows.map((x, i) => <path key={x.d} className={x === best ? 'is-best' : ''} d={`M100 ${from[i].y}L0 ${to[i].y}`} vectorEffect="non-scaling-stroke" />)}
         </svg>
         {from.map((x) => <span key={x.d} className="im-from" style={{ '--y': `${x.y}%` }}><em>{DIM[x.d]}</em><b>{x.v}</b></span>)}
         {to.map((x) => <span key={x.d} className="im-to" style={{ '--y': `${x.y}%` }}><b>{x.v}</b></span>)}

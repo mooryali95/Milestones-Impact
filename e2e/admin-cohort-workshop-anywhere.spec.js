@@ -220,6 +220,7 @@ for (const width of [1440, 390]) {
 
     // وفي «الحضور والجلسات» من القراءة نفسها
     await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
+    await page.getByRole('button', { name: 'الجلسات الجماعية' }).click();
     const row = page.locator(`#ws-${R}`).locator('tr', { hasText: 'ورشة التفاوض' });
     await expect(row).toContainText('مع د. منى القحطاني');
     await expect(row).toContainText('دفعة نوفمبر');
