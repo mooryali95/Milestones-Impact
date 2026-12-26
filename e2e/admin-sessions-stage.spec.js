@@ -113,5 +113,5 @@ test('على الهاتف تُفتح الصفحة من أولها ولو كان 
   await page.reload();
   await expect(page.getByRole('button', { name: 'كل الجلسات' })).toBeAttached();
   await expect(page.locator('.ses-held')).toBeAttached();
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 });
