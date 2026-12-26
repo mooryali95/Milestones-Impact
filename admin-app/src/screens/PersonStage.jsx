@@ -24,7 +24,7 @@ export const resultHidden = (r) => !!r?.profile?.provisional && !!r?.level_proof
 // ملاحظة المرحلة الحالية تحت اسمها: عند من هي الآن، وإلا موعد نهايتها
 const isInitiative = (s) => s.key === 'project' || !!s.items?.some((x) => x.kind === 'capstone');
 // الوثيقة المسلَّمة تنتظر الفريق: تُقال تحت مرحلة المبادرة وحدها، لا تحت مرحلة أخرى تسير الآن
-const docHere = (r) => r.now?.waiting_on?.who === 'admin' && r.capstone?.status === 'submitted';
+const docHere = (r) => r.now?.waiting_on?.who === 'admin' && r.capstone?.status === 'submitted' && !!r.journey?.some(isInitiative);
 function nowNote(r, stage) {
   const who = r.now?.waiting_on?.who;
   if (who === 'admin' && (!docHere(r) || stage.items?.some((x) => x.status === 'submitted'))) return 'عندك الآن';

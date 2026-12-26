@@ -4,6 +4,7 @@
 // #/contacts · #/visits · #/planner · #/sspdf · #/ecosystem · #/leaders/<tab>[/<id>] — المعرّف مشارك أو جهة أو مسار بحسب التبويب.
 // نستعمل الـhash لأن اللوحة تُخدم من مجلد ثابت (/next/) بلا إعادة توجيه على الخادم.
 import { useEffect, useState } from 'react';
+import { holdReplace, keptPos } from './leave-guard.js';
 
 export const CTXS = ['contacts', 'leaders', 'matrix', 'planner', 'sspdf', 'visits', 'ecosystem'];
 
@@ -29,9 +30,11 @@ export const formatRoute = ({ ctx, tab, id, query = '' }) => `#/${[ctx, tab, id]
 export function navigate(to, { replace = false } = {}) {
   const next = formatRoute(to);
   if (next === window.location.hash) return;
-  if (replace) window.history.replaceState(null, '', next);
-  else window.location.hash = next;
-  if (replace) window.dispatchEvent(new HashChangeEvent('hashchange'));
+  if (!replace) { window.location.hash = next; return; }
+  holdReplace(next, () => {
+    window.history.replaceState(keptPos(), '', next);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
 }
 
 // الفلاتر بعد «?» في العنوان: تُقرأ عند فتح الشاشة وتُكتب بلا إضافة إلى سجل المتصفح
@@ -40,7 +43,7 @@ export const pathOf = () => String(window.location.hash || '').split('?')[0] || 
 export function writeQuery(qs) {
   const base = pathOf();
   const next = qs ? `${base}?${qs}` : base;
-  if (next !== window.location.hash) window.history.replaceState(null, '', next);
+  if (next !== window.location.hash) window.history.replaceState(keptPos(), '', next);
 }
 
 export function useRoute() {

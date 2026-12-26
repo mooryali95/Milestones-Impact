@@ -144,7 +144,7 @@ test('العناوين المرتدة: من صاحبها وما جرى، و«أ�
   await box.locator('[data-bounced="41"]').getByRole('button', { name: 'أعد المحاولة' }).click();
   await expect(page.getByText('إعادة البريد إلى سارة الأحمد؟')).toBeVisible();
   expect(calls.some((c) => c.action === 'admin.mail-bounce-retry')).toBe(false);
-  await page.getByRole('button', { name: /تأكيد|نعم|متابعة/ }).first().click();
+  await page.getByRole('button', { name: 'أعد البريد', exact: true }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.mail-bounce-retry')?.id).toBe(41);
 });
 

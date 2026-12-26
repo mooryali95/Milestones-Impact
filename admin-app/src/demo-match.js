@@ -17,9 +17,9 @@ export async function demoMatch({ id, prompt, toast, open = () => window.open(''
   if (!reason) return null;
   const w = open();
   const r = await L('admin.demo-match', { participant_id: id, reason }).catch((e) => ({ success: false, message: e?.message }));
-  if (!r?.success) { w?.close?.(); toast(r?.message || 'تعذّر تجهيز الحساب'); return r; }
+  if (!r?.success) { w?.close?.(); toast(r?.message || 'تعذّر تجهيز الحساب', 'error'); return r; }
   const o = await L('admin.demo-open', r.cohort?.id ? { cohort_id: r.cohort.id } : {}).catch((e) => ({ success: false, message: e?.message }));
-  if (!o?.success) { w?.close?.(); toast(o?.message || 'جُهّز الحساب وتعذّر فتحه'); return r; }
+  if (!o?.success) { w?.close?.(); toast(o?.message || 'جُهّز الحساب وتعذّر فتحه', 'error'); return r; }
   const done = r.level ? `جُهّز الحساب التجريبي: ${r.level}` : 'جُهّز الحساب التجريبي';
   if (w) { w.location.href = o.url; toast(done); } else toast(`${done}. منع المتصفح النافذة، فافتحه من لوحة الدفعة`);
   return r;

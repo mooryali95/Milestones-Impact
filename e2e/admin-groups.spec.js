@@ -40,7 +40,7 @@ test('المجموعات: عدد بحقل ومعاينة الحجم، وتواز
   // توازن المستويات في كل مجموعة قائمة
   await expect(dlg.locator('.la-group').first()).toContainText('تأسيسي 2 · متوسط 2 · احترافي 2');
   await dlg.getByRole('button', { name: 'توزيع متنوع المستويات' }).click();
-  await page.getByRole('button', { name: /متابعة|تأكيد|نعم/ }).last().click();
+  await page.getByRole('button', { name: 'أعد التوزيع', exact: true }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-groups-auto')).toMatchObject({ count: 10, by: 'mixed' });
 });
 

@@ -55,7 +55,7 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
     if (!yes) return null;
     const over = await overrideOf(pv);
     if (over === 'cancelled') return null;
-    if (!over) return toast('لم يُحفظ: سبب المضي من 3 أحرف فأكثر');
+    if (!over) return toast('لم يُحفظ: سبب المضي من 3 أحرف فأكثر', 'error');
     setBusy(true);
     const out = await L(action, { ...body, ...over });
     setBusy(false);
@@ -85,7 +85,7 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
     } else if (pv.conflicts?.length && !(await confirm('الموعد يتعارض مع جلسة أخرى أو أيام محجوبة.', { ok: 'تابع', lines: previewLines(pv) }))) return null;
     const over = await overrideOf(pv);
     if (over === 'cancelled') return null;
-    if (!over) return toast('لم يُحفظ: سبب المضي من 3 أحرف فأكثر');
+    if (!over) return toast('لم يُحفظ: سبب المضي من 3 أحرف فأكثر', 'error');
     setBusy(true);
     const out = await L('admin.days-edit', { ...body, mail, ...over });
     setBusy(false);

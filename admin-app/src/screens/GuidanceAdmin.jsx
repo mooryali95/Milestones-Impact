@@ -6,7 +6,7 @@
 // أعداد وكلفة بلا نص محادثة، وسجل المحادثات (H3) للمالك وللمدير الأعلى بمنحه، وكل فتح يُسجَّل.
 import React, { useEffect, useState } from 'react';
 import { date, dayMonth, L } from '../leaders.js';
-import { Empty, useUI } from '../ui.jsx';
+import { Empty, LoadError, useUI } from '../ui.jsx';
 import { navigate } from '../route.js';
 import { useLeaveGuard } from '../leave-guard.js';
 import { aiLoad } from '../ai-hub-data.js';
@@ -425,7 +425,7 @@ export default function GuidanceAdmin() {
   const load = (first) => aiLoad('admin.guide-dashboard', { reuse: first === true }).then(setD);
   useEffect(() => { load(true); }, []);
   if (!d) return <AiSkeleton cards={3} />;
-  if (!d.success) return <div className="la-err">{d.message}</div>;
+  if (!d.success) return <LoadError message={d.message} onRetry={() => load()} />;
   const open = d.blockers.length === 0;
   const m30 = (d.report?.windows || []).find((w) => w.days === 30);
   const cap = Math.max(Number(d.settings.cap_usd) || 0, 0.01);

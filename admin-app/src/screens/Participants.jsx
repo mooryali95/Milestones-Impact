@@ -56,6 +56,7 @@ import { useQueueKeys } from '../QueueNav.jsx';
 import { MASTERY as LAB_MASTERY } from '../../../supabase/functions/leaders-api/lab.js';
 import { EFFORT_AR } from '../../../supabase/functions/leaders-api/answer-review.js';
 import { ONBOARDING_AR, ONBOARDING_STEPS, STUCK_STEPS as STUCK } from '../../../supabase/functions/leaders-api/onboarding.js';
+import { pipelineStage, STUCK_STAGES } from '../../../supabase/functions/leaders-api/insight.js';
 import { yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 const SCOPE = { project: 'مشروع', program: 'برنامج', portfolio: 'محفظة' };
@@ -98,7 +99,7 @@ const PRESETS = [
   { key: 'needs', label: 'ينتظرون قرارك', main: true, test: (p) => actOf(p) === 'review' },
   { key: 'approval', label: 'بانتظار الاعتماد', main: true, test: (p) => p.status === 'pending_approval' },
   // متعثر قبل الاعتماد: لم يكمل ملفه، أو لم يبدأ القياس، أو بدأه ولم يسلّمه (onboarding من الخادم، onboarding.js)
-  { key: 'stuck', label: 'لم يكمل التسجيل', main: true, test: (p) => STUCK.includes(p.onboarding?.step) },
+  { key: 'stuck', label: 'لم يكمل التسجيل', main: true, test: (p) => STUCK_STAGES.includes(pipelineStage(p)) },
   // وسم المستعجل من مؤشر الجهد المحفوظ على القياس (assessments.effort)، وطلب الإعادة القائم من القياس الملغى نفسه
   { key: 'rushed', label: 'أجابوا باستعجال', test: (p) => effortOf(p) === 'low' },
   { key: 'retake', label: 'طُلبت منهم الإعادة', test: (p) => !!p.retake },
@@ -650,7 +651,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const resetInitiative = async () => {
     const name = await prompt(`تصفير مبادرة ${p.full_name}: تُحفظ نسخة كاملة منها في الأرشيف، ثم تُفرَّغ البطاقة وفصول الوثيقة وروابط المشاركة، ويبدأها من جديد. نقاطه وبقية رحلته لا تتغير.\nاكتب اسمه كما هو للتأكيد:`);
     if (name === null) return;
-    if (String(name).trim() !== String(p.full_name || '').trim()) return toast('الاسم لا يطابق، فلم يُصفَّر شيء');
+    if (String(name).trim() !== String(p.full_name || '').trim()) return toast('الاسم لا يطابق، فلم يُصفَّر شيء', 'error');
     act('admin.capstone-reset', { participant_id: p.id, confirm_name: name }, 'صُفّرت المبادرة وحُفظ أرشيفها');
   };
   // مراجعة بند: الإرجاع بملاحظة للمشارك، والتجاوز اليدوي لبند يحسمه دليله بسبب يأتي مكتوبًا (PersonJourney.jsx)

@@ -260,7 +260,7 @@ for (const width of [390, 1440]) {
       await expect(dialog).toContainText('«مدير الدفعة في الجهة»');
       await expect(dialog).toContainText('حسابات الدفعات الأخرى والحساب العام لا تُمس.');
       expect(be.s.calls.some((c) => c.action === 'admin.demo-reset')).toBe(false);
-      await dialog.getByRole('button', { name: /تأكيد|نعم|أعِد|متابعة|موافق/ }).first().click();
+      await dialog.getByRole('button', { name: 'أعده إلى البداية' }).click();
       await expect.poll(() => be.s.calls.find((c) => c.action === 'admin.demo-reset')?.cohort_id).toBe(C1);
       await expect(status).toHaveText('لم يُنشأ بعد: يُنشأ عند أول فتح');
     });

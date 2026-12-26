@@ -13,7 +13,7 @@ import FilterBar, { useFilters } from '../FilterBar.jsx';
 import { applyFilters, decodeState, isFiltered, presetCounts, recallState, sortRows } from '../filters.js';
 import { attentionCount, RequestsBoard, requestView } from './ExpertMatch.jsx';
 import { readQuery, writeQuery } from '../route.js';
-import { COACH_STATUS_ADMIN as COACH_AR, countAr, DIM_AR, EXPERT_ROLE_AR, EXPERT_STATUS, LEVEL_AR, participantsAr, RATE_TO_EXPERT } from '../../../supabase/functions/leaders-api/labels.js';
+import { COACH_STATUS_ADMIN as COACH_AR, countAr, DIM_AR, EXPERT_ROLE_AR, EXPERT_STATUS, LEVEL_AR, RATE_TO_EXPERT } from '../../../supabase/functions/leaders-api/labels.js';
 import { COMMITTEE_AR, committeeApplication, committeeApplicationAr, CONTENT_TRACK_AR, contentOnly, expertService } from '../../../supabase/functions/leaders-api/committees.js';
 import { MIN_RATINGS } from '../../../supabase/functions/leaders-api/logic.js';
 import { cohortStateAr } from '../methodology.js';
@@ -232,7 +232,7 @@ function Profile({ id, canWrite, onBack }) {
     if (['suspended', 'rejected'].includes(to) && !(await confirm(`${label}: ${e.full_name}؟`, { danger: true, ok: label }))) return;
     if (to === 'paused') {
       const n = servesNow(d.assignments);
-      if (!(await confirm(`إيقاف ${e.full_name} مؤقتًا؟${n ? ` يخدم ${participantsAr(n)} الآن.` : ''}`, { danger: true, ok: label, lines: ['لا يُرشَّح لطلب جديد حتى يُعاد تفعيله'] }))) return;
+      if (!(await confirm(`إيقاف ${e.full_name} مؤقتًا؟${n ? ` يخدم ${countAr(n, 'مشاركًا واحدًا', 'مشاركَين', 'مشاركين', 'مشاركًا')} الآن.` : ''}`, { danger: true, ok: label, lines: ['لا يُرشَّح لطلب جديد حتى يُعاد تفعيله'] }))) return;
     }
     const r = await L('admin.expert-set-status', { id: e.id, status: to });
     toast(r.success ? `${EXPERT_STATUS[to]}` : r.message, !r.success && 'error');

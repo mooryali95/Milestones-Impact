@@ -14,7 +14,10 @@ import {
 } from '../../../supabase/functions/leaders-api/broadcast.js';
 import { deliveryAr } from '../../../supabase/functions/leaders-api/mail-center.js';
 
-const EMPTY = { kind: 'people', id: '', channel: 'both', title: '', body: '', target: 'home' };
+// rid: مفتاح الإرسال، يبقى مع المسودة حتى يصل الرد، فإعادة الإرسال بعد انقطاع أو تحديث الصفحة لا ترسل مرتين
+const EMPTY = { kind: 'people', id: '', channel: 'both', title: '', body: '', target: 'home', rid: '', sent: '' };
+// بصمة ما أُرسل: يُعرف بها أن المكتوب تغيّر بعد المحاولة، ولا تُحفظ معها أسماء ولا معرّفات
+const mark = (f) => { let h = 5381; for (const c of JSON.stringify(payload(f))) h = (h * 33 + c.codePointAt(0)) >>> 0; return h.toString(36); };
 const SHOWN = 8;
 const CHIPS = 12;
 const POLL_MS = 4000;
@@ -124,7 +127,6 @@ export default function Broadcast({ canWrite }) {
   const [pv, setPv] = useState(null);
   const [err, setErr] = useState(null);   // { at: الحقل، أو فارغ لرد الخادم, text }
   const [busy, setBusy] = useState(false);
-  const request = useRef(crypto.randomUUID());
   useEffect(() => { clearSeed(); if (seeded.length) setText((o) => ({ ...o, kind: 'people', id: '' })); }, []); // eslint-disable-line
   useEffect(() => { keepIds(ids); }, [ids]);
   const loadLog = useCallback(() => L('admin.broadcast-log').then(setLog), []);
@@ -134,7 +136,7 @@ export default function Broadcast({ canWrite }) {
   const sending = !!log?.items?.some((x) => !x.finished_at && Date.now() - Date.parse(x.created_at) < 5 * 60_000);
   useEffect(() => { if (!sending) return undefined; const t = setTimeout(loadLog, POLL_MS); return () => clearTimeout(t); }, [sending, log, loadLog]);
   const set = ({ ids: people, ...x }) => { if (people) setIds(people); if (Object.keys(x).length) setText((o) => ({ ...o, ...x })); setPv(null); setErr(null); };
-  const reset = () => { draft.clear(); setIds([]); setPv(null); setErr(null); };
+  const reset = () => { draft.clear(); keepIds([]); setIds([]); setPv(null); setErr(null); };
 
   const look = async () => {
     const who = cleanAudience(payload(f).audience).error, title = cleanMessageDraft({ ...f, body: '.' }).error, body = cleanMessageDraft(f).error;
@@ -151,11 +153,18 @@ export default function Broadcast({ canWrite }) {
   };
   const send = async () => {
     setBusy(true);
-    const r = await L('admin.broadcast-send', { ...payload(f), expect: pv.count, request_id: request.current });
+    const rid = f.rid || crypto.randomUUID(), now = mark(f);
+    if (!f.rid) setText((o) => ({ ...o, rid, sent: now }));
+    const r = await L('admin.broadcast-send', { ...payload(f), expect: pv.count, request_id: rid });
     setBusy(false);
     if (!r.success) { setErr({ text: r.message }); if (r.code === 'changed') setPv(null); return; }
+    // المحاولة السابقة وصلت وانقطع ردها، ثم عُدّل النص: ما خرج هو الأول، والنص الجديد يبقى لمن أراد إرساله
+    if (r.repeated && f.rid && f.sent !== now) {
+      setText((o) => ({ ...o, rid: '', sent: '' })); setPv(null); loadLog();
+      setErr({ text: 'أُرسل هذا التنبيه في المحاولة السابقة بنصه الأول، وتجده في «ما أُرسل». لإرسال النص الجديد راجعه ثم أرسل.' });
+      return;
+    }
     toast(`يُرسل الآن إلى ${r.count}، ونتيجته في السجل`);
-    request.current = crypto.randomUUID();
     reset();
     loadLog();
   };

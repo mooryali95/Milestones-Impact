@@ -40,11 +40,11 @@ export function ExportDialog({ scope, meta, columns: given0, contact = true, set
       const { head, body } = tableOf(rows, cols);
       await exportWorkbook({ ...meta, subtitle: [meta.subtitle, subtitleFor(which, rows.length, sets.all.length, noun)].filter(Boolean).join(' · ') }, head, body);
     } catch {
-      return toast(EXPORT_FAILED);
+      return toast(EXPORT_FAILED, 'error');
     } finally {
       setBusy(false);
     }
-    toast(`صُدّر ${rows.length} ${noun}`);
+    toast(`صُدّر ${listCount(rows.length, noun)}`);
     onClose();
   };
   return (

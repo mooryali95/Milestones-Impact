@@ -404,7 +404,7 @@ test('الإدارة: الرأي الثاني يُسند إلى خبير آخر�
   await expect(box.getByTestId('second-decide-go')).toBeDisabled();
   await box.getByTestId('second-note').fill('أُخذ بالرأي الثاني بعد مراجعة الأدلة');
   await box.getByTestId('second-decide-go').click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'ثبّت القرار' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'عدّل الدرجات' }).click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-second-decide')).toMatchObject({ decision: 'adjust', note: 'أُخذ بالرأي الثاني بعد مراجعة الأدلة', scores: { k0: 1, k1: 3 } });
   await expect(page.getByTestId('second-decided')).toContainText('عُدّل التقييم');
 });

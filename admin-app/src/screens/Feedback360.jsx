@@ -56,6 +56,8 @@ export default function Feedback360({ canWrite, onPerson }) {
   const [view, setView] = useState(null);
   const load = useCallback(() => L('admin.f360', status ? { status } : {}).then(setD), [status]);
   useEffect(() => { load(); }, [load]);
+  // رابط آخر إلى الصفحة نفسها وهي مفتوحة (من البحث أو «ينتظرني») يحمل حاله
+  useEffect(() => { const on = () => setStatus(statusOfQuery()); window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on); }, []);
   const pickStatus = (s) => { setStatus(s); writeQuery(s ? `status=${s}` : ''); };
   if (!d) return <Spinner />;
   if (!d.success) return <LoadError message={d.message} onRetry={load} />;

@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DIM, L } from '../leaders.js';
 import Form from '../Form.jsx';
-import { Empty, Spinner, useUI } from '../ui.jsx';
+import { Empty, LoadError, Spinner, useUI } from '../ui.jsx';
 import { KATON_KEY_AR, KATON_QUESTION_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 
@@ -55,7 +55,7 @@ export default function KatonBank({ canWrite, programId }) {
   const load = useCallback(async () => setD(await L('admin.katon', programId ? { program_id: programId } : {})), [programId]);
   useEffect(() => { load(); }, [load]);
   if (!d) return <Spinner />;
-  if (!d.success) return <div className="la-err">{d.message}</div>;
+  if (!d.success) return <LoadError message={d.message} onRetry={load} />;
 
   const editTopic = (t = {}) => setForm({
     title: t.id ? `موضوع: ${t.title_ar}` : 'موضوع جديد', fields: topicFields,

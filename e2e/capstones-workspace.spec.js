@@ -35,7 +35,7 @@ async function boot(page, { width = 1440, hash = '#/leaders/capstones?view=submi
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.evaluate((h) => { location.hash = h; }, hash);
 }
-const title = (page, id) => expect(page.getByRole('heading', { name: `مبادرة ${id}`, level: 1 })).toBeVisible();
+const title = (page, id) => expect(page.getByRole('heading', { name: `مبادرة ${id}`, level: 2 })).toBeVisible();
 
 const chapters = (page) => page.getByRole('tab', { name: /^الفصول/ }).click();
 

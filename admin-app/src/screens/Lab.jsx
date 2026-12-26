@@ -168,16 +168,17 @@ function Items({ data, reload, canWrite }) {
   const [open, setOpen] = useState(null);
   const opener = useRef(null);
   // التغيير يراه المشاركون فورًا: نتيجته في صفه هو، «حُفظ» وتراجع، أو سبب التعذّر وإعادته
-  const [wait, setWait] = useState(null);
-  const [note, setNote] = useState(null);
+  // لكل صف حاله (بمعرّفه)، فلا يضيع تعديل صف لأن صفًا قبله يُحفظ
+  const [waits, setWaits] = useState({});
+  const [notes, setNotes] = useState({});
   const save = async (it, patch, undone = false) => {
-    if (wait) return;
+    if (waits[it.id]) return;
     const undo = Object.fromEntries(Object.keys(patch).map((k) => [k, it[k]]));
-    setWait({ id: it.id, patch }); setNote(null);
+    setWaits((w) => ({ ...w, [it.id]: patch })); setNotes((n) => ({ ...n, [it.id]: null }));
     const r = await L('admin.lab-item', { id: it.id, ...patch });
     if (r.success) await reload();
-    setWait(null);
-    setNote(r.success ? { id: it.id, undo: undone ? null : undo } : { id: it.id, patch, undone, error: r.message || 'تعذّر الحفظ' });
+    setWaits((w) => { const n = { ...w }; delete n[it.id]; return n; });
+    setNotes((n) => ({ ...n, [it.id]: r.success ? { undo: undone ? null : undo } : { patch, undone, error: r.message || 'تعذّر الحفظ' } }));
   };
   const show = (e, it, view) => { opener.current = e.currentTarget; setOpen({ it, view }); };
   const close = () => { setOpen(null); opener.current?.scrollIntoView?.({ block: 'nearest' }); opener.current?.focus({ preventScroll: true }); };
@@ -186,26 +187,26 @@ function Items({ data, reload, canWrite }) {
       <h3>الأدوات والمواقف ({data.items.length})</h3>
       <TableWrap><table className="la-table la-cards lab-tools">
         <thead><tr><th>الأداة</th><th>تظهر</th><th>جرّبها</th><th>متوسط أفضل نتيجة</th><th>أتقنها ({data.mastery}%)</th><th>مفعّلة</th><th /></tr></thead>
-        <tbody>{!data.items.length && <tr><td colSpan={7}><Empty compact title="لا أدوات في المختبر بعد" hint="تظهر هنا أدوات العمل ومواقف المحاكاة بعد إضافتها إلى المحتوى، مع من جرّبها ومن أتقنها." /></td></tr>}{data.items.map((x) => (wait?.id === x.id ? { ...x, ...wait.patch } : x)).map((it) => (
+        <tbody>{!data.items.length && <tr><td colSpan={7}><Empty compact title="لا أدوات في المختبر بعد" hint="تظهر هنا أدوات العمل ومواقف المحاكاة بعد إضافتها إلى المحتوى، مع من جرّبها ومن أتقنها." /></td></tr>}{data.items.map((x) => (waits[x.id] ? { ...x, ...waits[x.id] } : x)).map((x) => [x, waits[x.id], notes[x.id]]).map(([it, wait, note]) => (
           <tr key={it.id} className={it.active ? '' : 'off'}>
             <td className="lt-name"><b>{it.title_ar}</b><br /><small className="la-muted">{KIND[it.kind]} · {DIM[it.dimension]} · من مستوى {LVL[it.min_level]} · {it.minutes} دقيقة · {it.points} نقطة</small>
               {/* خطوات يكشف طول خيارها الصحيح الإجابة (labLengthCues، تقييم سفراء R1): للمراجعة قبل الدفعة القادمة */}
               {it.length_cues?.length > 0 && <><br /><span className="la-chip warn" title={it.length_cues.map((c) => `الخطوة ${c.step}: ${c.prompt}`).join('\n')}>يُعرف بطوله في {it.length_cues.length === 1 ? 'خطوة واحدة' : it.length_cues.length === 2 ? 'خطوتين' : `${it.length_cues.length} خطوات`}</span></>}</td>
             <td className="lt-aud">
-              <select value={it.audience} disabled={!canWrite} onChange={(e) => save(it, { audience: e.target.value })} aria-label={`لمن تظهر ${it.title_ar}`}>
+              <select value={it.audience} disabled={!canWrite || !!wait} onChange={(e) => save(it, { audience: e.target.value })} aria-label={`لمن تظهر ${it.title_ar}`}>
                 {Object.entries(data.audiences).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             </td>
             <td className="lt-num" data-label="جرّبها">{it.stats.people}<small className="la-muted"> ({it.stats.attempts} محاولة)</small></td>
             <td className="lt-num" data-label="متوسط أفضل نتيجة">{it.stats.avg_best == null ? '' : `${it.stats.avg_best}%`}</td>
             <td className="lt-num" data-label={`أتقنها (${data.mastery}%)`}>{it.stats.mastered}</td>
-            <td className="lt-on"><label><input type="checkbox" checked={!!it.active} disabled={!canWrite} onChange={(e) => save(it, { active: e.target.checked })} aria-label={`تفعيل ${it.title_ar}`} /> <span aria-hidden="true">مفعّلة</span></label></td>
+            <td className="lt-on"><label><input type="checkbox" checked={!!it.active} disabled={!canWrite || !!wait} onChange={(e) => save(it, { active: e.target.checked })} aria-label={`تفعيل ${it.title_ar}`} /> <span aria-hidden="true">مفعّلة</span></label></td>
             <td className="lt-acts">
               <button className="la-link" onClick={(e) => show(e, it, 'preview')} aria-label={`عاين ${it.title_ar} كمشارك`}>عاين كمشارك</button>
               {' · '}
               <button className="la-link" onClick={(e) => show(e, it, 'cards')} aria-label={`تحليل بطاقات ${it.title_ar}`}>تحليل البطاقات</button>
-              <div role="status">{wait?.id === it.id ? <small className="la-muted">جارٍ الحفظ…</small> : note?.id === it.id && !note.error ? <><small className="la-muted">حُفظ</small>{note.undo && <> <button className="la-link" onClick={() => save(it, note.undo, true)} aria-label={`تراجع عن تعديل ${it.title_ar}`}>تراجع</button></>}</> : null}</div>
-              {note?.id === it.id && <ActionError message={note.error} onRetry={() => save(it, note.patch, note.undone)} />}
+              <div role="status">{wait ? <small className="la-muted">جارٍ الحفظ…</small> : note && !note.error ? <><small className="la-muted">حُفظ</small>{note.undo && <> <button className="la-link" onClick={() => save(it, note.undo, true)} aria-label={`تراجع عن تعديل ${it.title_ar}`}>تراجع</button></>}</> : null}</div>
+              {note?.error && <ActionError message={note.error} onRetry={() => save(it, note.patch, note.undone)} />}
             </td>
           </tr>
         ))}</tbody>

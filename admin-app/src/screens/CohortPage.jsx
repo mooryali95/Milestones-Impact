@@ -288,7 +288,12 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, versio
   const [stage, setStage] = useState(() => followStage(readQuery()));
   // والعرض السريع الذي يحمله الرابط (?show=late من تنبيه المتأخرين): يُقرأ مرة عند الفتح، ونقرة أي تبويب تسقطه
   const [show, setShow] = useState(() => followShow(readQuery()));
-  useEffect(() => { setTab(cohortTab(readQuery())); setStage(followStage(readQuery())); setShow(followShow(readQuery())); }, [route, c.id]);
+  useEffect(() => {
+    const read = () => { setTab(cohortTab(readQuery())); setStage(followStage(readQuery())); setShow(followShow(readQuery())); };
+    // البحث أو رابط يفتح الدفعة نفسها على تبويب آخر: يُسأل عما لم يُحفظ كما تسأل ضغطة التبويب، والبقاء يعيد العنوان
+    if (cohortTab(readQuery()) === tab || !dirty.current) { read(); return; }
+    leave().then((ok) => { if (ok) read(); else writeQuery(tabQuery(tab, stage)); });
+  }, [route, c.id]); // eslint-disable-line
   const jm = useCohortMap(c);
   const [days, retryDays] = useCohortDays(c, tab === 'now' || tab === 'dates');
   const [nudge, setNudge] = useState(null);

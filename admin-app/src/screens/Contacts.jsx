@@ -218,14 +218,14 @@ export default function Contacts({ canWrite = true }) {
 
   // التعليم بالمقروء مؤجل: بعد READ_AFTER_MS من بقاء الطلب مفتوحًا، ومرة واحدة لكل فتح
   useEffect(() => {
-    if (!openId || !canWrite) return undefined;
+    if (!openId || !canWrite || !rows) return undefined;   // من الرابط: العدّ يبدأ حين يظهر الطلب لا قبل قراءته
     markedRef.current = null;
     const t = setTimeout(() => {
       const r = (rowsRef.current || []).find((x) => String(x.id) === String(openId));
       if (r && r.status === 'new' && markedRef.current !== r.id) { markedRef.current = r.id; setStatus(r.id, 'read', true); }
     }, READ_AFTER_MS);
     return () => clearTimeout(t);
-  }, [openId, canWrite]); // eslint-disable-line
+  }, [openId, canWrite, !rows]); // eslint-disable-line
 
   const focusRow = (id) => { setFocusId(id); requestAnimationFrame(() => {
     // خرج من التبويب (أُرشف أو رُد عليه): أول صف بعده، وإن فرغت القائمة فتبويبها

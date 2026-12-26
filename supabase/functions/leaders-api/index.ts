@@ -1082,8 +1082,8 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.payment-reconcile': Y.adminReconcile,
   'admin.payment-held': Y.adminHeld,
   'admin.experts': () => E.adminList(),
-  // ملف الخبير ومعه تكليفاته من المصادر الثلاثة (قراءة؛ التحرير من فريق الدفعة)
-  'admin.expert': async (a, b) => ({ ...(await E.adminGet(a, b)), assignments: await TM.assignmentsOf(String(b.id || '')) }),
+  // ملف الخبير ومعه تكليفاته من مصادرها وعدد من يخدمهم (قراءة؛ التحرير من فريق الدفعة)
+  'admin.expert': async (a, b) => ({ ...(await E.adminGet(a, b)), assignments: await TM.assignmentsOf(String(b.id || ''), { withCounts: true }) }),
   'admin.expert-save': E.adminSave,
   'admin.expert-invite': E.adminInvite,
   'admin.expert-set-status': E.adminSetStatus,

@@ -3,11 +3,11 @@
 // ════════════════════════════════════════════════════════════════
 // منهج كل مسار من المسارات الـ27 يتركب وحده من الوسوم، ويعرضه نشاط
 // «منهج المسار» في الرحلة. المعاينة تريك ما يراه صاحب أي مسار.
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { DIM, DIMS, L } from '../leaders.js';
 import { CONTENT_KIND, audienceLabel, contentFields, contentToForm, reorderIds } from '../methodology.js';
 import Form from '../Form.jsx';
-import { Empty, Spinner, useUI } from '../ui.jsx';
+import { Empty, LoadError, Spinner, useUI } from '../ui.jsx';
 
 function Move({ rows, id, reload, canWrite }) {
   const { toast } = useUI();
@@ -25,7 +25,8 @@ function Move({ rows, id, reload, canWrite }) {
 function Preview({ tracks }) {
   const [track, setTrack] = useState('');
   const [d, setD] = useState(null);
-  useEffect(() => { if (track) { setD(null); L('admin.curriculum', { track }).then(setD); } }, [track]);
+  const read = useCallback(() => { if (track) { setD(null); L('admin.curriculum', { track }).then(setD); } }, [track]);
+  useEffect(() => { read(); }, [read]);
   return (
     <section className="la-card">
       <label className="la-row">
@@ -36,7 +37,7 @@ function Preview({ tracks }) {
         </select>
       </label>
       {!track && <Empty compact title="معاينة بعين المشارك" hint="اختر مسارًا لترى المواد كما تظهر لصاحبه: ما يُعرض له، وما يُحجب عنه بمستواه." />}
-      {track && (!d ? <Spinner /> : !d.success ? <div className="la-err">{d.message}</div> : (
+      {track && (!d ? <Spinner /> : !d.success ? <LoadError message={d.message} onRetry={read} /> : (
         <div className="la-grid">
           <div>
             <h4>مواد البنك ({d.items.length})</h4>

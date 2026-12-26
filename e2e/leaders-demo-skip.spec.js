@@ -353,7 +353,7 @@ for (const width of [390, 1440]) {
     await expect(dialog).toContainText('«مدير الدفعة»');
     await shot(page, `reset-confirm-${width}`);
     expect(calls).not.toContain('admin.demo-reset');
-    await dialog.getByRole('button', { name: /تأكيد|نعم|أعِد|متابعة|موافق/ }).first().click();
+    await dialog.getByRole('button', { name: 'أعده إلى البداية' }).click();
     await expect.poll(() => calls.includes('admin.demo-reset')).toBe(true);
     await expect(page.getByText('أُعيد الحساب التجريبي إلى البداية')).toBeVisible();
     await shot(page, `reset-done-${width}`);

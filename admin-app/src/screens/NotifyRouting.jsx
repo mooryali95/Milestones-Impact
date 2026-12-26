@@ -93,7 +93,7 @@ export default function NotifyRouting() {
     return { ...cur, rows: { ...cur.rows, [e.key]: row } };
   });
   const save = async () => {
-    if (!(await confirm('حفظ توجيه الإشعارات؟ يصل الملاك جميعًا بريد أمني بما تغير، ويُسجَّل الحفظ في سجل التدقيق.'))) return;
+    if (!(await confirm('حفظ توجيه الإشعارات؟ يصل الملاك جميعًا بريد أمني بما تغير، ويُسجَّل الحفظ في سجل التدقيق.', { ok: 'احفظ القواعد' }))) return;
     setBusy(true); setErr('');
     const r = await L('admin.settings-save', { group: 'notifications', values: draftValue(draft) });
     setBusy(false);

@@ -105,12 +105,12 @@ function PaySettings({ d, canWrite, reload, onBack, guard }) {
     const r = await L('admin.payment-settings', { enabled, assessment_product: v.assessment_product, program_product: v.program_product,
       assessment_cents: cents.assessment, program_cents: cents.program, notify,
       ...(s.eco_discount_pct == null ? {} : { eco_discount_pct: Math.round(Number(v.eco)) }) });
-    setBusy(false);
+    if (!r.success) setBusy(false);   // والناجح يبقى مشغولًا حتى يُقرأ المحفوظ، فلا يُضغط الزر على القيم القديمة
     if (r.success && r.creem_check) setCheck(r.creem_check);
     const note = r.success && anyUnreachable(r.creem_check) ? '. تعذّر التحقق من Creem الآن' : '';
     if (!r.success && enabled === s.enabled) setErr(r.message);
     else toast(r.success ? (enabled && !s.enabled ? (r.grandfathered ? `الدفع مفعّل، وأُعفي ${r.grandfathered} مشاركًا قائمًا` : 'الدفع مفعّل') : 'حُفظت الإعدادات') + note : r.message, !r.success && 'error');
-    if (r.success) { saved.current = true; reload(); }
+    if (r.success) { saved.current = true; try { await reload(); } finally { setBusy(false); } }
   };
   // الإيقاف وحده يُرسل: ما عُدّل في الصفحة ولم يُحفظ يبقى فيها، والأسعار المحفوظة لا تتغير
   const stop = async () => {

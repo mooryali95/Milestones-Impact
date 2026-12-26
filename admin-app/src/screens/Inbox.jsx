@@ -112,7 +112,7 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
   const togglePick = (id) => setPicked((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const approveReqs = async () => {
     const list = pickedReq;
-    if (!list.length || !(await confirm(reqConfirmAr(list)))) return;
+    if (!list.length || !(await confirm(reqConfirmAr(list), { ok: 'اعتمدها' }))) return;
     const failed = [];
     try {
       for (const [n, i] of list.entries()) {

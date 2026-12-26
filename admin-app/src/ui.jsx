@@ -81,7 +81,11 @@ export function UIProvider({ children }) {
   }, []);
   // لكل سؤال مفتاحه: سؤال يتبع سؤالًا مباشرة (تأكيد ثم اسم) نافذة جديدة بقيمتها الأولى، لا الأولى بحالتها
   const seq = useRef(0);
-  const ask = useCallback((d) => new Promise((resolve) => setDialog({ ...d, resolve, id: (seq.current += 1) })), []);
+  const ask = useCallback((d) => new Promise((resolve) => {
+    const id = (seq.current += 1);
+    // سؤال حلّ محل سؤال مفتوح: الأول يُجاب بالإلغاء، فلا يبقى من ينتظره معلقًا
+    setDialog((open) => { open?.resolve(open.input ? null : false); return { ...d, resolve, id }; });
+  }), []);
   const confirm = useCallback((m, o = {}) => ask({ msg: m, ...o }), [ask]);
   const prompt = useCallback((m, value = '', o = {}) => ask({ msg: m, value, input: true, ...o }), [ask]);
 
@@ -90,7 +94,7 @@ export function UIProvider({ children }) {
   return (
     <Ctx.Provider value={{ toast, confirm, prompt }}>
       {children}
-      {dialog && <Dialog key={dialog.id} d={dialog} onDone={(v) => { dialog.resolve(v); setDialog(null); }} />}
+      {dialog && <Dialog key={dialog.id} d={dialog} onDone={(v) => { dialog.resolve(v); setDialog((open) => (open?.id === dialog.id ? null : open)); }} />}
       <div className={`toast${msg ? ' show' : ''}`} role="status" aria-live="polite">{msg}</div>
       {failed && (
         <div className="toast show fail" role="alert" data-testid="toast-error">

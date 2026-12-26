@@ -90,7 +90,7 @@ export default function Review({ canWrite }) {
     pend.current?.flush();
     const k = keyOf(i), name = i.title || i.kind_ar, [action, body] = dec.request(values), by = whoami();
     const back = (message) => {
-      if (!live.current) { toast(`لم يُحفظ قرار ${name}: ${message}`); return; }
+      if (!live.current) { toast(`لم يُحفظ قرار ${name}: ${message}`, 'error'); return; }
       mark(k, null);
       setFailed((f) => [...f.filter((x) => keyOf(x.i) !== k), { i, name, message }]);
     };

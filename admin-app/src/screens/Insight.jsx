@@ -10,14 +10,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { dateTime, L } from '../leaders.js';
 import ExportButton from '../ExportButton.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
-import { applyFilters, encodeState, sortRows } from '../filters.js';
+import { applyFilters, encodeState, rememberState, sortRows } from '../filters.js';
 import { ActionError, Empty, LoadError, NoMatch, Spinner } from '../ui.jsx';
 import { ACTOR_AR, CHANGE_AREAS, LOAD_AR, LOAD_TONE, PIPELINE, PIPELINE_AR, stageFilter, STUCK_STAGES, WAITING_STAGES } from '../../../supabase/functions/leaders-api/insight.js';
 import { ADMIN_NAV_AR, EXPERT_ROLE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { cohortStateAr } from '../methodology.js';
 import { parseRoute, readQuery, writeQuery } from '../route.js';
 import { MetricLabel, metricValue } from '../MetricInfo.jsx';
-import { PROGRAM_VIEW } from '../today.js';
 
 const VIEWS = [['org', 'بالجهة'], ['cohort', 'بالدفعة'], ['experts', 'حِمل الخبراء'], ['changes', 'ماذا تغيّر']];
 // التبويب في الرابط (‎?tab=changes‎) فيُحفظ ويُرسل. «بالجهة» بلا سؤال، ورابط الدفعة (‎?cohort=‎) يفتح «بالدفعة»
@@ -214,7 +213,8 @@ export default function Insight({ onPerson, onExpert, onTab }) {
   const mv = (k) => metricValue(t?.metrics, k) ?? '·';
   // أصحاب الرقم: كلهم، أو أهل الدفعة المختارة
   const [by, who] = focused ? ['cohort', focused.key] : ['org', 'all'];
-  const fig = (n, href, text = n) => (Number(n) > 0 ? <a href={href}>{text}</a> : text);
+  // «المسجلون» رابط بلا فلتر: ما تُرك في قائمة المشاركين يُمحى، فلا تفتح على فلتر قديم وعدد غير هذا
+  const fig = (n, href, text = n) => (Number(n) > 0 ? <a href={href} onClick={href.endsWith('?') ? () => rememberState('participants', {}) : undefined}>{text}</a> : text);
   // «بانتظار قرار إداري» مرحلتان في قائمتين: الرقم يفتح القبول، وسطره يفتح كلًّا منهما بعدده
   const waits = t ? [['approval', 'اعتماد القبول'], ['placed', 'بدء الدفعة']].filter(([k]) => t.stages?.[k] > 0) : [];
   return (
@@ -223,7 +223,7 @@ export default function Insight({ onPerson, onExpert, onTab }) {
         <div className="stat-card" data-metric="registered"><div className="stat-label"><MetricLabel k="registered" /></div><div className="stat-value">{fig(mv('registered'), listHref(by, who))}</div><div className="stat-sub">{t ? `${t.active_pct}% نشطون هذا الأسبوع` : ''}</div></div>
         <div className="stat-card"><div className="stat-label">ينتظرون أنفسهم</div><div className="stat-value s-new">{t ? fig(t.stuck, viewHref(by, who, 'stuck')) : '·'}</div><div className="stat-sub">لم يكملوا الملف أو القياس</div></div>
         <div className="stat-card" data-metric="awaiting_admin"><div className="stat-label"><MetricLabel k="awaiting_admin" /></div><div className="stat-value s-new">{fig(mv('awaiting_admin'), listHref(by, who, waits[0]?.[0] || 'approval'))}</div><div className="stat-sub">{waits.length > 1 ? waits.map(([k, l]) => <a key={k} href={listHref(by, who, k)}>{l} {t.stages[k]}</a>) : 'اعتماد القبول أو بدء الدفعة'}</div></div>
-        <div className="stat-card"><div className="stat-label">اعتُمد مسارهم</div><div className="stat-value s-replied">{t ? fig(t.approved_pct, viewHref(by, who, PROGRAM_VIEW), `${t.approved_pct}%`) : '·'}</div><div className="stat-sub">من القائمين (بلا المنسحبين)</div></div>
+        <div className="stat-card"><div className="stat-label">اعتُمد مسارهم</div><div className="stat-value s-replied">{t ? `${t.approved_pct}%` : '·'}</div><div className="stat-sub">من القائمين (بلا المنسحبين)</div></div>
       </div>}
       <section className="la-card">
         <div className="la-subtabs" role="tablist" aria-label="أقسام الرؤية الشاملة" ref={tabs} onKeyDown={keys}>

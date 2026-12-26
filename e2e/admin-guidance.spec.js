@@ -447,7 +447,7 @@ test('مراجعة المجموعة: التصفية بالنوع، وتعديل 
   await set.getByRole('button', { name: 'احفظ الحالة' }).first().click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.guide-eval-case')).toMatchObject({ case_id: 'g01', patch: { reference_ar: 'البوابة نقطة قرار إلزامية بين المراحل.' } });
   await set.getByRole('button', { name: 'اعتمد المجموعة باسمك' }).click();
-  await page.getByRole('button', { name: 'اعتمد المجموعة' }).click();
+  await page.getByRole('button', { name: 'اعتمد المجموعة', exact: true }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.guide-eval-approve')).toMatchObject({ version: '2026-11-16-draft-1', hash: 'h1' });
   await expect(set).toContainText('معتمدة: boss@x.sa');
 });

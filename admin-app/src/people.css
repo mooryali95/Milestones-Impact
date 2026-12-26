@@ -133,6 +133,7 @@
   .people-body .pt-table tbody tr[data-pid] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--p1) var(--p3); height: auto; padding: var(--p4) 0; border-bottom: 1px solid var(--brand-line); }
   .people-body .pt-table.has-pick tbody tr[data-pid] { grid-template-columns: 36px minmax(0, 1fr) auto; }
   .people-body .pt-table tbody tr[data-pid] td { display: block; width: auto; min-width: 0; padding: 0; border: 0; grid-column: 1 / -1; }
+  .people-body .pt-table .col-name b > a { display: inline-block; padding-block: 8px; margin-block: -8px; }
   .people-body .pt-table tbody tr[data-pid] :is(.col-pick, .col-name, .col-act) { grid-column: auto; grid-row: 1; }
   .people-body .pt-table .col-pick { padding-top: var(--p1); inline-size: auto; min-inline-size: 0; }
   .people-body .pt-table .col-act { justify-self: end; }

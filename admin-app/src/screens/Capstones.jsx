@@ -1047,7 +1047,7 @@ export function DocJourney({ id, canWrite, hidden = [] }) {
 // الإدارة تملك القرار في كل حال بسبب إلزامي يُنسب إليها. الدرجة لا تتغير بالقبول، والشهادة لا تُعاد تلقائيًا
 // طلب تعديل البطاقة المعتمدة (طلبات إعادة الفتح، المرحلة ب): الإدارة ترى المعلّق وتتجاوز قرار الخبير بسبب مكتوب.
 // لا يظهر شيء ما لم يكن طلب معلّق، فلا يتغير شكل الصفحة لغيره
-function CardReopenAdmin({ pid, canWrite, onSaved }) {
+export function CardReopenAdmin({ pid, canWrite, onSaved }) {
   const { toast } = useUI();
   const [d, setD] = useState(null);
   const [reason, setReason] = useState('');
@@ -1061,7 +1061,7 @@ function CardReopenAdmin({ pid, canWrite, onSaved }) {
     const r = await L('admin.card-reopen', { participant_id: pid, decision, reason, note });
     setBusy('');
     if (!r.success) return toast(r.message, 'error');
-    toast(r.message, 'error');
+    toast(r.message);
     setD(null);
     onSaved?.();
   };
@@ -1674,10 +1674,11 @@ function RowDocActions({ id, name, status }) {
     </span>
   );
 }
-// «المستشار: فلان» أو «الإدارة»: decided_by الصفة، وdecider_name اسم المستشار حين يُعرف
+// «المراجع: فلان» أو «الإدارة»: decided_by الصفة، وdecider_name اسم المستشار حين يُعرف
 export const deciderAr = (x) => {
   if (!x?.decided_by) return '';
-  const who = DECIDER_AR[x.decided_by] || DECIDER_AR.advisor;
+  // المستشار هنا هو صاحب عمود «المراجع»، فيُسمّى باسم عموده
+  const who = x.decided_by !== 'advisor' && DECIDER_AR[x.decided_by] ? DECIDER_AR[x.decided_by] : 'المراجع';
   return x.decided_by !== 'admin' && x.decider_name ? `${who}: ${x.decider_name}` : who;
 };
 // «آخر قرار»: الاسم والصفة (deciderAr) وتاريخه (المراجعة للمعادة والمقيَّمة، والاعتماد للمعتمدة)

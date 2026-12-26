@@ -190,7 +190,7 @@ test('مراجعة المتطلبات دفعة واحدة من «القائمة 
   await expect(box.getByRole('button', { name: 'اعتمد 1' })).toBeEnabled();
   await box.getByLabel(/حدد المتطلبات ذاتية الإقرار المعروضة \(2\)/).check();
   await box.getByRole('button', { name: 'اعتمد 2' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'اعتمدها' }).click();
   await expect.poll(() => reviewed.length).toBe(2);
   expect(reviewed.map((x) => [x.participant_id, x.requirement_id, x.status, x.bulk])).toEqual([['p1', 'r1', 'done', true], ['p2', 'r1', 'done', true]]);
 });
@@ -227,7 +227,7 @@ test('اعتماد المتطلبات على المحدد الظاهر وحده:
   await box.getByRole('button', { name: 'اعتمد 2' }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText('سارة الأحمد (خطة التطوير)، عمر علي (خطة التطوير)');
-  await dialog.getByRole('button', { name: 'تأكيد' }).click();
+  await dialog.getByRole('button', { name: 'اعتمدها' }).click();
   await expect.poll(() => reviewed.length).toBe(2);
   await expect(page.getByText('اعتُمد 1 من 2، ولم يُحفظ: عمر علي (خطة التطوير)')).toBeVisible();
   // الفاشل وحده يبقى محددًا لإعادة المحاولة (تصور المرحلة 2، 2.4)

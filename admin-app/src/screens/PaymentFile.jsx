@@ -32,7 +32,7 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
   }, [id]);
   useEffect(() => { setD(null); saved.current = ''; setNote(''); load(); }, [load]);
   // الرجوع وأي رابط يغيّران العنوان، فيسأل الحارس قبل أن تضيع ملاحظة لم تُحفظ
-  useLeaveGuard(() => canWrite && !!d?.success && note !== saved.current, confirm, 'في ملاحظة العملية');
+  useLeaveGuard(() => canWrite && !!d?.success && note.trim() !== saved.current.trim(), confirm, 'في ملاحظة العملية');
   const back = { label: 'المدفوعات', onClick: onBack };
   if (!d) return <Stage low busy title="العملية" back={back} say="نقرأ العملية" />;
   if (!d.success) return <><Stage low title="العملية" back={back} say="تعذّرت قراءة العملية" /><StagePage><LoadError message={d.message} onRetry={load} /></StagePage></>;
@@ -46,6 +46,14 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
     setBusy(false);
     toast(r.success ? ok : r.message, !r.success && 'error');
     if (r.success) load();
+  };
+  const saveNote = async () => {
+    setBusy(true);
+    const r = await L('admin.payment-note', { id, note });
+    setBusy(false);
+    toast(r.success ? 'حُفظت الملاحظة' : r.message, !r.success && 'error');
+    if (!r.success) return;
+    saved.current = note.trim(); setNote(saved.current); load();
   };
   const remind = async () => {
     if (!(await confirm(`إرسال بريد إلى ${who?.full_name || p.email} يذكّره بأن دفعه لم يكتمل؟`, { ok: 'أرسل البريد' }))) return;
@@ -69,11 +77,11 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
       : `إغلاق الدفعة بلا فتح «${d.item_ar}» لـ${name}؟ لا يُسترد المبلغ من هنا، والاسترداد من Creem.`;
     if (!(await confirm(ask, { ok: decision === 'accept' ? 'اقبلها وافتح' : 'أغلقها' }))) return;
     // سبب القرار المكتوب يُحفظ معه: إن تعذّر حفظه لا يُتخذ القرار بلا سببه
-    if (note !== (p.admin_note || '')) {
+    if (note.trim() !== (p.admin_note || '').trim()) {
       setBusy(true);
       const n = await L('admin.payment-note', { id, note });
       if (!n.success) { setBusy(false); toast(n.message, 'error'); return; }
-      saved.current = note;
+      saved.current = note.trim(); setNote(saved.current);
     }
     act('admin.payment-held', { decision }, decision === 'accept' ? `قُبلت الدفعة وفُتح «${d.item_ar}»` : 'أُغلقت الدفعة بلا فتح');
   };
@@ -150,7 +158,7 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
         <section className="payf-note">
           <h2>ملاحظة الإدارة</h2>
           <textarea rows={2} aria-label="ملاحظة الإدارة على العملية" value={note} disabled={!canWrite} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder={canWrite ? 'ما اتُّفق عليه، أو سبب القرار…' : 'لا ملاحظة'} />
-          {canWrite && <button type="button" className="stg-act" disabled={busy || note === (p.admin_note || '')} onClick={() => act('admin.payment-note', { note }, 'حُفظت الملاحظة')}>احفظ الملاحظة</button>}
+          {canWrite && <button type="button" className="stg-act" disabled={busy || note.trim() === (p.admin_note || '').trim()} onClick={saveNote}>احفظ الملاحظة</button>}
         </section>
 
         <section className="stg-sec">

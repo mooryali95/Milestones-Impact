@@ -199,7 +199,7 @@ test('admin-core-10: الدور المرفوض لا يبقى ظاهرًا، وا
   expect(calls.find((c) => c.action === 'update-user')).toBeUndefined();
   await role.selectOption('super_admin');
   await page.getByRole('alertdialog').getByRole('button', { name: 'امنح الدور' }).click();
-  await expect(page.getByText('❌ منح دور المدير العام يتطلب مفتاح مرور')).toBeVisible();
+  await expect(page.getByTestId('toast-error')).toContainText('منح دور المدير العام يتطلب مفتاح مرور');
   await expect(role).toHaveValue('admin');
   // التعطيل
   await page.getByRole('switch', { name: 'تفعيل مدير' }).click();

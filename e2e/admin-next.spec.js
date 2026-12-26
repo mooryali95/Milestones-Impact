@@ -130,7 +130,7 @@ test('فشل تغيير الحالة يعيدها كما كانت', async ({ pag
   const letter = page.getByRole('article', { name: /متواصل 1،/ });
   await letter.getByText('غيّر الحالة').click();
   await letter.getByRole('button', { name: 'تم الرد', exact: true }).click();
-  await expect(page.getByRole('status')).toHaveText('رفض الخادم');
+  await expect(page.getByTestId('toast-error')).toContainText('رفض الخادم');
   await expect(letter.getByRole('button', { name: 'مقروء', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('group', { name: 'الطلبات بحالتها' }).getByRole('button', { name: /بلا رد/ })).toContainText('23');
 });

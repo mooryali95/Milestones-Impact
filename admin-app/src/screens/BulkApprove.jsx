@@ -5,7 +5,7 @@
 // · «كما حُسب» (المرحلة 1): المتسق يُعتمد بمستواه المحسوب، ومن عليه إشارة يُستبقى بسببه للمراجعة من ملفه.
 // · «بمستوى محدد» (المرحلة 2، للمدير العام): مستوى يُفرض لبُعد أو أكثر، بتعليل إلزامي يُحفظ في ملف كل من خالفه.
 // · بعد «كما حُسب» عيّنة عشوائية للتحقق (المرحلة 3): ضبط جودة القاعدة نفسها، تُحفظ في السجل الجامع.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { L, LVL, isSuperAdminUser } from '../leaders.js';
 import { session } from '../api.js';
 import { ActionError, LoadError, Spinner, useEscape } from '../ui.jsx';
@@ -62,15 +62,21 @@ export default function BulkApprove({ ids, onClose, onPerson }) {
   const reasonShort = preview?.needs_reason && reason.trim().length < OVERRIDE_REASON_MIN;
   const left = done ? done.results.filter((x) => !x.ok) : [];
   // المحاولة التالية لمن لم يُعتمد وحده، ونتيجتها تُضم إلى ما قبلها
+  const [unsure, setUnsure] = useState(false);
+  const tried = useRef(false);
   const run = async () => {
+    tried.current = true;
     setBusy(true);
     const r = await L('admin.approve-bulk', left.length ? { ...body, participant_ids: left.map((x) => x.id) } : body).catch(() => null);
     setBusy(false);
-    if (!r?.success) { setFail(r?.message || 'تعذّر الاتصال بالخادم'); return; }
+    // بلا رد لا يُعرف أوقع الاعتماد أم لا: لا يُقال «لم يُعتمد أحد»، والقائمة تُقرأ من جديد عند الإغلاق
+    if (!r) { setUnsure(true); setFail('انقطع الاتصال قبل وصول الرد. أغلق النافذة لترى من اعتُمد، أو حاول مرة أخرى.'); return; }
+    setUnsure(false);
+    if (!r.success) { setFail(r.message || 'تعذّر الاتصال بالخادم'); return; }
     setFail('');
     setDone(done ? { ...r, results: [...done.results.filter((x) => x.ok), ...r.results], held: [...done.held, ...(r.held || [])], sample: [...(done.sample || []), ...(r.sample || [])] } : { ...r, held: r.held || [] });
   };
-  const open = (id) => { onClose(!!done); onPerson(id); };
+  const open = (id) => { onClose(tried.current); onPerson(id); };
   const held = done?.held || preview?.held || [];
   // المستبقون وأسبابهم قبل قائمة من سيُعتمد: يرى المدير لماذا استُبقي أحد قبل أن ينفّذ
   const heldBlock = preview?.success && held.length > 0 && (
@@ -165,8 +171,8 @@ export default function BulkApprove({ ids, onClose, onPerson }) {
         </div>
 
         <div className="la-row between ba-foot">
-          <ActionError lead={left.length ? 'لم يُعتمد من بقي' : 'لم يُعتمد أحد'} message={fail} />
-          <button className="btn-sm ghost" onClick={() => onClose(!!done)} disabled={busy}>{done ? 'إغلاق' : 'إلغاء'}</button>
+          <ActionError lead={unsure ? 'تعذّر التأكد من الاعتماد' : left.length ? 'لم يُعتمد من بقي' : 'لم يُعتمد أحد'} message={fail} />
+          <button className="btn-sm ghost" onClick={() => onClose(tried.current)} disabled={busy}>{done || unsure ? 'إغلاق' : 'إلغاء'}</button>
           {!done && preview?.success && (
             <button className="btn-sm primary" onClick={run} disabled={busy || !preview.ready.length || reasonShort} title={reasonShort ? 'اكتب التعليل أولًا' : undefined}>
               {busy ? 'يُعتمد…' : fail ? 'حاول مرة أخرى' : `اعتمد ${preview.ready.length}`}

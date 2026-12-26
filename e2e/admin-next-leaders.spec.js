@@ -336,7 +336,7 @@ test('ملف المشارك الكامل: ملخص الأعلام، وإضافة
   await page.getByLabel(/يراها المشارك/).check();
   await page.getByRole('button', { name: 'أضف إلى الملف' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('مرئية للمشارك');
-  await page.getByRole('alertdialog').getByRole('button', { name: /^(تأكيد|نعم|متابعة|موافق)/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أرسلها للمشارك' }).click();
   await expect(page.getByText('حُفظت وأُبلغ المشارك')).toBeVisible();
   expect(calls.find((c) => c.action === 'admin.observation-add')).toMatchObject({ participant_id: 'p1', kind: 'commendation', visible: true });
   // الخط الزمني بالعربية لا برموز السجل

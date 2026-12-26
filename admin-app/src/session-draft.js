@@ -23,18 +23,26 @@ export const clearSessionDraft = (key) => writeSessionDraft(key, null);
  */
 export function useSessionDraft(key, saved = '') {
   const same = (v) => JSON.stringify(v) === JSON.stringify(saved);
-  const [st, setSt] = useState(() => { const d = key ? readSessionDraft(key) : null; return d !== null && !same(d) ? { key, v: d, restored: true } : { key, v: saved, restored: false }; });
+  // on: فيه ما كتبه المستخدم. وما لم يكتب يتبع القيمة المحفوظة إن تغيّرت
+  const begin = () => { const d = key ? readSessionDraft(key) : null; return d !== null && !same(d) ? { key, v: d, restored: true, on: true } : { key, v: saved, restored: false, on: false }; };
+  const [st, setSt] = useState(begin);
   // تغيّر الشخص أو البند والشاشة مفتوحة: مسودته هو لا مسودة من قبله
   let cur = st;
-  if (st.key !== key) { const d = key ? readSessionDraft(key) : null; cur = d !== null && !same(d) ? { key, v: d, restored: true } : { key, v: saved, restored: false }; setSt(cur); }
+  if (st.key !== key) { cur = begin(); setSt(cur); }
+  else if (!st.on && !st.held && !same(st.v)) { cur = { ...st, v: saved }; setSt(cur); }
   const now = useRef(cur);
   useEffect(() => { now.current = cur; });
   const set = useCallback((x) => {
     const v = typeof x === 'function' ? x(now.current.v) : x;
-    now.current = { ...now.current, key, v };
+    now.current = { ...now.current, key, v, on: true };
     if (key) writeSessionDraft(key, JSON.stringify(v) === JSON.stringify(saved) ? null : v);
-    setSt((s) => ({ ...s, key, v }));
+    setSt((s) => ({ ...s, key, v, on: true, held: false }));
   }, [key, saved]);
-  const clear = useCallback((v = saved) => { if (key) clearSessionDraft(key); now.current = { key, v, restored: false }; setSt({ key, v, restored: false }); }, [key, saved]);
-  return [cur.v, set, { clear, restored: cur.restored }];
+  const clear = useCallback((...given) => {
+    if (key) clearSessionDraft(key);
+    // قيمة معطاة تبقى معروضة حتى يُقرأ المحفوظ الجديد
+    now.current = { key, v: given.length ? given[0] : saved, restored: false, on: false, held: given.length > 0 };
+    setSt(now.current);
+  }, [key, saved]);
+  return [cur.v, set, { clear, restored: cur.restored, on: cur.on }];
 }

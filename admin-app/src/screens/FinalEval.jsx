@@ -30,8 +30,12 @@ export function FinalEvalCard({ participantId, canWrite }) {
   // التعديلات مسودة باسم المشارك ما دام التقييم مسودة: الانتقال إلى تبويب آخر أو تعذّر الرفع لا يمحوها. والمرفوع والمعتمد من الخادم وحده
   const saved = d?.record?.adjust || NO_ADJUST;
   const drafting = !!d?.live && canWrite && d.of === participantId && !['pending', 'approved'].includes(d.record?.status);
-  const [adj, setDraft, { clear, restored }] = useSessionDraft(drafting ? `final.${participantId}` : null, saved);
-  const setAdj = (v) => { setErr(null); setDraft(v); };
+  // المسودة تحمل المحفوظ الذي بُنيت عليه (base): إن حُفظ غيره بعدها ظهر المحفوظ، وتُستعاد المسودة باختيار صريح لا بصمت
+  const base = JSON.stringify(saved);
+  const [draft, setDraft, { clear, restored, on }] = useSessionDraft(drafting ? `final.${participantId}` : null, { base, adj: saved });
+  const older = drafting && on && draft.base !== base;
+  const adj = older ? saved : draft.adj;
+  const setAdj = (v) => { setErr(null); setDraft({ base, adj: v }); };
   useEffect(() => { load(); }, [load]);
   if (!d) return <Spinner />;
   // «لا تقييم» أو الحساب التجريبي (لا يُقيَّم ختاميًا) حالة فارغة لا خطأ: سطر رمادي محايد. وما سواها خطأ برسالة دائمًا
@@ -49,7 +53,7 @@ export function FinalEvalCard({ participantId, canWrite }) {
       <p className="la-empty-note" role="status" data-testid="final-eval-hidden">{METRIC_TIP_AR.hidden}</p>
     </section>
   );
-  const locked = !canWrite || status === 'approved' || status === 'pending';
+  const locked = !canWrite || status === 'approved' || status === 'pending' || older;   // older: يختار أولًا بين المحفوظ ومسودته
   const setComp = (k, f, v) => setAdj({ ...adj, components: { ...adj.components, [k]: { ...(adj.components?.[k] || {}), [f]: v } } });
   const clearComp = (k) => { const c = { ...adj.components }; delete c[k]; setAdj({ ...adj, components: c }); };
   // ok نص النجاح، أو دالة تبنيه من رد الخادم (حال التقييم الفعلية بعد الصوت)
@@ -61,9 +65,9 @@ export function FinalEvalCard({ participantId, canWrite }) {
     if (!r.success && r.code === 'self_approve_confirm' && !body.confirm_self) { if (await confirm(r.message, { ok: 'أؤكد الاعتماد' })) run(action, { ...body, confirm_self: true }, ok); return; }
     if (!r.success) { setErr({ lead: FINAL_LEAD[action], message: r.message || 'تعذّر الاتصال، حاول مرة أخرى' }); if (r.code === 'stale') load(); return; }   // سبقه غيره بقرار: يرى القرار الحالي
     toast(r.notice || (typeof ok === 'function' ? ok(r) : ok));   // notice: حال الشهادة حين يكتمل الاعتماد (صدرت، أو تنتظر الاسم، أو حُجبت، أو تعذّرت)
-    if (action === 'admin.final-eval-save') clear(adj);
+    if (action === 'admin.final-eval-save') clear({ base: JSON.stringify(adj), adj });
     const n = await load();
-    if (n.success && action === 'admin.final-eval-save') clear(n.record?.adjust || NO_ADJUST);
+    if (n.success && action === 'admin.final-eval-save') clear();
   };
   const voteApprove = async () => {
     if (d.admin_reason) {   // سياسة الدفعة: المدير يعتمد خارجها بسبب مكتوب (قرار 8)
@@ -159,10 +163,11 @@ export function FinalEvalCard({ participantId, canWrite }) {
       )}
       {locked && live.notes_to_participant && <p className="la-muted">ملاحظات للمشارك: «{live.notes_to_participant}»</p>}
 
-      {restored && !err && <p className="la-muted small" role="status">استعدنا مسودتك. <button type="button" className="la-link" onClick={() => clear()}>ارجع إلى المحفوظ</button></p>}
+      {older && <p className="la-muted small" role="status" data-testid="final-older">حُفظ التقييم بعد مسودتك، والظاهر آخر ما حُفظ. <button type="button" className="la-link" onClick={() => setAdj(draft.adj)}>استعمل مسودتي</button> <button type="button" className="la-link" onClick={() => clear()}>احذف مسودتي</button></p>}
+      {restored && !older && !err && <p className="la-muted small" role="status">استعدنا مسودتك. <button type="button" className="la-link" onClick={() => clear()}>ارجع إلى المحفوظ</button></p>}
       {canWrite && (
         <div className="la-row">
-          {(status === 'draft' || status === 'returned') && <>
+          {!older && (status === 'draft' || status === 'returned') && <>
             <button className="btn-sm ghost" disabled={busy} onClick={() => run('admin.final-eval-save', { adjust: adj }, 'حُفظت المسودة')}>حفظ مسودة</button>
             <button className="btn-sm primary" disabled={busy} onClick={() => run('admin.final-eval-save', { adjust: adj, submit: true }, 'رُفع للاعتماد')}>ارفع للاعتماد</button>
           </>}

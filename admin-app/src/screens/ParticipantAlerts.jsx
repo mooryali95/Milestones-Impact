@@ -13,8 +13,9 @@ import { addedMail, ALERT_CHANNEL_AR, ALERT_GROUP_AR, alertChannel, ALERTS, comp
 import { MAIL_TYPES } from '../../../supabase/functions/leaders-api/mail-catalog.js';
 
 const DEF = SETTINGS.participant_alerts;
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const NUMS = ['gap_days', 'never_max', 'day_max'];
+// الحقل يعيد «5» والخادم 5، وهما قيمة واحدة
+const text = (v) => JSON.stringify({ ...v, ...Object.fromEntries(NUMS.map((k) => [k, String(v[k] ?? '').trim()])) });
 // رسائل الخدمة: ما يصل المشارك بالبريد ولا موضوع له يُضبط، من فهرس البريد نفسه
 export const SERVICE_MAIL = MAIL_TYPES.filter((t) => t.audience === 'participant' && t.layer !== 'platform' && !t.topics.length && !t.key.endsWith('-other')).map((t) => t.label);
 
@@ -28,7 +29,7 @@ export default function ParticipantAlerts({ alerts, days, ready, onSaved }) {
   useEffect(() => { setV(alerts.values); setErrors({}); }, [JSON.stringify(alerts.values)]); // eslint-disable-line
   const canEdit = alerts.can_edit && ready;
   const F = DEF.fields;
-  const dirty = !same(v, alerts.values);
+  const dirty = text(v) !== text(alerts.values);
   useLeaveGuard(dirty, confirm, `في «${DEF.title_ar}»`);
   const set = (k, x) => setV((cur) => ({ ...cur, [k]: x }));
   const setRow = (k, c) => setV((cur) => {
@@ -45,7 +46,7 @@ export default function ParticipantAlerts({ alerts, days, ready, onSaved }) {
     const r = await L('admin.settings-save', { group: 'participant_alerts', values: c.value });
     setBusy(false);
     if (!r.success) { setErrors(r.errors || { _: r.message }); toast(r.message, 'error'); return; }
-    setErrors({});
+    setErrors({}); setV(c.value);
     toast('حُفظت تنبيهات المشارك');
     onSaved();
   };

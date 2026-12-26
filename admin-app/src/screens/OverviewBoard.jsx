@@ -98,13 +98,14 @@ function StuckList({ rows, total, cohorts, cohort, reason, onFilter, canWrite, o
   const reasons = Object.keys(STUCK_REASON_AR).filter((k) => k === reason || rows.some((s) => s.reason === k));
   useEffect(() => { setFail(null); }, [cohort, reason]);
   const toggle = (id) => { setFail(null); setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; }); };
-  const send = async (body, label, again = false) => {
-    if (!again && !(await ui.confirm(`${label}؟`, { lines: [STUCK_AR.onlyParticipant] }))) return;
+  const send = async (body, label, again = null) => {
+    if (!again && !(await ui.confirm(`${label}؟`, { lines: [STUCK_AR.onlyParticipant], ok: 'ذكّرهم' }))) return;
     setBusy(true); setNote('');
     if (!again) setFail(null);
     try {
       const ids = body.participant_ids;
-      let sent = 0, skipped = 0;
+      // إعادة المحاولة تكمل ما قبلها: العدد الأخير لكل من ذُكّر
+      let sent = again?.sent || 0, skipped = again?.skipped || 0;
       for (let i = 0; i === 0 || i < (ids?.length || 0); i += REMIND_MAX) {
         const part = ids ? { participant_ids: ids.slice(i, i + REMIND_MAX) } : body;
         const r = await L('admin.remind-stuck', part).catch((e) => ({ success: false, message: e?.message }));
@@ -112,7 +113,7 @@ function StuckList({ rows, total, cohorts, cohort, reason, onFilter, canWrite, o
           // ما وصل يخرج من التحديد، وما لم يصل يبقى للمحاولة التالية
           const left = ids ? { participant_ids: ids.slice(i) } : body;
           if (ids && i) { setPicked(new Set(left.participant_ids)); setNote(STUCK_AR.sent(sent, skipped)); }
-          setFail({ message: r?.message || 'تعذّر الاتصال بالخادم', body: left, label });
+          setFail({ message: r?.message || 'تعذّر الاتصال بالخادم', body: left, label, sent, skipped });
           return;
         }
         sent += r.sent || 0;
@@ -137,7 +138,7 @@ function StuckList({ rows, total, cohorts, cohort, reason, onFilter, canWrite, o
         {writer && reasonRemindable && <button type="button" className="btn-sm ghost" disabled={busy} onClick={() => send({ reason, ...(cohort ? { cohort_id: cohort } : {}) }, STUCK_AR.remindStage)}>{STUCK_AR.remindStage}</button>}
       </div>
       {note && <p className="la-muted" role="status">{note}</p>}
-      <ActionError lead={STUCK_AR.sendFailed} message={fail?.message} busy={busy} onRetry={() => send(fail.body, fail.label, true)} />
+      <ActionError lead={STUCK_AR.sendFailed} message={fail?.message} busy={busy} onRetry={() => send(fail.body, fail.label, fail)} />
       {writer && can.length > 0 && (
         <div className="la-row inbox-req">
           <label className="la-check"><input type="checkbox" checked={allPicked} onChange={pickAll} /> <span>{STUCK_AR.pickAll(can.length)}</span></label>
