@@ -27,7 +27,7 @@ describe('1. قفل الخادم للفصلين الختاميين بالقاع�
   });
   it('حفظ النموذج في الخادم يرفض بها، ونهاية البرنامج من دالة واحدة يقرؤها الحفظ والوثيقة', () => {
     const part = read('supabase/functions/leaders-api/participant.ts');
-    const save = part.slice(part.indexOf('export async function modelSave'), part.indexOf('export async function achievements'));
+    const save = part.slice(part.indexOf('async function checkSave('), part.indexOf('export async function achievements'));
     expect(save).toContain('closingLock(');
     expect(save).toContain('programEndOf(');
     expect(save).toMatch(/new Fail\(locked, 409, 'chapter_locked'\)/);
@@ -38,7 +38,7 @@ describe('1. قفل الخادم للفصلين الختاميين بالقاع�
 describe('2. نطاق العمل عند بدء البطاقة', () => {
   it('الخادم يرسل نطاق العمل مع النموذج، والبطاقة تعرض الاختيار إن كان فارغًا وتحفظه بإجراء الملف القائم', () => {
     const part = read('supabase/functions/leaders-api/participant.ts');
-    const get = part.slice(part.indexOf('export async function modelGet'), part.indexOf('export async function examplesFor'));
+    const get = part.slice(part.indexOf('async function readModel('), part.indexOf('export async function examplesFor'));
     expect(get).toContain('work_scope: p.work_scope || null');
     const ui = read('leaders-app/src/screens/Models.jsx');
     expect(ui).toContain("call('profile.save', { fields: { work_scope:");

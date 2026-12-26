@@ -111,7 +111,7 @@ describe('لا مستوى ملخص في مسارات المشارك على ال�
   });
   it('capstone.get يرسل ملف التعريف لا المستوى الملخص', () => {
     const src = readFileSync(join(__dirname, '../../supabase/functions/leaders-api/capstone.ts'), 'utf8');
-    const get = src.slice(src.indexOf('export async function get('), src.indexOf('export async function saveSummary'));
+    const get = src.slice(src.indexOf('async function readCapstone('), src.indexOf('export async function saveSummary'));
     expect(get).not.toMatch(/overallLevel/);
     expect(get).toMatch(/trackManifest\(/);
   });

@@ -37,7 +37,7 @@ describe('H7 بوابة الجودة', () => {
   });
   it('الخادم يستدعي البوابة في modelSave بعد missingFields', () => {
     const src = readFileSync(join(__dirname, '../../supabase/functions/leaders-api/participant.ts'), 'utf8');
-    const save = src.slice(src.indexOf('export async function modelSave'), src.indexOf('export async function achievements'));
+    const save = src.slice(src.indexOf('async function checkSave('), src.indexOf('export async function achievements'));
     expect(save.indexOf('qualityBlockers(m.fields, answers)')).toBeGreaterThan(save.indexOf('missingFields(m.fields, answers)'));
     expect(save).toContain("'low_quality'");
   });

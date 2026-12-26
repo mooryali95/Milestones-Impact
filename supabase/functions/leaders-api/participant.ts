@@ -1746,10 +1746,15 @@ export async function fieldsAsAsked(pid: string, m: { dimension?: string; fields
 
 // ── 8. النماذج التعليمية ──
 async function myModel(p: any, id: unknown) {
-  const { levels, since } = await approvedState(p);
-  const m = must(await db.from('learning_models').select('*').eq('id', String(id || '')).maybeSingle());
+  // الثلاث معًا (ب2 من تصور السرعة): قراءات db تعيد خطأها ولا ترميه، فيبقى رفض المسار غير المعتمد أول ما يصل، ثم خطأ النموذج
+  const [{ levels, since }, found, mine] = await Promise.all([
+    approvedState(p),
+    db.from('learning_models').select('*').eq('id', String(id || '')).maybeSingle(),
+    db.from('model_submissions').select('model_id, answers').eq('participant_id', p.id).eq('model_id', String(id || '')).maybeSingle(),
+  ]);
+  const m = must(found);
   // قاعدة «لا فقد»: ما كتبه المشارك في فصل أو حقل رُفع مستواه بعده يبقى ظاهرًا له، غير مطلوب (fieldsFor)
-  const { data: sub } = m ? await db.from('model_submissions').select('model_id, answers').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle() : { data: null };
+  const sub = m ? mine.data : null;
   if (!m || !modelsFor([m], levels, p.work_scope, answeredModels(sub ? [sub] : [])).length) throw new Fail('هذا النموذج لا يخص مسارك', 404);
   // الحقول كما تخص المشارك: بمستواه في بُعد النموذج ونطاق عمله
   const priority = await participantPriority(p.id, levels);
@@ -1898,22 +1903,36 @@ export async function cohortStartById(pid: string): Promise<string | null> {
   } catch { return null; }
 }
 
-export async function modelGet(p: any, b: Body) {
+// القراءة المتطابقة مرة واحدة في الفتح (withSharedReads)، كما في mePayload
+export const modelGet = (p: any, b: Body) => withSharedReads(() => readModel(p, b));
+async function readModel(p: any, b: Body) {
   const m = await typedModel(p, await myModel(p, b.id));
-  const [{ data: sub }, binds, edit, examples] = await Promise.all([
-    db.from('model_submissions').select('*').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
+  // المستقل كله معًا (ب2 من تصور السرعة)
+  const isCharter = m.key === CHARTER_KEY, isAgreement = m.key === AGREEMENT_KEY;
+  const [{ sub, decided }, binds, edit, examples, cohortStart, reviewer, agreement, imports, devHint, cardGate] = await Promise.all([
+    // decided_by: من قرر فعلًا في المقروء أو المعاد (decidersOf)، يقرؤه المشارك بالدور وحده («فريق البرنامج» للإدارة)
+    (async () => {
+      const { data: sub } = await db.from('model_submissions').select('*').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle();
+      const decided = sub && ['reviewed', 'returned'].includes((sub as any).status) ? (await decidersOf(['submission.review'], [(sub as any).id]).catch(() => ({} as Record<string, string>)))[(sub as any).id] : null;
+      return { sub, decided };
+    })(),
     charterBindsFor(p.id),
     m.capstone_sort != null ? capstoneEdit(p) : null,
     m.capstone_sort != null ? examplesFor(p) : null,
+    // مرساة الأسابيع (م6.4): بداية دفعة المشارك إن كانت لها بداية وليست المفتوحة العامة، وإلا تبقى الأسابيع أرقامًا
+    m.capstone_sort != null || isAgreement || isCharter ? cohortStartOf(p) : null,
+    // من يراجع نماذجه: مستشاره، وبلاه فريق البرنامج (model-review.js). تعذّر القراءة يبقي النص الافتراضي (المستشار)
+    advisorOf(p).catch(() => ({ id: '?' })).then(reviewerKind),
+    // تأكيد المدير الاختياري (المرحلة 2): تعذّر قراءته لا يوقف البطاقة
+    isAgreement ? Promise.all([trainingFromOf(p), import('./agreement-confirm.ts').then((A) => A.confirmFor(p)).catch(() => ({ enabled: false }))]) : null,
+    importsFor(p, m.fields),
+    // خطة التطوير موصولة بالقياس (المرحلة 5): أضعف جدارتين من القياس المبدئي اقتراحًا فوق حقلها، والنص للمشارك
+    m.key === DEV_PLAN_FIELD.chapter ? devPlanHintFor(p.id) : null,
+    // بوابة البطاقة من إعداد الدفعة (cardGateOf): تختار بها ورقة البطاقة سطرها (cardReadLineAr)، وتعذّر القراءة يعني الأصل provisional
+    isCharter ? cohortOf(p).catch(() => ({ cohort: null })).then((r: any) => cardGateOf(r.cohort)) : null,
   ]);
-  // مرساة الأسابيع (م6.4): بداية دفعة المشارك إن كانت لها بداية وليست المفتوحة العامة، وإلا تبقى الأسابيع أرقامًا
-  const cohortStart = m.capstone_sort != null || m.key === AGREEMENT_KEY || m.key === CHARTER_KEY ? await cohortStartOf(p) : null;
   const status = edit?.status ?? null;
-  // من يراجع نماذجه: مستشاره، وبلاه فريق البرنامج (model-review.js). تعذّر القراءة يبقي النص الافتراضي (المستشار)
-  const reviewer = reviewerKind(await advisorOf(p).catch(() => ({ id: '?' })));
   const initiative = binds.initiative;
-  // decided_by: من قرر فعلًا في المقروء أو المعاد (decidersOf)، يقرؤه المشارك بالدور وحده («فريق البرنامج» للإدارة)
-  const decided = sub && ['reviewed', 'returned'].includes((sub as any).status) ? (await decidersOf(['submission.review'], [(sub as any).id]).catch(() => ({} as Record<string, string>)))[(sub as any).id] : null;
   // unchanged_since_return (N9): البطاقة المعادة لم يُحفظ فيها شيء بعد ملاحظة الخبير، فينبَّه المشارك قبل إرسالها كما هي
   const unchanged = m.key === CHARTER_KEY && (sub as any)?.status === 'returned' && !!(sub as any).reviewed_at
     && Date.parse((sub as any).updated_at || '') <= Date.parse((sub as any).reviewed_at) + 1000;
@@ -1923,19 +1942,15 @@ export async function modelGet(p: any, b: Body) {
     objective: m.key === CHARTER_KEY ? null : binds.objective,
     // اتفاق التعلم: الراعي من البطاقة للقراءة، وسطر المقدمة بحسب بدء التدريب (learning-agreement.js)
     // ومن يرى السلوكين: سطر واحد يعلمه أن مدير قياس الأثر يراهما وحدهما (المرحلة 3، behaviorsFor)
-    ...(m.key === AGREEMENT_KEY ? { sponsor: binds.sponsor, intro_ar: agreementIntroAr(await trainingFromOf(p)), rater_note_ar: RATER_SHARE_AR,
-      // تأكيد المدير الاختياري (المرحلة 2): تعذّر قراءته لا يوقف البطاقة
-      manager_confirm: await import('./agreement-confirm.ts').then((A) => A.confirmFor(p)).catch(() => ({ enabled: false })) } : {}),
+    ...(agreement ? { sponsor: binds.sponsor, intro_ar: agreementIntroAr(agreement[0]), rater_note_ar: RATER_SHARE_AR, manager_confirm: agreement[1] } : {}),
     // sector: قطاع المشارك من ملفه، يختار به التطبيق المثال المحلول الأقرب (leaders-app/src/guide.js)
     success: true, model: m, submission, initiative, sector: p.sector || null, examples, reviewer,
     // نطاق العمل: تعرض البطاقة اختياره في أعلاها إن كان فارغًا (متابعة التخفيف)
     work_scope: p.work_scope || null,
-    imports: await importsFor(p, m.fields),
-    // خطة التطوير موصولة بالقياس (المرحلة 5): أضعف جدارتين من القياس المبدئي اقتراحًا فوق حقلها، والنص للمشارك
-    ...(m.key === DEV_PLAN_FIELD.chapter ? { dev_hint: await devPlanHintFor(p.id) } : {}),
+    imports,
+    ...(m.key === DEV_PLAN_FIELD.chapter ? { dev_hint: devHint } : {}),
     cohort_start: cohortStart,
-    // بوابة البطاقة من إعداد الدفعة (cardGateOf): تختار بها ورقة البطاقة سطرها (cardReadLineAr)، وتعذّر القراءة يعني الأصل provisional
-    card_gate: m.key === CHARTER_KEY ? cardGateOf((await cohortOf(p).catch(() => ({ cohort: null })) as any).cohort) : null,
+    card_gate: cardGate,
     // الختامي يُكتب بعد اعتماد الوثيقة رغم قفلها (closingEditable)؛ قفله بالتاريخ يحمله خط الوثيقة (deferred)
     // وفي المعتمدة ذات طلب التحديث المعلق تُفتح فصول الجوهر نسخةَ عمل (updating)، بلا رقم نسخة
     // outside: فصل خارج نطاق طلب التعديل المفتوح (المرحلة الثانية)، مقفل حتى يُرسل المشارك التعديل
@@ -1957,7 +1972,8 @@ export async function examplesFor(p: any) {
 }
 
 // حفظ مسودة أو تسليم نهائي؛ التسليم يمنح نقاط النموذج مرة واحدة
-export async function modelSave(p: any, b: Body) {
+// قراءات الفحص قبل الكتابة في نطاق واحد (withSharedReads): المتطابقة مرة. والكتابة وما بعدها خارجه، بترتيبها وقراءاتها الجديدة كما هي
+async function checkSave(p: any, b: Body) {
   const m = await typedModel(p, await myModel(p, b.id));
   const [{ data: prev }, binds, edit] = await Promise.all([
     db.from('model_submissions').select('id, status, answers').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
@@ -2011,6 +2027,10 @@ export async function modelSave(p: any, b: Body) {
     const past = m.fields.some((f: any) => f?.future === true) ? pastDueFields(m.fields, answers, Date.now(), await cohortStartOf(p)) : [];
     if (past.length) throw new Fail(`اختر موعدًا بعد اليوم: ${past.join('، ')}`, 400, 'past_date');
   }
+  return { m, prev, answers, submit };
+}
+export async function modelSave(p: any, b: Body) {
+  const { m, prev, answers, submit } = await withSharedReads(() => checkSave(p, b));
   const row: Body = { participant_id: p.id, model_id: m.id, answers, updated_at: new Date().toISOString() };
   if (submit) Object.assign(row, { status: 'submitted', submitted_at: new Date().toISOString() });
   else if (!prev) row.status = 'draft';

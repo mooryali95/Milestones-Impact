@@ -234,7 +234,7 @@ describe('المالك يعرض المبادرات المحلولة أو يحج�
     expect(p).toContain('examplesView({ field: vis.par_examples_field, doc: vis.par_examples_doc, sectors: { gov: vis.par_example_gov, health: vis.par_example_health, startup: vis.par_example_startup } })');
     expect(p).toContain('m.capstone_sort != null ? examplesFor(p) : null,');
     const c = readFileSync(resolve(root, 'supabase/functions/leaders-api/capstone.ts'), 'utf8');
-    expect(c).toContain('const [d, examples] = await Promise.all([build(p), examplesFor(p)]);');
+    expect(c).toMatch(/const \[d, examples, [^\]]*\] = await Promise\.all\(\[build\(p\), examplesFor\(p\),/);
   });
 });
 
