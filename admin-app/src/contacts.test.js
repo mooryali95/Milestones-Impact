@@ -100,7 +100,7 @@ describe('المرحلة 1: الفرز السريع', () => {
     expect(ui).not.toContain('style={{');
     expect(ui).toContain("confirm('هل أرسلت الرد؟'");
     // عرض أول القائمة تلقائيًا لا يعلّمه مقروءًا: المؤقت يتبع المختار وحده
-    expect(ui).toMatch(/\}, READ_AFTER_MS\);\s*return \(\) => clearTimeout\(t\);\s*\}, \[openId, canWrite\]\)/);
+    expect(ui).toMatch(/\}, READ_AFTER_MS\);\s*return \(\) => clearTimeout\(t\);\s*\}, \[openId, canWrite, !rows\]\)/);
   });
   it('أعمدة البريد والجوال والرسالة في التصدير غير مختارة افتراضيًا', async () => {
     const { chosenColumns, sensitivePicked } = await import('./exports.js');

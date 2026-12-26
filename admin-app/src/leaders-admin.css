@@ -701,12 +701,13 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .cps-crit textarea, .cps-note textarea, .cps-note input { width: 100%; }
 .cps-note { display: grid; gap: 4px; font-size: .82rem; font-weight: 600; }
 
-/* الجداول العريضة على الهاتف (أقل من 640، تدقيق المرحلة 4): بطاقة لكل صف، ولكل قيمة عنوانها من data-label */
+/* الجداول العريضة على الهاتف (أقل من 640، تدقيق المرحلة 4): قسم لكل صف بخط فاصل بلا إطار، ولكل قيمة عنوانها من data-label */
 @media (max-width: 640px) {
   .la-cards thead { display: none; }
   .la-cards, .la-cards tbody, .la-cards tr, .la-cards td { display: block; width: 100%; }
-  .la-cards tr { border: 1px solid var(--line, rgba(var(--rgb-brand-graphite), .12)); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; }
-  .la-cards td { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; text-align: start; }
+  .la-cards tbody tr { border: 0; border-bottom: 1px solid var(--line, rgba(var(--rgb-brand-graphite), .12)); border-radius: 0; padding: 12px 0; }
+  .la-cards td { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; text-align: start; }
+  :is(.la-table, .data-table).la-cards tbody td { border: 0; }
   /* عنوان القيمة بلون الحاشية المقروء (4.9 إلى 1)، لا بلون الخطوط الباهت (1.6 إلى 1) */
   .la-cards td[data-label]::before { content: attr(data-label); font-size: .875rem; color: var(--ink-light); flex: none; }
   .la-cards td small[dir="ltr"] { overflow-wrap: anywhere; }
