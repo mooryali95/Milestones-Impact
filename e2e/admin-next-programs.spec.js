@@ -74,6 +74,9 @@ async function setup(page) {
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await goSection(page, 'البرامج والدفعات');
+  // الوصول قبل أي عنوان آخر: القسم يكتب عنوانه بعد النقرة، فمن سبقه بعنوان دفعة كُتب فوقه
+  await expect(page).toHaveURL(/#\/leaders\/programs/);
+  await expect(page.locator('.stg')).toContainText('تسير الآن');
   return calls;
 }
 
