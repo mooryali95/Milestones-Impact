@@ -3,6 +3,7 @@
 // وبرابط تجربة. الخادم محاكاة تحفظ ما تُخطي وما فُتح. DEMO_SHOTS: مجلد تُحفظ فيه لقطات الشاشات (للتسليم لا للاختبار).
 import { test, expect } from '@playwright/test';
 import { openAccountMenu } from './support/phone-menu.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -258,6 +259,7 @@ for (const width of [390, 1440]) {
       await hideTour(page);
       const nav = page.locator(width === 390 ? '.tabbar' : '.nav-tabs');
       await nav.getByRole('button', { name: /مبادرتي/ }).click();
+      await openRow(page, 'tracking');
       const tr = page.locator('.card.tr');
       await expect(tr.getByRole('heading', { name: 'متابعة التنفيذ والأثر' })).toBeVisible();
       await expect(tr.getByTestId('tracking-demo')).toHaveText('للعرض');

@@ -31,7 +31,8 @@ function draftFrom(t, current) {
 }
 
 // owner: معرّف المشارك، يميّز مسودته في الجلسة عن مسودة حساب آخر في التبويب نفسه
-export default function Tracking({ owner = '' }) {
+// onDue: ما يقوله سطرها وهي مطوية في صفحة الوثيقة. needs (اعتراض، أو رابط انتهى، أو ما كُتب ولم يُحفظ) يفتحها، وdue يسمّي المستحق
+export default function Tracking({ owner = '', onDue = null }) {
   const [d, setD] = useState(null);
   const [v, setV] = useState(null);
   // النموذج كما فُتح، لمعرفة هل تغيّر فيه شيء
@@ -60,6 +61,11 @@ export default function Tracking({ owner = '' }) {
   // تعديل يحذّر، ومغادرة الشاشة داخل التطبيق تبقي ما كُتب مسودة في الجلسة تعود عند الرجوع
   const dirty = !!open && !!v && JSON.stringify(v) !== base;
   useUnsavedGuard(dirty, () => drafts.save(key, { period: d?.tracking?.summary?.current, mode: open, v }));
+
+  const due = d?.success ? d.tracking?.summary?.due : null;
+  const waits = ['pending', 'confirmed'].includes(d?.current?.verify?.status);
+  const needs = !!due?.resubmit || !!open;
+  useEffect(() => { onDue?.(needs ? 'needs' : !waits && (due?.checkpoint || due?.update) ? 'due' : null); }, [needs, waits, due?.checkpoint, due?.update]);
 
   if (!d) return <section className="card"><div className="spinner" /></section>;
   if (!d.success) return null;

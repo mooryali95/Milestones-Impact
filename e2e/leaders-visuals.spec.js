@@ -1,6 +1,7 @@
 // اللوحات المرئية للمبادرة (Visuals.jsx وvisuals.js): جانت بعلاقاته ومساره الحرج، والشبكة، وأداة العلاقات ومعاينتها في فصل الجدول
 // التصور: docs/content/2026-11-15-تصور-اللوحات-المرئية-للمبادرة-v1.md
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const COLS = ['الرمز', 'النشاط أو الحزمة', 'البداية', 'النهاية', 'يعتمد على'];
@@ -53,6 +54,7 @@ async function open(page, srv) {
 
 test('لوحة المبادرة: جانت بعلاقاته ومساره الحرج ومعلمه، والشبكة، والنقر يفتح الفصل', async ({ page }) => {
   await open(page, server());
+  await openRow(page, 'more');
   await page.getByRole('button', { name: 'افتح اللوحة' }).click();
   await expect(page.getByRole('heading', { name: 'موعد أول أقرب مرئية' })).toBeVisible();
   const stats = page.locator('.viz-stats');
@@ -103,6 +105,7 @@ const UNLINKED = { ...DOC, sections: [{ ...DOC.sections[0], fields: [{ ...DOC.se
 for (const [status, button, later] of [['draft', 1, 0], ['submitted', 0, 1], ['accepted', 0, 1]]) {
   test(`لوحة بلا علاقات والوثيقة ${status}: الإكمال بحسب الحالة`, async ({ page }) => {
     await open(page, server('intermediate', { status, doc: UNLINKED }));
+    await openRow(page, 'more');
     await page.getByRole('button', { name: 'افتح اللوحة' }).click();
     await expect(page.locator('.viz-scroll svg').first()).toBeVisible();
     await expect(page.locator('.viz-scroll svg').first()).not.toContainText('تحليلالبيانات');
@@ -117,6 +120,7 @@ for (const [status, button, later] of [['draft', 1, 0], ['submitted', 0, 1], ['a
 test('الشاشة الضيقة: عمود أسماء ثابت لا يتقاطع مع الأشرطة', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page, server());
+  await openRow(page, 'more');
   await page.getByRole('button', { name: 'افتح اللوحة' }).click();
   await expect(page.locator('.viz-names li')).toHaveCount(5);
   await expect(page.locator('.viz-names')).toContainText('تحليل البيانات');

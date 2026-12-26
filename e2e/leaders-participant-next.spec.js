@@ -2,6 +2,7 @@
 // يطابق المكتوب، و«قدّم» لا يُضغط دون رؤية ما ينقص، والتصدير في «المزيد»، وعداد «سؤال x من N».
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { openRow } from './doc-rows.js';
 
 const APP = process.env.LEADERS_URL || 'http://localhost:4304/';
 test.use({ viewport: { width: 360, height: 740 } });
@@ -70,14 +71,13 @@ test('قبل الاعتماد: الشريط سطر حالة لا زر معطل،
 test('المبادرة: «قدّم» يُري ما ينقص، والملفات في «المزيد» باقية', async ({ page }) => {
   await open(page, APPROVED);
   await page.getByRole('button', { name: 'مبادرتي' }).click();
-  const submit = page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' });
-  await expect(submit).toHaveAttribute('aria-disabled', 'true');
-  await expect(submit).toHaveAccessibleDescription(/فصول لم تكتمل/);
-  // ضغطه (لوحة المفاتيح، فـ Playwright لا يضغط aria-disabled) لا يفتح التأكيد بل يبقى السبب أمامه
-  await submit.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('submit-ask')).toHaveCount(0);
+  // الفصل ناقص: زر الصفحة يفتحه، ولا زر تقديم معطل، وما ينقص مسمّى في سطره
+  await expect(page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' })).toHaveCount(0);
+  await expect(page.getByTestId('cp-sticky-act')).toHaveAttribute('data-act', 'next');
+  await openRow(page, 'tasks');
+  await expect(page.getByTestId('submit-blocker')).toContainText('فصول لم تكتمل');
   await expect(page.getByTestId('submit-blocker')).toBeVisible();
+  await openRow(page, 'more');
   const more = page.getByTestId('export-more');
   await expect(more.getByRole('button', { name: 'ملف العمل الكامل' })).toBeHidden();
   await more.locator('summary').click();

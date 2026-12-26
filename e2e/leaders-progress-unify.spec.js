@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { openRow } from './doc-rows.js';
 
 const APP = process.env.LEADERS_URL || 'http://localhost:4304/';
 const SHOTS = process.env.PROGRESS_SHOTS || '';
@@ -97,10 +98,12 @@ for (const w of WIDTHS) {
     test('صفحة المبادرة: «قبل التقديم» يسمي ما بقي، والجاهزية سطر ثانوي لا يقيس الجودة', async ({ page }) => {
       await open(page, { pass_checklist: F2, doc_summary: DOC });
       await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+      await openRow(page, 'tasks');
       const card = page.getByTestId('task-list');
       await expect(card).toBeVisible();
       await expect(card.getByTestId('before-submit')).toBeVisible();
       await expect(page.getByTestId('cp-progress')).toContainText('فصول أساسية');
+      await openRow(page, 'about');
       await expect(page.locator('.cp-meter')).toContainText('58٪');
       await expect(page.locator('.cp-meter')).toContainText('80٪');
       await expect(page.getByTestId('readiness-note')).toHaveText('لا تقيس جودة المحتوى');

@@ -30,7 +30,7 @@ describe('تذكير الراعي', () => {
     expect(idx).toMatch(/S\.weeklyHealth\(\{ sponsorExpired: sponsors\.expired \|\| 0 \}\)/);
   });
   it('المشارك يرى سطر الانتهاء في صفحة مبادرته', () => {
-    expect(read('leaders-app/src/screens/Capstone.jsx')).toMatch(/c\.sponsor\?\.state === 'expired'\n\s+\? <div className="alert info cp-alert">\{SPONSOR_EXPIRED_PARTICIPANT_AR\}/);
+    expect(read('leaders-app/src/screens/Capstone.jsx')).toMatch(/c\.sponsor\?\.state === 'expired' \? `\$\{SPONSOR_EXPIRED_PARTICIPANT_AR\}\.`/);
   });
 });
 

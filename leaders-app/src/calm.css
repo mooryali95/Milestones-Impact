@@ -8,7 +8,7 @@
 .f-sky { fill: var(--brand-night); } .f-moon { fill: var(--brand-gold-pale); } .f-ground { fill: var(--brand-ink); }
 .f-wall { fill: var(--brand-graphite); } .f-shade { fill: var(--brand-ink-deep); opacity: .45; } .f-trim { fill: var(--brand-teal); } .f-dark, .f-glass { fill: var(--brand-ink); }
 .f-bar { stroke: var(--brand-graphite); stroke-width: 4; fill: none; } .f-halo { fill: var(--brand-copper); opacity: 0; }
-.calm-facade .on .f-glass { fill: var(--brand-copper); } .calm-facade .on .f-halo { opacity: .28; }
+.calm-facade .on .f-glass { fill: var(--brand-copper); } .calm-facade .next .f-glass { fill: var(--brand-copper); opacity: .38; } .calm-facade .on .f-halo { opacity: .28; }
 .calm-in, .calm-foot { width: 100%; max-width: 640px; margin-inline: auto; padding-inline: var(--c-3); box-sizing: border-box; }
 .calm-in { flex: 1; padding-block: var(--c-3) var(--c-2); }
 .calm:is([data-look="open"], [data-look="end"], [data-look="talk"]) .calm-in { display: flex; flex-direction: column; justify-content: center; }
@@ -41,8 +41,10 @@
 /* داخل الأسئلة المتتابعة وحدها: يختفي شريط التنقل والزر العائم والتذييل، ومحلها زر الخطوة والخروج */
 /* عرض الشاشة كله يُحسب مع شريط التمرير على الحاسوب، فلا يظهر تمرير أفقي بسببه */
 :root:has(.calm) { overflow-x: clip; }
-html:has(main .calm) :is(.tabbar, .cs-fab, .foot) { display: none; }
-main:has(.calm), main.with-tabbar:has(.calm), main.with-consult:has(.calm) { padding-bottom: 0; padding-inline: 0; }
+html:has(main .calm) :is(.cs-fab, .foot), html:has(main .calm:not([data-nav])) .tabbar { display: none; }
+main:has(.calm), main.with-tabbar:has(.calm:not([data-nav])), main.with-consult:has(.calm:not([data-nav])) { padding-bottom: 0; padding-inline: 0; }
+main.with-tabbar .calm[data-nav] { min-height: calc(100svh - var(--topbar-h, 64px) - var(--demo-h, 0px) - var(--tabbar-h, 0px)); } main.with-tabbar .calm[data-nav] .calm-foot { bottom: var(--tabbar-h, 0px); }
+.page.capstone:has(.calm) { max-width: none; padding: 0; overflow-x: clip; }
 .page.lab-page:has(> .calm) { max-width: none; padding-block: 0; } .lab-page:has(> .calm) > .row { display: none; } .lab-page > .calm { margin-top: 0; }
 @media (max-height: 700px) { .calm { --c-pic: 58px; --c-3: 16px; line-height: 1.7; font-size: var(--fs-body); } .calm-opts label { padding-block: var(--c-1); } .calm-in > * { margin-bottom: var(--c-1); } .calm-in h2 { margin-top: var(--c-2); font-size: var(--fs-lead); } }
 @media (prefers-reduced-motion: no-preference) {
@@ -52,3 +54,48 @@ main:has(.calm), main.with-tabbar:has(.calm), main.with-consult:has(.calm) { pad
 @keyframes calm-up { from { opacity: 0; transform: translateY(8px); } }
 /* الحاسوب: الزر تحت الكلام لا في آخر الشاشة */
 @media (min-width: 900px) and (min-height: 701px) { .calm-in { flex: none; padding-top: calc(var(--c-3) * 2); } .calm-foot { position: static; padding-top: var(--c-3); } .btn.calm-go { flex: 0 1 320px; } }
+
+/* ── «خطوة واحدة» (step.jsx): جملة تقول الحال، وزر واحد، وأسطر تُفتح. ما كان بطاقة داخل السطر يفقد إطاره لا محتواه ── */
+.page.stp { --s-1: 8px; --s-2: 12px; --s-3: 20px; --s-4: 32px; --s-touch: 52px; --s-pic: clamp(120px, 22svh, 190px); max-width: 640px; padding: 0 var(--s-3) var(--s-4); line-height: 1.8; box-sizing: border-box; }
+:root:has(.stp) { overflow-x: clip; }
+.stp-pic { height: var(--s-pic); margin-inline: calc(50% - 50vw); background: var(--brand-night); overflow: hidden; }
+.stp-head { display: grid; gap: var(--s-1); } .stp-head > * { margin: 0; text-wrap: pretty; } .stp-head > .stp-pic { margin: 0 calc(50% - 50vw) var(--s-2); } .stp-head > :first-child:not(.stp-pic) { margin-top: var(--s-3); }
+.stp-name { color: var(--muted); font-size: var(--fs-md); line-height: 1.7; overflow-wrap: anywhere; } .stp-name h1 { display: inline; font: inherit; color: inherit; margin: 0; } .stp-name .cp-progress { display: block; margin: 0; }
+@media (min-width: 560px) { .stp-name .cp-progress { display: inline; } .stp-name h1 + .cp-progress::before { content: ' · '; } }
+.stp-title { font-size: var(--fs-h1); line-height: 1.45; font-weight: 700; overflow-wrap: anywhere; } .stp-line { font-size: var(--fs-lead); }
+.stp-now { display: grid; gap: var(--s-2); font-size: var(--fs-body); } .stp-now:not(:empty) { margin-top: var(--s-3); } .stp-now p, .stp-now ul, .stp-now ol { margin: 0; }
+.stp-said { overflow-wrap: anywhere; } .stp-said p { white-space: pre-wrap; } .stp-said small { display: block; color: var(--muted); }
+.stp-rows { margin-top: var(--s-3); }
+.stp details { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; padding: 0; margin: 0; }
+.stp summary, .stp-go { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); width: 100%; box-sizing: border-box; min-height: var(--s-touch); padding: var(--s-1) 0; margin: 0; list-style: none; cursor: pointer; font: inherit; font-size: var(--fs-body); font-weight: 500; line-height: 1.6; color: var(--fg); text-align: start; }
+.stp summary::-webkit-details-marker { display: none; } .stp summary::marker { content: none; }
+.stp summary::after { content: '+'; flex: none; color: var(--gold-text); font-size: var(--fs-title); font-weight: 400; } .stp details[open] > summary::after { content: '−'; }
+.stp summary > :first-child { flex: 1; } .stp summary > small, .stp-go > small { flex: none; max-width: 60%; color: var(--muted); font-size: var(--fs-md); font-weight: 400; text-align: end; }
+.stp-go { appearance: none; border: 0; border-bottom: 1px solid var(--line); background: none; } .stp-go::after { content: '‹'; flex: none; color: var(--gold-text); font-size: var(--fs-title); }
+.stp-go:disabled { opacity: .6; cursor: default; }
+.stp :is(summary, .stp-go):focus-visible { outline: 2px solid var(--gold-text); outline-offset: -2px; }
+.stp-rows > :last-child:not([open]), .stp-body > :last-child > details:last-child, .stp-body > details:last-child { border-bottom: 0; }
+.stp-body { display: grid; gap: var(--s-2); padding-bottom: var(--s-3); } .stp-body > * { margin: 0; min-width: 0; } .stp [data-row="more"] > .stp-body { gap: 0; } .stp [data-row="more"] > .stp-body > :not(details, .stp-go) { padding-block: var(--s-2); border-bottom: 1px solid var(--line); }
+.stp details > :not(summary) { margin-inline: 0; } .stp details[open] > :last-child:not(summary) { padding-bottom: var(--s-2); }
+.stp .card { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0; } .stp details.card { border-bottom: 1px solid var(--line); }
+.stp .stack { gap: var(--s-1); } .stp .im-meaning summary .mg-cap, .stp .im-meaning summary small { display: none; }
+.stp .sp-inline { max-height: none; position: static; overflow: visible; } .stp .sp-node { min-height: 44px; }
+.stp :is(.cp-flow, .cp-tracks, .cp-glossary, .cp-meter small) { color: var(--muted); margin-top: 0; } .stp :is(.cp-flow li.now, .cp-flow li.past span, .cp-tracks li b, .cp-glossary dt) { color: var(--fg); } .stp .cp-flow li.now span { color: var(--brand-ink); }
+.stp .cp-glossary > summary { color: var(--fg); min-height: var(--s-touch); } .stp .cp-meter { justify-items: start; } .stp .cp-meter .bg { stroke: var(--line); } .stp .cp-meter b { position: static; margin-top: var(--s-1); }
+.stp { --c-nudge: 4px; }
+.stp .cp-act { display: grid; gap: var(--s-2); } .cp-attest { display: flex; gap: var(--s-2); align-items: flex-start; min-height: 44px; cursor: pointer; } .cp-attest input { flex: none; width: 22px; height: 22px; margin: var(--c-nudge, 0) 0 0; accent-color: var(--gold-text); }
+.stp .cp-stuck { background: none; border: 0; padding: 0; margin: 0; } .stp .cp-stuck h3 { margin: 0; font-size: var(--fs-body); }
+.stp .cp-side { gap: 0; }
+/* الزر الواحد وما يلزم قوله فوقه: ثابت أسفل الشاشة، وفوق شريط التنقل على الهاتف */
+.stp-act { position: sticky; bottom: 0; z-index: 5; display: grid; gap: var(--s-1); margin-top: var(--s-3); padding-block: var(--s-2) max(var(--s-2), env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+.stp-act .btn { width: 100%; min-height: 52px; font-size: var(--fs-body); box-sizing: border-box; justify-content: center; white-space: normal; }
+.stp-note { margin: 0; font-size: var(--fs-md); line-height: 1.6; overflow-wrap: anywhere; } .stp-note.bad { color: var(--bad); }
+html:has(main .stp [data-consult-entry]) .cs-fab { display: none; } main:has(.stp), main.with-consult:has(.stp) { padding-inline: 0; }
+html:has(.stp-act) { scroll-padding-bottom: 150px; }
+@media (max-width: 759px) {
+  main.with-tabbar .stp-act { bottom: var(--tabbar-h, 72px); } html:has(main.with-tabbar .stp-act) { scroll-padding-bottom: calc(var(--tabbar-h, 72px) + 150px); }
+  /* الكتابة جارية: الشريط ينساب مع الصفحة فلا يغطي الحقل. خانة التأشير ليست كتابة */
+  html:has(main .stp :is(textarea, select, input:not([type="checkbox"], [type="radio"])):focus) .stp-act { position: static; }
+}
+@media (max-height: 700px) { .page.stp { --s-pic: 96px; } }
+.cp-asked { padding-inline-start: var(--s-3); } .stp .cp-asked li::marker { color: var(--gold-text); font-weight: 700; } .stp .cp-request h3 { margin: 0; font-size: var(--fs-body); }

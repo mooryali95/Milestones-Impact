@@ -1,6 +1,7 @@
 // مرافق بناء المبادرة (4د): «تحتاج توجيهًا؟» عند التعثر، و«عندي سؤال هنا» إلى مختص يعرف السياق
 // التصور: docs/content/2026-11-14-تصور-مرافق-بناء-المبادرة-v1.md
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const ago = (days) => new Date(Date.now() - days * 864e5).toISOString();
@@ -96,6 +97,7 @@ test('«أريد التحدث مع مختص»: نوع الحاجة يختار ا
 test('«استشارة» بجانب الفحص الفاشل يفتح المدخل الواحد عن فصله وفحصه', async ({ page }) => {
   await open(page, server());
   // الفحوص مطوية في ذيل «ما بقي على وثيقتك» (تقرير خبراء الوثيقة، المرحلة 2)
+  await openRow(page, 'tasks');
   const fold = page.getByTestId('doc-checks');
   if (!(await fold.evaluate((d) => d.open))) await fold.locator('summary').click();
   const btn = page.locator('.cp-checks').getByRole('button', { name: 'استشارة', exact: true });
@@ -108,11 +110,11 @@ test('«استشارة» بجانب الفحص الفاشل يفتح المدخ�
   await expect(btn).toBeFocused();
 });
 
-test('«مبادرتي»: زر «استشارة» في الرأس يفتح المدخل الواحد، لا لوحة في الصفحة ولا درج ثانٍ، وبطاقة التعثر تفتحه بسياقها', async ({ page }) => {
+test('«مبادرتي»: سطر «استشارة» يفتح المدخل الواحد، لا لوحة في الصفحة ولا درج ثانٍ، وبطاقة التعثر تفتحه بسياقها', async ({ page }) => {
   await open(page, server());
   await expect(page.locator('.page.capstone > section.gd')).toHaveCount(0);
   await expect(page.locator('[data-guidance-button]')).toHaveCount(0);
-  const btn = page.locator('.cp-hero [data-consult-entry="capstone"]');
+  const btn = page.locator('.stp [data-consult-entry="capstone"]');
   await expect(btn).toHaveText('استشارة');
   await btn.click();
   const drawer = DRAWER(page);

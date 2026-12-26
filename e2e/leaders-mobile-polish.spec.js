@@ -1,6 +1,7 @@
 // تحسينات الجوال (2026-12-01): شريط الحفظ مضغوط فوق شريط التبويب، وفتح الفصل لا يخفي عنوانه تحت شريط «الفصل n من N»،
 // و«يحتاج تدخلك» في أول شاشة لبوابة الجهة، والشهادة بعرض الشاشة بأزرار واضحة. الخلفية مُحاكاة.
 import { test, expect, devices } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const { defaultBrowserType: _ignored, ...IPHONE } = devices['iPhone 14'];
@@ -53,7 +54,7 @@ async function signIn(page, reply) {
 async function openChapterFromSpine(page) {
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
   // على الهاتف: «الفصول» في الشريط أعلى الصفحة يفتح خط الوثيقة، ومنه يُختار الفصل
-  await page.getByRole('button', { name: /الفصول/ }).first().click();
+  await openRow(page, 'chapters');
   await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /المبرر والبدائل/ }).first().click();
   await expect(page.getByTestId('save-bar')).toBeVisible();
   await page.waitForTimeout(400);

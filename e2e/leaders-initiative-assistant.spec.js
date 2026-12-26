@@ -1,6 +1,7 @@
 // «اسأل المساعد» من المبادرة: المساعد نفسه ببوابته وحدوده ومحادثته، يُفتح من الحقل بسياق اسمه ولا تُرسل المسودة.
 // الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const MODEL = { id: 'm-wbs', key: 'wbs', dimension: 'milestone', title_ar: 'هيكل تجزئة العمل', points: 40, min_level: 'beginner', level: 'intermediate',
@@ -66,7 +67,7 @@ async function openChapter(page, s, width) {
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
   if (process.env.IA_SHOTS) await page.screenshot({ path: `${process.env.IA_SHOTS}/initiative-${width}.png`, fullPage: true });
   // على الجوال خط الوثيقة شريط علوي يفتح لوحة منزلقة
-  if (width < 900) await page.locator('.sp-bar').click();
+  await openRow(page, 'chapters');
   await page.locator('.sp-node').filter({ hasText: 'هيكل تجزئة العمل' }).filter({ visible: true }).first().click();
   await expect(page.getByRole('heading', { name: 'هيكل تجزئة العمل' }).first()).toBeVisible();
 }

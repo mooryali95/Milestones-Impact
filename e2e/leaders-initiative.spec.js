@@ -2,6 +2,7 @@
 // وثيقة مبادرته ومتابعتها وطلبات الاستشارة والقياس البعدي. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 import { guardDesign } from './support/design-guard.js';
+import { openRow } from './doc-rows.js';
 
 guardDesign(test);
 
@@ -53,7 +54,7 @@ test('الوثيقة المعادة تعرض ملاحظات من أعادها آ
   let reply = returned('2026-11-06T09:00:00Z', '2026-11-03T09:00:00Z');
   await open(page, { 'capstone.get': () => reply });
   await toCapstone(page);
-  await expect(page.getByRole('heading', { name: 'ملاحظات المستشار' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'كتب لك مستشارك' })).toBeVisible();
   await expect(page.getByText('ملاحظة المستشار الجديدة: اربط المنافع بمؤشرات')).toBeVisible();
   await expect(page.getByText('المؤشر الثاني بلا خط أساس')).toBeVisible();
   await expect(page.getByText('ملاحظة الراعي القديمة: قلّص النطاق')).toHaveCount(0);
@@ -62,7 +63,7 @@ test('الوثيقة المعادة تعرض ملاحظات من أعادها آ
   reply = returned('2026-11-01T09:00:00Z', '2026-11-03T09:00:00Z');
   await page.reload();
   await toCapstone(page);
-  await expect(page.getByRole('heading', { name: 'ملاحظات راعي المبادرة' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'كتب لك راعي مبادرتك' })).toBeVisible();
   await expect(page.getByText('ملاحظة الراعي القديمة: قلّص النطاق')).toBeVisible();
 });
 
@@ -79,6 +80,7 @@ test('الملخص التنفيذي فصل يُحفظ تلقائيًا، ويُ�
   await toCapstone(page);
   // لا زر حفظ يدوي في الصفحة: الملخص على الخط بعد الفصول
   await expect(page.getByRole('button', { name: 'حفظ الملخص' })).toHaveCount(0);
+  await openRow(page, 'chapters');
   await page.locator('.sp-node[data-chapter="summary"]').click();
   const box = page.getByRole('textbox', { name: 'الملخص التنفيذي' });
   await box.fill('المشكلة: انتظار المستفيد عشرة أيام.');
@@ -92,6 +94,7 @@ test('الملخص التنفيذي فصل يُحفظ تلقائيًا، ويُ�
   const order = calls.map((c) => c.action);
   expect(order.lastIndexOf('capstone.summary')).toBeLessThan(order.indexOf('models.get'));
   await page.getByRole('button', { name: '→ وثيقة مبادرتك' }).click();
+  await openRow(page, 'chapters');
   await expect(page.locator('.sp-node[data-chapter="summary"]')).toContainText('مكتوب');
   await page.locator('.sp-node[data-chapter="summary"]').click();
   await expect(box).toHaveValue('المشكلة: انتظار المستفيد عشرة أيام. الحل: خدمة رقمية.');
@@ -100,6 +103,7 @@ test('الملخص التنفيذي فصل يُحفظ تلقائيًا، ويُ�
 test('تعذّر حفظ الملخص: لا يُفتح الفصل ويبقى النص بسطر الخطأ', async ({ page }) => {
   await open(page, { 'capstone.summary': { success: false, code: 'capstone_locked', message: 'تعذّر الحفظ' }, 'models.get': MODEL });
   await toCapstone(page);
+  await openRow(page, 'chapters');
   await page.locator('.sp-node[data-chapter="summary"]').click();
   const box = page.getByRole('textbox', { name: 'الملخص التنفيذي' });
   await box.fill('نص لم يُحفظ بعد');
@@ -134,11 +138,13 @@ test('متابعة الشهر: ما كُتب ولم يُحفظ يعود بعد �
     'tracking.get': { success: true, tracking: tracking(), current: null },
   });
   await toCapstone(page);
+  await openRow(page, 'tracking');
   await page.getByRole('button', { name: /حدّث متابعة/ }).click();
   await page.getByRole('textbox', { name: 'ما جرى هذا الشهر' }).fill('أطلقنا النسخة التجريبية في فرعين');
   await page.getByRole('textbox', { name: 'القيمة الحالية لـرضا المستفيد' }).fill('71');
   await page.getByRole('button', { name: 'رحلتي' }).first().click();
   await toCapstone(page);
+  // السطر يُفتح وحده حين يعود ما لم يُحفظ، فلا يضيع في سطر مطوي
   await expect(page.getByText('أعدنا ما كتبته قبل أن تغادر الصفحة، ولم يُحفظ بعد.')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'ما جرى هذا الشهر' })).toHaveValue('أطلقنا النسخة التجريبية في فرعين');
   await expect(page.getByRole('textbox', { name: 'القيمة الحالية لـرضا المستفيد' })).toHaveValue('71');
@@ -147,6 +153,7 @@ test('متابعة الشهر: ما كُتب ولم يُحفظ يعود بعد �
   await page.getByRole('button', { name: 'إلغاء' }).click();
   await page.getByRole('button', { name: 'رحلتي' }).first().click();
   await toCapstone(page);
+  await openRow(page, 'tracking');
   await expect(page.getByRole('button', { name: /حدّث متابعة/ })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'ما جرى هذا الشهر' })).toHaveCount(0);
 });
@@ -161,6 +168,7 @@ test('الوثيقة الاحترافية: النافذة تُفتح مع الن
   await open(page, { 'capstone.doc': async () => { await held; answered = true; return { success: true, doc: DOC }; } });
   await toCapstone(page);
   // الملفات في «المزيد» (المرحلة 1 من تصور سهولة الاستخدام)
+  await openRow(page, 'more');
   await page.getByTestId('export-more').locator('summary').click();
   const popup = page.waitForEvent('popup', { timeout: 3000 });
   await page.getByRole('button', { name: 'ملف العمل الكامل' }).click();
@@ -173,6 +181,7 @@ test('الوثيقة الاحترافية: النافذة تُفتح مع الن
 test('الوثيقة الاحترافية: إن رفض الخادم تُغلق النافذة الفارغة وتظهر رسالته', async ({ page }) => {
   await open(page, { 'capstone.doc': { success: false, message: 'تعذّر تجهيز الوثيقة الآن' } });
   await toCapstone(page);
+  await openRow(page, 'more');
   await page.getByTestId('export-more').locator('summary').click();
   const popup = page.waitForEvent('popup', { timeout: 3000 });
   await page.getByRole('button', { name: 'ملف العمل الكامل' }).click();

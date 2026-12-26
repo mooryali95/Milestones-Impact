@@ -46,7 +46,10 @@ describe('لا زر معطل بلا سبب ظاهر', () => {
     // قاعدة واحدة للزر والإجراء اللاصق على الهاتف (trySubmit، المرحلة 2)
     expect(cap).toMatch(/const trySubmit = \(\) => \{\s*if \(d\.can_submit && !attest\) \{ setMsg\([\s\S]*?else if \(d\.can_submit\) \{ setAskSubmit\(true\);/);
     expect(cap).toMatch(/onClick=\{trySubmit\}>\{busy === 'submit'/);
-    expect(cap).toMatch(/\{!d\.can_submit && <p [^>]*data-testid="submit-blocker">\{d\.blocker \|\|/);
+    // السبب عقدة واحدة: فوق الزر حين يكون التقديم هو الخطوة، ورأس «ما يلزم» فيما عداه، فلا يغيب في الحالين
+    expect(cap).toMatch(/const blockerNode = !d\.can_submit && <p [^>]*data-testid="submit-blocker">\{d\.blocker \|\|/);
+    expect(cap).toMatch(/\{submitting && blockerNode\}/);
+    expect(cap).toMatch(/\{!submitting && blockerNode\}/);
     const mod = readFileSync('leaders-app/src/screens/Models.jsx', 'utf8');
     expect(mod).toMatch(/filled < req\.length && <p [^>]*data-testid="finish-blocker"/);
   });

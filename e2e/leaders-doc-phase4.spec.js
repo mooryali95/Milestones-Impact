@@ -3,6 +3,7 @@
 // DOCUX_SHOTS=<مجلد>: يحفظ لقطات المراجعة فيه، وبلاه لا لقطة.
 import { test, expect } from '@playwright/test';
 import { capTab } from './support/cap-tabs.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -36,6 +37,7 @@ test('المشارك: اسم الحالة الواحد، و«ماذا تعني �
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
+  await openRow(page, 'about');
   await expect(page.getByTestId('cp-stage')).toHaveText('مسودة');
   const g = page.getByTestId('cp-glossary');
   await expect(g.locator('summary')).toHaveText('ماذا تعني هذه الحالات؟');
@@ -43,8 +45,8 @@ test('المشارك: اسم الحالة الواحد، و«ماذا تعني �
   await g.locator('summary').click();
   await expect(g.locator('dt')).toHaveText(['إعادة للتحسين', 'طلب تعديل', 'إعادة التقديم', 'السحب', 'اقتراح تحديث', 'التظلم']);
   await expect(g).not.toContainText(/إرسال|تسليم/);
-  // لغة الزوايا الواحدة (قرار المالك 2026-12-05): البطاقة والواجهة 2px كالهوية وملف PDF
-  const radius = await page.locator('.cp-hero').evaluate((el) => getComputedStyle(el).borderTopLeftRadius);
+  // لغة الزوايا الواحدة (قرار المالك 2026-12-05): الزر والواجهة 2px كالهوية وملف PDF
+  const radius = await page.getByTestId('cp-sticky-act').evaluate((el) => getComputedStyle(el).borderTopLeftRadius);
   expect(radius).toBe('2px');
   await shot(page, 'after-p4-desktop-participant', { fullPage: false });
 });

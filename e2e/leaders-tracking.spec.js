@@ -1,6 +1,7 @@
 // متابعة المبادرة بعد اعتمادها: مراجعة الأثر التي اعترض عليها الراعي أو لم يعد رابطه صالحًا
 // تعود إلى القائد في أي شهر ليصححها ويرسلها من جديد. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const D90 = 'مراجعة الأثر بعد 90 يومًا';
@@ -67,6 +68,7 @@ async function open(page, verify, saveReply, { current = null, extra = {} } = {}
   await page.setViewportSize({ width: 1100, height: 1400 });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await openRow(page, 'tracking');
   await expect(page.getByRole('heading', { name: 'متابعة التنفيذ والأثر' })).toBeVisible();
   return calls;
 }

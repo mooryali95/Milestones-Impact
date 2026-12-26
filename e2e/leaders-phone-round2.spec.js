@@ -6,6 +6,7 @@ import { createMockServer } from '../shared/video/mock-server.js';
 import { boardCheck, hintFor, hintsView, publicSpec, validateLab } from '../supabase/functions/leaders-api/lab.js';
 import { ITEMS } from '../scripts/lab/pm-map.mjs';
 import { guardDesign } from './support/design-guard.js';
+import { openRow } from './doc-rows.js';
 
 guardDesign(test);
 
@@ -120,6 +121,7 @@ const toCapstone = (page) => page.locator('[data-tour="nav-capstone"]').locator(
 test('المرئيات: الرجوع يعيد إلى الوثيقة لا إلى الرحلة، وإرشاد اللمس، وزر الفصل مرة وبلا تبويب وحيد', async ({ page }) => {
   await open(page, { replies: capReplies({}) });
   await toCapstone(page);
+  await openRow(page, 'more');
   await page.getByRole('button', { name: 'افتح اللوحة' }).click();
   await expect(page.getByText('المس أي عنصر لتفتح فصله.')).toBeVisible();
   await expect(page.locator('.viz-page')).toBeVisible();
@@ -134,6 +136,7 @@ test('المرئيات: الرجوع يعيد إلى الوثيقة لا إلى 
 test('المرئيات: تعذّر الوثيقة يعرض رجوعًا وإعادة محاولة تعمل', async ({ page }) => {
   await open(page, { replies: capReplies({ fail: 1 }) });
   await toCapstone(page);
+  await openRow(page, 'more');
   await page.getByRole('button', { name: 'افتح اللوحة' }).click();
   await expect(page.getByRole('button', { name: '→ وثيقة مبادرتك' })).toBeVisible();
   await page.getByRole('button', { name: /حاول|أعد المحاولة/ }).first().click();

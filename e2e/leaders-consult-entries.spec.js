@@ -3,6 +3,7 @@
 // لا يُرسل شيء بالفتح، والسياق يُملأ في النص ويعدّله المشارك، ودرج واحد في الصفحة، والتركيز يعود إلى الزر الذي فتحه.
 // M2_SHOTS=<مجلد>: لقطة لكل مدخل مفتوحًا بسياقه على 1280 و390 (deviceScaleFactor 2). الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const SHOTS = process.env.M2_SHOTS;
@@ -131,12 +132,12 @@ for (const width of [1280, 390]) {
       await closesTo(page, link);
     });
 
-    test('«مبادرتي»: زر الرأس، وبطاقة التعثر بسياق الفصل والفحص ونوع الحاجة في طريق الخبير', async ({ page }) => {
+    test('«مبادرتي»: سطر «استشارة»، وبطاقة التعثر بسياق الفصل والفحص ونوع الحاجة في طريق الخبير', async ({ page }) => {
       const s = server();
       await open(page, s, width);
       await toCapstone(page);
-      // على الهاتف مدخل الاستشارة الوحيد داخل رأس الوثيقة اللاصق (تدقيق الهاتف 2026-12-18)، وعلى الحاسوب زر الرأس
-      const head = page.locator(width < 760 ? '.sp-top [data-consult-entry="sp-top"]' : '.cp-hero [data-consult-entry="capstone"]');
+      // مدخل واحد بالاسم نفسه على العرضين: سطر في الصفحة، والعائم مخفي فلا يغطي زرها
+      const head = page.locator('.stp [data-consult-entry="capstone"]');
       await expect(head).toHaveText('استشارة');
       await head.click();
       await opened(page, s, { chip: 'مبادرتي', shot: 'capstone', width });
@@ -156,7 +157,7 @@ for (const width of [1280, 390]) {
       const s = server();
       await open(page, s, width);
       await toCapstone(page);
-      if (width < 900) await page.locator('.sp-bar').click();
+      await openRow(page, 'chapters');
       await page.locator('.sp-node').filter({ hasText: 'الموارد والتكلفة' }).filter({ visible: true }).first().click();
       await expect(page.getByRole('heading', { name: 'الموارد والتكلفة' }).first()).toBeVisible();
 
@@ -179,6 +180,7 @@ for (const width of [1280, 390]) {
       const s = server({ approved: true });
       await open(page, s, width);
       await toCapstone(page);
+      await openRow(page, 'tracking');
       const entry = page.locator('[data-consult-entry="tracking"]');
       await expect(entry).toContainText(SUPPORT);
       const btn = entry.getByRole('button', { name: 'استشارة', exact: true });
@@ -204,11 +206,11 @@ test.describe('390: مدخل واحد في كل حال', () => {
     await expect(page.locator('.next-bar .nb-consult')).toHaveCount(0);
     await expect(page.locator('[data-consult="fab"]')).toHaveCount(0);
   });
-  test('«مبادرتي» مرسلة غير قابلة للتحرير: زر الاستشارة في الرأس الثابت، والعائم مخفي', async ({ page }) => {
+  test('«مبادرتي» مرسلة غير قابلة للتحرير: سطر الاستشارة باقٍ، والعائم مخفي', async ({ page }) => {
     const s = server({ capStatus: 'submitted' });
     await open(page, s, 390);
     await toCapstone(page);
-    await expect(page.locator('.sp-top .sp-consult')).toBeVisible();
+    await expect(page.locator('.stp [data-consult-entry="capstone"]')).toBeVisible();
     await expect(page.locator('[data-consult="fab"]')).toBeHidden();
   });
 });

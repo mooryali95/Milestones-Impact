@@ -1,6 +1,7 @@
 // تجربة النماذج (formux): الورقة بلا فيض والجداول بطاقات حين تضيق، وتعليمة واحدة لكل سؤال، وعمود المصدر نص،
 // وأهداف لمس 44 بأسماء مميزة، والحالات الثلاث، والحفظ الفاشل يُقال، وشارة خط الوثيقة ملاحظة لا خطأ. الخلفية مُحاكاة
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const AXE = require.resolve('axe-core/axe.min.js');
@@ -41,6 +42,7 @@ async function open(page, model, ans = null, { failSave = false, imports = {} } 
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-formux-0000000000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await openRow(page, 'tasks');
   await page.getByTestId('task-list').getByRole('button', { name: new RegExp(model.key === 'raid' ? 'المخاطر' : 'المبرر') }).first().click();
   await page.waitForSelector('.mf');
 }

@@ -1,0 +1,44 @@
+// ════════════════════════════════════════════════════════════════
+// «خطوة واحدة»: شكل الصفحات التي يدخلها المستخدم ليعرف ما عليه (تصور «شكل يناسب كل صفحة»، المرحلة 2)
+// ════════════════════════════════════════════════════════════════
+// جملة تقول الحال، وخطوة، وزر واحد، وما سواها أسطر تُفتح. لا يُحذف شيء: ما كان بطاقة صار سطرًا يفتح البطاقة نفسها.
+// الأنماط في calm.css (.stp)، وصورة النوافذ من calm.jsx.
+import React from 'react';
+import './calm.css';
+
+/** رأس الصفحة. name: اسم ما في الصفحة (h1)، وnote: حاله بجانبه. title: الخطوة أو الحال بخط كبير */
+export function StepHead({ picture, name, note, title, titleId, children, ...rest }) {
+  return (
+    <header className="stp-head" {...rest}>
+      {picture && <div className="stp-pic">{picture}</div>}
+      <div className="stp-name">{name}{note}</div>
+      <h2 id={titleId} className="stp-title">{title}</h2>
+      {children}
+    </header>
+  );
+}
+
+/** سطر يُفتح في مكانه. value: قيمته ظاهرة وهو مطوي. open: يفتحه ابتداءً (خطأ أو نقص يلزم) */
+export function Row({ id, title, value = null, open, children, ...rest }) {
+  return (
+    <details className="stp-row" data-row={id} open={open || undefined} {...rest}>
+      <summary><span>{title}</span>{value ? <small>{value}</small> : null}</summary>
+      <div className="stp-body">{children}</div>
+    </details>
+  );
+}
+
+/** سطر ينقل إلى مكان آخر أو يفعل فعلًا واحدًا */
+export function RowLink({ title, value = null, ...rest }) {
+  return <button type="button" className="stp-row stp-go" {...rest}><span>{title}</span>{value ? <small>{value}</small> : null}</button>;
+}
+
+/** يفتح السطر ومن فوقه من الأسطر ثم يصل إلى العنصر، فلا يُمرَّر إلى ما هو مطوي */
+export function revealIn(target, { focus = null, block = 'start' } = {}) {
+  const el = typeof target === 'string' ? document.querySelector(target) : target;
+  if (!el) return null;
+  for (let d = el.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])')) d.open = true;
+  el.scrollIntoView?.({ behavior: 'smooth', block });
+  (focus ? document.querySelector(focus) : null)?.focus?.({ preventScroll: true });
+  return el;
+}

@@ -4,6 +4,7 @@
 // المشارك لا يُخبَر بأنه بلا محكّم: الإحالة تظهر للمشرف وحده.
 import { test, expect } from '@playwright/test';
 import { RUBRIC as BASE_RUBRIC } from '../supabase/functions/leaders-api/capstone.js';
+import { openRow } from './doc-rows.js';
 // معيار البرنامج بيانات (المرحلة هـ): أربعة معايير مخصصة بأوصاف سلوكية، يصل المراجع من xp.capstone-doc ويقيّم به
 const RUBRIC = BASE_RUBRIC.slice(0, 4).map((r, i) => ({ key: `c${i + 1}`, title: `معيار البرنامج ${i + 1}`, dimension: r.dimension, anchors: ['بادئ الوصف', 'نامٍ الوصف', 'متمكن الوصف', `متميز الوصف ${i + 1}`] }));
 
@@ -112,7 +113,9 @@ test('سفراء: مشارك تأسيسي من التسكين إلى الشها�
   await p.getByRole('button', { name: 'مبادرتي' }).first().click();
   await expect(p.getByRole('heading', { name: INITIATIVE })).toBeVisible();
   await expect(p.locator('[data-card-gate="waiting"]')).toContainText('بطاقة مبادرتك بانتظار الاعتماد');
-  await expect(p.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' })).toBeDisabled();
+  await expect(p.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' })).toHaveCount(0);
+  await openRow(p, 'tasks');
+  await expect(p.getByTestId('submit-blocker')).not.toBeEmpty();
   await expect(p.locator('body')).not.toContainText(/بلا محكّم|لا محكّم|لا مشرف|محال/);
 
   // 2. البطاقة: المشرف العام يراها «وصلك: …» في طابور «قرارات تنتظرك»، ويفتحها في لوحة القرار المركزة ويعتمدها

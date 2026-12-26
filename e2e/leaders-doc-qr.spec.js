@@ -2,6 +2,7 @@
 // وصفحة التحقق المحجوبة بلا اسم المبادرة ولا الجهة. الخلفية مُحاكاة
 import { test, expect } from '@playwright/test';
 import { capTab } from './support/cap-tabs.js';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -47,6 +48,7 @@ async function openLeader(page, srv) {
 test('القائد: يمنع الرمز من وثيقته المعتمدة بمفتاح وسطر يشرح ما يُرى', async ({ page }) => {
   const srv = leaderServer({ qr: true, source: 'default', forced: false, owner: null, available: true });
   await openLeader(page, srv);
+  await openRow(page, 'more');
   const sw = page.getByRole('checkbox', { name: /إظهار رمز التحقق في وثيقتي المعتمدة/ });
   await expect(sw).toBeChecked();
   await expect(page.getByText(/من يمسح الرمز يرى أن بصمة الوثيقة مسجلة/)).toBeVisible();
@@ -60,6 +62,7 @@ test('القائد: يمنع الرمز من وثيقته المعتمدة بم�
 test('القائد: المفتاح معطل بسطر «قرار فريق البرنامج» حين يفرض الأدمن', async ({ page }) => {
   const srv = leaderServer({ qr: true, source: 'admin', forced: true, owner: false, available: true });
   await openLeader(page, srv);
+  await openRow(page, 'more');
   await expect(page.getByRole('checkbox', { name: /إظهار رمز التحقق/ })).toBeDisabled();
   await expect(page.locator('.cp-qr').getByText('قرار فريق البرنامج')).toBeVisible();
   await page.locator('.cp-qr').scrollIntoViewIfNeeded();

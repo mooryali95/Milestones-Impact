@@ -1,6 +1,7 @@
 // تكييف الإرشاد بالمستوى ومفتاح «الإرشاد» (تصور الإرشاد، الخيار ب): المتقدم «المرجع المنهجي» مطويًا ومساعد الحقل أيقونة،
 // والمتوسط «متى تستخدمه» ظاهرًا، والتأسيسي بسبب البُعد يُفسَّر له مرة. الخلفية مُحاكاة
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const SHOTS = process.env.GUIDANCE_SHOTS || null;
@@ -43,6 +44,7 @@ async function open(page, model, ans = null, { failSave = false } = {}) {
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-formux-0000000000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await openRow(page, 'tasks');
   await page.getByTestId('task-list').getByRole('button', { name: new RegExp(model.key === 'raid' ? 'المخاطر' : 'المبرر') }).first().click();
   await page.waitForSelector('.mf');
 }
@@ -82,6 +84,7 @@ test('التأسيسي بسبب البُعد: سطر التفسير مرة، و�
   await expect(page.getByTestId('method-ref')).toHaveCount(0);
   await page.reload();
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await openRow(page, 'tasks');
   await page.getByTestId('task-list').getByRole('button', { name: /المبرر/ }).first().click();
   await page.waitForSelector('.mf');
   await expect(page.getByRole('button', { name: 'كامل', exact: true })).toHaveAttribute('aria-pressed', 'true');

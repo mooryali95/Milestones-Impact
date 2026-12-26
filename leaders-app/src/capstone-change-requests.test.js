@@ -58,7 +58,7 @@ describe('مواضع الاستدعاء', () => {
     expect(body).toMatch(/dueLineAr\(dateAr\(r\.due_date\)\)/);
     expect(body).not.toMatch(/r\.id|r\.by|r\.source|version/);
     // تعليمات واحدة: الطلب مكان تذييل بطاقة الملاحظات العام، وما خارجه لا يُقترح فتحه، والملخص خارجه لا يُحفظ
-    expect(card).toMatch(/d\.change_request \? <ChangeRequestCard inline/);
+    expect(card).toMatch(/d\.change_request && <ChangeRequestCard inline/);
     expect(card).toMatch(/<TaskList tasks=\{d\.tasks\} sections=\{openSecs\}/);
     expect(card).toMatch(/!x\.chapter\?\.outside/);
     // الملخص فصل بالحفظ التلقائي (المرحلة 2): خارج الطلب يُقرأ ولا يُحفظ

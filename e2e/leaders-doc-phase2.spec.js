@@ -1,6 +1,7 @@
 // المرحلة 2 من تقرير خبراء وثيقة المبادرة (2026-12-04): الوضوح والتقدم. الرقم الرئيس الواحد، والقائمة الواحدة، والإجراء اللاصق
 // على الهاتف، والفصل للكتابة أولًا، وتوقع القرار. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const RUBRIC = ['الاتساق الاستراتيجي', 'واقعية التخطيط'];
@@ -40,30 +41,34 @@ async function open(page, cap) {
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
 }
 
-test('الرقم الرئيس «أنجزت n من N فصول أساسية»، والقائمة الواحدة برأسها سبب المنع، والإجراء اللاصق مخفي على الحاسوب', async ({ page }) => {
+test('الرقم الرئيس «أنجزت n من N فصول أساسية»، والقائمة الواحدة برأسها سبب المنع، وزر الصفحة الواحد على الحاسوب أيضًا', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await open(page, capstone());
   await expect(page.getByTestId('cp-progress')).toHaveText('أنجزت 1 من فصلين أساسيين · فصل مكتمل لم تُنهه');
+  await openRow(page, 'tasks');
   const list = page.getByTestId('task-list');
   await expect(list.getByRole('heading', { name: 'ما بقي على وثيقتك' })).toBeVisible();
   await expect(list.getByTestId('submit-blocker')).toHaveText('الجاهزية دون الحد المطلوب');
   await expect(list.locator('[data-group="required"]')).toContainText('ارفع الجاهزية إلى 80٪');
   await expect(list.getByTestId('doc-checks')).toContainText('فحوص الاتساق');
-  await expect(page.getByTestId('cp-sticky-act')).toBeHidden();
+  await expect(page.getByTestId('cp-sticky-act')).toHaveCount(1);
+  await expect(page.getByTestId('cp-sticky-act')).toBeInViewport({ ratio: 1 });
+  await openRow(page, 'about');
   await expect(page.getByTestId('readiness-note')).toHaveText('لا تقيس جودة المحتوى');
 });
 
 test.describe('على iPhone 14', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
-  test('«تابع: الفصل التالي» لاصق في رأس الشاشة، ثم «قدّم الوثيقة» ذهبيًا حين تجهز', async ({ page }) => {
+  test('«تابع: الفصل التالي» لاصق أسفل الشاشة فوق شريط التبويب، ثم «قدّم الوثيقة» ذهبيًا حين تجهز', async ({ page }) => {
     await open(page, capstone());
     const act = page.getByTestId('cp-sticky-act');
     await expect(act).toBeVisible();
     await expect(act).toHaveText('تابع: هيكل تجزئة العمل');
     await page.mouse.wheel(0, 1500);
     const box = await act.boundingBox();
+    const tabs = await page.locator('.tabbar').boundingBox();
     expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.y).toBeLessThan(200);
+    expect(box.y + box.height).toBeLessThanOrEqual(tabs.y);
     await act.click();
     await expect(page.getByRole('heading', { name: 'هيكل تجزئة العمل' })).toBeVisible();
     // الفصل للكتابة أولًا: وضع التركيز افتراضي، والترويسة للطباعة وحدها، وزر الإكمال الواحد والتخطي ثانوي
@@ -78,7 +83,7 @@ test.describe('على iPhone 14', () => {
   test('جاهزة: الإجراء اللاصق «قدّم الوثيقة» ذهبي ينقل إلى الإقرار', async ({ page }) => {
     await open(page, capstone({ can_submit: true, blocker: null, readiness: 100, tasks: { required: [], improve: [], deferred: [] } }));
     const act = page.getByTestId('cp-sticky-act');
-    await expect(act).toHaveText('قدّم الوثيقة');
+    await expect(act).toHaveText('قدّم الوثيقة إلى المستشار');
     await expect(act).toHaveClass(/gold/);
     await act.click();
     await expect(page.getByText('أكّد الإقرار أولًا')).toBeVisible();

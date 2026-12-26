@@ -79,7 +79,7 @@ describe('الوصول في صفحة الوثيقة والفصل', () => {
   });
   it('خطأ منطقة التقديم يُعلن، والإقرار يُوسم ويأخذ التركيز', () => {
     const c = code(read('leaders-app/src/screens/Capstone.jsx'));
-    expect(c).toMatch(/<div className="alert err" role="alert" id="cp-act-err"/);
+    expect(c).toMatch(/<p className="stp-note bad" role="alert" id="cp-act-err"/);
     expect(c).toMatch(/aria-invalid=\{msg\?\.attest && !attest/);
     expect(c).toMatch(/const a = document\.getElementById\('cp-attest'\);[\s\S]{0,80}a\?\.focus\(\)/);
   });
@@ -93,10 +93,10 @@ describe('الوصول في صفحة الوثيقة والفصل', () => {
 
 describe('صفحة الوثيقة بعد التقديم والقرار', () => {
   const c = code(read('leaders-app/src/screens/Capstone.jsx'));
-  it('المعيار مطوي، و«ما المبادرة؟» في أعلى الصفحة قبل التقديم وحده', () => {
+  it('المعيار مطوي، و«ما المبادرة؟» سطر مطوي مرة واحدة، وفي أول اكتشاف الفكرة', () => {
     expect(c).toMatch(/<details className="card cp-rubric" data-testid="doc-rubric">/);
-    expect(c).toMatch(/\{editable && <Meaning /);
-    expect(c).toMatch(/\{!editable && <Meaning [^>]*open=\{false\}/);
+    expect(c.match(/<Meaning [^>]*open=\{false\}/g)).toHaveLength(2);
+    expect(c).toMatch(/meaning=\{<Meaning /);
   });
   it('لا حلقة جاهزية بعد القرار، و«أعد التقديم» ثانوي إن لم تكن الدرجة دون العتبة', () => {
     expect(c).toMatch(/readinessShown\(c\.status\) && <Meter/);

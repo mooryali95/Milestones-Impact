@@ -58,7 +58,7 @@ describe('شريط الحساب التجريبي', () => {
     for (const t of [DEMO_RESTART_ASK_AR, DEMO_RESTART_ASK_SHARED_AR, DEMO_TRACKING_NOTE_AR]) expect(t).not.toMatch(DASH);
     expect(DEMO_RESTART_ASK_SHARED_AR).toContain('لك ولكل من يجرّبه الآن');
     // متابعة الأثر: تُفتح للحساب التجريبي في شاشة المبادرة، والشاشة تسمها «للعرض» حين يقول الخادم إنها محاكاة
-    expect(read('./screens/Capstone.jsx')).toContain("{(c.status === 'approved' || me.participant.is_demo) && <Tracking owner={me.participant.id} />}");
+    expect(read('./screens/Capstone.jsx')).toMatch(/\{\(done \|\| me\.participant\.is_demo\) && <Row id="tracking" .*<Tracking owner=\{me\.participant\.id\}/);
     const tr = read('./screens/Tracking.jsx');
     expect(tr).toContain('{d.simulated ? <span className="chip demo-skip" data-testid="tracking-demo">{DEMO_FOR_SHOW_AR}</span> : <span className="mg-cap">بعد الاعتماد</span>}');
     expect(bar).toContain("run('demo.skip-stage')");

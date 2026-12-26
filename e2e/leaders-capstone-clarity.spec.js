@@ -1,6 +1,7 @@
 // م1 «الوضوح» (تصور وثيقة المبادرة الموحد): لا زر معطل بلا سبب ظاهر، وقائمة المهام بمجموعاتها الثلاث وقفزها إلى الفصل،
 // وسطر وزن الوثيقة في النتيجة. الخلفية مُحاكاة
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 
@@ -54,7 +55,10 @@ test('لا زر معطل بلا سبب ظاهر، وقائمة المهام تق
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
 
-  await expect(page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' })).toBeDisabled();
+  // الفصل ناقص: خطوته الفصل لا التقديم، والسبب رأس «ما يلزم قبل التقديم»
+  await expect(page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' })).toHaveCount(0);
+  await expect(page.getByTestId('cp-sticky-act')).toContainText('هيكل تجزئة العمل');
+  await openRow(page, 'tasks');
   await expect(page.getByTestId('submit-blocker')).toHaveText('فصول لم تكتمل: هيكل تجزئة العمل');
   // كل زر معطل ظاهر في الصفحة يجاوره سبب مكتوب
   for (const b of await page.locator('button:disabled:visible').all()) {
@@ -66,6 +70,7 @@ test('لا زر معطل بلا سبب ظاهر، وقائمة المهام تق
   await expect(list.locator('[data-group="required"]')).toContainText('حقلان ناقصان');
   await expect(list.locator('[data-group="improve"]')).toContainText('خطة الأدلة');
   await expect(list.locator('[data-group="deferred"]')).toContainText('تقرير الأثر');
+  await openRow(page, 'about');
   await expect(page.getByTestId('project-weight')).toHaveText('وزن وثيقتك في نتيجتك 30٪');
 
   await list.locator('[data-group="required"]').getByRole('button', { name: 'افتح «هيكل تجزئة العمل»' }).click();

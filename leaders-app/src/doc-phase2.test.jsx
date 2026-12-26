@@ -40,7 +40,7 @@ describe('الرقم الرئيس الواحد: «أنجزت n من N فصول �
     expect(ofChaptersAr({ done: 0, total: 2 })).toBe('0 من فصلين أساسيين');
   });
   it('الرأس يعرض العدّ رقمًا رئيسًا، والجاهزية في الحلقة وحدها بسطرها الثانوي', () => {
-    expect(cap).toMatch(/className="cp-progress" data-testid="cp-progress"><b>\{progressAr\(progress\)\}<\/b>/);
+    expect(cap).toMatch(/progressAr\(progress\)[\s\S]*?className="cp-progress" data-testid="cp-progress">/);
     expect(cap).toMatch(/function Meter[\s\S]*?READINESS_NOT_QUALITY_AR/);
     expect(cap.match(/fmtPct\(d\.readiness\)/g) || []).toHaveLength(0);
     expect(cap).not.toMatch(/before-readiness/);
@@ -75,10 +75,13 @@ describe('زر الإكمال الواحد في الفصل، والتخطي ثا
 });
 
 describe('«ما بقي على وثيقتك»: قائمة واحدة تُطوى فيها القوائم الأربع', () => {
-  it('سبب المنع رأسها، وإشارة التعثر بعده، والمجموعات الثلاث، والفحوص مطوية في ذيلها', () => {
-    expect(cap).toMatch(/<TaskList[\s\S]*?head=\{\([\s\S]*?data-testid="submit-blocker"[\s\S]*?lead=\{stuckNode\}[\s\S]*?tail=\{\([\s\S]*?\{checksList\}/);
+  it('سبب المنع رأسها، وإشارة التعثر ظاهرة قبل الأسطر، والمجموعات الثلاث، والفحوص مطوية في ذيلها', () => {
+    expect(cap).toMatch(/<TaskList[\s\S]*?head=\{\([\s\S]*?blockerNode[\s\S]*?tail=\{\([\s\S]*?\{checksList\}/);
     expect(cap).toMatch(/\[\['required', DOC_TERMS_AR\.required\], \['improve', DOC_TERMS_AR\.improve\], \['deferred', DOC_TERMS_AR\.later\]\]/);
     expect(cap).toMatch(/<h3 id="cp-tasks-h">\{DOC_TERMS_AR\.left\}<\/h3>/);
+    // إشارة التعثر ظاهرة قبل الأسطر المطوية، فلا يلزم فتح سطر لرؤيتها
+    expect(cap.indexOf('{stuckNow}')).toBeGreaterThan(0);
+    expect(cap.indexOf('{stuckNow}')).toBeLessThan(cap.indexOf('<div className="stp-rows">'));
     // لا بطاقة مستقلة باقية لما طُوي: التعثر و«قبل التقديم» وقائمة الفحوص تُكتب مرة واحدة
     expect(cap).not.toMatch(/className="card stuck"/);
     expect(cap).not.toMatch(/className="card stack cp-before"/);
@@ -96,8 +99,9 @@ describe('الإجراء الرئيس اللاصق على الهاتف', () => {
     expect(continueAr(S[2])).toBe(DOC_TERMS_AR.start);
     expect(continueAr({ ...S[1], note: 'حسّنه', updated_at: '2026-12-01', reviewed_at: '2026-12-02' })).toBe(DOC_TERMS_AR.openNote);
     expect(cap).toMatch(/const nextSec = editable \? continueOf\(d\.sections\) : null;/);
-    expect(cap).toMatch(/d\.can_submit \|\| !nextSec[\s\S]*?btn \$\{d\.can_submit \? 'gold' : 'ghost'\}[\s\S]*?onClick=\{trySubmit\}>\{DOC_TERMS_AR\.submitNow\}/);
-    expect(cap).toMatch(/action=\{\(stickyAct \|\| \(consultOn && c\.status !== 'approved'\)\) && <>\{stickyAct\}/);
+    // الفعل الواحد من docAct (doc-step.js): فصل يُفتح، أو تقديم بقاعدته، ذهبيًا حين يتاح وحده
+    expect(cap).toMatch(/const act = docAct\(\{ editable, overdue, canSubmit: d\.can_submit, next: nextSec/);
+    expect(cap).toMatch(/btn \$\{d\.can_submit \? 'gold' : 'ghost cp-submit-off'\}[\s\S]*?data-act="submit"[\s\S]*?onClick=\{trySubmit\}/);
     const im = code(read('leaders-app/src/screens/InitiativeMap.jsx'));
     expect(im).toMatch(/const next = continueOf\(sections\);/);
     expect(im).toMatch(/\{continueAr\(next\)\}: \{next\.title\}/);
@@ -136,7 +140,7 @@ describe('توقع القرار من إعداد قائم', () => {
     expect(capstoneStage({ status: 'submitted' }, { reviewDays: 5 }).expect).toContain('خلال 5 أيام عمل');
     expect(capstoneStage({ status: 'submitted' }).expect).toBe(null);
     expect(read('supabase/functions/leaders-api/capstone.ts')).toMatch(/reviewDays: d\.cfg\.review_days_announced, submittedAt: c\?\.submitted_at \|\| null/);
-    expect(cap).toMatch(/\{stage\?\.expect && <p className="small" data-testid="decision-expect">\{stage\.expect\}<\/p>\}/);
+    expect(cap).toMatch(/\{c\.status === 'submitted' && stage\?\.expect && <p data-testid="decision-expect">\{stage\.expect\}<\/p>\}/);
   });
 });
 
