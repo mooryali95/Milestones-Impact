@@ -167,3 +167,6 @@
 .spr-page .chip.blue { color: var(--st-info); }
 :root[data-theme="dark"] .spr-page .chip.blue { background: rgba(var(--rgb-brand-mist), .12); color: var(--fg); }
 .spr-page .journey-initiative { gap: var(--spr-2) var(--spr-4); }
+.stp .spr-map { padding-top: 0; } .stp .spr-map > h2 { display: none; }
+/* طي يوم الختام في رحلة السبرنتات: سطر بلا إطار  */
+.spr-page .j-main > .j-fold > summary { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding-inline: 0; }

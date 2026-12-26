@@ -116,9 +116,14 @@ html:has(.stp-act) { scroll-padding-bottom: 150px; }
 .stp .phase { margin-top: var(--s-2); } .stp .section-title { margin: var(--s-3) 0 var(--s-1); }
 .stp .phase-rail { max-width: none; } .stp .phase-rail > div { color: var(--muted); } .stp .phase-rail i { background: var(--line); } .stp .phase-rail :is(.on, .done) { color: var(--fg); } .stp .phase-rail :is(.on, .done) i { background: var(--gold-text); }
 .stp .ring b { color: var(--fg); } .stp .agreed-step { border-top: 0; padding: 0; }
-.stp .spr-map { padding-top: 0; } .stp .spr-map > h2 { display: none; }
 .stp .stage-top { padding-inline-start: var(--s-1); } .stp .j-session > .k { display: none; }
 .stp .item { border: 0; border-bottom: 1px solid var(--line); padding-inline: 0; } .stp .item > .act, .stp .act { border: 0; padding: 0; } .stp .checklist { gap: 0; }
 .stp .stage:last-child .stage-card, .stp .checklist > .item:last-child, .stp .stp-body > .stp-go:last-child { border-bottom: 0; }
 .stp-sum { display: flex; align-items: center; gap: var(--s-3); } .stp-sum p { margin: 0; } .stp-sum .ring { flex: none; order: 0; }
 .stp .track-head { border-radius: var(--r-sm); } .stp .track-body { grid-template-columns: minmax(0, 1fr); } .stp .track-col { padding-inline: 0; border-inline-start: 0; }
+/* «ما المبادرة؟» و«كيف تعمل هذه الصفحة؟»: سطران كغيرهما، لا بطاقة ولا عنوان أكبر */
+.stp .im-meaning > summary { display: flex; } .stp .im-meaning > summary b { font-size: inherit; font-weight: 500; } .stp .im-meaning > summary > .muted { display: none; } .stp .first-open-fold > summary { color: var(--fg); }
+/* شاشة أول فكرة (Discovery.jsx): «ما المبادرة؟» سطر تحت السؤال لا بطاقة */
+.capstone .im-meaning { background: none; border: 0; border-block-end: 1px solid var(--line); border-radius: 0; box-shadow: none; padding-inline: 0; }
+.capstone:not(.stp) .im-meaning > summary { display: flex; justify-content: space-between; align-items: center; } .capstone:not(.stp) .im-meaning > summary :is(.mg-cap, small) { display: none; }
+.capstone:not(.stp) .im-meaning > summary b { font-size: var(--fs-body); font-weight: 500; } .capstone:not(.stp) .im-meaning > summary::after { content: '+'; color: var(--gold-text); } .capstone:not(.stp) .im-meaning[open] > summary::after { content: '−'; }

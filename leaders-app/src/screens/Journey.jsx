@@ -820,9 +820,11 @@ const isNarrow = () => typeof window !== 'undefined' && !!window.matchMedia?.(NA
 // في القسم كله (بطاقة «ابدأ بالقراءة» والمساعد والخبير وأسئلة الفريق). وحين لا يكون المدخل مركّبًا يبقى القسم المطوي كما كان
 // حساب العرض (الجولة الحية، tourMode) يبقي القسم: خطوة «طلبات الأقران» فيها تطرح سؤالًا تجريبيًا وتضيئه في الصفحة نفسها، والدرج المشروط
 // يغطي لوح الجولة. فصل الجولة عن المدخل خطوة لاحقة إن قررها المالك
-function GuidanceEntry({ guidance, store, onHandbook, tour = false }) {
+function GuidanceEntry({ guidance, store, onHandbook, tour = false, inBar = false }) {
   const on = useConsultReady(), news = useConsultNews();
   if (!on || tour) return <Fold id="guidance" store={store} title="التوجيه والإرشاد" meta="استشارة أو سؤال"><GuidancePanel guidance={guidance} onHandbook={onHandbook} /></Fold>;
+  // رحلة السبرنتات: زرها في شريط «خطوتك التالية» أمامه دائمًا، فلا يتكرر سطرًا
+  if (inBar) return null;
   return <RowLink title={CONSULT_TEXT.entry.button} value={news} aria-haspopup="dialog" data-consult-entry="journey" onClick={() => openConsult()} />;
 }
 
@@ -1365,7 +1367,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
       {me.doc_summary?.line && <p className="small" data-testid="summary-doc">{me.doc_summary.line}{me.doc_summary.score ? ` · ${me.doc_summary.score}` : ''}</p>}
       {initiative}
     </Row>
-  ) : initiative;
+  ) : opened && <InitiativeNow progress={me.progress} onOpen={onCapstone} row={Row} />;
   const meet = sp ? null : upcoming || unset;
   const meetRow = (meet || people || servicesNode) && (
     <Row id="meet" title={!meet ? 'جلساتك' : upcoming?.open ? 'جلستك الآن' : 'جلستك القادمة'} open={!!(meet && upcoming?.open)}
@@ -1439,7 +1441,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
       {opened && <CommitmentCard row={Row} />}
       {opened && <SusCard call={call} initial={susFirst} row={Row} />}
       {/* الاستشارة سطر ظاهر: على الهاتف مدخلها الوحيد هنا (الحبة العائمة تختفي، calm.css)، ورحلة السبرنتات زرها في الشريط */}
-      {opened && <GuidanceEntry guidance={me.guidance} store={store} onHandbook={onHandbook} tour={!!me.participant?.is_demo} />}
+      {opened && <GuidanceEntry inBar={!!(sp && act)} guidance={me.guidance} store={store} onHandbook={onHandbook} tour={!!me.participant?.is_demo} />}
       {moreRow}
     </div>
   );
