@@ -35,18 +35,17 @@ export function flowWidths(ns, { band, cap, min = 2, per = 12, least = 24 }) {
 const f1 = (n) => String(Math.round(n * 10) / 10);
 
 // مقاسات رسم الحاسوب: نسب أعمدة الجدول نفسها (insight.css)، فيقف كل فرع فوق عموده مهما اتسعت الشاشة
-export const WIDE = { w: 1084, h: 146, first: 238, col: 80, r: 14, label: 176, over: 50 };
+export const WIDE = { w: 1084, h: 146, first: 238, col: 80, r: 14, over: 50 };
 /** المجرى الأفقي: يبدأ من اليمين، وتنزل أول محطة أولًا من أسفله. label: موضع عدد المسجلين (فوق فرع «بدأت دفعته» إن اتسع له، وإلا بجوار المجرى) */
 export function wideFlow(stages) {
   const w = flowWidths(PIPELINE.map((k) => stages[k]), { band: 90, cap: 76 });
   const all = w.reduce((a, b) => a + b, 0), on = PIPELINE.indexOf('enrolled');
   const above = (i) => w.slice(i + 1).reduce((a, b) => a + b, 0);
   const inside = w[on] >= WIDE.over;
-  const from = inside ? WIDE.w : WIDE.w - WIDE.label;
   const paths = PIPELINE.map((k, i) => {
     if (!w[i]) return null;
     const x = WIDE.w - WIDE.first - i * WIDE.col, top = above(i), low = top + w[i], R = WIDE.r + w[i], left = x - w[i], turn = low + WIDE.r;
-    return { key: k, d: `M${from} ${f1(top)}H${x + WIDE.r}A${f1(R)} ${f1(R)} 0 0 0 ${f1(left)} ${f1(turn)}V${WIDE.h}H${x}V${f1(turn)}A${WIDE.r} ${WIDE.r} 0 0 1 ${x + WIDE.r} ${f1(low)}H${from}Z` };
+    return { key: k, d: `M${WIDE.w} ${f1(top)}H${x + WIDE.r}A${f1(R)} ${f1(R)} 0 0 0 ${f1(left)} ${f1(turn)}V${WIDE.h}H${x}V${f1(turn)}A${WIDE.r} ${WIDE.r} 0 0 1 ${x + WIDE.r} ${f1(low)}H${WIDE.w}Z` };
   }).filter(Boolean);
   return { paths, label: { inside, y: f1(inside ? above(on) + w[on] / 2 : all / 2) } };
 }
@@ -77,7 +76,7 @@ export function pipelineSay({ total, waiting, stuck }) {
 const THE = ['الثلاثة', 'الأربعة', 'الخمسة', 'الستة', 'السبعة', 'الثمانية', 'التسعة', 'العشرة'];
 const theAr = (n) => THE[n - 3] || `الـ${n}`;
 export const reviewAr = (n) => (n === 1 ? 'راجع طلب القبول' : n === 2 ? 'راجع طلبَي القبول' : `راجع طلبات القبول ${theAr(n)}`);
-export const showStuckAr = (n) => (n === 1 ? 'اعرض صاحبه' : n === 2 ? 'اعرض الاثنين' : `اعرض ${theAr(n)}`);
+export const showStuckAr = (n) => (n === 1 ? 'اعرض المشارك' : n === 2 ? 'اعرض الاثنين' : `اعرض ${theAr(n)}`);
 /** اسم المعدود تحت رقمه الكبير: «53 مسجلًا» */
 export const registeredAr = (n) => (n === 1 ? 'مسجل' : n === 2 ? 'مسجلان' : countAr(Number(n) || 0, '', '', 'مسجلين', 'مسجلًا').replace(/^\d+ /, ''));
 

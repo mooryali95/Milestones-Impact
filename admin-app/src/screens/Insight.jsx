@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { encodeState, rememberState } from '../filters.js';
-import { Empty, LoadError, Spinner } from '../ui.jsx';
+import { LoadError, Spinner } from '../ui.jsx';
 import { stageFilter } from '../../../supabase/functions/leaders-api/insight.js';
 import { ADMIN_NAV_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { parseRoute, readQuery, writeQuery } from '../route.js';
@@ -125,7 +125,7 @@ export default function Insight({ onPerson, onExpert, onTab }) {
               : failed ? <LoadError message={d.message} onRetry={load} />
                 : view === 'experts' ? <InsightLoad experts={ready.experts} flt={flt} onExpert={onExpert} />
                   : lost ? null
-                    : !t.total ? <Empty title="لا مشاركين بعد" hint="يظهر هنا توزيعهم على مراحل الرحلة حين يسجّل أولهم." />
+                    : !t.total ? <p className="stg-m">يظهر هنا توزيع المشاركين على مراحل الرحلة حين يسجّل أولهم.</p>
                       : (
                         <>
                           <InsightMatrix key={view} data={view === 'org' ? ready.by_org : ready.by_cohort} group={view} noun={view === 'org' ? 'الجهة' : 'الدفعة'} only={focused?.key || null} listHref={(key, stage) => listHref(view, key, stage)} />

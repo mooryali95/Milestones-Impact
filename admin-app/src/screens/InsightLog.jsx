@@ -2,7 +2,7 @@
 // ماذا تغيّر: سجل التدقيق كله مجمّعًا بأيامه
 // ════════════════════════════════════════════════════════════════
 // الفلترة على الخادم (المجال والفاعل والمدة والدفعة) لأن السجل أكبر من أن يُحمَّل كله، والبحث فيما وصل منه.
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dateTime, L } from '../leaders.js';
 import ExportButton from '../ExportButton.jsx';
 import FilterBar, { useFilters } from '../FilterBar.jsx';
@@ -28,21 +28,24 @@ export function useChanges(on) {
   const [tries, setTries] = useState(0);
   const [moreErr, setMoreErr] = useState('');
   const query = useCallback((before) => L('admin.changes', { area: f.area || undefined, actor_type: f.actor || undefined, days: f.days ? Number(f.days) : undefined, cohort_id: f.cohort || undefined, ...(before ? { before } : {}) }), [f.area, f.actor, f.days, f.cohort]);
+  // تغيّرت الفلاتر أثناء «حمّل الأقدم»: ما يصل لقائمة أخرى، فلا يُلحق بهذه ولا يُكتب تعذره فوقها ولا يعطل زرها
+  const list = useRef(0);
   useEffect(() => {
     if (!on) return undefined;
     let live = true;
-    setD(null); setMoreErr('');
+    list.current += 1;
+    setD(null); setMoreErr(''); setBusy(false);
     query().then((r) => { if (live) setD(r); });
     return () => { live = false; };
   }, [on, query, tries]);
   const more = async () => {
-    const from = d;
+    const mine = list.current;
     setBusy(true);
-    const r = await query(from.next);
+    const r = await query(d.next);
+    if (mine !== list.current) return;
     setBusy(false);
     setMoreErr(r.success ? '' : r.message || 'تعذّر الاتصال بالخادم');
-    // تغيّرت الفلاتر أثناء الطلب: ما وصل لقائمة أخرى فلا يُلحق بها
-    if (r.success) setD((now) => (now === from ? { ...r, changes: [...from.changes, ...r.changes] } : now));
+    if (r.success) setD({ ...r, changes: [...d.changes, ...r.changes] });
   };
   return { f, setF, clearF, replaceF, d, busy, more, moreErr, retry: () => setTries((n) => n + 1), all: (d?.success && d.changes) || [], filtered: !!(f.area || f.actor || f.cohort) };
 }

@@ -3,7 +3,7 @@
 .ins-stage, .ins-pg {
   --i-first: 21.956%; --i-col: 7.38%; --i-p1: 8.856%; --i-p2: 10.148%;
   --i-num: 30px; --i-cell: 24px; --i-src: 40px; --i-flow: 146px; --i-row: 92px; --i6: 6px; --i-tall: 108px;
-  --i-cap: 71.43%;
+  --i-cap: 71.43%; --i-label: 84px; --i-wide: 100%; --i-out: 0%;
 }
 .ins-stage small, .ins-pg small { font-size: var(--fs-md); }
 
@@ -15,7 +15,10 @@
 .ins-pick b { font-weight: 600; color: var(--ui-on-fill); }
 .ins-flow { position: relative; }
 .ins-flow a { color: inherit; text-decoration: none; }
-.ins-wide { display: block; width: 100%; height: var(--i-flow); }
+.ins-wide { height: var(--i-flow); clip-path: inset(0); }
+/* العدد بجوار المجرى لا فوقه: يبدأ المجرى بعده بقدر خاناته (‎--n‎)، فلا يعلوه حين تضيق الشاشة */
+.ins-wide.is-beside { clip-path: inset(0 calc(var(--i-label) + var(--n) * .58 * var(--i-src)) 0 0); }
+.ins-wide svg { display: block; width: var(--i-wide); height: 100%; margin-inline-start: calc(var(--i-out) * -1); }
 .ins-tall { display: none; }
 .ins-flow path { fill: color-mix(in srgb, var(--ui-on-fill) 15%, transparent); }
 .ins-flow path[data-t="stuck"] { fill: var(--brand-mist-dark); }
@@ -32,6 +35,7 @@
 .ins-outs b { display: block; font-size: var(--i-num); font-weight: 300; line-height: 1.3; color: var(--ui-on-fill); }
 .ins-outs [data-t="wait"]:not(.is-zero) b { color: var(--brand-copper); }
 .ins-outs .is-zero b { color: var(--brand-mist-dark); }
+.is-big .ins-outs { --i-num: 24px; }
 .ins-outs span { display: block; max-width: 78px; color: var(--brand-mist-dark); line-height: 1.5; }
 .ins-outs li:not([data-t="out"], .ins-pct) span { max-width: 68px; }
 .ins-outs .ins-pct:last-child span { max-width: 88px; }
@@ -54,8 +58,8 @@
 .ins-mx .ins-heads [data-t="wait"] { color: var(--brand-gold-deep); }
 .ins-mx .th-sort { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.5; text-align: start; white-space: normal; }
 .ins-mx .th-sort:is(.ascending, .descending) { color: var(--ui-text-graphite); font-weight: 600; }
-.ins-mx .th-sort-ico { display: inline; margin-inline-start: var(--s1); min-inline-size: 0; font-size: var(--fs-sm); color: inherit; opacity: 1; }
-.ins-mx .th-sort.none .th-sort-ico { display: none; }
+.ins-mx .th-sort.th-sort .th-sort-ico { display: inline; margin-inline-start: var(--s1); min-inline-size: 0; font-size: var(--fs-sm); color: inherit; opacity: 1; }
+.ins-mx .th-sort.th-sort.none .th-sort-ico { display: none; }
 .ins-mx thead th:is([data-t="stuck"], [data-t="wait"], [data-t="in"], [data-t="done"], :nth-last-child(2)) .th-sort { display: inline-block; max-width: 68px; }
 .ins-mx thead th > div { display: flex; gap: var(--s5); }
 .ins-mx tbody :is(th, td) { height: var(--i-row); vertical-align: middle; border-bottom: 1px solid var(--s-hair); color: var(--ui-text-graphite); }
@@ -106,6 +110,7 @@
 .ins-cap i[data-s="busy"] { background: var(--brand-gold); }
 .ins-cap i[data-s="over"] { background: var(--st-bad-fill); }
 .ins-state { color: var(--ui-text-graphite); }
+.ins-state span { white-space: nowrap; }
 .ins-state b { margin-inline-end: var(--s1); font-size: var(--p22); font-weight: 300; }
 .ins-state[data-s="over"] span { color: var(--st-bad); }
 .ins-state[data-s="busy"] span { color: var(--brand-gold-deep); }
@@ -124,9 +129,12 @@
 .ins-day button:hover { color: var(--brand-gold-deep); }
 .ins-more { margin-top: var(--s3); }
 
-@media (max-width: 1240px) {
-  .ins-stage, .ins-pg { --i-first: 19%; --i-col: 7.7%; --i-p1: 9%; --i-p2: 10.4%; --i-src: 34px; }
+/* أعمدة أعرض للمحطات وأضيق للاسم. الرسم يُمد بنسبتها نفسها (7.7 إلى 7.38) ويُقص من بدايته، فيبقى كل فرع فوق عموده */
+@media (max-width: 1350px) {
+  .ins-stage, .ins-pg { --i-first: 19%; --i-col: 7.7%; --i-p1: 9%; --i-p2: 10.4%; --i-src: 34px; --i-wide: 104.336%; --i-out: 3.908%; }
   .ins-outs .ins-pct, .ins-mx tr > :nth-last-child(-n+2) { padding-inline-start: var(--s2); }
+}
+@media (max-width: 1240px) {
   .ins-how dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* أضيق من أعمدة المجرى (وبجوار القائمة الجانبية أوسع قليلًا): المجرى ينزل والمحطات أسطر، والجدول أسطر بأسماء محطاته */

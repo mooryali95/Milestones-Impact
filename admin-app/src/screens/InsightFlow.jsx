@@ -14,10 +14,12 @@ export default function InsightFlow({ total, registered, stageHref, allHref, onA
   const { ok, sum } = flowCheck(total.stages, registered);
   const wide = ok ? wideFlow(total.stages) : null, tall = ok ? tallFlow(total.stages) : null;
   const gap = flowGap(sum, registered);
+  // أربع خانات بجوار أربع تتلاصق بالمقاس المعتاد
+  const big = PIPELINE.some((k) => total.stages[k] > 999);
   const people = registered == null ? null : <><b>{registered}</b> {registeredAr(registered)}</>;
   return (
-    <div className={`ins-flow${ok ? '' : ' is-bare'}`} data-testid="insight-flow">
-      {ok && <svg className="ins-wide" viewBox={`0 0 ${WIDE.w} ${WIDE.h}`} preserveAspectRatio="none" aria-hidden="true"><Paths paths={wide.paths} /></svg>}
+    <div className={`ins-flow${ok ? '' : ' is-bare'}${big ? ' is-big' : ''}`} data-testid="insight-flow">
+      {ok && <div className={`ins-wide${wide.label.inside ? '' : ' is-beside'}`} style={{ '--n': String(registered).length }} aria-hidden="true"><svg viewBox={`0 0 ${WIDE.w} ${WIDE.h}`} preserveAspectRatio="none"><Paths paths={wide.paths} /></svg></div>}
       {people && <p className="ins-src" data-metric="registered" style={wide ? { '--y': `${wide.label.y}px` } : undefined}>{registered > 0 ? <a href={allHref} onClick={onAll}>{people}</a> : <span>{people}</span>}</p>}
       <div className="ins-stops">
         {ok && <svg className="ins-tall" viewBox={`0 0 ${TALL.w} ${tall.h}`} width={TALL.w} height={tall.h} aria-hidden="true"><Paths paths={tall.paths} /></svg>}

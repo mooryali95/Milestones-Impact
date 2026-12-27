@@ -6,7 +6,7 @@ import React from 'react';
 import ExportButton from '../ExportButton.jsx';
 import FilterBar, { useFilters } from '../FilterBar.jsx';
 import { applyFilters, sortRows } from '../filters.js';
-import { Empty, NoMatch } from '../ui.jsx';
+import { NoMatch } from '../ui.jsx';
 import { hoursAr } from '../expert-rows.js';
 import { demandAr, loadWidth, servesAr } from '../insight-view.js';
 import { LOAD_AR } from '../../../supabase/functions/leaders-api/insight.js';
@@ -36,7 +36,8 @@ export function useLoadFilters() {
 export default function InsightLoad({ experts, flt, onExpert }) {
   const { f, setF, clearF, replaceF } = flt;
   const rows = sortRows(applyFilters(experts, { fields: FIELDS, text: (e) => [e.name, e.title].join(' ') }, f), SORTS, f.sort);
-  if (!experts.length) return <Empty title="لا خبراء نشطون" hint="يظهر هنا حِمل كل خبير معتمد: طلباته القائمة وجلساته القادمة مقابل ساعاته الأسبوعية." />;
+  // «لا خبراء نشطون» جملة المشهد فوقه
+  if (!experts.length) return <p className="stg-m">يظهر هنا حِمل كل خبير معتمد: طلباته القائمة وجلساته القادمة مقابل ساعاته الأسبوعية.</p>;
   return (
     <>
       <div className="ins-tools">

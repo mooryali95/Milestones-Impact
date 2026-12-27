@@ -52,6 +52,17 @@ describe('المجرى', () => {
     expect(wideFlow(sample).label.inside).toBe(true);
     expect(wideFlow(st({ profile: 30, enrolled: 1 })).label.inside).toBe(false);
   });
+  it('أعمدة الصفحة على نسب الرسم نفسها في العرضين، فيقف كل فرع فوق رقمه', () => {
+    const css = readFileSync(resolve(import.meta.dirname, 'insight.css'), 'utf8');
+    const sets = [...css.matchAll(/--i-first: ([\d.]+)%; --i-col: ([\d.]+)%; --i-p1: ([\d.]+)%; --i-p2: ([\d.]+)%/g)].map((m) => m.slice(1).map(Number));
+    const [grow, out] = [[...css.matchAll(/--i-wide: ([\d.]+)%/g)], [...css.matchAll(/--i-out: ([\d.]+)%/g)]].map((l) => l.map((m) => Number(m[1])));
+    expect(sets).toHaveLength(2);
+    sets.forEach(([first, col, p1, p2], i) => {
+      expect(first + 8 * col + p1 + p2).toBeCloseTo(100, 1);
+      // موضع أول محطة وآخرها في الرسم بعد مدّه وإزاحته
+      for (const n of [0, 7]) expect(((WIDE.first + n * WIDE.col) / WIDE.w) * grow[i] - out[i]).toBeCloseTo(first + n * col, 1);
+    });
+  });
   it('الأسماء المختصرة لما ينتظر الإدارة وحده، والباقي كالخادم', () => {
     for (const k of PIPELINE) if (!['approval', 'placed'].includes(k)) expect(STOP_AR[k]).toBe(PIPELINE_AR[k]);
   });
@@ -70,7 +81,7 @@ describe('الجمل', () => {
   });
   it('التمييز يطابق العدد', () => {
     expect([1, 2, 6, 11].map(reviewAr)).toEqual(['راجع طلب القبول', 'راجع طلبَي القبول', 'راجع طلبات القبول الستة', 'راجع طلبات القبول الـ11']);
-    expect([1, 2, 7, 40].map(showStuckAr)).toEqual(['اعرض صاحبه', 'اعرض الاثنين', 'اعرض السبعة', 'اعرض الـ40']);
+    expect([1, 2, 7, 40].map(showStuckAr)).toEqual(['اعرض المشارك', 'اعرض الاثنين', 'اعرض السبعة', 'اعرض الـ40']);
     expect([1, 2, 4, 53].map(registeredAr)).toEqual(['مسجل', 'مسجلان', 'مسجلين', 'مسجلًا']);
     expect(servesAr(2)).toBe('يخدم مشاركَين'); expect(servesAr(0)).toBe('لا يخدم أحدًا الآن');
     expect(demandAr({ requests: 3, upcoming: 2 })).toBe('3 طلبات قائمة، جلستان قادمتان'); expect(demandAr({ requests: 0, upcoming: 0 })).toBe('لا طلبات ولا جلسات');
@@ -153,6 +164,10 @@ describe('الشاشة', () => {
     const list = host.querySelector('select[aria-label="الترتيب"]');
     const keys = [...list.options].map((o) => o.value.replace('-', ''));
     for (const k of ['', 'total', 'name', ...PIPELINE, 'approved', 'active']) expect(keys).toContain(k);
+    const choose = async (v) => { await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(list, v); list.dispatchEvent(new Event('change', { bubbles: true })); }); await flush(); return names()[0]; };
+    expect(await choose('-enrolled')).toBe('جهة أولى');
+    expect(await choose('-profile')).toBe('جهة ثانية');
+    expect(await choose('total')).toBe('جهة ثانية');
   });
   it('«اعرض من لديه متسع» يصفّي ثم يعيد الجميع في مكانه، ولا رمز دور غير معروف', async () => {
     window.location.hash = '#/leaders/insight?tab=experts';
@@ -179,6 +194,36 @@ describe('الشاشة', () => {
     await click(btn('حاول مرة أخرى'));
     expect(host.querySelectorAll('.ins-day li')).toHaveLength(2);
     expect(calls.at(-1)[1]).toMatchObject({ days: 7, before: 'n1' });
+  });
+  it('تغيّر الفلتر أثناء «حمّل الأقدم»: ما يصل بعده لا يُلحق بالقائمة الجديدة، ولا يظهر تعذره فوقها، ولا يعطل زرها', async () => {
+    const row = (id) => ({ id, at: '2026-12-01T09:00:00Z', area: 'participant', text: `حدث ${id}`, known: true, actor_type: 'system', by: 'النظام' });
+    for (const late of [{ success: true, changes: [row(2)], more: false }, { success: false, message: 'انقطع الاتصال' }]) {
+      let done;
+      reply['admin.changes'] = (b) => (b.before ? new Promise((r) => { done = r; }) : { success: true, changes: [row(b.area ? 9 : 1)], more: true, next: 'n1' });
+      window.location.hash = '#/leaders/insight?tab=changes';
+      await show();
+      await click(btn('حمّل الأقدم'));
+      const area = host.querySelector('select[aria-label="المجال"]');
+      await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(area, 'cohort'); area.dispatchEvent(new Event('change', { bubbles: true })); });
+      await flush();
+      expect(btn('حمّل الأقدم').disabled).toBe(false);
+      await act(async () => done(late));
+      await flush();
+      expect([...host.querySelectorAll('.ins-day li')].map((x) => x.textContent)).toEqual([expect.stringContaining('حدث 9')]);
+      expect(host.textContent).not.toContain('تعذّر تحميل الأقدم');
+      act(() => root.unmount()); root = createRoot(host); sessionStorage.clear();
+    }
+  });
+  it('بلا مشاركين ولا خبراء: جملة واحدة في المشهد، وتحتها ما سيظهر، بلا مجرى ولا جدول', async () => {
+    const none = group('all', 'الإجمالي', {});
+    reply['admin.insight'] = { success: true, by_org: { groups: [], total: none }, by_cohort: { groups: [], total: none }, experts: [] };
+    await show();
+    expect(host.querySelector('.stg-line').textContent).toBe('لا مشاركين بعد');
+    expect(host.querySelector('[role="tabpanel"]').textContent).toContain('حين يسجّل أولهم');
+    expect(host.querySelector('.ins-flow, table')).toBeNull();
+    await click(host.querySelector('#ins-tab-experts'));
+    expect(host.querySelector('.stg-line').textContent).toBe('لا خبراء نشطون');
+    expect(host.querySelector('[role="tabpanel"]').textContent).toContain('حِمل كل خبير معتمد');
   });
 });
 
