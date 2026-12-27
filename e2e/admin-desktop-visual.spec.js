@@ -26,7 +26,13 @@ const stop = (key, name, o, metrics) => {
 const STOPS = { profile: 4, assessment_todo: 2, assessment_doing: 1, approval: 6, placed: 2, enrolled: 36, completed: 1, out: 1 };
 // رسالة بأنماطها المضمّنة كما في قوالب البريد، بلا خط خارجي
 const letter = (key, family, label, subject) => ({ key, family, label, subject, html: `<!doctype html><html dir="rtl" lang="ar"><body style="margin:0;background:#F1EEE7;color:#0B272F;font-family:Arial,sans-serif"><table role="presentation" width="100%"><tr><td align="center" style="padding:40px 12px"><table role="presentation" width="100%" style="max-width:580px;background:#FBF8EF"><tr><td style="padding:36px 40px"><h1 style="font-size:23px;line-height:1.6;margin:0 0 18px">${subject}</h1><p style="font-size:15px;line-height:1.9;margin:0 0 18px">أهلًا سارة، هذه رسالة للتجربة.</p></td></tr></table></td></tr></table></body></html>` });
+// المستويات والتسكين: معيار محفوظ ومعنى واحد مكتوب، وباقي الخانات بنص غيابها
+const LEVELS = {
+  placement_model: [{ id: 1, w_knowledge: 30, w_skill: 45, w_behavior: 25, min_intermediate: 55, min_advanced: 80, floor_intermediate: 40, floor_advanced: 60, borderline: 8, min_behavior_items: 3 }],
+  grid_cells: [{ dimension: 'milestone', level: 'beginner', path_title_ar: 'بناء الأساسيات', description_ar: 'يحتاج بناء الأساس قبل التطبيق.' }],
+};
 const FIXED = {
+  'admin.catalog': { ...EMPTY, ...LEVELS },
   'admin.insight': {
     success: true, experts: [],
     by_org: { groups: [stop('o1', 'هيئة المثال', { ...STOPS, enrolled: 20 }), stop('o2', 'وزارة المثال', { enrolled: 16 })], total: stop('all', 'الإجمالي', STOPS) },

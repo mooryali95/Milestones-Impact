@@ -47,44 +47,113 @@ const sentOf = (a) => srv.sent.filter(([x]) => x === a).map(([, b]) => b);
 
 const MODEL = { id: 1, w_knowledge: 30, w_skill: 45, w_behavior: 25, min_intermediate: 55, min_advanced: 80, floor_intermediate: 25, floor_advanced: 50, borderline: 5 };
 describe('المستويات ومعيار التسكين', () => {
-  const field = (label) => all('.la-mf').find((l) => l.textContent.includes(label)).querySelector('input');
-  const levels = () => show(<Levels catalog={{ grid_cells: [], placement_model: [MODEL] }} reload={() => {}} canWrite />);
+  const field = (name) => host.querySelector(`input[aria-label="${name}"]`);
+  const CELLS = [{ dimension: 'milestone', level: 'beginner', path_title_ar: 'أساس المعالم', description_ar: 'بداية' }, { dimension: 'impact', level: 'advanced', path_title_ar: 'قيادة الأثر' }];
+  const levels = (o = {}) => show(<Levels catalog={{ grid_cells: CELLS, placement_model: [MODEL], ...o.catalog }} reload={o.reload || (() => {})} canWrite={o.canWrite ?? true} />);
+  const status = () => host.querySelector('.lv-out[role="status"]').textContent;
+  const gold = () => all('.stg-go').map((b) => b.textContent.trim());
 
   it('خطأ الحد تحت خانته حتى يتغير، ومعه التركيز، ولا حفظ', async () => {
     await levels();
-    type(field('المؤشر للاحترافي'), '40');
-    await click('حفظ المعيار');
-    const input = field('المؤشر للاحترافي');
+    type(field('المؤشر للاحترافي من 100'), '40');
+    await click('احفظ المعيار');
+    const input = field('المؤشر للاحترافي من 100');
     expect(document.activeElement).toBe(input);
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(document.getElementById(input.getAttribute('aria-describedby')).textContent).toContain('أعلى من حد المتوسط');
     expect(sentOf('admin.save')).toEqual([]);
     type(input, '85');
-    expect(field('المؤشر للاحترافي').getAttribute('aria-invalid')).toBeNull();
-    expect(host.querySelector('.act-err')).toBeNull();
+    expect(field('المؤشر للاحترافي من 100').getAttribute('aria-invalid')).toBeNull();
+    expect(host.querySelector('.lv-err')).toBeNull();
   });
-  it('الحفظ معطل بلا تغيير، والمغادرة بتغيير تسأل، وبعد الحفظ لا تسأل', async () => {
+  it('الحقل المفرّغ لا يُحفظ صفرًا', async () => {
+    await levels();
+    type(field('الحد الأدنى للمتوسط'), '');
+    await click('احفظ المعيار');
+    expect(document.activeElement).toBe(field('الحد الأدنى للمتوسط'));
+    expect(host.querySelector('.lv-err').textContent).toBe('اكتب رقمًا من 0 إلى 100');
+    expect(sentOf('admin.save')).toEqual([]);
+  });
+  it('لا حفظ بلا تغيير ويُقال ذلك، والمغادرة بتغيير تسأل، وبعد الحفظ لا تسأل', async () => {
     window.history.replaceState(null, '', '#/leaders/levels');
     await levels();
-    expect(btn('حفظ المعيار').disabled).toBe(true);
-    type(all('.la-mf input')[0], '10');
+    expect(btn('احفظ المعيار')).toBeUndefined();
+    expect(host.textContent).toContain('لا تعديل بعد');
+    expect(gold()).toEqual(['احسب']);
+    type(field('وزن المواقف'), '10');
     expect(host.textContent).toContain('تعديلات لم تُحفظ');
+    expect(gold()).toEqual(['احفظ المعيار']);
     await go('#/leaders/certificates');
     expect(dialog().textContent).toContain('في معيار التسكين');
     expect(window.location.hash).toBe('#/leaders/levels');
     await click('إلغاء');
-    await click('حفظ المعيار');
+    await click('احفظ المعيار');
     expect(sentOf('admin.save')[0].row.w_skill).toBe(10);
+    // زر الحفظ يزول مع نجاحه، فالتركيز في سطره لا في لا مكان
+    expect(document.activeElement.textContent).toContain('لا تعديل بعد');
     await go('#/leaders/certificates');
     expect(dialog()).toBeNull();
   });
-  it('نتيجة التجربة بلا فاصلين متتاليين', async () => {
+  it('نتيجة التجربة بلا فاصلين متتاليين، وعلاماتها ظاهرة', async () => {
     await levels();
-    type(all('.la-calc input')[0], '90'); type(all('.la-calc input')[1], '90'); type(all('.la-calc input')[2], '90');
+    type(field('المعرفة بالمئة'), '90'); type(field('المواقف بالمئة'), '90'); type(field('الممارسة بالمئة'), '20');
+    expect(status()).toBe('تغيّرت الأرقام، فاحسب من جديد');
     await click('احسب');
-    const text = host.querySelector('.la-calc [role="status"]').textContent;
-    expect(text).toContain('المستوى');
-    expect(text).not.toMatch(/·\s*·/);
+    expect(status()).toContain('المؤشر المركّب');
+    expect(status()).toContain('المستوى');
+    expect(status()).toContain('اختبار مرتفع وممارسة ذاتية منخفضة');
+    expect(status()).not.toMatch(/·|undefined|NaN/);
+    type(field('المعرفة بالمئة'), '900');
+    await click('احسب');
+    expect(status()).toBe('أدخل نسبًا صحيحة من 0 إلى 100');
+  });
+  it('التجربة بالمكتوب قبل حفظه ويُقال ذلك، والصدر من المحفوظ', async () => {
+    await levels();
+    expect(host.textContent).not.toContain('قبل حفظها');
+    type(field('المؤشر للمتوسط من 100'), '20');
+    type(field('الحد الأدنى للمتوسط'), '10');
+    await click('احسب');
+    expect(host.textContent).toContain('بالأرقام المكتوبة الآن، قبل حفظها');
+    expect(status()).toContain('متوسط');
+    expect(host.querySelector('.stg-line').textContent).toBe('المتوسط من 55، والاحترافي من 80');
+    expect(host.querySelector('.lv-ax').textContent).toContain('20 متوسط');
+  });
+  it('أوزان مجموعها غير 100 تُقبل ويُقال كيف تُحسب', async () => {
+    await levels();
+    type(field('وزن المواقف'), '130');
+    type(field('وزن المواقف'), '95');
+    expect(host.textContent).toContain('مجموعها 150، فيُحسب كل وزن بنسبته منه');
+    await click('احفظ المعيار');
+    expect(sentOf('admin.save')[0].row.w_skill).toBe(95);
+  });
+  it('جدول المعاني: العنوان يفتح النموذج نفسه، والغائب له نصه، وما يراه المشارك مذكور', async () => {
+    await levels();
+    expect(all('.lv-cell')).toHaveLength(9);
+    expect(host.textContent).toContain('بلا عنوان مسار');
+    expect(host.textContent).toContain('بلا وصف بعد');
+    expect(host.textContent).toContain('ولا يراه المشارك');
+    await click('أساس المعالم، إدارة المشروعات، تأسيسي');
+    expect(document.querySelector('[role="dialog"]').textContent).toContain('وصف المستوى (مرجع الفريق، لا يظهر للمشارك)');
+    expect(document.querySelector('[role="dialog"] input').value).toBe('أساس المعالم');
+  });
+  it('من لا يملك التحرير يقرأ كل شيء ويجرّب، ولا حقل معيار ولا حفظ', async () => {
+    await levels({ canWrite: false, catalog: { running_cohort: 'نوفمبر' } });
+    expect(all('.lv-cols input, .lv-cell button')).toEqual([]);
+    expect(host.querySelector('.lv-cols').textContent).toContain('55');
+    expect(host.textContent).toContain('أساس المعالم');
+    expect(host.querySelector('[role="note"]').textContent).toContain('دفعة «نوفمبر» جارية');
+    expect(host.textContent).not.toContain('لا تعديل بعد');
+    expect(btn('احسب')).toBeTruthy();
+  });
+  it('رد {success:true} وحده لا يُسقط الصفحة ولا يعرض افتراضيًا كأنه المحفوظ', async () => {
+    const reload = vi.fn();
+    await show(<Levels catalog={{ success: true }} reload={reload} canWrite />);
+    expect(host.textContent).toContain('لم يصل معيار التسكين');
+    expect(host.textContent).toContain('لم تصل معاني المستويات');
+    expect(host.textContent).not.toMatch(/undefined|NaN|المتوسط من/);
+    expect(all('input')).toEqual([]);
+    await click('أعد القراءة');
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
 
