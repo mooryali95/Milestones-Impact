@@ -1,6 +1,8 @@
 // ملف الدفعة: المحطات والمتابعة والأرقام والقادم والفعل الواحد (cohort-now.js)
 import { describe, expect, it } from 'vitest';
 import { attention, comingUp, leftAr, mainAct, nobodyIn, remindable, rowAr, soFar, splitDays, stations } from './cohort-now.js';
+import { cohortLine } from '../../supabase/functions/leaders-api/cohort-line.js';
+import { cohortPlan } from '../../supabase/functions/leaders-api/stage-windows.js';
 import { COHORT_TABS, cohortTab, followShow, followStage, tabQuery } from './cohort-journey.js';
 
 const T = '2026-12-24';
@@ -78,6 +80,21 @@ describe('القادم والمواعيد', () => {
     const run = [{ id: 'r', starts_at: '2026-12-24T08:55:00Z', ends_at: '2026-12-24T12:00:00Z' }];
     expect(splitDays(run, now)).toMatchObject({ next: [{ id: 'r' }], past: [] });
     expect(splitDays(run, Date.parse('2026-12-24T12:00:00Z'))).toMatchObject({ next: [], past: [{ id: 'r' }] });
+  });
+});
+
+// «نهاية التدريب» كانت تُرى في «القادم» بعد يومها في «الرحلة» بيوم حين تتداخل نافذتان في البيانات: المصدر واحد ونهايته يومها الأخير
+describe('يوم نهاية المرحلة واحد في «القادم» و«الرحلة»', () => {
+  const stages = [['a', 4], ['b', 10], ['t', 42], ['d', 27]].map(([key, days], i) => ({ id: key, key, title_ar: key === 't' ? 'التدريب' : key, sort: i, active: true, mode: 'required', plan: { days }, duration_days: days }));
+  const cohort = { id: 'c1', starts_on: '2026-11-10', schedule: Object.fromEntries(stages.map((s) => [s.key, { days: s.duration_days }])) };
+  const plan = cohortPlan(stages, cohort);
+  it('آخر يوم شامل، وما بعدها يبدأ في اليوم التالي، من الخريطة ومن خط الدفعة معًا', () => {
+    expect(plan.windows.t).toMatchObject({ from: '2026-11-24', to: '2027-01-04' });
+    const pick = (x) => comingUp({ ...x, today: T }).map((e) => [e.title, e.at, e.when]);
+    const m = { cohort: { is_default: false }, lanes: { tracks: [] }, stages: stages.map((s) => ({ key: s.key, title: s.title_ar, window: plan.windows[s.key] })) };
+    const want = [['نهاية التدريب', '2027-01-04', '4 يناير'], ['بداية d', '2027-01-05', '5 يناير']];
+    expect(pick({ map: m })).toEqual(want);
+    expect(pick({ line: cohortLine(cohort, { data: { stages, requirements: [] } }, T) })).toEqual(want);
   });
 });
 
