@@ -18,6 +18,9 @@ import { lastDaysAr } from '../../../supabase/functions/leaders-api/labels.js';
 import TableWrap from '../TableWrap.jsx';
 
 const usd = dollars;
+// ما لم يصل من الخادم يُقال، ولا يُكتب صفرًا ولا رمزًا
+const known = (n) => n != null && Number.isFinite(Number(n));
+const usdOr = (n) => (known(n) ? usd(Number(n)) : 'غير محدد');
 
 function Section({ id, title, summary, level = 'green', children }) {
   return (
@@ -330,7 +333,7 @@ function StatusPart({ d, reload, setD, canSet }) {
         <div className="ops-row"><dt>نسخة السياسة</dt><dd>{d.policy_version || 'لم تُنشر بعد (G4b)'}</dd></div>
         <div className="ops-row"><dt>تقييم الدقة</dt><dd>{d.gate.eval_ok ? '✓ ناجح' : '✕ لم ينجح بعد'}</dd></div>
         <div className="ops-row"><dt>الدفعات التجريبية</dt><dd>{d.gate.pilots} <button type="button" className="la-link" onClick={() => navigate({ ctx: 'leaders', tab: 'ai', id: 'access' })}>الإتاحة</button></dd></div>
-        <div className="ops-row ag-wide"><dt>السقوف</dt><dd>{usd(d.settings.cap_usd)} يوميًا، و{d.settings.monthly} سؤالًا شهريًا و{d.settings.daily} يوميًا لكل مشارك، والحفظ {d.settings.retention_days} يومًا{' '}
+        <div className="ops-row ag-wide"><dt>السقوف</dt><dd>{usdOr(d.settings.cap_usd)} يوميًا، و{d.settings.monthly} سؤالًا شهريًا و{d.settings.daily} يوميًا لكل مشارك، والحفظ {d.settings.retention_days} يومًا{' '}
           <button type="button" className="la-link" onClick={() => navigate({ ctx: 'leaders', tab: 'settings', id: 'guidance' })}>عدّلها</button></dd></div>
       </dl>
     </>
@@ -339,12 +342,13 @@ function StatusPart({ d, reload, setD, canSet }) {
 
 function SpendPart({ d }) {
   const spend = [...(d.report?.spend || [])].reverse();
-  const max = Math.max(d.settings.cap_usd, ...spend.map((x) => x.usd), 0.01);
-  const spent = Number(d.today?.usd) || 0;
-  const pct = Math.round((spent / Math.max(d.settings.cap_usd, 0.01)) * 100);
+  const cap = Number(d.settings.cap_usd) || 0;
+  const max = Math.max(cap, ...spend.map((x) => x.usd), 0.01);
   return (
     <>
-      <p><b>اليوم {usd(spent)}</b> من سقف {usd(d.settings.cap_usd)} ({pct}٪)</p>
+      {known(d.today?.usd)
+        ? <p><b>اليوم {usd(d.today.usd)}</b> من سقف {usdOr(d.settings.cap_usd)}{known(d.settings.cap_usd) ? ` (${Math.round((d.today.usd / Math.max(cap, 0.01)) * 100)}٪)` : ''}</p>
+        : <p>لم يصل إنفاق اليوم.</p>}
       {spend.length > 0 ? (
         <ol className="gd-bars" aria-label="الإنفاق اليومي آخر 30 يومًا">
           {spend.map((x) => <li key={x.day} title={`${x.day}: ${usd(x.usd)} · ${x.calls} استدعاء`}><span style={{ height: `${Math.max(2, (x.usd / max) * 100)}%` }} /><small>{x.day.slice(5)}</small></li>)}
@@ -432,19 +436,19 @@ export default function GuidanceAdmin({ canSet = false }) {
   if (!d.success) return <LoadError message={d.message} onRetry={() => load()} />;
   const open = d.blockers.length === 0, maySet = d.can_write || canSet;
   const m30 = (d.report?.windows || []).find((w) => w.days === 30);
-  const cap = Math.max(Number(d.settings.cap_usd) || 0, 0.01);
-  const ratio = Number(d.today?.usd || 0) / cap;
+  const spentKnown = known(d.today?.usd), capKnown = known(d.settings.cap_usd);
+  const ratio = spentKnown && capKnown ? d.today.usd / Math.max(d.settings.cap_usd, 0.01) : 0;
   return (
     <div className="ag">
       <TabIntro text="مساعد التوجيه داخل رحلة المشارك: الحالة والإنفاق والاستعمال والدقة." readOnly={!maySet} />
       <Kpis label="مؤشرات التوجيه والإرشاد" items={[
         { label: 'الحال', value: guideWord(open), sub: open ? null : `${d.blockers.length} ${d.blockers.length === 1 ? 'شرط' : 'شروط'} قبل الفتح`, tone: open ? 'green' : 'amber' },
-        d.today && { label: 'إنفاق اليوم', value: usd(d.today.usd), sub: `من ${usd(d.settings.cap_usd)} (${Math.round(ratio * 100)}٪)`, tone: ratio >= 1 ? 'red' : ratio >= 0.8 ? 'amber' : 'green' },
+        spentKnown && { label: 'إنفاق اليوم', value: usd(d.today.usd), sub: capKnown ? `من ${usd(d.settings.cap_usd)} (${Math.round(ratio * 100)}٪)` : 'السقف غير محدد', tone: ratio >= 1 ? 'red' : ratio >= 0.8 ? 'amber' : 'green' },
         m30 && { label: 'الأسئلة', value: m30.asked, sub: `في 30 يومًا من ${m30.participants} مشاركًا` },
         m30 && m30.confirm_rate != null && { label: '«أريد التأكد»', value: `${m30.confirm_rate}٪`, sub: 'مؤشر الدقة، والحد 10٪', tone: m30.confirm_rate > 10 ? 'amber' : 'green' },
       ]} />
       <Section id="gd-state" title="الحالة والتحكم" level={open ? 'green' : 'amber'}><StatusPart d={d} reload={load} setD={setD} canSet={maySet} /></Section>
-      <Section id="gd-spend" title="الإنفاق" summary={`اليوم ${dollarsOf(Number(d.today?.usd) || 0, d.settings.cap_usd)}`}><SpendPart d={d} /></Section>
+      <Section id="gd-spend" title="الإنفاق" summary={!spentKnown ? 'لم يصل إنفاق اليوم' : `اليوم ${capKnown ? dollarsOf(d.today.usd, d.settings.cap_usd) : usd(d.today.usd)}`}><SpendPart d={d} /></Section>
       <Section id="gd-usage" title="الاستعمال" summary={d.report?.windows?.[1] ? `${d.report.windows[1].asked} سؤالًا في 30 يومًا` : 'لا استعمال بعد'}><UsagePart d={d} /></Section>
       <Section id="gd-accuracy" title="الدقة"><GuidanceEval key={evalKey} canWrite={d.can_write} onEdit={(id) => setFocus({ id, n: Date.now() })} /><SetReview canWrite={d.can_write} focus={focus} onChanged={() => setEvalKey((k) => k + 1)} /><RulesEditor d={d} canWrite={maySet} draft={ruleDraft} onSaved={() => { load(); setEvalKey((k) => k + 1); }} /></Section>
       <Section id="gd-answers" title="بطاقات الإجابة" summary="أسئلة متكررة يجيبها المساعد من قسم في الكتاب بلا نموذج. لا يُنشر شيء آليًا."><GuideAnswers draft={cardDraft} /></Section>
