@@ -117,9 +117,11 @@ test('التحليل في «الأثر والتحليل»: المستوى الع
 test('المسارات: اللوحة وتحرير هوية المسار', async ({ page }) => {
   const calls = await setup(page);
   await tab(page, 'المسارات الـ27');
-  await expect(page.locator('.tx-cell')).toHaveCount(27);
-  await page.locator('.tx-cell', { hasText: 'M1I1L2' }).click();
-  await page.getByRole('button', { name: 'تحرير هوية المسار' }).click();
+  // الفهرس يصل بالأسماء كلها، والرمز في التلميح وحده
+  const index = page.getByRole('tabpanel', { name: 'الأسماء' }).getByRole('listitem');
+  await expect(index).toHaveCount(27);
+  await index.locator('button[title*="(M1I1L2)"]').click();
+  await page.getByRole('button', { name: 'حرّر هوية المسار' }).click();
   await page.getByLabel('اسم المسار').fill('مسار البداية الجديد');
   await page.getByRole('button', { name: 'حفظ' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.save')).toMatchObject({ entity: 'tracks', row: { key: 'M1I1L2', title_ar: 'مسار البداية الجديد' } });
