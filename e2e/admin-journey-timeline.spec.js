@@ -2,6 +2,7 @@
 // بملف الدفعة (التواريخ وخط اليوم وعداد «يُحدد لاحقًا»، R1). الخلفية مُحاكاة، واليوم مثبت على 16 نوفمبر 2026.
 // TIMELINE_SHOTS: مجلد تُحفظ فيه اللقطات بعرضي 1440 و390.
 import { test, expect } from '@playwright/test';
+import { openPanel, openTimeline } from './support/journey.js';
 import { goSection } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
@@ -75,14 +76,18 @@ test('البرنامج على الحاسوب: المحاور والمراحل ا
   await setup(page, 1440);
   await tab(page, 'الرحلة والمتطلبات');
   const tl = page.getByRole('region', { name: 'رحلة البرنامج' });
-  // المرحلة 21: تفصيل الأنشطة الزمني مطوي تحت الشريط القصير
-  await page.locator('details.j-tl-detail > summary').click();
+  // تفصيل الأنشطة الزمني خلف رابط الرأس «الأنشطة على الزمن»
+  await openTimeline(page);
   await expect(tl).toBeVisible();
-  // مفتاح الرموز: أيقونة لكل نوع نشاط باسمه من ACTIVITY_KIND_AR (4.3 البند 4)
-  const key = page.locator('.j-key');
-  await expect(key.locator('.j-key-kind[data-kind="workshop"] svg')).toHaveCount(1);
-  await expect(key.locator('.j-key-kind[data-kind="workshop"]')).toHaveText('جلسة جماعية');
-  await expect(page.locator('#jreq-r2 [data-kind="workshop"] svg')).toHaveCount(1);
+  // دليل الرموز: أيقونة لكل نوع نشاط باسمه من ACTIVITY_KIND_AR (4.3 البند 4)
+  await openPanel(page, 'دليل الرموز');
+  const key = page.locator('.jp-kinds [data-kind="workshop"]');
+  await expect(key.locator('svg')).toHaveCount(1);
+  await expect(key).toHaveText('جلسة جماعية');
+  await expect(tl).toHaveCount(0);   // لوحة واحدة مفتوحة في المرة
+  await openTimeline(page);
+  // ونوع النشاط مكتوب عند اسمه في مرحلته
+  await expect(page.locator('#jreq-r2')).toContainText('جلسة جماعية');
   // البطاقات: المدة، والتأهيل بأطول مراحله، والمراحل والأنشطة
   await expect(tl.locator('.jt-cards')).toContainText('المراحل8 في 3 محاور');
   await expect(tl.locator('.jt-cards')).toContainText('4 أسابيع بدل 8 أسابيع لو كانت متتابعة');
@@ -124,8 +129,8 @@ test('البرنامج على الهاتف 390: خط رأسي بلا تمرير 
   await setup(page, 390);
   await tab(page, 'الرحلة والمتطلبات');
   const tl = page.getByRole('region', { name: 'رحلة البرنامج' });
-  // المرحلة 21: تفصيل الأنشطة الزمني مطوي تحت الشريط القصير
-  await page.locator('details.j-tl-detail > summary').click();
+  // تفصيل الأنشطة الزمني خلف رابط الرأس «الأنشطة على الزمن»
+  await openTimeline(page);
   await expect(tl.locator('.jt-desk')).toBeHidden();
   const phone = tl.getByRole('list', { name: 'مراحل الرحلة' });
   await expect(phone).toBeVisible();
@@ -227,10 +232,10 @@ test('محرر المرحلة: «مخطط بعد كم يومًا من بدايت
   });
   await setup(page, 1440);
   await tab(page, 'الرحلة والمتطلبات');
-  const card = page.locator('.la-stage-ed', { hasText: 'التوجيه على رأس العمل' }).first();
-  await expect(card.locator('.la-rule')).toContainText('تُفتح مع بداية «التدريب»');
-  // المرحلة 22: التحرير في وضع البناء من قائمة «⋯»، واللوحة الجانبية تطوي «شروط متقدمة»
-  await page.getByRole('radio', { name: 'بناء' }).click();
+  const card = page.locator('.jp-item', { hasText: 'التوجيه على رأس العمل' }).first();
+  await expect(card.locator('.jp-body > .stg-m').first()).toContainText('تُفتح مع بداية «التدريب»');
+  // المرحلة 22: التحرير بعد «حرّر الرحلة» من قائمة «⋯»، واللوحة الجانبية تطوي «شروط متقدمة»
+  await page.getByRole('button', { name: 'حرّر الرحلة' }).click();
   await card.getByRole('button', { name: 'إجراءات المرحلة «التوجيه على رأس العمل»' }).click();
   await page.getByRole('menuitem', { name: 'تحرير' }).click();
   const form = page.getByRole('dialog', { name: 'مرحلة: التوجيه على رأس العمل' });

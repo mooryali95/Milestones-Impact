@@ -66,7 +66,7 @@ describe('المصطلحات من مصدر واحد (labels.js)', () => {
     for (const s of stages) expect(stageRuleSummary(s, stages)).not.toMatch(/متطلب|عند الحاجة|اختيارية مقترحة/);
   });
   it('الأسطح الإدارية لا تكتب المصطلحات القديمة ولا الرمز التقني نصًا', () => {
-    const m = src('./screens/Methodology.jsx');
+    const m = src('./screens/Methodology.jsx') + src('./screens/ProgramJourney.jsx');
     for (const bad of ['عند الحاجة', 'اختيارية مقترحة', 'آلي من حالة المشارك', '<code>{r.code}</code>', "'+ متطلب'", '>+ متطلب<']) expect(m).not.toContain(bad);
     expect(src('../../supabase/functions/leaders-api/labels.js')).not.toContain('آلي من حالة المشارك');
   });
@@ -98,47 +98,51 @@ describe('العرض الواحد', () => {
     expect(b.phases[1].stages.map((s) => s.key)).toEqual(['training']);
     expect(b.services.map((s) => s.key)).toEqual(['consult']);
   });
-  it('بطاقات المحاور بأسماء الأنشطة كاملة، بلا رمز ظاهر، وشريط الخدمة الموازية والمفتاح والشريط القصير', async () => {
+  it('بطاقات المحاور بأسماء الأنشطة كاملة، بلا رمز ظاهر، والخدمة الموازية ودليل الرموز وأيام المشهد', async () => {
     reply = { 'admin.milestones': { success: true, milestones: [] } };
     await mount(<Journey catalog={catalog} reload={() => {}} canWrite onProgram={() => {}} />);
-    const axes = [...host.querySelectorAll('.j-board > .j-axis')];
-    expect(axes.map((a) => a.querySelector('h3').textContent)).toEqual(['القبول', 'التأهيل', 'الأثر']);
+    const axes = [...host.querySelectorAll('.jp-cols > .jp-axis')];
+    expect(axes.map((a) => a.querySelector('h2').textContent)).toEqual(['القبول', 'التأهيل', 'الأثر']);
     const row = host.querySelector('#jreq-r2');
-    expect(row.querySelector('.j-act-name').textContent).toBe(LONG);
+    expect(row.querySelector('.jp-act b').textContent).toBe(LONG);
     expect(row.getAttribute('title')).toBe('T-READ');
-    expect(row.className).toContain('req-must');
-    expect(host.querySelector('#jreq-r3').className).toContain('req-opt');
+    // الإلزامي هو الأصل: يُقال مرة أعلى المراحل، ولا يُكتب إلا الاختياري
+    expect(row.textContent).not.toContain('اختياري');
+    expect(host.querySelector('.jp-lead').textContent).toContain('وكلها إلزامية إلا ما كُتب عنده اختياري');
     expect(host.querySelector('#jreq-r3').textContent).toContain('اختياري');
     expect(host.querySelector('#jreq-r3').textContent).toContain('يحتاج مراجعة');
     expect(host.querySelector('#jreq-r1').textContent).toContain('يكتمل تلقائيًا');
-    expect(host.querySelector('.j-board').textContent).not.toMatch(/P-INFO|T-READ|T-UP/);
+    expect(host.querySelector('.jp-cols').textContent).not.toMatch(/P-INFO|T-READ|T-UP/);
     expect(host.querySelector('code')).toBeNull();
-    const svc = host.querySelector('.j-service');
-    expect(svc.querySelector('h3').textContent).toBe('خدمة موازية');
+    const svc = host.querySelector('.jp-service');
+    expect(svc.querySelector('h2').textContent).toBe('خدمة موازية');
     expect(svc.textContent).toContain('متاحة طوال الرحلة ولا تحجب ما بعدها');
     expect(svc.textContent).toContain('لقاء استشاري');
-    expect(host.querySelector('.j-board').textContent).not.toContain('لقاء استشاري');
-    const key = host.querySelector('.j-key');
+    expect(host.querySelector('.jp-cols').textContent).not.toContain('لقاء استشاري');
+    await act(async () => { host.querySelector('[data-panel="key"]').click(); });
+    const key = host.querySelector('.jp-panel');
     for (const w of ['إلزامي', 'اختياري', 'يكتمل تلقائيًا', 'يحتاج مراجعة']) expect(key.textContent).toContain(w);
     for (const kind of Object.keys(labels.ACTIVITY_KIND_AR)) {
-      const dd = key.querySelector(`.j-key-kind[data-kind="${kind}"]`);
+      const dd = key.querySelector(`.jp-kinds [data-kind="${kind}"]`);
       expect(dd.querySelector('svg.ico-svg')).toBeTruthy();
       expect(dd.textContent).toBe(labels.ACTIVITY_KIND_AR[kind]);
     }
-    expect(host.querySelector('#jreq-r2 [data-kind="reading"] svg.ico-svg')).toBeTruthy();
-    const bars = [...host.querySelectorAll('.j-strip-bar')];
-    expect(bars.map((b) => b.textContent)).toEqual(['الملف الشخصي', 'التدريب', 'الدعم']);
-    expect(host.querySelector('.j-strip').textContent).not.toContain('أكمل ملفك');
+    expect(host.querySelector('#jreq-r2').textContent).toContain(labels.ACTIVITY_KIND_AR.reading);
+    const bars = [...host.querySelectorAll('.jp-fig button')];
+    expect(bars.map((b) => b.getAttribute('aria-label').split('،')[0])).toEqual(['الملف الشخصي', 'التدريب', 'الدعم']);
+    expect(host.querySelector('.jp-fig').textContent).not.toContain('أكمل ملفك');
     // تفصيل الأنشطة الزمني مطوي، والجدول البديل لقارئ الشاشة يبقى داخله
-    expect(host.querySelector('details.j-tl-detail').open).toBe(false);
-    // المرحلة 22: «+ نشاط» في وضع البناء وحده، ووضع العرض الافتراضي بلا أزرار تحرير
-    expect([...host.querySelectorAll('button')].some((b) => b.textContent === '+ نشاط')).toBe(false);
+    expect(host.querySelector('.jt')).toBeNull();
+    await act(async () => { host.querySelector('[data-panel="time"]').click(); });
+    expect(host.querySelector('.jp-panel .jt')).toBeTruthy();
+    // المرحلة 22: «أضف نشاطًا» في التحرير وحده، ووضع العرض الافتراضي بلا أزرار تحرير
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'أضف نشاطًا')).toBe(false);
     expect(host.textContent).not.toContain('الترتيب بالأسهم');
   });
   it('كل aria-label في الرحلة يبدأ بنصه المرئي إن كان له نص', async () => {
     reply = { 'admin.milestones': { success: true, milestones: [] } };
     await mount(<Journey catalog={catalog} reload={() => {}} canWrite onProgram={() => {}} />);
-    for (const el of host.querySelectorAll('.j-board [aria-label], .j-service [aria-label], .j-strip-wrap [aria-label]')) {
+    for (const el of host.querySelectorAll('.jp-cols [aria-label], .jp-service [aria-label], .jp-scene [aria-label], .jp-foot [aria-label]')) {
       const vis = el.textContent.trim();
       if (vis) expect(el.getAttribute('aria-label').startsWith(vis.slice(0, 8))).toBe(true);
     }
@@ -169,16 +173,16 @@ describe('طي المعالم المطابقة', () => {
     ];
     reply = { 'admin.milestones': { success: true, milestones: ms } };
     await mount(<Journey catalog={catalog} reload={() => {}} canWrite onProgram={() => {}} />);
-    const sec = host.querySelector('[aria-label="معالم البرنامج"]');
-    expect(sec.querySelector('.j-ms-fold').textContent).toContain('مَعلمان يتبعان نهايتي مرحلتيهما تلقائيًا');
-    expect([...sec.querySelectorAll('.la-reqs li')].map((li) => li.querySelector('b').textContent)).toEqual(['تسليم الهيكل']);
+    const sec = host.querySelector('[aria-labelledby="jp-ms-h"]');
+    expect(sec.querySelector('.jp-fold').textContent).toContain('مَعلمان يتبعان نهايتي مرحلتيهما تلقائيًا');
+    expect([...sec.querySelectorAll('.jp-ms > div')].map((d) => d.querySelector('dt').textContent)).toEqual(['تسليم الهيكل']);
     const support = [...host.querySelectorAll('[data-mt-row]')].find((e) => e.dataset.mtRow === 'support');
     expect(support.textContent).toContain('مَعلم مخصص');
     const training = [...host.querySelectorAll('[data-mt-row]')].find((e) => e.dataset.mtRow === 'training');
     expect(training.textContent).not.toContain('مَعلم مخصص');
     const more = [...sec.querySelectorAll('button')].find((b) => b.textContent === 'عرضها');
     await act(async () => more.click());
-    expect(sec.querySelectorAll('.la-reqs li')).toHaveLength(3);
+    expect(sec.querySelectorAll('.jp-ms > div')).toHaveLength(3);
   });
 });
 
@@ -190,16 +194,20 @@ describe('ملاحظات المراجعة على المرحلة 21', () => {
     const tl = JSON.stringify(journeyTimeline({ stages, requirements: [...reqs, { id: 'r5', code: 'T-WS', stage_key: 'training', kind: 'workshop', required: true, title_ar: 'ورشة', sort: 3, active: true }] }, { title: 'رحلتك' }));
     expect(tl).toContain('جلسة جماعية');
   });
-  it('مرحلة lane=track تظهر عمودًا في الشريط القصير بشارتها، وتنقل إلى بطاقتها، وارتفاع العمود 24px على الأقل', async () => {
+  it('مرحلة lane=track تُذكر تحت أيام المشهد باسمها ومدتها، وتنقل إلى مرحلتها، ومساحة الضغط على الأشرطة 24px على الأقل', async () => {
     const withTrack = [...stages, { key: 'ojt', title_ar: 'التطبيق المستمر', phase: 'qualification', sort: 5, duration_days: 30, active: true, rules: { lane: 'track', unlock: 'with', with: 'training', until: 'journey_end' } }];
     reply = { 'admin.milestones': { success: true, milestones: [] } };
     await mount(<Journey catalog={{ ...catalog, journey_stages: withTrack }} reload={() => {}} canWrite onProgram={() => {}} />);
-    const bar = [...host.querySelectorAll('.j-strip-bar')].find((b) => b.textContent.includes('التطبيق المستمر'));
-    expect(bar).toBeTruthy();
-    expect(bar.textContent).toContain(labels.TRACK_ONLY_AR);
-    for (const b of host.querySelectorAll('.j-strip-bar')) expect(parseFloat(b.style.blockSize)).toBeGreaterThanOrEqual(24);
+    const link = [...host.querySelectorAll('.jp-beside button')].find((b) => b.textContent.includes('التطبيق المستمر'));
+    expect(link).toBeTruthy();
+    const css = src('./program-journey.css');
+    expect(Number(css.match(/\.jp-fig button \{[^}]*?height: (\d+)px/)[1])).toBeGreaterThanOrEqual(24);
+    expect(css).toMatch(/\.jp-fig button \{ height: var\(--s-tap\); \}/);
     const card = host.querySelector('[data-mt-row="ojt"]');
+    expect(card.textContent).toContain(labels.TRACK_ONLY_AR);
     expect(card.getAttribute('aria-labelledby')).toBe('j-st-ojt');
+    await act(async () => link.click());
+    expect(document.activeElement).toBe(card);
     expect(host.querySelector('#j-st-ojt').textContent).toContain('التطبيق المستمر');
   });
   it('مرحلة بمحور غير معروف تظهر في «بلا محور» لا داخل التأهيل', () => {

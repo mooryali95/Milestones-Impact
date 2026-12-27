@@ -1,14 +1,15 @@
 // ════════════════════════════════════════════════════════════════
 // المعالم وجدول الدفعة: يبنيها الأدمن، ويُحسب منها موقع كل مشارك وتأخره
 // ════════════════════════════════════════════════════════════════
-// • ProgramMilestones: معالم البرنامج تحت محرر الرحلة (مرتبطة بمرحلة أو بتاريخ)
+// • ProgramMilestones: معالم البرنامج في ذيل رحلته (مرتبطة بمرحلة أو بتاريخ)
 // • خطة الدفعة (مدد مراحلها وتواريخها) في تبويب «الرحلة» بملف الدفعة (CohortJourney.jsx)، كاتبها الوحيد بعد إزالة نافذة «الجدول» (R2a)
 // • ParticipantMilestones: موقع مشارك من المعالم، مع اعتماد الإنجاز والتمديد له وحده
 import { rubricVerdict } from '../../../supabase/functions/leaders-api/continuous.js';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { date, dateOnly as day, L } from '../leaders.js';
 import Form from '../Form.jsx';
-import { Spinner, useUI } from '../ui.jsx';
+import { LoadError, useUI } from '../ui.jsx';
+import { milestoneWhenAr } from '../program-journey.js';
 import { VERSION_FLOW_AR, MILESTONE_RUBRIC, milestonesFoldedAr, RUBRIC_LEVEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { foldMilestones } from '../methodology.js';
 import { countAr, daysCountAr, daysGenAr, daysObjAr, RUBRIC_NA, RUBRIC_NA_AR, rubricScoresAr } from '../../../supabase/functions/leaders-api/labels.js';
@@ -31,28 +32,27 @@ const fields = (stages) => [
   { name: 'active', label: 'فعّال', type: 'check' },
 ];
 
-const ruleLine = (m, stages) => {
-  const st = stages.find((s) => s.key === m.stage_key)?.title_ar;
-  const off = m.offset_days ? ` ${m.offset_days > 0 ? '+' : '−'}${Math.abs(m.offset_days)} يوم` : '';
-  const when = m.anchor === 'date' ? day(m.fixed_date)
-    : m.anchor === 'cohort_start' ? `بداية الدفعة${off}` : m.anchor === 'cohort_end' ? `نهاية الدفعة${off}`
-      : `${m.anchor === 'stage_start' ? 'بداية' : 'نهاية'} «${st || m.stage_key}»${off}`;
-  return `${when} · يكتمل ${MILESTONE_COMPLETE_AR[m.complete]}`;
-};
+// متى يكتمل المَعلم: قيمة لا نعرفها لا تُكتب، فلا يظهر «يكتمل undefined»
+const doneAr = (m) => (MILESTONE_COMPLETE_AR[m.complete] ? `يكتمل ${MILESTONE_COMPLETE_AR[m.complete]}` : '');
 
-// onList: يُبلَّغ محرر الرحلة بالقائمة ليضع شارة المعلم المخالف على بطاقة مرحلته (طي المعالم، المرحلة 21)
-export function ProgramMilestones({ pid, stages, canWrite, onList }) {
+// قسما «المعالم» و«أضف مَعلمًا» في ذيل صفحة رحلة البرنامج (ProgramJourney.jsx، ونمطهما في program-journey.css).
+// onList: تُبلَّغ الرحلة بالقائمة لتذكر المَعلم المخالف عند مرحلته (طي المعالم، المرحلة 21). onSaved: بعد كل حفظ، فحال النسخة تغيّر
+export function ProgramMilestones({ pid, stages, canWrite, onList, onSaved }) {
   const { toast, confirm } = useUI();
-  const [list, setList] = useState(null);
+  const [data, setData] = useState(null);
   const [form, setForm] = useState(null);
   const [all, setAll] = useState(false);
-  const load = useCallback(async () => { const r = await L('admin.milestones', { program_id: pid }); setList(r.success ? r.milestones : []); }, [pid]);
+  const [adding, setAdding] = useState(false);
+  // رد قراءة سابقة يصل متأخرًا لا يكتب فوق ما بعدها
+  const asked = useRef(0);
+  const load = useCallback(async () => { const at = ++asked.current; const r = await L('admin.milestones', { program_id: pid }); if (at !== asked.current) return; setData(r); if (r.success && onList) onList(r.milestones || []); }, [pid, onList]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { if (list && onList) onList(list); }, [list]);
-  if (!list) return <Spinner />;
+  const saved = () => { load(); onSaved?.(); };
+  const ok = !!data?.success;
+  const list = ok ? data.milestones || [] : [];
   const live = stages.filter((s) => s.active !== false);
   const edit = (m = { anchor: 'stage_end', complete: 'stage', offset_days: 0, active: true }) => setForm({
-    title: m.id ? `مَعلم: ${m.title_ar}` : 'مَعلم جديد', fields: fields(live), values: m,
+    title: m.id ? `مَعلم: ${m.title_ar}` : 'مَعلم جديد', fields: fields(live), values: m, lead: VERSION_FLOW_AR.marks,
     onSave: (v) => L('admin.milestone-save', { program_id: pid, row: { ...v, id: m.id } }),
     onDelete: m.id ? () => L('admin.milestone-delete', { id: m.id }) : undefined,
   });
@@ -60,39 +60,53 @@ export function ProgramMilestones({ pid, stages, canWrite, onList }) {
   const seed = async () => {
     const missing = live.filter((s) => !list.some((m) => m.stage_key === s.key && m.anchor === 'stage_end'));
     if (!missing.length) return toast('لكل مرحلة مَعلم عند نهايتها');
-    if (!(await confirm(`إضافة مَعلم عند نهاية ${missing.length} مرحلة؟ يكتمل آليًا باكتمالها، وتعدّل أي مَعلم بعدها.`, { ok: 'أضف المعالم' }))) return;
-    for (const s of missing) await L('admin.milestone-save', { program_id: pid, row: { title_ar: `نهاية ${s.title_ar}`, stage_key: s.key, anchor: 'stage_end', complete: 'stage', offset_days: 0 } });
-    toast('أُضيفت المعالم'); load();
+    if (!(await confirm(`إضافة مَعلم عند نهاية ${countAr(missing.length, 'مرحلة واحدة', 'مرحلتين', 'مراحل', 'مرحلة')}؟ يكتمل آليًا باكتمالها، وتعدّل أي مَعلم بعدها.`, { ok: 'أضف المعالم' }))) return;
+    setAdding(true);
+    let bad = null;
+    for (const s of missing) {
+      const r = await L('admin.milestone-save', { program_id: pid, row: { title_ar: `نهاية ${s.title_ar}`, stage_key: s.key, anchor: 'stage_end', complete: 'stage', offset_days: 0 } });
+      if (!r.success) { bad = r; break; }
+    }
+    setAdding(false);
+    // ما حُفظ قبل التعذّر باقٍ، والضغط مرة أخرى يضيف الناقص وحده
+    toast(bad ? `لم تُضف كل المعالم. ${bad.message || ''}`.trim() : 'أُضيفت المعالم', bad ? 'error' : undefined);
+    saved();
   };
+  // المعالم المطابقة للافتراض تُطوى في سطر واحد ورابط «عرضها»، ولا يظهر صف إلا لمخالف (foldMilestones)
+  const { folded, shown } = foldMilestones(list, stages);
+  const rows = all ? list : shown;
+  const n = list.filter((m) => m.active).length;
   return (
-    <section className="la-card" aria-label="معالم البرنامج">
-      <div className="la-row between">
-        <h3>المعالم <small className="la-muted">· {list.filter((m) => m.active).length}</small></h3>
-        {canWrite && <div className="la-row"><button className="la-link" onClick={seed}>مَعلم لنهاية كل مرحلة</button><button className="btn-sm ghost" onClick={() => edit()}>+ مَعلم</button></div>}
-      </div>
-      <p className="la-muted">المَعلم نقطة يُقاس عندها موقع المشارك وتأخره. موعده يُحسب من جدول دفعته، فالبرنامج نفسه يصلح لشهر أو لسنة. {VERSION_FLOW_AR.marks}</p>
-      {(() => {
-        // المعالم المطابقة للافتراض تُطوى في سطر واحد ورابط «عرضها»، ولا يظهر صف إلا لمخالف (foldMilestones)
-        const { folded, shown } = foldMilestones(list, stages);
-        const rows = all ? list : shown;
-        return (<>
-          {folded.length > 0 && (
-            <p className="la-muted j-ms-fold">{milestonesFoldedAr(folded.length)}{' '}
-              <button type="button" className="la-link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'طيّها' : 'عرضها'}</button></p>
-          )}
-          {rows.length ? (
-        <ul className="la-reqs">{rows.map((m) => (
-          <li key={m.id} className={m.active ? '' : 'off'}>
-            <span><b>{m.title_ar}</b> <small className="la-muted">{ruleLine(m, stages)}{m.weight != null ? ` · وزن ${m.weight}` : ''}</small>
-              {m.description_ar && <><br /><small className="la-muted">{m.description_ar}</small></>}</span>
-            {canWrite && <button className="la-link" onClick={() => edit(m)}>تحرير</button>}
-          </li>
-        ))}</ul>
-          ) : !list.length ? <p className="la-muted">لا معالم بعد.</p> : null}
-        </>);
-      })()}
-      {form && <Form {...form} onClose={(saved) => { setForm(null); if (saved) { toast('تم الحفظ'); load(); } }} />}
-    </section>
+    <>
+      <section aria-labelledby="jp-ms-h">
+        <h2 id="jp-ms-h">المعالم{ok && n > 0 && <small> {n}</small>}</h2>
+        {!data && <p className="stg-m" role="status">نقرأ المعالم</p>}
+        {data && !ok && <LoadError message={data.message} onRetry={() => { setData(null); load(); }} />}
+        {folded.length > 0 && (
+          <p className="stg-m jp-fold">{milestonesFoldedAr(folded.length)}{' '}
+            <button type="button" className="stg-act" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'طيّها' : 'عرضها'}</button></p>
+        )}
+        {rows.length > 0 && (
+          <dl className="stg-dl jp-ms">{rows.map((m) => (
+            <div key={m.id} className={m.active ? '' : 'is-off'}>
+              <dt>{canWrite ? <button type="button" title="تحرير" onClick={() => edit(m)}>{m.title_ar}</button> : m.title_ar}{!m.active && <small>غير فعّال</small>}</dt>
+              <dd>{milestoneWhenAr(m, stages, day)}{doneAr(m) && <small>{doneAr(m)}</small>}{m.weight != null && <small>وزنه {m.weight} من 100</small>}</dd>
+              {m.description_ar && <dd className="jp-ms-d">{m.description_ar}</dd>}
+            </div>
+          ))}</dl>
+        )}
+        {ok && !list.length && <p className="stg-m">لا معالم بعد.</p>}
+      </section>
+      {canWrite && ok && (
+        <section aria-labelledby="jp-ms-add-h">
+          <h2 id="jp-ms-add-h">أضف مَعلمًا</h2>
+          <p className="stg-m">نقطة يُقاس عندها من وصل ومن تأخر، وموعدها من جدول كل دفعة.</p>
+          <div className="stg-line-acts"><button type="button" className="stg-act" onClick={() => edit()}>مَعلم جديد</button>
+            <button type="button" className="stg-act quiet" disabled={adding} onClick={seed}>مَعلم لنهاية كل مرحلة</button></div>
+        </section>
+      )}
+      {form && <Form {...form} onClose={(done) => { setForm(null); if (done) { toast('تم الحفظ'); saved(); } }} />}
+    </>
   );
 }
 

@@ -3,6 +3,7 @@
 // المرحلة يختار «خدمة لمن يريد» بإتاحتها، ونموذج النشاط يضبط «حد الجلسات للمشارك». الخلفية مُحاكاة، واليوم 16 نوفمبر 2026.
 // T2_SHOTS: مجلد تُحفظ فيه اللقطات (صف الخدمات 1440، وإعدادات الخدمة 1440).
 import { test, expect } from '@playwright/test';
+import { openTimeline } from './support/journey.js';
 import { cohortPlan } from '../supabase/functions/leaders-api/stage-windows.js';
 import { goSection } from './support/la-nav.js';
 
@@ -132,13 +133,13 @@ test('البرنامج: نموذج المرحلة يختار «خدمة لمن �
   const calls = await setup(page, 1440);
   await nav(page, 'الرحلة والمتطلبات');
   const tl = page.getByRole('region', { name: 'رحلة البرنامج' });
-  // المرحلة 21: تفصيل الأنشطة الزمني مطوي تحت الشريط القصير
-  await page.locator('details.j-tl-detail > summary').click();
+  // تفصيل الأنشطة الزمني خلف رابط الرأس «الأنشطة على الزمن»
+  await openTimeline(page);
   await expect(tl.getByRole('group', { name: 'الخدمات' })).toContainText('الاستشارة');
-  const sec = page.locator('.la-stage-ed', { hasText: 'الاستشارة' });
-  await expect(sec.locator('.la-rule')).toHaveText('خدمة موازية · تُتاح بعد اكتمال «اعتماد المستوى» حتى نهاية الرحلة · لا تأخذ من الرحلة أيامًا ولا تُحسب في التقدم ولا يُشترط اكتمالها');
-  // المرحلة 22: التحرير في وضع البناء من «⋯»، و«شروط متقدمة» مطوية في اللوحة الجانبية
-  await page.getByRole('radio', { name: 'بناء' }).click();
+  const sec = page.locator('.jp-item', { hasText: 'الاستشارة' });
+  await expect(sec.locator('.jp-body > .stg-m').first()).toHaveText('خدمة موازية، تُتاح بعد اكتمال «اعتماد المستوى» حتى نهاية الرحلة، لا تأخذ من الرحلة أيامًا ولا تُحسب في التقدم ولا يُشترط اكتمالها');
+  // المرحلة 22: التحرير بعد «حرّر الرحلة» من «⋯»، و«شروط متقدمة» مطوية في اللوحة الجانبية
+  await page.getByRole('button', { name: 'حرّر الرحلة' }).click();
   await sec.getByRole('button', { name: /^إجراءات المرحلة/ }).first().click();
   await page.getByRole('menuitem', { name: 'تحرير' }).click();
   const form = page.getByRole('dialog', { name: 'مرحلة: الاستشارة' });
@@ -151,7 +152,7 @@ test('البرنامج: نموذج المرحلة يختار «خدمة لمن �
   await form.getByRole('button', { name: 'حفظ' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.save')?.row?.rules).toEqual({ mode: 'on_demand', unlock: 'stages', complete: 'required', lane: 'service', after: ['approval'] });
   // نموذج النشاط: حد الجلسات للمشارك
-  await page.locator('.la-reqs li', { hasText: 'لقاء استشاري مع خبير' }).getByRole('button', { name: /^إجراءات نشاط/ }).click();
+  await page.locator('.jp-item li', { hasText: 'لقاء استشاري مع خبير' }).getByRole('button', { name: /^إجراءات نشاط/ }).click();
   await page.getByRole('menuitem', { name: 'تحرير' }).click();
   const rf = page.getByRole('dialog').filter({ hasText: 'حد الجلسات للمشارك' });
   const max = rf.getByRole('spinbutton', { name: /^حد الجلسات للمشارك/ });
@@ -164,9 +165,9 @@ test('البرنامج: نموذج المرحلة يختار «خدمة لمن �
 test('مرحلة متتابعة تختار «خدمة»: «بعد ما قبلها» يُحفظ بالموصى به، بعد اعتماد المستوى', async ({ page }) => {
   const calls = await setup(page, 1440);
   await nav(page, 'الرحلة والمتطلبات');
-  const sec = page.locator('.la-stage-ed', { hasText: 'الدعم والتمكين' });
-  // المرحلة 22: التحرير في وضع البناء من «⋯»، و«شروط متقدمة» مطوية في اللوحة الجانبية
-  await page.getByRole('radio', { name: 'بناء' }).click();
+  const sec = page.locator('.jp-item', { hasText: 'الدعم والتمكين' });
+  // المرحلة 22: التحرير بعد «حرّر الرحلة» من «⋯»، و«شروط متقدمة» مطوية في اللوحة الجانبية
+  await page.getByRole('button', { name: 'حرّر الرحلة' }).click();
   await sec.getByRole('button', { name: /^إجراءات المرحلة/ }).first().click();
   await page.getByRole('menuitem', { name: 'تحرير' }).click();
   const form = page.getByRole('dialog', { name: 'مرحلة: الدعم والتمكين' });

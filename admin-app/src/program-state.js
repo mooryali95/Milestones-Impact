@@ -34,15 +34,17 @@ export function readHow() {
 export function writeHow(open) {
   try { window.localStorage.setItem(HOW_KEY, open ? '1' : '0'); } catch { /* التفضيل اختياري */ }
 }
-// تكميل سطر الحالة (المرحلة 23، 4.5 في تصور الرحلة والمسار): جملة النشر من versionState نفسه ومن admin.programs، بلا مصدر جديد.
-// المسودة: «لا تصل أحدًا حتى تنشرها نسخة»؛ المحفوظ: «منشورة، النسخة بتاريخ …»؛ ومعهما عدد الدفعات غير
+// المنشور الآن (صفحة رحلة البرنامج): جملة النشر من versionState نفسه ومن admin.programs، بلا مصدر جديد، ومعها عدد الدفعات غير
 // المغلقة المثبتة على نسخة غير الأخيرة. fmt يصوغ التاريخ (dates.js) فتبقى الدالة خالصة
-export const PUBLISH_DRAFT_AR = 'مسودة: لا تصل أحدًا حتى تنشرها نسخة';
+export const PUBLISH_DRAFT_AR = 'بعدها تعديلات محفوظة لم تُنشر';
+const NOT_YET_AR = { no_reqs: 'أضف نشاطًا واحدًا على الأقل ثم انشر أول نسخة', no_version: 'انشر أول نسخة لتأخذها الدفعات الجديدة', archived: 'البرنامج مؤرشف', draft: PUBLISH_DRAFT_AR };
 export const olderCohortsAr = (n) => countAr(n, 'دفعة واحدة على نسخة أقدم', 'دفعتان على نسخة أقدم', 'دفعات على نسخة أقدم', 'دفعة على نسخة أقدم');
 export function publishLine(p, cohorts = [], fmt = (d) => String(d || '').slice(0, 10)) {
   const st = versionState(p);
   const latest = p?.versions?.[0] || null;
   const older = latest ? (cohorts || []).filter((c) => c.program_id === p.id && c.status !== 'closed' && c.program_version_id && c.program_version_id !== latest.id).length : 0;
-  const text = st === 'draft' ? PUBLISH_DRAFT_AR : st === 'saved' && latest ? `منشورة، النسخة بتاريخ ${fmt(latest.created_at)}` : '';
-  return { state: st, text, older, older_ar: older ? olderCohortsAr(older) : '' };
+  return {
+    state: st, title: latest ? `النسخة ${latest.number}` : 'لا نسخة منشورة بعد', text: latest?.created_at ? `منشورة بتاريخ ${fmt(latest.created_at)}` : '',
+    note: NOT_YET_AR[st] || '', older, older_ar: older ? olderCohortsAr(older) : '',
+  };
 }

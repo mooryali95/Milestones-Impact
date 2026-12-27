@@ -1,6 +1,7 @@
-// المرحلة 19 (الرحلة): الشريط المتمرر بحافتيه وزريه، والبلاطات بأسمائها والتفاصيل الملاصقة (درج سفلي على الهاتف)، وسطر الحالة.
+// المرحلة 19 (الرحلة): الشريط المتمرر بحافتيه وزريه، والبلاطات بأسمائها والتفاصيل الملاصقة (درج سفلي على الهاتف)، ومن يصله التعديل.
 // P19_SHOTS: مجلد تُحفظ فيه لقطات RTL بعرضي 1280 و375.
 import { test, expect } from '@playwright/test';
+import { openPanel, openTimeline } from './support/journey.js';
 import { goSection } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
@@ -66,21 +67,20 @@ const tab = async (page, name) => { await goSection(page, name); };
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/p19-${name}-${page.viewportSize().width}.png` }); };
 
-test('1280: سطر الحالة في الترويسة، والشريط بحافة وزر، والبلاطة تفتح تفاصيلها ملاصقة وEsc يعيد التركيز', async ({ page }) => {
+test('1280: حال النشر ومن يصله التعديل في الصفحة، والشريط بحافة وزر، والبلاطة تفتح تفاصيلها ملاصقة وEsc يعيد التركيز', async ({ page }) => {
   await setup(page, 1280);
   await tab(page, 'الرحلة والمتطلبات');
-  const head = page.locator('.screen-head');
+  const head = page.locator('.jp-scene');
   await expect(page.getByRole('heading', { level: 1, name: 'الرحلة والمتطلبات' })).toBeVisible();
-  const line = head.locator('.j-status-line');
-  await expect(line.locator('[data-status="no_version"]')).toHaveText('بلا نسخة');
-  // الدفعة على البرنامج غير مثبتة على نسخة: يصلها التعديل فورًا، فلا تُقال «لا تمس الدفعة الجارية» ويظهر تنبيهها
-  await expect(line).not.toContainText('لا تمس الدفعة الجارية');
-  await expect(head.locator('.j-audience > .la-note')).toContainText('يصل ما تحرره هنا فورًا');
-  await expect(head.locator('details.j-details')).not.toHaveAttribute('open', '');
+  await expect(page.getByRole('region', { name: 'المنشور الآن' })).toContainText('لا نسخة منشورة بعد');
+  // الدفعة على البرنامج غير مثبتة على نسخة: يصلها التعديل فورًا، ومعه رابط تثبيتها
+  await expect(head.locator('.stg-line')).toHaveText('تعديلك يصل فورًا إلى 12 مشاركًا');
+  await expect(head.getByRole('link', { name: 'ثبّتها أولًا' })).toHaveAttribute('href', '#/leaders/programs/c1?view=setup');
+  await expect(page.locator('.jp-panel')).toHaveCount(0);
   await expect(page.getByText('الرحلة متسقة')).toHaveCount(0);
   const tl = page.getByRole('region', { name: 'رحلة البرنامج' });
-  // المرحلة 21: تفصيل الأنشطة الزمني مطوي تحت الشريط القصير
-  await page.locator('details.j-tl-detail > summary').click();
+  // تفصيل الأنشطة الزمني خلف رابط الرأس «الأنشطة على الزمن»
+  await openTimeline(page);
   const sc = tl.getByRole('group', { name: 'الخط الزمني، يتحرك بالأسهم' });
   await expect(sc).toHaveAttribute('tabindex', '0');
   // المسطرة مختصرة لا تلتف، والكامل في title
@@ -103,18 +103,19 @@ test('1280: سطر الحالة في الترويسة، والشريط بحاف�
   expect(await noOverflow(page)).toBe(true);
 });
 
-test('375: الهاتف بخطه الرأسي بلا تمرير أفقي، وسطر الحالة يلتف', async ({ page }) => {
+test('375: الهاتف بخطه الرأسي بلا تمرير أفقي، ومن يصله التعديل خلف «المزيد»', async ({ page }) => {
   await setup(page, 375);
   await tab(page, 'الرحلة والمتطلبات');
-  await expect(page.locator('.screen-head .j-status-line [data-status="no_version"]')).toBeVisible();
+  await expect(page.locator('.jp-scene .stg-line')).toHaveText('تعديلك يصل فورًا إلى 12 مشاركًا');
   const tl = page.getByRole('region', { name: 'رحلة البرنامج' });
-  // المرحلة 21: تفصيل الأنشطة الزمني مطوي تحت الشريط القصير
-  await page.locator('details.j-tl-detail > summary').click();
+  // تفصيل الأنشطة الزمني خلف رابط الرأس «الأنشطة على الزمن»
+  await openTimeline(page);
   await expect(tl.getByRole('list', { name: 'مراحل الرحلة' })).toBeVisible();
   expect(await noOverflow(page)).toBe(true);
   await shot(page, 'journey');
-  await page.locator('.screen-head details.j-details summary').click();
-  await expect(page.getByLabel('من يصله التعديل')).toBeVisible();
+  await openPanel(page, 'من يصله التعديل');
+  await expect(page.getByRole('region', { name: 'من يصله التعديل' })).toContainText('دفعة نوفمبر');
+  expect(await noOverflow(page)).toBe(true);
   await shot(page, 'details');
 });
 
@@ -122,8 +123,8 @@ test('375: التفاصيل درج سفلي على الهاتف، وEsc يغلق
   await setup(page, 375);
   await tab(page, 'الرحلة والمتطلبات');
   const tl = page.getByRole('region', { name: 'رحلة البرنامج' });
-  // المرحلة 21: تفصيل الأنشطة الزمني مطوي تحت الشريط القصير
-  await page.locator('details.j-tl-detail > summary').click();
+  // تفصيل الأنشطة الزمني خلف رابط الرأس «الأنشطة على الزمن»
+  await openTimeline(page);
   await expect(tl.locator('.jt-desk')).toBeHidden();
   const stage = tl.locator('.jt-m-stage', { hasText: 'قراءة الباب الأول' }).first();
   if (!(await stage.locator('details').evaluate((d) => d.open))) await stage.locator('summary').click();
@@ -147,7 +148,7 @@ test('375: التفاصيل درج سفلي على الهاتف، وEsc يغلق
     localStorage.setItem('mi_admin_mobile_ui:a@x', 'on');
   });
   await page.reload();
-  await page.locator('details.j-tl-detail > summary').click();
+  await openTimeline(page);
   if (!(await stage.locator('details').evaluate((d) => d.open))) await stage.locator('summary').click();
   await btn.click();
   await expect(page.getByRole('navigation', { name: 'التنقل السريع' })).toBeVisible();

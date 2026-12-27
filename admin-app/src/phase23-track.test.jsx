@@ -11,7 +11,7 @@ vi.mock('./leaders.js', async (orig) => ({
 }));
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: () => Promise.resolve(true) }) }));
 
-const { JourneyStatus } = await import('./screens/Methodology.jsx');
+const { Journey } = await import('./screens/Methodology.jsx');
 const { default: Tracks } = await import('./screens/Tracks.jsx');
 const { PUBLISH_DRAFT_AR, publishLine } = await import('./program-state.js');
 const { sameJourney, cardFrameworks, trackRequirements } = await import('./track-page.js');
@@ -37,26 +37,27 @@ describe('publishLine: جملة النشر من versionState وadmin.programs', 
       { id: 'd', program_id: 'pa', status: 'running', program_version_id: 'v2' },
       { id: 'e', program_id: 'pb', status: 'running', program_version_id: 'x' },
     ];
-    expect(publishLine(p, cohorts)).toMatchObject({ state: 'draft', text: PUBLISH_DRAFT_AR, older: 2, older_ar: 'دفعتان على نسخة أقدم' });
-    expect(publishLine({ ...p, draft_changed: false }, [], (d) => d.slice(0, 10)).text).toBe('منشورة، النسخة بتاريخ 2026-11-20');
-    expect(publishLine({ id: 'pa', requirements: 3, versions: [] }).text).toBe('');
+    expect(publishLine(p, cohorts)).toMatchObject({ state: 'draft', title: 'النسخة 2', note: PUBLISH_DRAFT_AR, older: 2, older_ar: 'دفعتان على نسخة أقدم' });
+    expect(publishLine({ ...p, draft_changed: false }, [], (d) => d.slice(0, 10))).toMatchObject({ title: 'النسخة 2', text: 'منشورة بتاريخ 2026-11-20', note: '', older: 0 });
+    expect(publishLine({ id: 'pa', requirements: 3, versions: [] })).toMatchObject({ state: 'no_version', title: 'لا نسخة منشورة بعد', text: '' });
   });
-  it('السطر: الجملة وزر «إلى النشر» للمسودة، ولا زر للمحفوظ', async () => {
+  it('«المنشور الآن»: الجملة وزر «إلى النشر» للمسودة، ولا زر للمحفوظ', async () => {
     const programs = [{ id: 'pa', name: 'أ', requirements: 3, versions: [v2, v1], draft_changed: true }];
     const cohorts = [{ id: 'c1', name: 'دفعة', program_id: 'pa', status: 'running', program_version_id: 'v1', members: 4 }];
-    await mount(<JourneyStatus pid="pa" data={{ success: true, programs, cohorts }} issues={[]} />);
-    const line = host.querySelector('.j-status-line');
-    expect(line.querySelector('.j-publish').textContent).toBe(PUBLISH_DRAFT_AR);
-    const btn = line.querySelector('.j-to-publish');
+    const page = async (data) => { reply = { 'admin.programs': { success: true, ...data } }; await act(async () => root.render(null)); await mount(<Journey catalog={{ program_id: 'pa', journey_stages: [], stage_requirements: [] }} reload={() => {}} canWrite />); };
+    const pub = () => host.querySelector('[aria-labelledby="jp-pub-h"]');
+    await page({ programs, cohorts });
+    expect(pub().textContent).toContain(PUBLISH_DRAFT_AR);
+    expect(pub().textContent).toContain('دفعة واحدة على نسخة أقدم');
+    const btn = pub().querySelector('button');
     expect(btn.textContent).toBe('إلى النشر');
     expect(btn.getAttribute('aria-label').startsWith('إلى النشر')).toBe(true);
-    expect(line.querySelector('.j-older').textContent).toBe('دفعة واحدة على نسخة أقدم');
     await act(async () => { btn.click(); });
     expect(window.location.hash).toContain('/leaders/programs');
-    await mount(<JourneyStatus pid="pa" data={{ success: true, programs: [{ ...programs[0], draft_changed: false }], cohorts: [] }} issues={[]} />);
-    expect(host.querySelector('.j-publish').textContent).toMatch(/^منشورة، النسخة بتاريخ /);
-    expect(host.querySelector('.j-to-publish')).toBeNull();
-    expect(host.querySelector('.j-older')).toBeNull();
+    await page({ programs: [{ ...programs[0], draft_changed: false }], cohorts: [] });
+    expect(pub().textContent).toMatch(/منشورة بتاريخ /);
+    expect(pub().querySelector('button')).toBeNull();
+    expect(pub().textContent).not.toContain('نسخة أقدم');
   });
 });
 
