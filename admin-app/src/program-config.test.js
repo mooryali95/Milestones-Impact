@@ -78,7 +78,7 @@ describe('استثناء الدفعة الجارية للمدير العام ب�
     expect(ok.asked).toEqual([]);
   });
   it('شاشتا معيار التسكين وإعدادات الحكم تحفظان عبر المساعد، والكتالوج يعيد الدفعة الجارية بقاعدة القفل نفسها', () => {
-    for (const f of ['admin-app/src/screens/Methodology.jsx', 'admin-app/src/screens/Impact.jsx']) {
+    for (const f of ['admin-app/src/screens/Methodology.jsx', 'admin-app/src/screens/ImpactRules.jsx']) {
       const src = read(f);
       expect(src, f).toMatch(/withRunningReason\(\(extra\) => L\('admin\.save', \{ entity: 'placement_model', row, \.\.\.extra \}\), prompt\)/);
       expect(src, f).toMatch(/running=\{catalog\.running_cohort\}/);

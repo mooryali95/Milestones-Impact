@@ -51,9 +51,9 @@
 .im-by::after { content: ''; position: absolute; inset: var(--pm12) 0; }
 .im-by:hover { text-decoration: underline; text-underline-offset: 6px; }
 .im-why { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s5); }
-.im-pg :is(.im-why, .im-form) input { flex: 1 1 var(--w-hl); min-width: 0; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; font-size: var(--fs-body); color: inherit; }
+.im-pg .im-why input { flex: 1 1 var(--w-hl); min-width: 0; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; font-size: var(--fs-body); color: inherit; }
 .im-pg .im-why input { flex-basis: 100%; }
-.im-pg :is(.im-why, .im-form) input:focus { border-bottom-color: var(--brand-gold); }
+.im-pg .im-why input:focus { border-bottom-color: var(--brand-gold); }
 
 /* من شمله القياس: شريط لكل عدد، والحبر لمن أكمل القياسين */
 .im-pg .stg-side > :first-child { margin-top: 0; }
@@ -152,15 +152,6 @@
 .im-pg :is(.im-hl, .im-health span)[data-tone="bad"] { color: var(--st-bad); }
 :is(.im-hl, .im-pc) small { display: block; color: var(--brand-muted); }
 .im-pc b { font-size: var(--p22); font-weight: 300; color: var(--ui-text-graphite); }
-
-/* إعدادات الحكم */
-.im-pg .im-form { display: grid; grid-template-columns: repeat(2, minmax(0, var(--w-form))); gap: var(--s6) var(--s9); margin-block: var(--s6); }
-.im-form > div { display: grid; grid-template-rows: 1fr auto; }
-.im-form label { display: grid; align-content: end; }
-.im-form small { display: block; padding-block-start: var(--s2); }
-.im-form span { color: var(--brand-muted); }
-.im-pg .im-form input { width: 100%; box-sizing: border-box; }
-.im-pg .im-form input:disabled { color: var(--brand-muted); }
 
 /* ── من التسجيل إلى التخرج: ارتفاع كل عمود بعدد من بلغه، والذهبي للتخرج ── */
 .im-pg .im-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s4); align-items: end; margin-top: var(--s4); }
@@ -268,7 +259,7 @@
   .im-scope .filter-select { min-height: var(--s-tap); }
   .im-pg .im-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .im-pg .im-nums.is-book { grid-template-columns: repeat(3, minmax(0, 1fr)); --f-count: 26px; gap: var(--s4); }
-  .im-pg :is(.metrics-glossary dl, .im-two, .im-form) { grid-template-columns: minmax(0, 1fr); }
+  .im-pg :is(.metrics-glossary dl, .im-two) { grid-template-columns: minmax(0, 1fr); }
   .im-pg .im-steps { gap: var(--s1); }
   .im-steps p { font-size: var(--fs-sm); overflow-wrap: anywhere; }
   .im-steps small { display: none; }
