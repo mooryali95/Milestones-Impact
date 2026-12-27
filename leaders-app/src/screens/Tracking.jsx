@@ -20,6 +20,13 @@ import { PRACTICE_AR, PRACTICE_MAX } from '../../../supabase/functions/leaders-a
 import { DEMO_FOR_SHOW_AR, DEMO_TRACKING_NOTE_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
 
 const HEALTH_CHIP = { green: 'ok', amber: 'warn', red: 'bad', stale: 'warn', pending: '', closed: 'ok' };
+/** حال المعالم في جملة: «وصل 3 من 5 معالم، وتأخر واحد.» */
+export function trackSayAr({ total, done, late = 0 }) {
+  const tail = late ? `، وتأخر ${late === 1 ? 'واحد' : late === 2 ? 'اثنان' : late}` : '';
+  if (total === 1) return done ? 'وصل المعلم الوحيد.' : late ? 'تأخر المعلم الوحيد.' : 'لم يصل المعلم الوحيد بعد.';
+  const all = total === 2 ? 'معلمين' : total <= 10 ? `${total} معالم` : `${total} معلمًا`;
+  return `${done ? `وصل ${done} من ${all}` : `لم يصل بعد أي من ${all}`}${tail}.`;
+}
 const pct = (v) => (v == null ? '·' : fmtPct(v));
 const monthName = (p) => (p ? new Date(`${p}-01T00:00:00Z`).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' }) : '');
 
@@ -112,7 +119,6 @@ export default function Tracking({ owner = '', onDue = null }) {
     return <section className="tr"><TrackWriter t={t} v={v} cp={cp} title={cp ? cp.title : `متابعة ${monthName(s.current)}`} setM={setM} setB={setB} setV={setV} busy={busy} err={msg?.err} info={msg?.info}
       onSave={save} onBack={leave} onFull={() => view('full')} /></section>;
   }
-  const late = s.milestones.late || 0;
 
   return (
     <section className={`card tr${d.simulated ? ' tr-demo' : ''}`}>
@@ -127,7 +133,7 @@ export default function Tracking({ owner = '', onDue = null }) {
         <span className={`chip ${HEALTH_CHIP[s.health] || ''}`}>{s.health_title}</span>
       </div>
 
-      {s.milestones.total > 0 && <p className="tr-say" data-testid="tracking-say">{s.milestones.done ? `وصل ${s.milestones.done} من ${s.milestones.total} معالم` : `لم يصل بعد أي من ${s.milestones.total} معالم`}{late ? `، وتأخر ${late === 1 ? 'واحد' : late}` : ''}.</p>}
+      {s.milestones.total > 0 && <p className="tr-say" data-testid="tracking-say">{trackSayAr(s.milestones)}</p>}
       <div className="tr-kpis">
         <div><b>{s.day}</b><small>{d.simulated ? 'يومًا منذ فتحها للعرض' : 'يومًا منذ الاعتماد'}</small></div>
         {s.milestones.on_time != null && <div><b>{pct(s.milestones.on_time)}</b><small>معالم في موعدها · {s.milestones.done} من {s.milestones.total} تحققت</small></div>}

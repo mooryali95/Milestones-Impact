@@ -5,7 +5,7 @@
 // ترتيب الشاشات وأسئلتها في chapter-steps.js، والإطار من calm.jsx، والأنماط في calm.css (.wr). لا يُمنع التالي: ما لم يُكتب يُذكر في مكانه من المعاينة.
 import React, { useEffect, useId, useState } from 'react';
 import { CalmHead, CalmScreen, WriteTop } from '../calm.jsx';
-import { questionPos, rowGaps, rowParts, rowQuestion, rowStarted, rowTitle, stepOf, unitOf } from '../chapter-steps.js';
+import { questionPos, rowCounts, rowGaps, rowParts, rowQuestion, rowStarted, rowTitle, stepOf, unitOf } from '../chapter-steps.js';
 
 const txt = (v) => String(v ?? '').trim();
 const LIKELY = ['نادر', 'قليل', 'متوسط', 'مرجح', 'شبه مؤكد'];
@@ -85,9 +85,9 @@ const Said = ({ label, text, onEdit }) => (
 export default function ChapterWriter({ m, steps, at, go, answers, order, uid, bits, above, below, input, scope, isFull, hasIssue, locked, status, back, state, stateText, retry,
   notes, notice, checks, reply, extras, intro, help, ask, onFull, onAddRow, onDropRow, onNext, end, cardErrs, readerAr, undo, preview, bound, onBlur }) {
   const [ex, setEx] = useState(false);
-  const [warn, setWarn] = useState(null);
+  const [warn, setWarn] = useState(false);
   const [older, setOlder] = useState(false);
-  useEffect(() => { setEx(false); setWarn(null); setOlder(false); }, [at]);
+  useEffect(() => { setEx(false); setWarn(false); setOlder(false); }, [at]);
   const i = Math.max(0, steps.findIndex((x) => x.id === at));
   const s = steps[i];
   const f = s.f;
@@ -121,7 +121,9 @@ export default function ChapterWriter({ m, steps, at, go, answers, order, uid, b
     const edit = (id) => (locked || !id ? null : () => jump(id));
     const blank = order.list.filter((x) => x.required === false && !x.bind && !filledAny(x, answers[x.key]));
     const todo = [...order.list.filter((x) => x.required !== false && !isFull(x)).map((x) => ({ key: x.key, label: x.label })), ...cardErrs.map((x) => ({ key: x.key, label: m.fields.find((y) => y.key === x.key)?.label || x.key, fix: true }))];
-    const action = !locked && todo.length ? { label: todo[0].fix ? 'أصلح ما بقي' : `اكتب ما بقي${todo.length > 1 ? ` (${todo.length})` : ''}`, onClick: () => jump(stepOf(steps, todo[0].key, answers) || 'end') } : end;
+    // اسم المبادرة يُكتب في بطاقتها لا هنا: أول ما له شاشة هو التالي، وإن لم يبق إلا هو فالعودة إلى الوثيقة
+    const next = todo.find((x) => stepOf(steps, x.key, answers));
+    const action = locked || !todo.length ? end : next ? { label: next.fix ? 'أصلح ما بقي' : `اكتب ما بقي${todo.length > 1 ? ` (${todo.length})` : ''}`, onClick: () => jump(stepOf(steps, next.key, answers)) } : { label: `العودة إلى ${back.label}`, onClick: back.go };
     return frame({ action, side: end.done ? null : side }, <>
       <div className="wr-title"><small>{locked ? 'كما كتبته' : readerAr}</small><CalmHead>{m.title_ar}</CalmHead></div>
       {notice}{notes}
@@ -139,13 +141,15 @@ export default function ChapterWriter({ m, steps, at, go, answers, order, uid, b
                 <div className="wr-item" key={ri}>
                   <p><b>{ri + 1}. {rowTitle(x, r)}</b></p>
                   <p className="wr-meta">{rowMeta(x, r)}</p>
+                  {!locked && x.required !== false && !rowCounts(x, r) && <p className="wr-warn">ينقصه: {[rowParts(x).main, ...rowParts(x).rest].find((p) => p?.ci === (x.key_col || 0))?.label || 'الرمز'}.</p>}
                   {!locked && hasIssue(x, [r]) && <p className="wr-warn">فيه ما يحتاج مراجعة.</p>}
                   {!locked && <button type="button" className="wr-link" aria-label={`عدّل ${unitOf(x)} ${ri + 1}`} onClick={edit(`r:${x.key}:${ri}`)}>عدّل</button>}
                 </div>
               )) : txt(v) ? <p className="wr-text">{v}</p> : null}
               {!locked && !list && hasIssue(x, answers[x.key]) && <p className="wr-warn">فيه ما يحتاج مراجعة.</p>}
               {errs.map((e, k) => <p key={k} className="wr-warn" data-testid="card-check-error">{e.text}</p>)}
-              {miss && <p className="wr-warn">{list?.length ? `كتبت ${list.length} من ${x.min_rows || 1}.` : txt(v) ? 'أقصر من أن يُفهم: اكتب جملة كاملة.' : 'لم تكتب بعد.'}</p>}
+              {locked && !list?.length && !txt(v) && <p className="wr-meta">لم يُكتب.</p>}
+              {miss && !locked && <p className="wr-warn">{x.bind === 'initiative' ? 'اكتب اسم المبادرة في «بطاقة المبادرة» فيظهر هنا وفي كل فصول وثيقتك.' : list?.length ? `كتبت ${list.filter(({ r }) => rowCounts(x, r)).length} من ${x.min_rows || 1}.` : txt(v) ? 'أقصر من أن يُفهم: اكتب جملة كاملة.' : 'لم تكتب بعد.'}</p>}
               {to && !(x.bind && bound(x)) && (miss || !list) && <button type="button" className="wr-link" aria-label={`${miss ? 'اكتب' : 'عدّل'}: ${x.label}`} onClick={to}>{miss ? list?.length ? `أضف ${unitOf(x)}` : 'اكتبها' : 'عدّل'}</button>}
             </section>
           );
@@ -168,16 +172,18 @@ export default function ChapterWriter({ m, steps, at, go, answers, order, uid, b
   const last = steps[i + 1]?.kind === 'end' || steps[i + 1]?.kind === 'deep';
   const skipTo = () => steps.slice(i + 1).find((x) => x.f?.key !== f.key).id;
   const need = f.required !== false && !isFull(f);
+  // ما بقي يُحسب كل مرة، فيزول التنبيه عن كل جزء حين يُكتب
+  const gaps = s.kind === 'row' ? rowGaps(f, row) : need ? ['short'] : [];
+  const shown = warn && !empty && gaps.length ? gaps : null;
   const forward = () => {
     if (empty) { jump(s.kind === 'row' ? skipTo() : steps[i + 1].id); return; }
-    const gaps = s.kind === 'row' ? rowGaps(f, row) : need ? ['short'] : [];
-    if (gaps.length && !warn) { setWarn(gaps); return; }
+    if (gaps.length && !warn) { setWarn(true); return; }
     jump(steps[i + 1].id);
   };
   const label = empty && need ? 'تخطَّ الآن' : nextRow && !rowStarted(rows[s.ri + 1]) && !empty ? 'احفظ وأضف التالي' : last ? 'راجع الفصل' : 'التالي';
   const past = steps.slice(0, i).filter((x) => (s.kind === 'row' ? x.f?.key === f.key && rowStarted(rows[x.ri]) : false));
   const before = s.kind === 'field' && steps[i - 1]?.kind === 'field' && txt(answers[steps[i - 1].f.key]) ? steps[i - 1] : null;
-  const note = warn ? (warn[0] === 'short' ? 'أقصر من أن يُفهم: اكتب جملة كاملة، أو اضغط مرة أخرى لتتابع.' : `بقي: ${warn.map((p) => p.label).join('، ')}. أكملها، أو اضغط مرة أخرى لتتابع.`) : null;
+  const note = shown ? (shown[0] === 'short' ? 'أقصر من أن يُفهم: اكتب جملة كاملة، أو اضغط مرة أخرى لتتابع.' : `بقي: ${shown.map((p) => p.label).join('، ')}. أكملها، أو اضغط مرة أخرى لتتابع.`) : null;
   const helpNode = help(f, b);
   return frame({ note, action: { label, onClick: forward, quiet: empty && need }, side }, <>
     {i === 0 && intro}
@@ -192,7 +198,7 @@ export default function ChapterWriter({ m, steps, at, go, answers, order, uid, b
     {status(f)}
     {s.kind === 'row' && s.ri === 0 && s.n > 1 && <p className="calm-soft">{f.label}</p>}
     {above(f, b)}
-    {input(f, b, s.kind === 'row' ? { row: s.ri, gaps: warn?.map((p) => p.ci) || null } : {})}
+    {input(f, b, s.kind === 'row' ? { row: s.ri, gaps: shown?.map((p) => p.ci) || null } : {})}
     {b.line && (s.kind !== 'row' || s.ri === 0) && <p className="calm-soft" id={`${b.fid}-d`}>{b.line}</p>}
     {cardErrs.length > 0 && b.cc.map((x, k) => <p key={k} className="wr-warn">{x.text}</p>)}
     {below(f, b)}

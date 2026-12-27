@@ -14,6 +14,7 @@ export function saveWriteView(v) { try { localStorage.setItem(WRITE_VIEW_KEY, v)
 const txt = (v) => String(v ?? '').trim();
 const bare = (c) => txt(c).replace(/\s*\([^)]*\)\s*$/, '');
 const CODE = /^(ال)?رمز/;
+const OPEN = /^(ما|ماذا|لماذا|كيف|من|متى|أين)\s/;
 const SCALE = /\(1 إلى 5\)/;
 
 /** خيارات العمود المكتوبة في اسمه: «النوع (خطر، افتراض، اعتمادية، قضية)». بلا قائمة: null */
@@ -26,8 +27,9 @@ export function choicesOf(column) {
 export function rowParts(f) {
   const cols = f.columns || [];
   const view = Array.isArray(f.cols_view) ? f.cols_view : cols.map((_, i) => i);
-  const parts = view.map((ci) => ({ ci, column: cols[ci], label: bare(f.col_labels?.[ci] || cols[ci]), kind: columnKind(cols[ci], ci, f),
-    code: CODE.test(txt(cols[ci])), pick: choicesOf(cols[ci]), scale: SCALE.test(txt(cols[ci])), extra: Array.isArray(f.cols_req) && !f.cols_req.includes(ci) }));
+  const parts = view.map((ci) => { const label = bare(f.col_labels?.[ci] || cols[ci]), open = OPEN.test(label); return { ci, column: cols[ci], label, kind: columnKind(cols[ci], ci, f),
+    // عنوان المستوى قد يحوّل العمود إلى سؤال مفتوح («الاهتمام (عالٍ، منخفض)» يصير «ما يهمه»): يُكتب ولا يُختار
+    code: CODE.test(txt(cols[ci])), pick: open ? null : choicesOf(cols[ci]), scale: !open && SCALE.test(txt(cols[ci])), extra: Array.isArray(f.cols_req) && !f.cols_req.includes(ci) }; });
   // «الجدارة (رأسية، أفقية…)»: موضوع الصف يُكتب نصًا ولو حمل اسمه أنواعًا، ما لم يكن في الصف نص غيره يصفه («المستوى» ثم «الوصف»)
   const main = parts.find((p) => !p.code && !p.pick && !p.scale && p.kind === 'text' && p.ci <= 2 && !/^النوع/.test(p.label) && !(parts.find((x) => !x.code)?.pick && bare(p.column) !== 'الوصف' && !/^النوع/.test(parts.find((x) => !x.code).label)))
     || parts.find((p) => !p.code) || parts[0];
@@ -37,7 +39,7 @@ export function rowParts(f) {
 /** اسم الواحد من صفوف الجدول: «المعلم»، «المنفعة»، و«البند» حيث لا اسم */
 export function unitOf(f) {
   const n = txt(rowParts(f).main?.label).split(/ أو | وال?/)[0];
-  return !n || /[؟?]$/.test(n) || /^(الوصف|ما |كيف |من )/.test(n) ? 'البند' : n;
+  return !n || /[؟?]$/.test(n) || n === 'الوصف' || OPEN.test(n) ? 'البند' : n;
 }
 const NTH = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر'];
 const NTH_F = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة'];
@@ -54,7 +56,15 @@ export const rowStarted = (r) => Array.isArray(r) && r.some((c) => txt(c));
 /** موضوع الصف كما يُذكر في سطر: نص عمود السؤال، وإلا أول ما كُتب */
 export const rowTitle = (f, r) => txt(r?.[rowParts(f).main?.ci]) || (Array.isArray(r) ? r.map(txt).find(Boolean) : '') || '';
 /** أجزاء بدأ صفها ولم تُكتب: تنبيه لا منع، والمطلوب من الأعمدة وحده */
-export const rowGaps = (f, r) => { const { main, rest } = rowParts(f); return [main, ...rest].filter((p) => p && !p.extra && !txt(r?.[p.ci]) && !/يعتمد/.test(p.column || '')); };
+export const rowGaps = (f, r) => {
+  const { main, rest } = rowParts(f), all = [main, ...rest].filter(Boolean);
+  // الإجمالي يُحسب من الكمية وسعر الوحدة حين يُكتبان، فلا يُطلب
+  const at = (re) => all.some((p) => re.test(p.label) && txt(r?.[p.ci]));
+  const summed = at(/^الكمية/) && at(/^سعر/);
+  return all.filter((p) => !p.extra && !txt(r?.[p.ci]) && !/يعتمد/.test(p.column || '') && !(summed && /^(الإجمالي|المجموع)/.test(p.label)));
+};
+/** هل يُحسب الصف مكتوبًا؟ عموده المفتاح كما تحكم به القاعدة (key_col في fieldFilled) */
+export const rowCounts = (f, r) => !!txt(r?.[f.key_col || 0]);
 
 /** رمز الصف التالي من رمز ما قبله («R2» ثم «R3»، و«1.1» ثم «1.2»). رمز الحزمة في التكلفة إشارة إلى صف آخر، فلا يُملأ */
 export function nextCode(f, rows, ri, modelKey) {
@@ -96,12 +106,12 @@ export function firstOpen(steps, answers, filled) {
     if (s.kind === 'scope') return s.id;
     if (!s.f || s.f.required === false || filled(s.f)) continue;
     if (s.kind === 'field') return s.id;
-    if (!txt(rowsOf(s.f, answers[s.f.key])[s.ri]?.[s.f.key_col || 0])) return s.id;
+    if (!rowCounts(s.f, rowsOf(s.f, answers[s.f.key])[s.ri])) return s.id;
   }
   return null;
 }
 /** شاشة الحقل من مفتاحه، وللجدول أول صف لم يُكتب ثم الأول */
-export const stepOf = (steps, key, answers = {}) => (steps.find((s) => s.f?.key === key && (s.kind === 'field' || !rowStarted(rowsOf(s.f, answers[key])[s.ri]))) || steps.find((s) => s.f?.key === key))?.id || null;
+export const stepOf = (steps, key, answers = {}) => (steps.find((s) => s.f?.key === key && (s.kind === 'field' || !rowCounts(s.f, rowsOf(s.f, answers[key])[s.ri]))) || steps.find((s) => s.f?.key === key))?.id || null;
 
 /** «السؤال 3 من 9» بعدد الأسئلة لا الشاشات، والجدول سؤال واحد */
 export function questionPos(steps, id) {

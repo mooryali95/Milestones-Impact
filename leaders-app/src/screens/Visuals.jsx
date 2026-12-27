@@ -108,7 +108,7 @@ export default function Visuals({ initiative, sections, onBack, onOpenChapter, e
             : <p className="small muted" data-unlinked="1">لم تُربط الأنشطة بعلاقات بعد، فالمدة هي أطول نشاط: {st.finish} يومًا.</p>)}
         </section>
       )}
-      <p className="viz-stats">{statsAr(st)}{!st.cycle && st.broken > 0 && <b> {countAr(st.broken, 'علاقة واحدة مخالفة', 'علاقتان مخالفتان', 'علاقات مخالفة', 'علاقة مخالفة')} للتواريخ.</b>}</p>
+      {st.activities > 0 && <p className="viz-stats">{statsAr(st)}{!st.cycle && st.broken > 0 && <b> {countAr(st.broken, 'علاقة واحدة مخالفة', 'علاقتان مخالفتان', 'علاقات مخالفة', 'علاقة مخالفة')} للتواريخ.</b>}</p>}
     </div>
   );
 }

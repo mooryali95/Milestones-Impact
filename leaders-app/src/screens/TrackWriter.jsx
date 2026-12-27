@@ -1,6 +1,6 @@
 // متابعة الشهر سؤالًا سؤالًا (تصور «شكل يناسب كل صفحة»، المرحلة 3): عرض وحده، والقيم وحفظها وتأكيدها في Tracking.jsx.
 // ما تحقق أو أُلغي في شهر سابق لا يُسأل عنه، ويبقى في الخلاصة ويُعدَّل منها. ولا يُمنع التالي: ما لم يتغير يبقى «لم يتغير».
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CalmChoice, CalmHead, CalmScreen, WriteTop } from '../calm.jsx';
 import { PRACTICE_AR, PRACTICE_MAX } from '../../../supabase/functions/leaders-api/doc-loop.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -31,11 +31,15 @@ export default function TrackWriter({ t, v, cp, title, setM, setB, setV, busy, e
   const i = off ? steps.length - 1 : Math.max(0, steps.findIndex((s) => s.id === at));
   const s = off || steps[i];
   const options = [{ id: '', label: SAME }, ...Object.entries(t.statuses).map(([id, label]) => ({ id, label }))];
+  // ما يظهر بعد الاختيار (السبب أو التاريخ) يُمرَّر إليه فوق الشريط الثابت، والتركيز باقٍ على الاختيار
+  const shown = useRef(null);
+  const picked = s.kind === 'milestone' ? v.milestones[s.x.key].status : null;
+  useEffect(() => { shown.current?.scrollIntoView?.({ block: 'nearest' }); }, [picked]);
   const go = (n) => setAt(steps[n].id);
   const side = off ? null : i > 0 ? { label: 'السابق', onClick: () => go(i - 1) } : null;
   const next = off ? { label: 'عد إلى الخلاصة', onClick: () => setAt('end') } : { label: i === steps.length - 2 ? 'راجع ما كتبته' : 'التالي', onClick: () => go(i + 1) };
   const head = <WriteTop back={{ label: 'المتابعة', go: onBack }} frac={s.kind === 'end' ? 1 : (i + 0.5) / steps.length} where={s.kind === 'end' || off ? null : `${title} · ${i + 1} من ${steps.length - 1}`} note="لا يُحفظ حتى تؤكده" />;
-  const frame = (props, children) => <div className="wr tr-write" data-step={s.kind}><CalmScreen at={s.id} look={s.kind === 'end' ? 'review' : 'write'} head={head} {...props}>{children}</CalmScreen></div>;
+  const frame = (props, children) => <div className="wr tr-write" data-step={s.kind}><CalmScreen at={s.id} look={s.kind === 'end' ? 'review' : 'write'} head={head} {...props}>{i === 0 && !off && info && <p className="calm-soft" role="status">{info}</p>}{children}</CalmScreen></div>;
   const links = <p className="wr-links"><button type="button" className="wr-link" onClick={onFull} data-write-full>النموذج كاملًا</button></p>;
 
   if (s.kind === 'end') {
@@ -53,12 +57,11 @@ export default function TrackWriter({ t, v, cp, title, setM, setB, setV, busy, e
   if (s.kind === 'milestone') {
     const { x } = s, r = v.milestones[x.key];
     return frame({ side, action: next }, <>
-      {i === 0 && info && <p className="calm-soft" role="status">{info}</p>}
       <CalmHead id="tw-q">{x.title}: كيف حاله؟</CalmHead>
       {(x.due || x.criterion) && <p className="calm-soft">{[x.due && `المستهدف ${dueAr(x.due)}`, x.criterion].filter(Boolean).join(' · ')}</p>}
       <CalmChoice name={`tw-${x.key}`} labelledby="tw-q" value={r.status} options={options} onChange={(status) => setM(x.key, { status })} />
-      {r.status === 'done' && <label className="wr-part"><span className="wr-l">متى تحقق؟</span><input className="input" type="date" value={r.date} onChange={(e) => setM(x.key, { date: e.target.value })} /></label>}
-      {NOTE_FOR.includes(r.status) && <label className="wr-part"><span className="wr-l">{noteLabel(r.status)}</span><textarea className="input" rows={2} value={r.note} onChange={(e) => setM(x.key, { note: e.target.value })} /></label>}
+      {r.status === 'done' && <label ref={shown} className="wr-part"><span className="wr-l">متى تحقق؟</span><input className="input" type="date" value={r.date} onChange={(e) => setM(x.key, { date: e.target.value })} /></label>}
+      {NOTE_FOR.includes(r.status) && <label ref={shown} className="wr-part"><span className="wr-l">{noteLabel(r.status)}</span><textarea className="input" rows={2} value={r.note} onChange={(e) => setM(x.key, { note: e.target.value })} /></label>}
       {links}
     </>);
   }

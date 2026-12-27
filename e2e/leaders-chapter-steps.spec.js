@@ -30,7 +30,7 @@ const tracking = {
   updates: [], statuses: { on_track: 'في موعده', at_risk: 'معرّض للتأخر', late: 'متأخر', done: 'تحقق', dropped: 'أُلغي بقرار' }, health: { green: 'على المسار' }, checkpoints: [],
 };
 
-async function open(page, { answers = null, status = 'draft', approved = false, failSave = false } = {}) {
+async function open(page, { answers = null, status = 'draft', approved = false, failSave = false, def = model, scope = 'project' } = {}) {
   const calls = [], state = { failSave };
   let saved = answers ? { status, answers, updated_at: '2026-12-01T00:00:00Z' } : null;
   const sec = (id, key, title) => ({ id, key, title, icon: '◆', dimension: 'milestone', complete: false, missing: 2 });
@@ -39,14 +39,14 @@ async function open(page, { answers = null, status = 'draft', approved = false, 
     calls.push(b);
     if (b.action === 'models.save') {
       if (state.failSave) return r.fulfill({ status: 500, json: { success: false, message: 'تعذّر الحفظ' } });
-      saved = { status: b.submit ? 'submitted' : 'draft', answers: b.answers, updated_at: new Date().toISOString() };
+      saved = { status: b.submit ? 'submitted' : saved?.status || 'draft', answers: b.answers, updated_at: new Date().toISOString() };
       return r.fulfill({ json: { success: true, submission: saved, gained: b.submit ? 10 : 0 } });
     }
     const replies = {
       me, certificate: { success: true, certificate: null },
       'capstone.get': { success: true, initiative: 'موعد أول أقرب', scope: 'project', scope_title: 'مشروع', level: 'intermediate', track: { title: 'مسار' }, capstone: { status: approved ? 'approved' : 'draft', status_title: 'قيد البناء', summary: '' },
         sections: [sec('m-r', 'raid', 'سجل المخاطر'), sec('m-c', 'cost-plan', 'الموارد والتكلفة')], checks: [], readiness: 40, ready_min: 80, card: { state: 'approved' }, can_submit: false, blocker: 'x', rubric: [], examples: { doc: false } },
-      'models.get': { success: true, model, submission: saved, initiative: 'موعد أول أقرب', imports: {}, sector: 'gov', capstone: { status: 'draft', locked: false } },
+      'models.get': { success: true, model: def, work_scope: scope, submission: saved, initiative: 'موعد أول أقرب', imports: {}, sector: 'gov', capstone: { status: 'draft', locked: false } },
       'tracking.get': { success: true, tracking, current: null }, 'tracking.save': { success: true, tracking, current: null },
     };
     return r.fulfill({ json: replies[b.action] ?? { success: true } });
@@ -188,6 +188,62 @@ test.describe('هاتف 390', () => {
     await page.locator('.wr-back').click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'اتركه' }).click();
     await expect(page.getByRole('button', { name: /حدّث متابعة/ })).toBeVisible();
+  });
+});
+
+// ما كشفته المراجعة قبل الدمج (2026-12-27)
+test.describe('هاتف 360: حالات الفصول القائمة', () => {
+  test.use({ viewport: { width: 360, height: 640 } });
+  const PLAN = { ...model, key: 'schedule', fields: [{ key: 'items', type: 'table', label: 'الأنشطة', required: true, min_rows: 2, columns: ['الرمز', 'النشاط أو الحزمة', 'البداية', 'النهاية', 'يعتمد على'] }] };
+  const A1 = ['A1', 'تحليل البيانات القائمة', 'الأسبوع 1', 'الأسبوع 2', ''], A2 = ['A2', 'تصميم الحل', 'الأسبوع 30', 'الأسبوع 40', 'بعد اعتماد اللجنة'];
+
+  test('حذف الصف الأول يعرض مواعيد الصف الباقي نفسها، ولا يُكتب فوقها', async ({ page }) => {
+    const { calls } = await open(page, { def: PLAN, answers: { items: [A1, A2] } });
+    await chapter(page);
+    await page.getByRole('button', { name: /عدّل .* 1$/ }).click();
+    await page.getByRole('button', { name: /احذف .* 1$/ }).click();
+    await expect(page.getByRole('textbox', { name: 'البداية: الأسبوع' })).toHaveValue('30');
+    await page.getByRole('textbox', { name: 'النهاية: الأسبوع' }).fill('41');
+    await expect.poll(() => lastSave(calls)?.answers.items?.[0]).toEqual(['A2', A2[1], 'الأسبوع 30', 'الأسبوع 41', A2[4]]);
+    // ما كُتب نصًا في «يعتمد على» يُقرأ ويُصحَّح في خانته
+    await expect(page.getByRole('textbox', { name: 'يعتمد على' })).toHaveValue(A2[4]);
+  });
+
+  test('نطاق المبادرة أول سؤال، وبعده أول أسئلة البطاقة لا المعاينة', async ({ page }) => {
+    await open(page, { def: { ...model, key: 'initiative-charter' }, scope: null });
+    await chapter(page);
+    await expect(q(page)).toHaveText('ما نطاق مبادرتك؟');
+    await page.getByRole('radio', { name: 'مشروع' }).click();
+    await expect(q(page)).toContainText('ما أكثر ما يقلقك؟');
+  });
+
+  test('فصل كل أسئلته اختيارية يبدأ بأول سؤال لا بمعاينة فارغة', async ({ page }) => {
+    await open(page, { def: { ...model, fields: model.fields.map((f) => ({ ...f, required: false })) } });
+    await chapter(page);
+    await expect(q(page)).toContainText('ما أكثر ما يقلقك؟');
+  });
+
+  test('ما بقي من الصف يزول ذكره حين يُكتب، والخانة المركَّزة فوق الشريط الثابت', async ({ page }) => {
+    await open(page, { answers: { why: WHY } });
+    await chapter(page);
+    await page.locator('.wr-main textarea').fill(R1[2]);
+    await go(page).click();
+    const foot = page.locator('.calm-foot');
+    await expect(foot).toContainText('بقي: النوع');
+    await page.getByRole('radio', { name: 'خطر' }).check();
+    await expect(foot).toContainText('بقي: الاحتمال');
+    await page.getByRole('textbox', { name: 'الاستجابة' }).focus();
+    await expect.poll(async () => { const a = await page.getByRole('textbox', { name: 'الاستجابة' }).boundingBox(), b = await foot.boundingBox(); return a.y + a.height <= b.y + 1; }).toBe(true);
+  });
+
+  test('فصل سبق تقديمه: تعديله يُحفظ عند إخفاء الصفحة، ولا يتغير حال تقديمه', async ({ page }) => {
+    const { calls } = await open(page, { status: 'submitted', answers: { why: WHY, items: [R1, R2] } });
+    await chapter(page);
+    await page.getByRole('button', { name: 'عدّل: ما أكثر ما يقلقك؟' }).click();
+    await page.getByRole('textbox', { name: 'ما أكثر ما يقلقك؟' }).fill(`${WHY} بشهر`);
+    await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'dirty');
+    await page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); });
+    await expect.poll(() => lastSave(calls)).toMatchObject({ submit: false, answers: { why: `${WHY} بشهر` } });
   });
 });
 

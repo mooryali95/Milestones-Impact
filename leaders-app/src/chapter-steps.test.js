@@ -1,6 +1,6 @@
 // ترتيب شاشات الفصل وأسئلتها (chapter-steps.js): منطق بلا عرض
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { chapterSteps, choicesOf, firstOpen, nextCode, orderFields, questionPos, readWriteView, rowGaps, rowParts, rowQuestion, rowStarted, saveWriteView, stepOf, unitOf, WRITE_VIEW_KEY } from './chapter-steps.js';
+import { chapterSteps, choicesOf, firstOpen, nextCode, orderFields, questionPos, readWriteView, rowCounts, rowGaps, rowParts, rowQuestion, rowStarted, saveWriteView, stepOf, unitOf, WRITE_VIEW_KEY } from './chapter-steps.js';
 
 const RAID = { key: 'raid', type: 'table', label: 'البنود', required: true, min_rows: 3, columns: ['الرمز', 'النوع (خطر، افتراض، اعتمادية، مشكلة)', 'الوصف', 'الاحتمال (1 إلى 5)', 'شدة الأثر (1 إلى 5)', 'المالك', 'الاستجابة'] };
 const WHY = { key: 'why', type: 'textarea', label: 'لماذا الآن؟', required: true };
@@ -58,6 +58,26 @@ describe('صف الجدول', () => {
     expect(nextCode(RAID, [], 0, 'raid')).toEqual({ ci: 0, value: 'R1' });
     expect(nextCode(RAID, [['R7', 'خطر', 'س']], 1, 'raid')).toEqual({ ci: 0, value: 'R8' });
     expect(rowStarted(['', '', ''])).toBe(false);
+  });
+});
+
+describe('أعمدة المستوى التأسيسي كما في الفصول القائمة', () => {
+  const PEOPLE = { key: 'people', type: 'table', label: 'أصحاب المصلحة', required: true, min_rows: 4, columns: ['صاحب المصلحة', 'التأثير (عالٍ، منخفض)', 'الاهتمام (عالٍ، منخفض)', 'ما يحتاجه', 'كيف تتواصل معه'], cols_view: [0, 2, 4], col_labels: { 0: 'الشخص أو الجهة', 2: 'ما يهمه', 4: 'كيف تتواصل معه' } };
+  const CHAIN = { key: 'chain', type: 'table', label: 'السلسلة', required: true, min_rows: 4, columns: ['المستوى (نشاط، مخرج، نتيجة، أثر)', 'الوصف', 'المؤشر'], cols_view: [0, 1], col_labels: { 0: 'المرحلة', 1: 'ماذا يحدث فيها' } };
+  it('عنوان المستوى سؤال مفتوح: يُكتب ولا يُختار، وما بقي اختيارًا يبقى', () => {
+    expect(rowParts(PEOPLE).rest.find((p) => p.ci === 2)).toMatchObject({ label: 'ما يهمه', pick: null });
+    expect(rowParts(CHAIN).rest.find((p) => p.ci === 0).pick).toEqual(['نشاط', 'مخرج', 'نتيجة', 'أثر']);
+  });
+  it('لا يصير السؤال المفتوح اسمًا للبند', () => { expect(rowQuestion(CHAIN, 0)).toBe('ما البند الأول؟'); });
+  it('«اكتب ما بقي» يفتح الصف الذي ينقصه عموده المفتاح', () => {
+    const a = { chain: [['نشاط', 'أ'], ['مخرج', 'ب'], ['', 'ج'], ['أثر', 'د']] };
+    expect(stepOf(chapterSteps({ list: [CHAIN], answers: a }), 'chain', a)).toBe('r:chain:2');
+    expect(rowCounts(CHAIN, a.chain[2])).toBe(false);
+  });
+  it('الإجمالي لا يُطلب حين تُكتب الكمية وسعر الوحدة', () => {
+    const COST = { key: 'c', type: 'table', columns: ['رمز الحزمة', 'البند', 'الكمية', 'سعر الوحدة', 'الإجمالي'] };
+    expect(rowGaps(COST, ['1.1', 'أجهزة', '2', '1000', ''])).toEqual([]);
+    expect(rowGaps(COST, ['1.1', 'أجهزة', '2', '', '']).map((p) => p.ci)).toEqual([3, 4]);
   });
 });
 
