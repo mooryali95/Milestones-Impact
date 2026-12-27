@@ -75,6 +75,7 @@ import { BULK_APPROVE_MAX, mailForecast, notesFor, pickSample, planUniform, PROV
 import { counted, isOrgVisible, listed, orgVisible } from './counting.ts';
 import { breakdownsFor, loadSponsorRows } from './org-sponsor.ts';
 import { inboxRows as groupInboxRows } from './coaching-groups.ts';
+import { inboxRows as attendanceInboxRows } from './attendance-care.ts';
 import { adminAwaitingRaters } from './impact.ts';
 import { waitingRows as proofInboxRows } from './level-proofs.ts';
 
@@ -1063,10 +1064,10 @@ async function panelInboxOf(members: any[], overdue: any[], closes: any[], name:
 // قراءات متوازية، وتعذّر مصدر واحد لا يُسقط الصندوق: يظهر الباقي ويُسمّى المتعذّر في skipped.
 // بنود المراجعة بسلّم الملكية (inbox-ladder.js): ما وصل الإدارة منها في items والأعداد، وما عند المراجع أو المشرف في elsewhere.
 // real: بلا حساب العرض التوضيحي، لما يخرج من اللوحة إلى رسالة (الملخص اليومي)
-export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?: boolean } = {}) {
+export async function inbox(_b: Body = {}, { max, real, attendance = true }: { max?: number; real?: boolean; attendance?: boolean } = {}) {
   const P = 'participants!inner(full_name, is_demo, organization_name)';
   // حد القراءة لكل نوع: النوع الذي يبلغه عدده «على الأقل» (capped)
-  const LIMIT = { approval: 200, requirement: 200, model: 1000, model_gate: 1000, capstone: 200, final: 200, core_update: 200, card_reopen: 200, f360: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, payment_held: 100, erasure: 100, level_proof: 1000, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 1000, panel_stuck: 200 };
+  const LIMIT = { approval: 200, requirement: 200, model: 1000, model_gate: 1000, capstone: 200, final: 200, core_update: 200, card_reopen: 200, f360: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, payment_held: 100, erasure: 100, level_proof: 1000, attendance_check: 200, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 1000, panel_stuck: 200 };
   const q = {
     approval: listed(db.from('participants').select('id, full_name, organization_name, updated_at').eq('status', 'pending_approval')).order('updated_at', { ascending: true }).limit(LIMIT.approval),
     requirement: listed(db.from('participant_requirements').select(`participant_id, requirement_id, completed_at, ${P}, stage_requirements(title_ar, program_id)`).eq('status', 'submitted'), 'participants').limit(LIMIT.requirement),
@@ -1093,6 +1094,8 @@ export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?:
     level_proof: proofInboxRows(LIMIT.level_proof),
     // group-once-exempt: بنود «تنتظر التأكيد» لكل مشارك لا جمع لخبير. بـ* ليُقرأ group_id حين يوجد، فصف الجلسة الجماعية يُحذف منها (بندها واحد في coaching_group_confirm)
     coaching_confirm: db.from('coaching_sessions').select(`*, ${P}`).eq('status', 'booked').lt('ends_at', new Date().toISOString()).limit(LIMIT.coaching_confirm),
+    // حضور لم يُسجَّل لمن لا يوم قادم له: بنود جاهزة بأسبابها (attendance-care.ts)
+    attendance_check: attendanceInboxRows(attendance).then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
     // جلسة جماعية مضى على نهايتها يومان وفيها من لم يؤكَّد حضوره (القرار 9). قبل ترحيلها قائمة فارغة
     coaching_group_confirm: groupInboxRows().then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
     // مقيّم ينتظر تأكيدًا ولا مؤكِّد له، أو تجاوز مهلة مؤكِّده (adminAwaitingRaters مصدر طابوره في «قياس الأثر»)
@@ -1140,6 +1143,7 @@ export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?:
     // عند مستشاره ما دام في مهلته ولا اعتراض فيه. وتعذّر معرفة المستشار يعرضه ولا يخفيه
     level_proof: rows.level_proof.filter((r) => r.objection || !who.get(r.participant_id)?.reviewer_id || (r.at && workingDaysSince(r.at) > INBOX_KINDS.level_proof.sla))
       .map((r) => ({ id: r.id, participant_id: r.participant_id, title: r.title, sub: r.objection ? 'اعتراض على المستوى' : 'قراءة أو حديث', at: r.at })),
+    attendance_check: rows.attendance_check.map(({ organization_name: org, ...r }) => (org ? { ...r, org } : r)),
     coaching_group_confirm: rows.coaching_group_confirm,
     rater_confirm: rows.rater_confirm.map((r) => ({ id: r.id, participant_id: r.participant_id, title: r.participant || '', sub: `${r.relation_ar || 'مقيّم'}: ${r.no_confirmer ? 'لا مؤكِّد له' : 'تجاوز مهلة التأكيد'}`, at: r.invited_at })),
     coaching_confirm: rows.coaching_confirm.filter((r) => !r.group_id).map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: 'حضر أم لم يحضر؟', at: r.ends_at || r.starts_at })),

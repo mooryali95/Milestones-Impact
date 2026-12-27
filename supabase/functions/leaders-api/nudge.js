@@ -8,7 +8,7 @@
 // المراحل التي تسير معًا (R3b): «أين هو» مرحلته الحالية ومعها ما يسير معها، كما يراها في رحلته وكما تعدّه الخريطة.
 import { countedItems, countedProgress } from './optional.js';
 import { ONBOARDING_AR, REMIND_GAP_DAYS, STUCK_MAIL_SUBJECT, STUCK_STEPS, stuckMailText } from './onboarding.js';
-import { coachingHeld, currentStages, handedIn, needsOf, stageEntry } from './journey-map.js';
+import { attendanceHold, canDo, currentStages, handedIn, needsOf, stageEntry } from './journey-map.js';
 import { ROLE_AR } from './labels.js';
 
 // الحد المشترك بين كل المرسلين: لا يُذكَّر الشخص نفسه مرتين في أقل منه، أيًا كان المرسل
@@ -28,7 +28,7 @@ export const NUDGE_OUTCOME_AR = { progressed: 'تقدّم بعده', waiting: '�
 // لماذا لا يُذكَّر: يُعرض في المعاينة قبل الإرسال
 export const NUDGE_SKIP_AR = {
   out: 'خارج البرنامج (منسحب أو موقوف)', demo: 'حساب تجريبي', no_email: 'بلا بريد', approval: 'ينتظر اعتماد الإدارة لا خطوة منه',
-  finished: 'أتم الرحلة', locked: 'مرحلته مقفلة بانتظار ما ليس بيده', nothing: 'لا خطوة مطلوبة منه الآن', team: 'يذكّره فريق البرنامج في هذه المرحلة', recent: 'ذُكِّر قريبًا', failed: 'تعذّر إرسال بريده',
+  finished: 'أتم الرحلة', locked: 'مرحلته مقفلة بانتظار ما ليس بيده', nothing: 'لا خطوة مطلوبة منه الآن', held: 'ينتظر تسجيل حضوره من فريق البرنامج، لا خطوة منه', team: 'يذكّره فريق البرنامج في هذه المرحلة', recent: 'ذُكِّر قريبًا', failed: 'تعذّر إرسال بريده',
 };
 
 const DAY = 864e5;
@@ -69,30 +69,31 @@ export function nudgeFor({ p, onboarding = null, journey = [], progress = 0, dat
   const s = cur.stage;
   if (s.status === 'locked') return { ok: false, why: 'locked' };
   // سبرنت سلّم ما عليه فيه وينتظر غيره أو موعده: لا خطوة يُذكَّر بها
-  if (s.sprint && handedIn(s, new Date(t))) return { ok: false, why: 'nothing' };
+  // اللقطة على المجموعة كلها لا على الجارية وحدها: الجارية التي تكتمل تخرج من stages، فيُعدّ ما أنجز فيها ويبقى العدد لا ينقص
+  // ما دام المفتاح نفسه، فيُعرف أنه تقدّم بين تذكيرين (ledgerSummary). ومن أتم ما عليه بعد تذكيره تقدّم ولو لا خطوة له الآن
+  const groupDone = countedProgress(cur.group.flatMap((st) => st.items || [])).done;
+  const snapshot = { key: `stage:${s.key}`, done: groupDone, progress: Number(progress) || 0 };
+  if (s.sprint && handedIn(s, new Date(t))) return { ok: false, why: 'nothing', snapshot };
   // ما أُعيد بملاحظة في أي جارية يتقدم، ثم ما ينقص الموضع، ثم ما ينقص ما يسير معه
   let returned = null, at = s;
   // الاختياري خارج التذكير (optional.js): لا يُذكَّر أحد ببند اختياري أُعيد إليه، ولا يدخل «أنجز N من M»
   for (const st of cur.stages) { returned = countedItems(st.items).find((it) => it.status === 'returned'); if (returned) { at = st; break; } }
   let need = returned ? returned.title_ar : null;
-  // جلسة التوجيه التي تنتظر موعدًا أو يومها أو تأكيد حضورها ليست خطوة منه، كما لا تعرضها رحلته خطوة تالية
-  if (!need) for (const st of cur.stages) { need = needsOf(st, (it) => coachingHeld(it, new Date(t))); if (need) { at = st; break; } }
-  if (!need) return { ok: false, why: 'nothing' };
+  // ما يستطيعه الآن وحده، بقاعدة زر رحلته نفسها (canDo)، فلا يطلب البريد ما لا زر له. ودعوة مدير لم تُرسل بعد (asks) بيده
+  if (!need) for (const st of cur.stages) { need = needsOf(st, (it) => !it.asks && !canDo(it, new Date(t))); if (need) { at = st; break; } }
+  if (!need) return { ok: false, why: attendanceHold(journey, new Date(t)) ? 'held' : 'nothing', snapshot };
   const entered = stageEntry(journey, cur.idx, dates) || p.created_at;
   const days = daysSince(entered, t);
   const n = countedProgress(cur.stages.flatMap((st) => st.items || []));
   const done = n.done;
   const total = n.total;
   const names = stagesAr(cur.stages.map((st) => st.title_ar));
-  // اللقطة على المجموعة كلها لا على الجارية وحدها: الجارية التي تكتمل تخرج من stages، فيُعدّ ما أنجز فيها ويبقى العدد لا ينقص
-  // ما دام المفتاح نفسه، فيُعرف أنه تقدّم بين تذكيرين (ledgerSummary)
-  const groupDone = countedProgress(cur.group.flatMap((st) => st.items || [])).done;
   return {
     ok: true, kind: returned ? 'returned' : 'stage', key: `stage:${s.key}`, stage: s.title_ar, step: need,
     remaining: total ? `أنجز ${done} من ${total} في ${cur.together ? `«${names}» معًا` : s.sprint ? `«${s.title_ar}»` : 'هذه المرحلة'}` : '', progress: Number(progress) || 0, days,
     subject: returned ? `ملاحظة على «${need}» بانتظارك` : `خطوتك التالية في «${at.title_ar}»`,
     text: stageText({ stage: s.title_ar, stages: cur.together ? cur.stages.map((st) => st.title_ar) : null, need, progress: Number(progress) || 0, days, returned: !!returned, note: returned?.note, at: at.title_ar, unit: s.sprint?.unit || '' }),
-    snapshot: { key: `stage:${s.key}`, done: groupDone, progress: Number(progress) || 0 },
+    snapshot,
   };
 }
 
@@ -141,7 +142,7 @@ export function lastLine(last) {
 /** أثر التذكير: هل تقدّم بعده؟ يقارن لقطة الإرسال بحاله الآن (ناتج nudgeFor أو حالته) */
 export function outcomeOf(n, current, now = Date.now()) {
   const s = n?.snapshot || {};
-  const c = current?.ok ? current.snapshot : null;
+  const c = current?.snapshot || null;
   // انتقل من موضعه، أو أتم شيئًا فيه، أو لم يعد عليه شيء (اعتُمد أو أتم الرحلة)
   if (!c && current && ['approval', 'finished', 'locked'].includes(current.why)) return 'progressed';
   if (c && (c.key !== s.key || (c.done ?? 0) > (s.done ?? 0) || (c.answered ?? 0) > (s.answered ?? 0) || (c.progress ?? 0) > (s.progress ?? 0))) return 'progressed';

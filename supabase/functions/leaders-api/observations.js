@@ -118,7 +118,7 @@ export const AUDIT_AR = {
   'book_question.ask': 'سأل خبيره من الكتاب', 'book_question.follow': 'أرسل متابعة لسؤاله من الكتاب', 'book_question.answer': 'أُجيب سؤاله من الكتاب', 'book_question.close': 'أغلق سؤاله من الكتاب',
   'peer.ask': 'سأل الأقران', 'peer.answer': 'أجاب سؤال زميل', 'peer.close': 'أغلق سؤاله للأقران', 'sus.submit': 'أجاب استبيان سهولة الاستخدام', 'eco.join': 'دخل المنظومة', 'eco.leave': 'خرج من المنظومة', 'eco.ticket': 'عبر إلى أداة في المنظومة',
   'capstone.share-create': 'شارك وثيقة مبادرته', 'capstone.share-revoke': 'أوقف مشاركة وثيقة مبادرته', 'capstone.sponsor-invite': 'دعا راعي مبادرته',
-  'workshop.join': 'انضم إلى ورشة عن بعد', 'guide.clear': 'حذف محادثته في التوجيه والإرشاد', 'passkey.register': 'أضاف مفتاح مرور', 'passkey.remove': 'حذف مفتاح مرور',
+  'workshop.join': 'انضم إلى ورشة عن بعد', 'workshop.ask': 'طلب مراجعة تسجيل حضوره', 'guide.clear': 'حذف محادثته في التوجيه والإرشاد', 'passkey.register': 'أضاف مفتاح مرور', 'passkey.remove': 'حذف مفتاح مرور',
 };
 export const auditAr = (action) => AUDIT_AR[action] || action;
 // في ملف المشارك لا يظهر رمز خام (P8): فعل لم يُسمَّ بعد يُعرض بوصف عام، ويسقط اختبار التسمية حين يُضاف فعل على المشارك بلا اسم

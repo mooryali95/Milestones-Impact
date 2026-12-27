@@ -33,7 +33,7 @@ import { CommitmentCard } from './Commitments.jsx';
 import { GuidancePanel } from './Guidance.jsx';
 import { openConsult, useConsultNews, useConsultReady } from '../consult.js';
 import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
-import { COACH_UNSET_AR, coachingHeld, currentStages, inHand, unscheduledCoaching } from '../../../supabase/functions/leaders-api/journey-map.js';
+import { attendanceHold, COACH_UNSET_AR, currentStages, nextStep, ownStep, unscheduledCoaching } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { FINAL_ASK_DETAIL_AR, FINAL_NO_DETAIL_AR, finalDetailView, finalView, fmtDate, fmtTime, fmtWhen, holdLine, lateBannerAr, lateByAr, MILESTONE_DEF_AR, lateShortAr, stageDates, stageOffAr, stageTally, stagesOfAr } from '../journey-copy.js';
 import { foldStore, stageFoldId } from '../journey-folds.js';
 import { canReplaceFile } from '../../../supabase/functions/leaders-api/upload-file.js';
@@ -45,9 +45,11 @@ import { fitCertificate, isPhone } from '../cert-mobile.js';
 import PassChecklist, { checkMeta } from './PassChecklist.jsx';
 import { lazyView } from '../reload-view.js';
 import AgreedStep from './AgreedStep.jsx';
+import AttendanceHold from './AttendanceHold.jsx';
 import { openedOf, proofCard, proofLeads, provesAr, provisionalOf } from '../level-state.js';
 import RetakeOpen from '../RetakeOpen.jsx';
 import { revealIn, Row, RowLink, StepHead } from '../step.jsx';
+import { holdSayAr } from '../attendance-hold.js';
 import { homeDocAr, homeLineAr, homePlaceAr, homeStagesAr, homeTitleAr } from '../home-step.js';
 const CONTACT_EMAIL = CONTACT.email;
 
@@ -571,21 +573,8 @@ export function NextSession({ session, onHall, onCheckedIn }) {
   );
 }
 
-// المرحلة الاختيارية أو «عند الحاجة» لا تكون «خطوتك التالية» (تقييم سفراء H2): لا يُدعى المشارك إلى ما لا يُحسب عليه ولا يملك بدءه
-// وجلسة التوجيه خطوة ما دام يحجزها بنفسه: ما ينتظر موعدًا أو يومها أو تأكيد حضورها لا يحجب عملًا يستطيعه (coachingHeld، ويقرؤه التذكير)
-export function nextStep(journey) {
-  for (const st of journey.filter((s) => s.status === 'active' && (s.stage_mode || 'required') === 'required')) {
-    const it = st.items.find((i) => i.status === 'returned')
-      || st.items.find((i) => i.status === 'pending' && !i.auto && i.kind !== 'meeting' && i.activity?.type !== 'workshop' && !coachingHeld(i));
-    if (it) return { stage: st, item: it };
-  }
-  return null;
-}
-
-/** بند يكتمل آليًا ولا يكمله إلا المشارك (inHand، ويقرؤه التذكير)، كالقياس البعدي: خطوته حين لا يبقى غيره، فلا يُقال
- * «رحلتك مفتوحة» وما يلزمه في سطر مطوي @param {any[]} journey */
-export const ownStep = (journey, now = new Date()) => journey.filter((s) => s.status === 'active' && (s.stage_mode || 'required') === 'required')
-  .flatMap((stage) => (stage.items || []).filter((i) => countsItem(i) && i.status === 'pending' && i.auto && inHand(i, now)).map((item) => ({ stage, item })))[0] || null;
+// خطوته التالية وما يكمله هو آليًا: من journey-map.js، وهي ما يقرؤه التذكير والمساعد، فلا يعد زر بما لا فعل له
+export { nextStep, ownStep };
 
 /** لا خطوة بيده وبقيت جلسة توجيه لم يُحدد موعدها في مرحلة جارية: يُقال من يحدده بدل شاشة بلا خطوة ولا سبب @param {any[]} journey */
 export const sessionUnset = (journey) => journey.filter((s) => s.status === 'active' && s.lane !== 'service' && (s.stage_mode || 'required') === 'required')
@@ -1143,7 +1132,9 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   const inHall = !!closing?.attended && closing.state !== 'after';
   const own = !sp && opened ? ownStep(journey, nowAt) : null;
   // القياس البعدي يسبق «أكمل الفصل التالي»، وغيره بعده
-  const next = inHall ? null : sp ? kit.nextIn(sp, nowAt) || nextStep(journey.filter((s) => !s.sprint).map((s) => ({ ...s, items: (s.items || []).filter((i) => i.required !== false && !i.waits) }))) : nextStep(journey) || (own?.item.code === 'E-POST' || !lastRead.get() ? own : null);
+  const next = inHall ? null : sp ? kit.nextIn(sp, nowAt) || nextStep(journey.filter((s) => !s.sprint), nowAt) : nextStep(journey, nowAt) || (own?.item.code === 'E-POST' || !lastRead.get() ? own : null);
+  // لا خطوة بيده وحضوره لم يُسجَّل: يُقال ذلك وما يفعله، لا «رحلتك مفتوحة» ولا زر لا يفتح شيئًا
+  const hold = !sp && opened && !participant.is_demo && participant.status !== 'completed' && !next ? attendanceHold(journey, nowAt) : null;
   // «اذهب إليها» يصل إلى البند نفسه لا إلى رأس مرحلته: يُمرَّر إليه ويأخذ التركيز ويُبرز لحظة. وبلا بند (التذكير) رأس المرحلة
   const goTo = (key, wanted = null) => {
     const st = journey.find((x) => x.key === key);
@@ -1197,10 +1188,10 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   const upcoming = opened ? nextSession(journey) : null;
   // وفي رحلة السبرنتات تقوله بطاقة الأسبوع، وهذا لما بعد السبرنتات
   const unset = opened && !next && !inHall && sp?.kind !== 'sprint' && participant.status !== 'completed' ? sessionUnset(journey) : null;
-  const step = next?.stage.sprint ? kit.stepAction(next.item) : null;
+  const step = next?.stage.sprint ? kit.stepAction(next.item, nowAt) : null;
   // إثبات المستوى: بطاقة في الرحلة ما دام ينتظره، وزره في الشريط حين يسبق خطوته التالية
   const proof = opened && onProof ? proofCard(me.level_proof, nowAt) : null;
-  const act0 = participant.status === 'completed' || inHall ? null : nextAction({ next, reading: closing ? null : reading, approved: opened, proof, proofFirst: proofLeads(me.level_proof, next, journey, nowAt) });
+  const act0 = participant.status === 'completed' || inHall ? null : nextAction({ next, reading: closing || hold ? null : reading, approved: opened, proof, proofFirst: proofLeads(me.level_proof, next, journey, nowAt) });
   const post = act0?.kind === 'item' && next.item.code === 'E-POST' && onImpact;
   const act = act0?.kind === 'item' && (step || post) ? { ...act0, label: post ? 'ابدأ القياس البعدي' : step.label } : act0;
   const runAct = () => {
@@ -1459,13 +1450,14 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
       {/* إعادة القياس لمن رحلته مفتوحة بمستوى مبدئي: نص الخادم نفسه (retake.js)، والرحلة تبقى مفتوحة */}
       {opened && <RetakeOpen retake={me.retake} onGo={onRetake} />}
       <Notices list={me.notices} />
-      <NudgeBanner nudge={me.nudge} onGo={sp?.lead ? () => goTo(sp.lead.key, next?.stage === sp.lead ? next.item.id : null) : current ? () => goTo(current.key) : null} />
+      {/* تذكير آلي بخطوة لم تعد بيده لا يُعرض، وما كتبه فريقه يبقى بلا زر إلى خطوة غير موجودة */}
+      <NudgeBanner nudge={hold && !hold.asks && !me.nudge?.by ? null : me.nudge} onGo={hold ? null : sp?.lead ? () => goTo(sp.lead.key, next?.stage === sp.lead ? next.item.id : null) : current ? () => goTo(current.key) : null} />
     </>
   );
   const toastNode = toast && <div className="toast" role="status">{toast}</div>;
 
   if (!sp) {
-    const parts = { firstName, fin, opened, act, next, proof, reading };
+    const parts = { firstName, fin, opened, act, next, proof, reading, hold, holdSay: hold ? holdSayAr(hold, journey) : '' };
     // الحساب التجريبي الذي تخطى مراحله لا يُقال له «أكملت»: التخطي للعرض وليس إنجازًا
     const all = countedN > 0 && doneCount === countedN;
     const line = homeLineAr({ ...parts, parallel: now.length > 1, ended: !all ? '' : participant.is_demo && journey.some((x) => x.skipped) ? 'وصلت إلى نهاية الرحلة بتخطي مراحلها للعرض.' : 'أكملت الرحلة كاملة. أثرك الآن موثّق.' });
@@ -1483,6 +1475,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
                 : <button type="button" className="btn gold" onClick={runAct}>{act.label}</button>}
             </div>
           )}
+          {hold && <AttendanceHold hold={hold} asked={me.attendance?.asked} quiet={!!act} setToast={setToast} />}
           {agreed}
           {act?.kind !== 'proof' && proofNode}
           {finalNode}

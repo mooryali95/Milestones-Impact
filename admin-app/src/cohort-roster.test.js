@@ -39,7 +39,7 @@ describe('على من الدور: يُستنتج من حالة البند نفس
     expect(T({ kind: 'workshop', activity: { sessions: [s({})] } })).toEqual({ turn: 'schedule', why: 'جلسة قادمة' });
     // جلسة تُعقد الآن ولم يُسجَّل حضوره بعد: ما زالت موعدًا قائمًا
     expect(T({ kind: 'workshop', activity: { sessions: [s({ starts_at: '2026-11-20T08:00:00Z', ends_at: '2026-11-20T12:00:00Z' })] } }).turn).toBe('schedule');
-    expect(T({ kind: 'workshop', activity: { sessions: [s({ starts_at: '2026-11-10T06:00:00Z', ends_at: '2026-11-10T10:00:00Z' })] } })).toEqual({ turn: 'admin', why: 'لا جلسة قادمة له' });
+    expect(T({ kind: 'workshop', activity: { sessions: [s({ starts_at: '2026-11-10T06:00:00Z', ends_at: '2026-11-10T10:00:00Z' })] } })).toEqual({ turn: 'admin', why: 'حضوره لم يُسجَّل ولا يوم قادم له' });
     expect(T({ kind: 'workshop', activity: { sessions: [s({ starts_at: null, ends_at: null, undated: true })] } }).turn).toBe('admin');
     expect(T({ kind: 'workshop', activity: { sessions: [] } }).turn).toBe('admin');
     // بلا دليل مقروء لا يُحكم

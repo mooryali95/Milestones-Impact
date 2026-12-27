@@ -4,6 +4,7 @@
 // كل قيمة من مصدرها القائم: العد من countedStages (journey-copy.js)، والخطوة من nextAction، والنتيجة من finalView.
 import { progressAr } from '../../supabase/functions/leaders-api/doc-summary.js';
 import { countedStages, stagesOfAr } from './journey-copy.js';
+import { holdTitleAr } from './attendance-hold.js';
 
 const joinAr = (list) => list.map((t, i) => (i ? (i === list.length - 1 ? ` و${t}` : `، ${t}`) : t)).join('');
 
@@ -24,16 +25,17 @@ export function homePlaceAr(journey, { now, tracksNow, current }) {
 const stepAr = ({ act, next, proof }) => (act?.kind === 'item' ? next.item.title_ar : act?.kind === 'proof' ? proof.title : act?.kind === 'read' ? 'تابع قراءة كتابك' : '');
 
 /** العنوان: قرار التقييم إن صدر، وإلا الخطوة، وإلا أن رحلته مفتوحة */
-export function homeTitleAr({ firstName, fin, opened, act, next, proof }) {
+export function homeTitleAr({ firstName, fin, opened, act, next, proof, hold = null }) {
   if (fin?.title) return fin.title;
   if (!opened) return `شكرًا ${firstName}، نتيجتك قيد المراجعة`;
   const step = stepAr({ act, next, proof });
+  if (!step && hold) return holdTitleAr(hold, firstName);
   if (!step) return `${firstName}، رحلتك مفتوحة`;
   return `${firstName}، ${act.kind === 'item' && next.item.status === 'returned' ? 'مطلوب تعديله' : 'خطوتك الآن'}: ${step}`;
 }
 
 /** السطر تحت العنوان: ما لا يقوله العنوان ولا سطر الموضع. فارغ حين لا جديد فيه */
-export function homeLineAr({ fin, opened, act, next, proof, reading, parallel = false, ended = '' }) {
+export function homeLineAr({ fin, opened, act, next, proof, reading, hold = null, holdSay = '', parallel = false, ended = '' }) {
   const step = stepAr({ act, next, proof });
   // العنوان للقرار أو للانتظار، فالخطوة تُقال هنا
   if (step && (fin?.title || !opened)) return `${[fin?.title ? fin.line : '', `خطوتك الآن: ${step}.`].filter(Boolean).join(' ')}`;
@@ -44,6 +46,7 @@ export function homeLineAr({ fin, opened, act, next, proof, reading, parallel = 
   }
   if (act?.kind === 'proof') return proof.text;
   if (act?.kind === 'read') return reading?.title || '';
+  if (hold && !fin?.title) return holdSay;
   return fin?.line || ended;
 }
 

@@ -150,13 +150,20 @@ export function timeLeft(stage, time, now = new Date()) {
   const parts = [read && `القراءة نحو ${aboutAr(read)}`, write && `الكتابة نحو ${aboutAr(write)}`].filter(Boolean);
   return parts.length ? `بقي لك في «${stage.title_ar}»: ${parts.join('، و')}، عدا الجلسات.` : '';
 }
+/** @param {any} a نشاط جلسات فيه جلسة مفتوحة الآن */
+const dayActionAr = (a, now) => {
+  const live = (a.sessions || []).filter((s) => !s.attended && (s.open || (Date.parse(s.starts_at) <= now && Date.parse(s.ends_at) > now)));
+  if (live.some((s) => s.can_join)) return 'انضم إلى جلستك';
+  return live.some((s) => s.mode !== 'online' && s.open) && a.verify === 'qr' ? 'سجّل حضورك' : 'اعرض جلستك';
+};
 /** زر الخطوة: فعل واحد بلغة ما يحدث بعد الضغط، ووجهته. target: الكتاب، أو النموذج، أو المختبر، أو البند في صفحته */
-export function stepAction(item) {
+export function stepAction(item, now = new Date()) {
   const a = item.activity || {};
   const t = item.title_ar;
   if (item.status === 'returned' || a.status === 'returned') return { label: `عدّل «${t}»`, target: a.type === 'model' && a.model_key ? 'model' : 'item' };
   if (a.type === 'reading' || a.type === 'curriculum') return { label: a.count || (a.chapters || []).some((c) => c.pct > 0) ? 'أكمل القراءة' : 'ابدأ القراءة', target: a.type === 'reading' ? 'book' : 'item' };
-  if (a.type === 'workshop') return { label: 'سجّل حضورك', target: 'item' };
+  // ما في صف الجلسة نفسها: رمز القاعة، أو رابط الانضمام، وإلا فالحضور يسجّله المدرب ولا يُقال «سجّل»
+  if (a.type === 'workshop') return { label: dayActionAr(a, now), target: 'item' };
   if (a.type === 'coaching') return { label: 'احجز جلستك', target: 'item' };
   if (a.type === 'lab') return { label: `افتح «${t}»`, target: a.item_id ? 'lab' : 'item' };
   if (a.type === 'model') return { label: `اكتب «${t}»`, target: a.model_key ? 'model' : 'item' };

@@ -42,6 +42,8 @@ export const INBOX_KINDS = {
   // إثبات المستوى (level-proofs.ts): المشارك في رحلته بمستوى مبدئي ولا يتوقف. عند مستشاره أولًا، ويصل الإدارة حين لا مستشار
   // له، أو تتجاوز القراءة مهلتها عند المستشار، أو يعترض فيحسم غير من قرر
   level_proof: { label: pendingKindAr('level_proof'), tab: 'proofs', sla: 3, working: true, page: true },
+  // حضور يوم انقضى ولم يُسجَّل، ولا يوم قادم لصاحبه (attendance-care.ts): سطره يفتح ورقة اليوم، ومن فاته يوم فعلًا يُفتح ملفه
+  attendance_check: { label: pendingKindAr('attendance_check'), tab: 'activities', sla: 2 },
   coaching_confirm: { label: pendingKindAr('coaching_confirm'), tab: 'activities', sla: 2 },
   // الجلسة الجماعية مع المستشار (المرحلة 5، القرار 9): بند واحد للجلسة لا لكل مدعو، يظهر بعد يومين من نهايتها بلا تأكيد.
   // وقته نهاية الجلسة، فهو متأخر من ظهوره (sla = يوما المهلة)
@@ -86,7 +88,7 @@ export function inboxOf(src, now = Date.now()) {
         // لماذا وصل البند الإدارة في سلّم الملكية (inbox-ladder.js)
         ...(r.why_ar ? { why_ar: r.why_ar } : {}),
         // الوجهة: عرض نوعها المصفّى إن كان له عرض، وإلا ملف المشارك حين يكون البند عن مشارك، وإلا تبويب نوعه بمعرّفه إن كان له صفحة
-        to: def.query ? { tab: def.tab, id: null, query: def.query }
+        to: r.query || def.query ? { tab: def.tab, id: null, query: r.query || def.query }
           : r.participant_id && !def.page ? { tab: 'participants', id: r.participant_id } : { tab: def.tab, id: def.tab === 'proofs' ? r.participant_id || null : def.file || ['capstones', 'experts'].includes(def.tab) ? r.id : null },
       });
     }

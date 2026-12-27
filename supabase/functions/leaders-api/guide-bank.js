@@ -6,7 +6,7 @@
 // منه نص ولا يتقادم. الموجّه (routeQuestion) يسبقه دائمًا، وvalidateCases يمنع أن يلتقط البنك حالة يرفضها الموجّه.
 // الصياغة محافظة عمدًا: سؤال قصير بصيغة المتكلم، فسؤال المفهوم («ما الخطوة التالية بعد البوابة في المنهجية؟») يبقى للكتاب.
 import { normAr, quizLeak } from './guide.js';
-import { currentStages } from './journey-map.js';
+import { attendanceHold, canDo, currentStages } from './journey-map.js';
 import { dateAr } from './capstone.js';
 import { countedItems } from './optional.js';
 
@@ -45,10 +45,13 @@ const stageAr = (st) => (st.sprint ? `${st.sprint.unit} ${st.sprint.n} من ${st
 function nextText(journey) {
   const cur = currentStages(journey || []);
   if (!cur.stages.length) return NO_STAGE_AR;
+  const held = attendanceHold(journey || []);
   const lines = cur.stages.map((st) => {
-    const open = countedItems(st.items).filter((i) => i.status !== 'done' && !i.waits).map((i) => i.title_ar).filter(Boolean);
+    // ما يستطيعه الآن وحده، بقاعدة زر رحلته نفسها. وحضور لم يُسجَّل يُقال لمن هو
+    const open = countedItems(st.items).filter((i) => i.asks || canDo(i)).map((i) => i.title_ar).filter(Boolean);
     const head = `في ${stageAr(st)} أنجزت ${st.done || 0} من ${st.total || 0}`;
     if (st.status !== 'active') return st.sprint ? `${head}، وموعد الفتح في رحلتك.` : `${head}، وهي لم تُفتح لك بعد.`;
+    if (!open.length && held?.stage === st) return `${head}، وبقي تسجيل حضورك، وهو على فريق البرنامج لا عليك.`;
     if (!open.length) return `${head}، ولم يبق ${st.sprint ? '' : 'فيها '}بند مطلوب منك الآن.`;
     return `${head}، وخطوتك التالية: ${quote(open[0])}${open.length > 1 ? `، ثم ${andAr(open.slice(1, 3).map(quote))}` : ''}.`;
   });

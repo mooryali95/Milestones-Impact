@@ -184,7 +184,7 @@ describe('ورقة المتابعة: ما ينقصه ودوره وحضوره', (
   });
   it('نشاط حضور بلا ورشة إلزامية قادمة: الدور على الإدارة ولو كانت له ورشة اختيارية قادمة', () => {
     const only = { key: 's', status: 'active', items: [wsItem({ title_ar: 'الحضور' }, [sess('x', 20, { optional: true })])] };
-    expect(turnOf(only, NOW)).toEqual({ turn: 'admin', why: 'لا جلسة قادمة له' });
+    expect(turnOf(only, NOW)).toEqual({ turn: 'admin', why: 'لا أيام تدريب في دفعته' });
     const ahead = { key: 's', status: 'active', items: [wsItem({ title_ar: 'الحضور' }, [sess('m', 20)])] };
     expect(turnOf(ahead, NOW).turn).toBe('schedule');
   });

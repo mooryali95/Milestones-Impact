@@ -43,6 +43,7 @@ import { delayOf } from './milestones.js';
 import { firstName, HALL_TEAM_AR } from './hall.js';
 import { approvalOf, journeyApproved, PLACEMENT_COLS, trackKey } from './logic.js';
 import { currentStages, nothingAtHand, stageNow } from './journey-map.js';
+import { withoutAnswers } from './journey-scope.js';
 import { initiativeOf, waitingCounts, whereNow } from './now.js';
 import { personScopes, scopeFlag, stampScope } from './person-scope.ts';
 import * as OB from './observations.ts';
@@ -309,7 +310,8 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
   })().catch((err) => { console.error('expert journey file:', err?.message || err); return null; });
   const seen = adv && on('adv_observations_read') ? observations.map((o: any) => ({ ...o, mine: o.source === 'advisor' && !!me && String(o.author || '').toLowerCase() === me })) : [];
   // قبل قراءة دليله: بنود مستوى بعينه وقاعدة السبرنت تقول مستواه، فلا تصل القارئ
-  const seenJourney: any = scoped?.journey || base.journey;
+  // وإجابات استبانات الرأي لا تصل خبيرًا: تُقرأ مجمَّعة بلا أسماء
+  const seenJourney: any = withoutAnswers(scoped?.journey || base.journey);
   const journeyOut = !unread || !Array.isArray(seenJourney) ? seenJourney : seenJourney.map((s: any) => ({
     ...s, ...(s.rules?.sprint ? { rules: { ...s.rules, sprint: { ...s.rules.sprint, for: null } } } : {}),
     items: (s.items || []).filter((i: any) => !i.level).map(({ dimension: _d, level: _l, ...i }: any) => i),

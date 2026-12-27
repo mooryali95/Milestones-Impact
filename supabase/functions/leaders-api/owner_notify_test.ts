@@ -25,7 +25,7 @@ function fakeFrom(tables: Record<string, Row[]>, fail: Set<string>) {
     const orders: [string, boolean][] = [];
     let mode: 'select' | 'insert' | 'update' | 'delete' = 'select';
     let payload: any = null;
-    let head = false, single = false, limit = Infinity;
+    let head = false, single = false, limit = Infinity, offset = 0;
     const run = () => {
       if (fail.has(table)) return { data: null, error: { code: 'XX000', message: `${table} unavailable` } };
       const rows = tables[table] ||= [];
@@ -41,7 +41,7 @@ function fakeFrom(tables: Record<string, Row[]>, fail: Set<string>) {
       if (head) return { data: null, count: out0.length, error: null };
       let out = out0;
       for (const [k, asc] of [...orders].reverse()) out = [...out].sort((a, b) => (asc ? 1 : -1) * String(a[k]).localeCompare(String(b[k])));
-      out = out.slice(0, limit);
+      out = out.slice(offset, offset + limit);
       return { data: single ? out[0] ?? null : out, error: null };
     };
     const q: any = {
@@ -62,6 +62,7 @@ function fakeFrom(tables: Record<string, Row[]>, fail: Set<string>) {
       or: () => q,
       order: (c: string, o?: { ascending?: boolean }) => { orders.push([c, o?.ascending !== false]); return q; },
       limit: (n: number) => { limit = n; return q; },
+      range: (a: number, b: number) => { offset = a; limit = b - a + 1; return q; },
       maybeSingle: () => { single = true; return q; },
       single: () => { single = true; return q; },
       then: (ok: (x: unknown) => unknown, bad: (e: unknown) => unknown) => Promise.resolve(run()).then(ok, bad),

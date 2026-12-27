@@ -89,7 +89,7 @@ async function subjects(ids: string[], lanes = 6) {
 /** ما سيصل كل واحد قبل الإرسال، مجمّعًا بالمرحلة، ومن يُتخطى ولماذا (ومنه «ذكّره المرشد قبل يومين») */
 // org: لمنسق الجهة، فالمرحلة باسم محطتها عند الجهة (orgView) لا باسم سبرنت يكشف المستوى. ومن أنهى المشترك (view.wait) لا تذكّره
 // جهته، أكان له سبرنت خاص أم لا: «أُرسل» لواحد و«مقفلة» لآخر تكشف من له أكثر. ويذكّره فريق البرنامج ومرشده والأسبوعي كما هم
-const forOrg = (own: any, view: any) => (view?.wait ? { ok: false, why: 'team' } : own.ok && view?.stage ? { ...own, key: view.stage, stage: view.stage } : own);
+const forOrg = (own: any, view: any) => (view?.wait || own.why === 'held' ? { ok: false, why: 'team' } : own.ok && view?.stage ? { ...own, key: view.stage, stage: view.stage } : own);
 export async function previewNudges(ids: string[], kind: Sender['kind'] = 'mentor', { org = false } = {}) {
   const subs = await subjects(ids);
   const l = await lastBy(subs.map((s) => s.p));

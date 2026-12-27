@@ -150,7 +150,9 @@ function Workshops({ data, reload, canWrite }) {
   const { toast, confirm } = useUI();
   const invite = async (s) => { if (await inviteSession(s, { confirm, toast })) reload(); };
   const [qr, setQr] = useState(null);
-  const [att, setAtt] = useState(null);
+  // ‎?sheet=<الجلسة>‎ (من «ينتظرني»: حضور لم يُسجَّل): ورقة ذلك اليوم مفتوحة، وتُمحى من الرابط فلا تعود بعد إغلاقها
+  const [att, setAtt] = useState(() => { const id = new URLSearchParams(readQuery()).get('sheet'); return (data.workshops || []).some((s) => s.id === id) ? id : null; });
+  useEffect(() => { const p = new URLSearchParams(readQuery()); if (p.has('sheet')) { p.delete('sheet'); writeQuery(p.toString()); } }, []);
   const [showHidden, setShowHidden] = useState(false);
   const [pick, setPick] = useState(false);
   // التجميع حسب البرنامج من الحمولة نفسها (attendance-groups.js): المؤرشف والموقوف مخفيان ما لم يُطلبا

@@ -35,10 +35,10 @@ export async function reviewOwners(pids: string[]): Promise<{ names: Map<string,
 }
 
 /** من كل ما ينتظر المراجعة منه عند مراجعه أو المشرف ولا بند له عند الإدارة، من صندوقها نفسه (admin.inbox): به يُقرأ الدور في صفوف
- *  «المتابعة» وفي اللقطة اليومية معًا (heldTurns في cohort-changes.js)، فيتفق البريد والشاشة. تعذّره null: يبقى الدور كما كان */
+ *  «المتابعة» وفي اللقطة اليومية معًا (heldTurns في cohort-changes.js)، فيتفق البريد والشاشة. تعذّره null: يبقى الدور كما كان. الحضور الناقص خارجه: لا ينقل وثيقة عند خبيرها إلى الإدارة */
 export async function heldElsewhere(): Promise<Set<string> | null> {
   try {
-    const box: any = await (await import('./admin.ts')).inbox({}, { max: Infinity });
+    const box: any = await (await import('./admin.ts')).inbox({}, { max: Infinity, attendance: false });
     const pid = (i: any) => i.participant_id || i.id;
     const mine = new Set(box.items.map(pid));
     return new Set(box.elsewhere.items.map(pid).filter((id: string) => !mine.has(id)));

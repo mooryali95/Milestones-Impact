@@ -204,7 +204,7 @@ describe('سبرنتان مفتوحان معًا', () => {
     const sc = scene({ track: TRACKS.four, today: w[k1].to, done: (r, n) => gate(r) || n === 1, pending: (r) => r.kind === 'model', def: strict });
     expect(at(sc)).toMatchObject({ kind: 'sprint', waiting: true });
     expect(currentStages(sc.journey, sc.now).stage.key).toBe(k1);
-    expect(nudgeFor({ p: { status: 'enrolled', email: 'a@example.com' }, journey: sc.journey, now: sc.now })).toEqual({ ok: false, why: 'nothing' });
+    expect(nudgeFor({ p: { status: 'enrolled', email: 'a@example.com' }, journey: sc.journey, now: sc.now })).toMatchObject({ ok: false, why: 'nothing' });
   });
 });
 

@@ -32,7 +32,7 @@ import {
   AUTO_CHECKS, cleanSurvey, SCOPES, buildJourney, contentLevels, continuousAssessment, FINAL_DECISION_AR, milestoneStatuses, milestoneSummary, googleIdentity, chapterPoints, cleanAnswers, filterHandbookMd, firstSharedModule, commonHandbookMd, gradeQuiz, handbookModulesFor, missingFields, modelsFor, quizFor, rankFor, shuffleQuiz, isEmail, trackKey, journeyProgress, normalizeEmail, strengthsLine, latinDigits, normalizePhone, placementFromAnswers, priorityFor, reasonWithFlags, behaviorNaExcess, BEHAVIOR_NA_MESSAGE, scoreFor,
   seededShuffle, beforePercents, DEFAULT_MODEL, formFor, forForm, usesForms, skillSplit, commonBehavior,
   servedPost, anchorRepeat, levelGains, levelGated, postShortOn,
-  VERIFIED_KINDS, workModeOf, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, PLACEMENT_COLS, inProgram, postRatedState, cardGateOf, cardWaitStages, cardReviewGrace, toolsEligible } from './logic.js';
+  VERIFIED_KINDS, workModeOf, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, PLACEMENT_COLS, inProgram, postRatedState, raterToInvite, cardGateOf, cardWaitStages, cardReviewGrace, toolsEligible } from './logic.js';
 import { guidanceAi, guidanceFor } from './guidance.ts';
 import { coreEditable, pendingOf } from './capstone-core-update.js';
 import { CHANGE_REQUEST_AR, chapterOpen } from './capstone-change-request.js';
@@ -705,6 +705,8 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
     reportIssued: (reports.data || []).length > 0 || fe?.status === 'approved',
     initiativeNamed: !!initiative,
     preRated: (rated.data || []).some((r: any) => r.phase === 'pre' && r.status === 'submitted'),
+    // دعوة لم يرسلها بعد أو انقضت مهلتها بيده، وما أُرسل ينتظر صاحبه: يقرؤها التذكير (item.asks)
+    asks: { 'T-360': raterToInvite(rated.data || [], 'pre'), 'E-360': raterToInvite(rated.data || [], 'post') },
     // «ذاتي فقط» لمن لا مدير له (تصور المرحلة 3، القرار 3): يكمل T-360 بلا حبس، ويوسم به تقريره
     selfOnly: p.no_manager === 'self',
     postRated: post360.done,
@@ -871,7 +873,7 @@ async function buildMe(p: any, audience: 'participant' | 'admin', opts: { checkl
   const fc: any = finalConfig(finalEval);
   const cellOf = (d: string, l: string) => (cells.data || []).find((c: any) => c.dimension === d && c.level === l);
   // أجزاء لا يعتمد بعضها على بعض: تُقرأ معًا لا بالتتابع، فزمنها زمن أطولها. تعذّر كل جزء كما كان: ما له بديل يعود ببديله
-  const [trackRow, history, passList, docSummary, doors, notices, nudge, coachStep, guidance, feats, levelProof, retake, opening] = await Promise.all([
+  const [trackRow, history, passList, docSummary, doors, notices, nudge, coachStep, guidance, feats, levelProof, retake, opening, attendance] = await Promise.all([
     trackFor(p, levels, p.work_scope || null, def.requirements || null),
     // سجل المسار وسطر التطور (track-history.ts): يراه المشارك والمستشار، وتعذّره يعيد قائمة فارغة
     pl.length ? trackHistory(p.id).catch(() => []) : [],
@@ -891,6 +893,8 @@ async function buildMe(p: any, audience: 'participant' | 'admin', opts: { checkl
     own && (provisional || kept) && !baselineAt ? retakeNotice(p.id, null, true).catch(() => null) : null,
     // من لم يسلّم قياسه بعد: أتفتح رحلته فور تسليمه؟ بها تقول شاشاته ما سيقع (opensProvisional)
     own && !p.is_demo && !pl.length && p.status !== 'pending_approval' ? levelProofs().then((m) => m.openingMode()).catch(() => null) : null,
+    // لا خطوة بيده وحضوره لم يُسجَّل: ما طلبه من فريق البرنامج (attendance-care.ts). لا يُقرأ شيء لمن ليس كذلك
+    own && opened && !p.is_demo ? import('./attendance-care.ts').then((m) => m.attendanceState(p, journey)).catch((e) => { console.error('attendance state:', (e as Error)?.message || e); return null; }) : null,
   ]);
   const track = trackView(trackRow, audience);
 
@@ -930,6 +934,7 @@ async function buildMe(p: any, audience: 'participant' | 'admin', opts: { checkl
         path: cellOf(x.dimension, x.level)?.path_title_ar || null,
       })),
     } : { opened, provisional, approved, track, history },
+    ...(attendance ? { attendance } : {}),
     ...(own ? { level_proof: levelProof, ...(retake ? { retake } : {}), ...(opening === 'provisional' ? { level_opening: opening } : {}) } : {}),
     journey: audience === 'admin' ? journey
       // نشاط «ورش إضافية» بلا ورشة لدفعته لا يُعرض: لا شيء فيه بعد (خامد خارج العد، optional.js)
