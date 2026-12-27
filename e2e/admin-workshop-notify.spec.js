@@ -7,6 +7,7 @@
 // SHOTS_DIR: مجلد لقطات نوافذ التأكيد (1440 و390).
 import { goSection } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
+import { dayAct, daysOf } from './support/journey.js';
 
 const ADMIN = 'http://localhost:4303/';
 const SHOTS = process.env.SHOTS_DIR || '';
@@ -112,15 +113,6 @@ async function admin(page, width, state, tab = 'journey') {
   await expect(page.getByRole('tab', { name: 'الرحلة' })).toHaveAttribute('aria-selected', 'true');
   return calls;
 }
-// يوم الورشة في مرحلته على المحور. فعله المنتظر في سطره، وبقية أفعاله في قائمة «أفعال أخرى» في السطر نفسه
-const daysOf = (page, stage = 'training') => page.locator(`#cj-days-in-${stage}`);
-const dayAct = async (row, name) => {
-  const b = row.getByRole('button', { name });
-  await expect(row).toBeVisible();
-  if (!(await b.count())) await row.getByRole('button', { name: /^أفعال أخرى/ }).click();
-  await expect(b).toBeVisible();
-  return b;
-};
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${page.viewportSize().width}.png` }); };
 const saves = (calls) => calls.filter((c) => c.action === 'admin.workshop-save');
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);

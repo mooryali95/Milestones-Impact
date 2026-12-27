@@ -7,6 +7,7 @@ import { goSection } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 import { workshopStatus } from '../supabase/functions/leaders-api/logic.js';
 import { openAccountMenu } from './support/phone-menu.js';
+import { dayAct, daysOf } from './support/journey.js';
 
 const ADMIN = 'http://localhost:4303/';
 const APP = 'http://localhost:4304/';
@@ -95,15 +96,6 @@ async function admin(page, width, state, { readOnly = false } = {}) {
   await expect(page.getByRole('tab', { name: 'الرحلة' })).toHaveAttribute('aria-selected', 'true');
   return calls;
 }
-// يوم الورشة في مرحلته على المحور. فعله المنتظر في سطره، وبقية أفعاله في قائمة «أفعال أخرى» في السطر نفسه
-const daysOf = (page, stage = 'training') => page.locator(`#cj-days-in-${stage}`);
-const dayAct = async (row, name) => {
-  const b = row.getByRole('button', { name });
-  await expect(row).toBeVisible();
-  if (!(await b.count())) await row.getByRole('button', { name: /^أفعال أخرى/ }).click();
-  await expect(b).toBeVisible();
-  return b;
-};
 const shot = async (page, name, target) => {
   if (!SHOTS) return;
   await target.evaluate((el) => el.scrollIntoView({ block: 'start' }));
