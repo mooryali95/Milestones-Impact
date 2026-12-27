@@ -82,7 +82,7 @@ export default function EvalSide({ ev, canWrite, goldRun }) {
         </>}
         {need && <p className="stg-m">{need}</p>}
         {errors.length > 0 && <p className="gx-err" role="alert">أخطاء في المجموعة: {errors.slice(0, 5).join('؛ ')}</p>}
-        {live && <p role="status" className="gx-live">{live.done_cases} من {live.total_cases}، ناجح {live.passed_cases}، {usd(live.cost_micros)}</p>}
+        {live && <p role="status" className="gx-live">يعمل الآن: {live.done_cases} من {live.total_cases}، ناجح {live.passed_cases}، {usd(live.cost_micros)}</p>}
         <div className="stg-line-acts">
           {last && <button type="button" className="stg-act" onClick={() => ev.showResults(last)} aria-label="النتائج، آخر تقييم كامل">النتائج</button>}
           {canWrite && !goldRun && <button type="button" className="stg-act" disabled={!!busy || errors.length > 0} onClick={() => ev.run()}>{busy === 'full' ? 'يعمل…' : 'شغّل التقييم'}</button>}

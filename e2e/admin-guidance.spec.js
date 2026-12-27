@@ -28,7 +28,7 @@ function backend() {
     settings: { enabled: st.enabled, cap_usd: 5, daily: 8, monthly: 30, retention_days: 90, extra_rules: st.rules || '' },
     gate: { eval_ok: false, eval_reason: 'unapproved', pilots: st.pilot ? 1 : 0, has_key: true },
     blockers: ['نسخة السياسة الجوهرية لم تُنشر بعد (المرحلة G4b).', ...(st.enabled ? [] : ['المساعد متوقف من هذه اللوحة.']), 'مجموعة التقييم لم تُعتمد بعد.', ...(st.pilot ? [] : ['لا دفعة تجريبية مفعّلة في «إتاحة التوجيه».'])],
-    today: { day: '2026-11-16', usd: 1.2 },
+    today: { day: '2026-11-16', usd: 1.2 }, model_health: null,
     report: { success: true, ready: true, open: false, cap_usd: 5,
       windows: [{ days: 7, asked: 40, participants: 9, answered: 31, unsure: 5, refused: 4, errors: 0, confirmed: 3, confirm_rate: 7.5, usd: 2.4 },
         { days: 30, asked: 120, participants: 22, answered: 95, unsure: 14, refused: 11, errors: 0, confirmed: 8, confirm_rate: 6.7, usd: 7.1 }],
@@ -92,8 +92,9 @@ function backend() {
         { message_id: 33, reason: 'guard', guard: 'write', question: 'اكتب لي خطتي', at: ago(30), repeats: 1 }] }] }),
     'admin.guide-flag': (b) => { st.flag = b; return { success: true, case_id: 'f01', version: '2026-11-17-r1', new_draft: true }; },
     // «بطاقات الإجابة» و«أسئلة بلا إجابة» (المرحلة 5): الشاشة تطلبهما عند فتح «الحالة»
-    'admin.guide-answers': () => ({ success: true, ready: true, can_write: true, cards: [], modules: [] }),
-    'admin.guide-unanswered': () => ({ success: true, days: 30, min: 3, savings: { local: 0, model: 0, saved_micros: 0, avg_micros: 0 }, groups: [] }),
+    'admin.guide-probe': () => st.probe,
+    'admin.guide-answers': () => (st.answers || { success: true, ready: true, can_write: true, cards: [], modules: [] }),
+    'admin.guide-unanswered': () => (st.unanswered || { success: true, days: 30, min: 3, savings: { local: 0, model: 0, saved_micros: 0, avg_micros: 0 }, groups: [] }),
     'admin.guide-rules': (b) => { st.rules = b.extra_rules; return { success: true, saved: true }; },
   };
   return { st, replies };
@@ -279,6 +280,59 @@ test('المسودات تبقى عند تبديل الألسنة، والخرو�
   await openTab(page, 'الاستعمال');
   await page.getByRole('tab', { name: 'الإتاحة' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('في سؤال الاختبار');
+});
+
+test('الشرط الأخير هو التقييم: «شغّل التقييم» ذهبي يفتح «الدقة» ويشغّله، ولا يتكرر بجوارها', async ({ page }) => {
+  const { calls } = await setup(page, '#/leaders/ai/guidance', { approved: true, dash: { policy_version: '2026-12-01', settings: { enabled: true, cap_usd: 5 }, gate: { eval_ok: false, eval_reason: 'none', pilots: 1, has_key: true }, blockers: ['لم يُشغَّل تقييم الدقة على النسخة الحالية بعد.'] } });
+  await expect(page.locator('#gd-h')).toHaveText('المساعد مغلق عن المشاركين حتى ينجح تقييم الدقة');
+  await page.locator('.stg-go').click();
+  const ev = panel(page, 'الدقة');
+  await expect(ev.locator('.gx-score')).toHaveText('40 من 40');
+  expect(calls.find((c) => c.action === 'admin.guide-eval-start').mode).toBeUndefined();
+  await expect(page.getByRole('button', { name: 'شغّل التقييم' })).toHaveCount(1);
+});
+
+test('فحص الاتصال بالنموذج: يُطلب بزره، ونتيجته في مكانها وفي المسار', async ({ page }) => {
+  const { calls } = await setup(page, '#/leaders/ai/guidance', { probe: { success: true, ok: false, line: 'تعذّر النموذج (401)' } });
+  const on = panel(page, 'الاستعمال');
+  await expect(on).toContainText('لم يُفحص منذ يوم');
+  await on.getByRole('button', { name: 'افحصه الآن، الاتصال بالنموذج' }).click();
+  await expect.poll(() => calls.some((c) => c.action === 'admin.guide-probe')).toBe(true);
+  await expect(on.getByRole('status').filter({ hasText: 'متعذّر' })).toContainText('تعذّر النموذج (401)');
+  await expect(pathOf(page).getByRole('listitem').first()).toContainText('الاتصال متعذّر');
+  await expect(page.getByText('الاتصال بالنموذج متعذّر، فلا تصل إجاباته')).toBeVisible();
+});
+
+test('بطاقات الإجابة: النشر والإيقاف بأفعالها، وسؤال بلا إجابة يصير بطاقة، والمسودة المفتوحة تُسأل قبل أن تحل محلها أخرى', async ({ page }) => {
+  const cards = [{ id: 'c1', title_ar: 'ما المعلم؟', phrasings: ['ما المعلم', 'وش المعلم'], must_terms: [], module_id: 'm1', section: 'تعريف', status: 'published', stale: true, live: { version: 2, approved_by: 'boss@x.sa' } }];
+  const { calls } = await setup(page, '#/leaders/ai/guidance', {
+    answers: { success: true, ready: true, can_write: true, seedable: 3, cards, modules: [{ id: 'm1', title_ar: 'المعلم: الفصل 1', sections: ['تعريف'] }] },
+    unanswered: { success: true, days: 30, min: 3, savings: { local: 12, model: 4, saved_micros: 240000, avg_micros: 20000 }, groups: [{ text: 'كم مدة الاعتماد؟', count: 5 }] },
+  });
+  const tab = await openTab(page, 'بطاقات الإجابة');
+  await expect(tab.getByRole('heading', { name: 'بطاقة واحدة، وكلها منشورة' })).toBeVisible();
+  const row = tab.getByRole('list', { name: 'بطاقات الإجابة' }).getByRole('listitem');
+  for (const t of ['صيغتان، المعلم: الفصل 1: تعريف', 'تحتاج مراجعة', 'النسخة 2', 'boss@x.sa']) await expect(row).toContainText(t);
+  await expect(tab.getByTestId('gd-savings')).toContainText('وفّر نحو 0.24 دولار');
+  await row.getByRole('button', { name: 'أوقف' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'admin.guide-answer-status')).toMatchObject({ id: 'c1', status: 'paused' });
+  await row.getByRole('button', { name: 'انشر من جديد' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'admin.guide-answer-publish')).toMatchObject({ id: 'c1' });
+  await tab.getByRole('button', { name: 'أضف 3 مسودات من أسئلة الاختبار' }).click();
+  await expect.poll(() => calls.some((c) => c.action === 'admin.guide-answer-seed')).toBe(true);
+  await row.getByRole('button', { name: 'عدّل' }).click();
+  await tab.getByLabel(/^العنوان/).fill('عنوان آخر');
+  // مسودة مكتوبة: لا تُمحى بنقرة «حوّلها إلى بطاقة»
+  await tab.getByRole('button', { name: 'حوّلها إلى بطاقة' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('في بطاقة الإجابة');
+  await page.getByRole('alertdialog').getByRole('button').first().click();
+  const form = tab.getByRole('form', { name: 'بطاقة جديدة' });
+  await expect(form.getByLabel(/^العنوان/)).toHaveValue('كم مدة الاعتماد؟');
+  await form.getByLabel('الباب').selectOption('m1');
+  await form.getByLabel(/^القسم/).selectOption('تعريف');
+  await form.getByRole('button', { name: 'احفظ مسودة' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'admin.guide-answer-save')).toMatchObject({ title_ar: 'كم مدة الاعتماد؟', phrasings: ['كم مدة الاعتماد؟'], module_id: 'm1', section: 'تعريف' });
+  await expect(form).toHaveCount(0);
 });
 
 test('رد ناقص ({success:true} وحده): لا انهيار، ولا صفر كاذب، ولا شرط مكتمل', async ({ page }) => {
@@ -645,5 +699,5 @@ test('الدقة على الهاتف (390): بريد المعتمد الطويل
   const box = await who.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });

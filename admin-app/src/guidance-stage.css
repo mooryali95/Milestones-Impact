@@ -167,6 +167,7 @@
 /* ── المحادثات: ما تشترك فيه مع ملف المشارك (gd-*) يأخذ هنا لغة الورقة ── */
 .gx-conv > li { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr) var(--s9); }
 .gx-conv > li > .stg-act { justify-self: end; }
+.gx-pg [data-conversations] > .gx-lead + .stg-m { margin-top: var(--s2); }
 .gx-pg .gd-msgs { gap: 0; margin-top: var(--s3); }
 .gx-pg .gd-msg { padding: var(--s4) 0; border: 0; border-top: 1px solid var(--s-hair); border-radius: 0; background: none; opacity: 1; }
 .gx-pg .gd-msg.gd-assistant { padding-inline-start: var(--s6); }
