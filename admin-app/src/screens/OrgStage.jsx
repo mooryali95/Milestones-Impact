@@ -202,7 +202,8 @@ const alertText = (a) => (a.settle ? 'ثبّت المعلقين' : 'راجع ط�
 /** مقاعد العقد خانةً خانة، وتحتها أعدادها، ثم مدة العقد وموضع اليوم. مشهد تبويب «الرعاية» وحده */
 export function SponsorFig({ o, summary, seatsUsed }) {
   const seats = o.seats ?? summary?.contract?.seats ?? null;
-  const p = seatPlan({ seats, used: seatsUsed ?? summary?.contract?.seats_used ?? null, summary });
+  // عدد الملخص أولًا: يُعاد مع المنتظرين بعد كل قرار، ورقم قائمة الجهات قد يسبقه
+  const p = seatPlan({ seats, used: summary?.contract?.seats_used ?? seatsUsed ?? null, summary });
   const unlinked = summary?.pending?.unlinked || 0;
   const held = summary?.pending_holding_seat || 0;
   if (!p) return <div className="os-fig"><p className="os-note">{seats ? `في العقد ${countAr(seats, 'مقعد واحد', 'مقعدان', 'مقاعد', 'مقعدًا')}، ولم يصل عدد المشغول منها` : 'لم يصل عدد المقاعد'}</p><Term o={o} summary={summary} /></div>;
