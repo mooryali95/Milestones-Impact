@@ -150,7 +150,7 @@
 .nt-pg .nt-two .nt-sel select { --adm-fs-self: var(--f-hour); font-size: var(--f-hour); font-weight: 200; }
 .nt-trial { min-width: 0; margin: var(--s6) 0 0; padding: 0; border: 0; }
 .nt-trial legend { padding: 0; color: var(--brand-muted); }
-.nt-trial li { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 52px; border-bottom: 1px solid var(--s-hair); color: var(--ui-text-graphite); font-size: var(--fs-body); overflow-wrap: anywhere; }
+.nt-trial li { display: flex; padding-block: var(--s1); align-items: center; justify-content: space-between; gap: var(--s4); min-height: 52px; border-bottom: 1px solid var(--s-hair); color: var(--ui-text-graphite); font-size: var(--fs-body); overflow-wrap: anywhere; }
 .nt-trial li.stg-m { color: var(--brand-muted); }
 .nt-add { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 52px; }
 
