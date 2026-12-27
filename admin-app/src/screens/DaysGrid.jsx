@@ -99,20 +99,21 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
   if (!open) {
     return (
       <section className="dg" aria-labelledby="dg-h">
-        <h3 className="cj-h" id="dg-h">شبكة الأيام</h3>
-        <p className="la-muted">أيام التدريب لكل مجموعة: ولّدها بنقرة، وكرّرها لمجموعة أخرى، وعدّل أي يوم بعدها. <button type="button" className="btn-sm ghost" data-testid="dg-open" onClick={() => setOpen(true)}>اعرض شبكة الأيام</button></p>
+        <h2 id="dg-h">أيام كل مجموعة</h2>
+        <p className="stg-m">{canWrite ? 'ولّد أيام المجموعة أو كرّرها لغيرها.' : 'مواعيد أيام التدريب لكل مجموعة.'}</p>
+        <button type="button" className="stg-act" data-testid="dg-open" onClick={() => setOpen(true)}>اعرض شبكة الأيام</button>
       </section>
     );
   }
   const base = { cohort_id: c.id, requirement_id: r?.requirement_id };
   return (
-    <section className="dg" aria-labelledby="dg-h" data-testid="days-grid">
-      <h3 className="cj-h" id="dg-h">شبكة الأيام</h3>
+    <section className="dg is-open" aria-labelledby="dg-h" data-testid="days-grid">
+      <div className="stg-h"><h2 id="dg-h">شبكة الأيام</h2><button type="button" className="stg-act quiet" onClick={() => { setOpen(false); setGen(null); setCell(null); setCopyTo(null); }}>أخفِ شبكة الأيام</button></div>
       {!r ? <Spinner /> : !r.success ? (
-        <p className="la-err" role="alert">{r.message || 'تعذّرت قراءة الأيام'} <button type="button" className="la-link" onClick={() => setRetry((n) => n + 1)}>أعد المحاولة</button></p>
-      ) : !r.ready ? <p className="la-muted" role="note">{r.message}</p>
-        : !r.requirements.length ? <p className="la-muted">لا نشاط حضور في برنامج هذه الدفعة بعد. أضفه من البرنامج أولًا.</p>
-        : !r.groups.length ? <p className="la-muted">لا مجموعات في هذه الدفعة بعد. أنشئها من «الفريق والمجموعات»، ثم ولّد أيامها هنا.</p>
+        <p className="load-err" role="alert">{r.message || 'تعذّرت قراءة الأيام'}. <button type="button" className="btn-sm" onClick={() => setRetry((n) => n + 1)}>أعد المحاولة</button></p>
+      ) : !r.ready ? <p className="stg-m" role="note">{r.message}</p>
+        : !r.requirements.length ? <p className="stg-m">لا نشاط حضور في برنامج هذه الدفعة بعد. أضفه من البرنامج أولًا.</p>
+        : !r.groups.length ? <p className="stg-m">لا مجموعات في هذه الدفعة بعد. أنشئها من «الفريق والمجموعات»، ثم ولّد أيامها هنا.</p>
         : <>
           {r.requirements.length > 1 && (
             <label className="dg-field">نشاط الحضور
@@ -121,7 +122,7 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
               </select>
             </label>
           )}
-          <p className="la-muted small">{r.by_day ? 'العد بالأيام مفعّل: يُطالب كل مشارك بأيام مجموعته، ويُحتسب حضوره مع مجموعة أخرى في اليوم نفسه إن وُجدت سعة أو سجّله المشرف.' : 'العد بالأيام يعمل لهذا النشاط متى وُجدت فيه أيام. حتى ذلك يبقى العد كما هو.'}</p>
+          <p className="stg-m">{r.by_day ? 'العد بالأيام مفعّل: يُطالب كل مشارك بأيام مجموعته، ويُحتسب حضوره مع مجموعة أخرى في اليوم نفسه إن وُجدت سعة أو سجّله المشرف.' : 'العد بالأيام يعمل لهذا النشاط متى وُجدت فيه أيام. حتى ذلك يبقى العد كما هو.'}</p>
           <div className="dg-scroll">
             <table className="dg-table">
               <thead><tr><th scope="col">المجموعة</th>{model.columns.map((k) => <th key={k} scope="col">{k}</th>)}{canWrite && <th scope="col"><span className="sr-only">إجراءات</span></th>}</tr></thead>
@@ -133,23 +134,23 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
                       const d = row.cells[k];
                       const st = cellState(d);
                       return (
-                        <td key={k} className={`dg-cell ${st.tone}`}>
+                        <td key={k} data-day={k} className={`dg-cell ${st.tone}`}>
                           {d ? (() => {
-                            const inner = <><b>{dayWhenAr(d.starts_at)}</b><small>{DAY_MODE_AR[d.mode] || ''} · {st.label}</small>
+                            const inner = <><b>{dayWhenAr(d.starts_at)}</b><small>{[DAY_MODE_AR[d.mode], st.label].filter(Boolean).join('، ')}</small>
                               {d.day_goal_ar && <small className="dg-goal">{d.day_goal_ar}</small>}</>;
                             // بلا صلاحية كتابة: نص مقروء لا زر معطل، فيصله لوح المفاتيح وقارئ الشاشة
                             return canWrite ? (
                               <button type="button" className="dg-cellbtn" onClick={() => { setGen(null); setCopyTo(null); setCell({ ...d, start: localOf(d.starts_at), end: localOf(d.ends_at), goal: d.day_goal_ar || '', title: d.title_ar || '', capacity: d.capacity == null ? '' : String(d.capacity), join_url: d.join_url || '', location_ar: d.location_ar || '', expert_id: d.expert_id || '' }); }}>{inner}</button>
                             ) : <div className="dg-cellbtn">{inner}</div>;
-                          })() : <span className="la-muted small">{st.label}</span>}
+                          })() : <span className="stg-m">{st.label}</span>}
                         </td>
                       );
                     })}
                     {canWrite && (
                       <td><div className="dg-acts">
-                        <button type="button" className="btn-sm primary" data-testid="dg-gen" onClick={() => { setCell(null); setCopyTo(null); setGen(generatorFromDays(row.group.id, r.days)); }}>{row.count ? 'أعد التوليد' : 'ولّد الأيام'}</button>
+                        <button type="button" className="stg-act" data-testid="dg-gen" onClick={() => { setCell(null); setCopyTo(null); setGen(generatorFromDays(row.group.id, r.days)); }}>{row.count ? 'أعد التوليد' : 'ولّد الأيام'}</button>
                         {row.count > 0 && (
-                          <button type="button" className="btn-sm ghost" data-testid="dg-add" disabled={busy} onClick={() => run('admin.days-add', { ...base, group_id: row.group.id })}>أضف يومًا</button>
+                          <button type="button" className="stg-act quiet" data-testid="dg-add" disabled={busy} onClick={() => run('admin.days-add', { ...base, group_id: row.group.id })}>أضف يومًا</button>
                         )}
                         {row.count > 0 && r.groups.length > 1 && (
                           <select aria-label={`كرّر أيام ${row.group.name} لمجموعة`} data-testid="dg-copy" value="" disabled={busy}
@@ -165,27 +166,27 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
               </tbody>
             </table>
           </div>
-          {model.empty && <p className="la-muted">لا أيام بعد. ولّد أيام المجموعة الأولى، ثم «كرّر لمجموعة» لبقية المجموعات.</p>}
+          {model.empty && <p className="stg-m">لا أيام بعد. ولّد أيام المجموعة الأولى، ثم «كرّر لمجموعة» لبقية المجموعات.</p>}
         </>}
 
       {copyTo && (
         <form className="dg-form" data-testid="dg-copy-form" onSubmit={(e) => { e.preventDefault(); run('admin.days-copy', { ...base, from_group_id: copyTo.from, to_group_id: copyTo.to, shift_days: Number(copyTo.shift) || 0 }); }}>
-          <h4 ref={formH} tabIndex={-1}>كرّر أيام {r.groups.find((g) => g.id === copyTo.from)?.name} إلى {r.groups.find((g) => g.id === copyTo.to)?.name}</h4>
-          <p className="la-muted small">الأيام نفسها بمفاتيحها وأهدافها. الإزاحة تنقل مواعيدها بعدد أيام، فلا تلتقي مجموعتان في القاعة نفسها في اليوم نفسه.</p>
+          <h3 ref={formH} tabIndex={-1}>كرّر أيام {r.groups.find((g) => g.id === copyTo.from)?.name} إلى {r.groups.find((g) => g.id === copyTo.to)?.name}</h3>
+          <p className="stg-m">الأيام نفسها بمفاتيحها وأهدافها. الإزاحة تنقل مواعيدها بعدد أيام، فلا تلتقي مجموعتان في القاعة نفسها في اليوم نفسه.</p>
           <div className="dg-grid">
             <label className="dg-field">إزاحة بالأيام<input type="number" min="-365" max="365" step="1" value={copyTo.shift} onChange={(e) => setCopyTo({ ...copyTo, shift: e.target.value })} /></label>
           </div>
-          <div className="la-row">
-            <button type="button" className="btn-sm ghost" onClick={() => setCopyTo(null)}>ألغِ</button>
-            <button type="submit" className="btn-sm primary" disabled={busy}>عاين واحفظ</button>
+          <div className="dg-foot">
+            <button type="button" className="stg-act quiet" onClick={() => setCopyTo(null)}>ألغِ</button>
+            <button type="submit" className="stg-do" disabled={busy}>عاين واحفظ</button>
           </div>
         </form>
       )}
 
       {gen && (
         <form className="dg-form" data-testid="dg-form" onSubmit={(e) => { e.preventDefault(); run('admin.days-generate', generatorBody(gen, base)); }}>
-          <h4 ref={formH} tabIndex={-1}>مولّد الأيام: {r.groups.find((g) => g.id === gen.group_id)?.name}</h4>
-          <p className="la-muted small">مقترح تعدّله بعده كما تشاء: يومًا بيوم من الشبكة، أو بإعادة التوليد. ما بدأ أو فيه حضور لا يتغير.</p>
+          <h3 ref={formH} tabIndex={-1}>مولّد الأيام: {r.groups.find((g) => g.id === gen.group_id)?.name}</h3>
+          <p className="stg-m">مقترح تعدّله بعده كما تشاء: يومًا بيوم من الشبكة، أو بإعادة التوليد. ما بدأ أو فيه حضور لا يتغير.</p>
           <div className="dg-grid">
             <label className="dg-field">تاريخ البداية<input type="date" required value={gen.start} onChange={(e) => setGen({ ...gen, start: e.target.value })} /></label>
             <label className="dg-field">عدد الأيام<input type="number" min="1" max="30" required value={gen.count} onChange={(e) => setGen({ ...gen, count: e.target.value })} /></label>
@@ -214,9 +215,9 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
             ))}
           </fieldset>
           <label className="dg-field wide">هدف كل يوم (سطر لكل يوم، اختياري)<textarea rows={3} value={gen.goals} onChange={(e) => setGen({ ...gen, goals: e.target.value })} /></label>
-          <div className="la-row">
-            <button type="button" className="btn-sm ghost" onClick={() => setGen(null)}>ألغِ</button>
-            <button type="submit" className="btn-sm primary" disabled={busy}>عاين واحفظ</button>
+          <div className="dg-foot">
+            <button type="button" className="stg-act quiet" onClick={() => setGen(null)}>ألغِ</button>
+            <button type="submit" className="stg-do" disabled={busy}>عاين واحفظ</button>
           </div>
         </form>
       )}
@@ -230,8 +231,8 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
           await commitDay(body);
           return null;
         }}>
-          <h4 ref={formH} tabIndex={-1}>{cell.day_key}: {cell.title_ar}</h4>
-          {(cell.attended > 0 || (cell.starts_at && Date.parse(cell.starts_at) <= Date.now())) && <p className="la-muted small" role="note">بدأ هذا اليوم أو فيه حضور: يُعدَّل هدفه وعنوانه ومدربه، ولا يُنقل ولا يُلغى.</p>}
+          <h3 ref={formH} tabIndex={-1}>{cell.day_key}: {cell.title_ar}</h3>
+          {(cell.attended > 0 || (cell.starts_at && Date.parse(cell.starts_at) <= Date.now())) && <p className="stg-m" role="note">بدأ هذا اليوم أو فيه حضور: يُعدَّل هدفه وعنوانه ومدربه، ولا يُنقل ولا يُلغى.</p>}
           <div className="dg-grid">
             <label className="dg-field">يبدأ<input type="datetime-local" required={!!(cell.starts_at || cell.end)} value={cell.start} onChange={(e) => setCell({ ...cell, start: e.target.value })} /></label>
             <label className="dg-field">ينتهي<input type="datetime-local" required={!!(cell.starts_at || cell.start)} value={cell.end} onChange={(e) => setCell({ ...cell, end: e.target.value })} /></label>
@@ -253,10 +254,10 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
             </label>
             <label className="dg-field wide">هدف اليوم<input value={cell.goal} maxLength={300} onChange={(e) => setCell({ ...cell, goal: e.target.value })} /></label>
           </div>
-          <div className="la-row">
-            <button type="button" className="btn-sm ghost" onClick={() => setCell(null)}>أغلق</button>
-            <button type="button" className="btn-sm ghost" data-testid="dg-cancel-day" disabled={busy} onClick={() => commitDay({ id: cell.id, cohort_id: c.id, active: cell.active === false })}>{cell.active === false ? 'أعد اليوم' : 'ألغِ اليوم'}</button>
-            <button type="submit" className="btn-sm primary" disabled={busy}>{cell.start !== localOf(cell.starts_at) || cell.end !== localOf(cell.ends_at) ? 'انقل' : 'احفظ'}</button>
+          <div className="dg-foot">
+            <button type="button" className="stg-act quiet" onClick={() => setCell(null)}>أغلق</button>
+            <button type="button" className="stg-act quiet" data-testid="dg-cancel-day" disabled={busy} onClick={() => commitDay({ id: cell.id, cohort_id: c.id, active: cell.active === false })}>{cell.active === false ? 'أعد اليوم' : 'ألغِ اليوم'}</button>
+            <button type="submit" className="stg-do" disabled={busy}>{cell.start !== localOf(cell.starts_at) || cell.end !== localOf(cell.ends_at) ? 'انقل' : 'احفظ'}</button>
           </div>
         </form>
       )}

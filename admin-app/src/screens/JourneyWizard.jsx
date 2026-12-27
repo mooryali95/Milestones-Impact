@@ -9,7 +9,8 @@
 // شيء (scope: sprints). وقبل أن تكون للدفعة مجموعة يُعرض الجدول نفسه بالتواريخ التي سيقترحها (placeDays).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
-import { Spinner, useEscape, useUI } from '../ui.jsx';
+import { Dlg } from '../Daily.jsx';
+import { Spinner, useUI } from '../ui.jsx';
 import { dateOnly } from '../dates.js';
 import { impactAr } from '../cohort-journey.js';
 import { unitCount } from '../sprint-board.js';
@@ -68,6 +69,8 @@ export function sprintRows(g, days = null, blocked = []) {
 }
 const weekdayAr = (d) => WEEKDAYS_AR[new Date(`${d}T00:00:00Z`).getUTCDay()];
 
+const modeAr = (m) => (m === 'online' ? 'عن بعد' : 'حضوري');
+
 function SprintTable({ g, days, blocked }) {
   const rows = sprintRows(g, days, blocked);
   // السنة مكتوبة فوق الجدول في «من … إلى …»، فلا تتكرر في كل خانة إلا حين تمتد الرحلة على سنتين
@@ -75,21 +78,21 @@ function SprintTable({ g, days, blocked }) {
   const day = (v) => (oneYear ? dateOnly(v).replace(/\s*[\d٠-٩]{4}$/, '') : dateOnly(v));
   return (
     <div className="table-wrap">
-      <table className="data-table" data-testid="gen-sprints">
+      <table className="cj-gen-t" data-testid="gen-sprints">
         <caption className="sr-only">الرحلة المقترحة: تاريخا كل {g.sprints.unit} ويوم حضوره</caption>
         <thead><tr><th scope="col">{g.sprints.unit}</th><th scope="col">من</th><th scope="col">إلى</th><th scope="col">يوم الحضور</th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} data-stage={r.key}>
-              <th scope="row">{r.title}{r.some && <small className="la-muted"> · لبعض المسارات</small>}</th>
+              <th scope="row">{r.title}{r.some && <small>لبعض المسارات</small>}</th>
               <td>{day(r.from)}</td><td>{day(r.to)}</td>
               <td>
                 {r.dates.map((x) => (
-                  <div key={`${x.date}${x.mode}`} className={x.out ? 'cj-warn' : undefined}>
-                    {weekdayAr(x.date)} {day(x.date)} · {x.mode === 'online' ? 'أونلاين' : 'حضوري'}{x.op !== 'create' ? ` · ${OP_AR[x.op]}` : ''}{x.out ? ' · خارج التاريخين' : ''}
+                  <div key={`${x.date}${x.mode}`} className={x.out ? 'is-warn' : undefined}>
+                    {[`${weekdayAr(x.date)} ${day(x.date)}`, modeAr(x.mode), x.op !== 'create' && OP_AR[x.op], x.out && 'خارج التاريخين'].filter(Boolean).join('، ')}
                   </div>
                 ))}
-                {!r.dates.length && <span className="la-muted">{!r.workshop ? 'بلا يوم حضور' : r.past ? 'مضى' : 'لا يتسع ليومه'}</span>}
+                {!r.dates.length && <span>{!r.workshop ? 'بلا يوم حضور' : r.past ? 'مضى' : 'لا يتسع ليومه'}</span>}
               </td>
             </tr>
           ))}
@@ -105,7 +108,6 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
   // لا يُغلق أثناء الحفظ: كتابة الأيام لكل مجموعة متتابعة، وإغلاقها في منتصفها يضيّع نتيجتها أو خطأها
   const busyRef = useRef(false);
   const close = () => { if (!busyRef.current) onClose(); };
-  useEscape(close);
   const { prompt } = useUI();
   // آخر نسخة محفوظة للدفعة: حفظ الخطة من «أعد توزيع ما لم يبدأ» يغيرها، فلا يُرفض حفظ تالٍ بنسخة قديمة
   const baseAt = useRef(cohort?.updated_at || null);
@@ -222,17 +224,24 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
     const d = await writeDays(true);
     setBusy(false);
     if (!d.ok) { setErr(`حُفظت خطة الرحلة، ولم تُحفظ أيام ${d.msg}. أعد المحاولة من شبكة الأيام.`); return; }
-    setDone(`أُعيد توزيع ما لم يبدأ في ${d.n === 1 ? 'مجموعة واحدة' : `${d.n} مجموعات`}.`);
+    setDone(`أُعيد توزيع ما لم يبدأ في ${countAr(d.n, 'مجموعة واحدة', 'مجموعتين', 'مجموعات', 'مجموعة')}.`);
   };
   const lines = impact?.success && impact.impact ? impactAr(impact.impact).filter((x) => x.kind !== 'change') : [];
   const wd = adv.weekdays || [];
   const pvDays = daysPv?.success ? (daysPv.plan || []).filter((x) => x.op !== 'cancel').sort((a, b) => dayOrder(a.key) - dayOrder(b.key)) : [];
 
   return (
-    <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className={`la-form mi-form cj-gen${sprints ? ' sp' : ''}`} role="dialog" aria-modal="true" aria-labelledby="cj-gen-h" data-testid="cj-gen">
-        <h3 id="cj-gen-h">ابنِ الرحلة آليًا</h3>
-        <p className="la-muted">مقترح يُبنى من المدة والنوع، وكل ما فيه يُعدَّل بعد الإنشاء من هذا التبويب. لا يُحفظ شيء قبل «أنشئ الرحلة».</p>
+    <Dlg title="ابنِ الرحلة آليًا" sub="مقترح يُبنى من المدة والنوع، وكل ما فيه يُعدَّل بعد الإنشاء من هذا التبويب. لا يُحفظ شيء قبل «أنشئ الرحلة»."
+      className="cj-gen" testid="cj-gen" busy={busy} onClose={close}
+      foot={(
+        <>
+          {err && <p className="act-err" role="alert">{err}</p>}
+          {done && <p className="cj-gen-ok" role="status" data-testid="gen-done">{done}</p>}
+          <button type="button" className="dy-gold" disabled={!g.ok || busy || !grid} onClick={create} data-testid="gen-create">{busy ? 'ينشئ…' : 'أنشئ الرحلة'}</button>
+          {started && target && dayPlan && <button type="button" className="dy-txt is-do" disabled={!g.ok || busy} onClick={redistribute} data-testid="gen-redistribute">أعد توزيع ما لم يبدأ</button>}
+          <button type="button" className="dy-txt" disabled={busy} onClick={close}>إلغاء</button>
+        </>
+      )}>
         <div className="cj-gen-grid">
           <div className="cj-gen-q">
             <label>تاريخ البدء
@@ -240,20 +249,20 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
               {started && <small id="gen-start-hint">الدفعة بدأت، فيُعاد توزيع ما لم يبدأ وحده.</small>}
             </label>
             <fieldset><legend>المدة</legend>
-              <div className="la-row">
+              <div className="cj-gen-opts">
                 {JOURNEY_PRESETS.map((p) => (
-                  <button key={p.days} type="button" className={`btn-sm ${!endMode && Number(days) === p.days ? 'primary' : 'ghost'}`} aria-pressed={!endMode && Number(days) === p.days}
+                  <button key={p.days} type="button" aria-pressed={!endMode && Number(days) === p.days}
                     onClick={() => { setEndMode(false); setDays(p.days); }}>{p.label}</button>
                 ))}
-                <button type="button" className={`btn-sm ${endMode ? 'primary' : 'ghost'}`} aria-pressed={endMode} onClick={() => setEndMode(true)}>تاريخ نهاية</button>
+                <button type="button" aria-pressed={endMode} onClick={() => setEndMode(true)}>تاريخ نهاية</button>
               </div>
               {endMode ? <input type="date" aria-label="تاريخ النهاية" value={end} min={start} onChange={(e) => setEnd(e.target.value)} data-testid="gen-end" />
                 : <label className="cj-gen-inline">أو عدد الأيام <input type="number" min="7" max="365" value={days} onChange={(e) => setDays(e.target.value)} data-testid="gen-days" /></label>}
             </fieldset>
             <fieldset><legend>النوع</legend>
-              <div className="la-row">
+              <div className="cj-gen-opts">
                 {Object.entries(JOURNEY_TYPE_AR).map(([k, v]) => (
-                  <button key={k} type="button" className={`btn-sm ${type === k ? 'primary' : 'ghost'}`} aria-pressed={type === k} onClick={() => pickType(k)} data-testid={`gen-type-${k}`}>{v}</button>
+                  <button key={k} type="button" aria-pressed={type === k} onClick={() => pickType(k)} data-testid={`gen-type-${k}`}>{v}</button>
                 ))}
               </div>
             </fieldset>
@@ -261,19 +270,19 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
               <input type="number" min="1" value={participants} onChange={(e) => setParticipants(e.target.value)} data-testid="gen-participants" aria-describedby="gen-participants-hint" />
               <small id="gen-participants-hint">للحساب وحده، ولا يُحفظ.</small>
             </label>
-            <button type="button" className="la-link" aria-expanded={showAdv} aria-controls="gen-adv" onClick={() => setShowAdv((x) => !x)}>متقدم</button>
+            <button type="button" className="dy-txt" aria-expanded={showAdv} aria-controls="gen-adv" onClick={() => setShowAdv((x) => !x)}>متقدم</button>
             {showAdv && (
               <div className="cj-gen-adv" id="gen-adv" data-testid="gen-adv">
                 {type !== 'self' && !sprints && <label>أيام التدريب <input type="number" min="1" max="12" placeholder={String(base.training)} value={adv.trainingDays ?? ''} onChange={(e) => setA('trainingDays', e.target.value ? Number(e.target.value) : undefined)} data-testid="gen-training" /></label>}
                 <fieldset><legend>أيام الأسبوع</legend>
-                  <div className="la-row">{WEEKDAYS_AR.map((n, i) => (
+                  <div className="cj-gen-opts">{WEEKDAYS_AR.map((n, i) => (
                     <label key={n} className="cj-gen-chk"><input type="checkbox" checked={wd.includes(i)} onChange={(e) => setA('weekdays', e.target.checked ? [...wd, i].sort() : wd.filter((x) => x !== i))} />{n}</label>
                   ))}</div>
                 </fieldset>
                 {type !== 'self' && (
                   <label>النمط
                     <select value={adv.mode || ''} onChange={(e) => setA('mode', e.target.value || undefined)}>
-                      <option value="">حسب النوع</option><option value="in_person">حضوري</option><option value="online">أونلاين</option>
+                      <option value="">حسب النوع</option><option value="in_person">حضوري</option><option value="online">عن بعد</option>
                     </select>
                   </label>
                 )}
@@ -281,58 +290,50 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
             )}
           </div>
           <div className="cj-gen-preview" aria-live="polite">
-            {!g.ok ? <p className="la-err" role="alert" data-testid="gen-error">{g.error.msg}</p> : (
+            {!g.ok ? <p className="act-err" role="alert" data-testid="gen-error">{g.error.msg}</p> : (
               <>
                 <p className="cj-gen-summary" data-testid="gen-summary"><b>{genSummaryAr(g.summary)}</b></p>
-                <p className="la-muted">من {dateOnly(g.start)} إلى {dateOnly(g.end)}</p>
-                {g.warnings.map((w) => <p key={`${w.code}${w.stage || ''}`} className="cj-alert" role="note"><span aria-hidden="true">!</span>{w.msg}</p>)}
+                <p className="dy-s">من {dateOnly(g.start)} إلى {dateOnly(g.end)}</p>
+                {g.warnings.map((w) => <p key={`${w.code}${w.stage || ''}`} className="is-warn" role="note">{w.msg}</p>)}
                 {sprints && (
                   <>
                     {(!grid || daysPv?.loading) && <Spinner />}
-                    {daysPv && !daysPv.loading && !daysPv.success && <p className="la-err" role="alert">{daysPv.message || 'تعذّرت معاينة الأيام'}</p>}
+                    {daysPv && !daysPv.loading && !daysPv.success && <p className="act-err" role="alert">{daysPv.message || 'تعذّرت معاينة الأيام'}</p>}
                     <SprintTable g={g} days={daysPv?.success ? daysPv.days : null} blocked={blocked || []} />
-                    {daysPv?.success && <p className="la-muted" data-testid="gen-days-summary">{daysPv.summary}{sprintGroups > 1 ? `، لكل المجموعات (${sprintGroups})` : ''}</p>}
-                    {daysPv?.success && daysPv.conflicts?.length > 0 && <p className="cj-alert" role="note"><span aria-hidden="true">!</span>{countAr(daysPv.conflicts.length, 'موعد واحد يتعارض', 'موعدان يتعارضان', 'مواعيد تتعارض', 'موعدًا تتعارض')} مع جلسة للمدرب نفسه أو في المكان نفسه أو مع أيام محجوبة. تُسأل عن السبب عند الإنشاء.</p>}
+                    {daysPv?.success && <p className="dy-s" data-testid="gen-days-summary">{daysPv.summary}{sprintGroups > 1 ? `، ل${countAr(sprintGroups, 'مجموعة واحدة', 'مجموعتين', 'مجموعات', 'مجموعة')}` : ''}</p>}
+                    {daysPv?.success && daysPv.conflicts?.length > 0 && <p className="is-warn" role="note">{countAr(daysPv.conflicts.length, 'موعد واحد يتعارض', 'موعدان يتعارضان', 'مواعيد تتعارض', 'موعدًا تتعارض')} مع جلسة للمدرب نفسه أو في المكان نفسه أو مع أيام محجوبة. تُسأل عن السبب عند الإنشاء.</p>}
                     {grid && !sprintGroups && (grid.success && grid.ready !== false && g.dayPlan.length > 0 ? (
                       <div className="cj-gen-group" role="note" data-testid="gen-days-none">
                         <span>أيام الحضور تُنشأ لمجموعة، ولا مجموعة في الدفعة بعد.</span>
-                        <button type="button" className="btn-sm ghost" disabled={busy} onClick={addGroup} data-testid="gen-add-group">أضف مجموعة وأنشئ أيامها</button>
+                        <button type="button" className="dy-txt is-do" disabled={busy} onClick={addGroup} data-testid="gen-add-group">أضف مجموعة وأنشئ أيامها</button>
                       </div>
-                    ) : <p className="la-muted" role="note" data-testid="gen-days-none">{grid.ready === false ? grid.message : !g.dayPlan.length ? 'لا نشاط حضور في هذا البرنامج، فتُحفظ الخطة وحدها.' : grid.message || 'تعذّرت قراءة المجموعات، فتُحفظ الخطة وحدها.'}</p>)}
+                    ) : <p className="dy-s" role="note" data-testid="gen-days-none">{grid.ready === false ? grid.message : !g.dayPlan.length ? 'لا نشاط حضور في هذا البرنامج، فتُحفظ الخطة وحدها.' : grid.message || 'تعذّرت قراءة المجموعات، فتُحفظ الخطة وحدها.'}</p>)}
                   </>
                 )}
-                {!sprints && <h4 className="cj-gen-sub">الأيام{target && target.groups.length > 1 ? ` (لكل مجموعة من ${target.groups.length})` : ''}</h4>}
-                {sprints ? null : !dayPlan ? <p className="la-muted">بلا أيام تدريب.</p>
+                {!sprints && <h3>الأيام{target && target.groups.length > 1 ? ` لكل مجموعة من ${target.groups.length}` : ''}</h3>}
+                {sprints ? null : !dayPlan ? <p className="dy-s">بلا أيام تدريب.</p>
                   : !grid ? <Spinner />
-                  : !target ? <p className="la-muted" role="note" data-testid="gen-days-none">{grid?.ready === false ? grid.message : 'لا مجموعة أو نشاط حضور في هذه الدفعة بعد، فتُحفظ الخطة وحدها. أضف مجموعة ثم ولّد الأيام من شبكة الأيام.'}</p>
+                  : !target ? <p className="dy-s" role="note" data-testid="gen-days-none">{grid?.ready === false ? grid.message : 'لا مجموعة أو نشاط حضور في هذه الدفعة بعد، فتُحفظ الخطة وحدها. أضف مجموعة ثم ولّد الأيام من شبكة الأيام.'}</p>
                   : daysPv?.loading ? <Spinner />
-                  : !daysPv?.success ? <p className="la-err" role="alert">{daysPv?.message || 'تعذّرت معاينة الأيام'}</p>
+                  : !daysPv?.success ? <p className="act-err" role="alert">{daysPv?.message || 'تعذّرت معاينة الأيام'}</p>
                   : (
                     <>
-                      <p className="la-muted" data-testid="gen-days-summary">{daysPv.summary}</p>
+                      <p className="dy-s" data-testid="gen-days-summary">{daysPv.summary}</p>
                       <ol className="cj-gen-tl" data-testid="gen-timeline">
                         {pvDays.map((x) => (
-                          <li key={x.key} className={`k-${x.op}`}><small>{dateOnly(riyadhDay(x.starts_at))}</small> {x.key}{x.op !== 'create' ? ` · ${OP_AR[x.op]}` : ''} · {dayPlan.mode === 'online' ? 'أونلاين' : 'حضوري'}</li>
+                          <li key={x.key}><b>{dateOnly(riyadhDay(x.starts_at))}</b><span>{[x.key, modeAr(dayPlan.mode), x.op !== 'create' && OP_AR[x.op]].filter(Boolean).join('، ')}</span></li>
                         ))}
                       </ol>
                     </>
                   )}
-                <details><summary>مدد المراحل</summary>
-                  <ul>{(g.plan.stages || []).map((s) => <li key={s.key}>{stages.find((x) => x.key === s.key)?.title_ar || s.key}: {s.off ? 'مطفأة' : `${s.days} يومًا`}</li>)}</ul>
+                <details className="dy-fold"><summary>مدد المراحل</summary>
+                  <ul>{(g.plan.stages || []).map((s) => <li key={s.key}>{stages.find((x) => x.key === s.key)?.title_ar || s.key}: {s.off ? 'موقوفة' : countAr(Number(s.days) || 0, 'يوم واحد', 'يومان', 'أيام', 'يومًا')}</li>)}</ul>
                 </details>
                 {impact?.loading ? <Spinner /> : lines.length > 0 && <ul className="cj-gen-impact">{lines.map((x) => <li key={x.key}>{x.text}</li>)}</ul>}
               </>
             )}
           </div>
         </div>
-        {err && <p className="la-err" role="alert">{err}</p>}
-        {done && <p className="la-ok" role="status" data-testid="gen-done">{done}</p>}
-        <div className="la-row">
-          <button type="button" className="btn-sm primary" disabled={!g.ok || busy || !grid} onClick={create} data-testid="gen-create">{busy ? 'ينشئ…' : 'أنشئ الرحلة'}</button>
-          {started && target && dayPlan && <button type="button" className="btn-sm ghost" disabled={!g.ok || busy} onClick={redistribute} data-testid="gen-redistribute">أعد توزيع ما لم يبدأ</button>}
-          <button type="button" className="btn-sm ghost" disabled={busy} onClick={close}>إلغاء</button>
-        </div>
-      </div>
-    </div>
+    </Dlg>
   );
 }
