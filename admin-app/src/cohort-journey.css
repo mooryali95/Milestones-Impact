@@ -55,7 +55,7 @@
 .jx-ax > u { top: calc(50% + var(--ov)); width: 2px; height: var(--bar); background: var(--brand-night); }
 .is-done .jx-ax > u { background: var(--brand-cream-faint); }
 .jx-ax > u.is-opt { opacity: .5; }
-.jx-ax > u.is-out { background: var(--st-bad); }
+.jx-ax > u.is-out { background: var(--st-bad-fill); }
 .jx-len { top: calc(50% - var(--p14)); padding-inline: var(--s3); color: var(--brand-muted); line-height: var(--s6); white-space: nowrap; background: linear-gradient(var(--brand-cream-faint), var(--brand-cream-faint)) no-repeat center / calc(100% - var(--s2)) 100%; }
 .jx-len.is-in { top: calc(50% + var(--p10)); padding-inline-start: 0; line-height: var(--p24); background: none; }
 .jx-n { text-align: end; line-height: 1.2; }
@@ -117,8 +117,7 @@
 .jx-rows > li > .jx-step { margin-inline-end: var(--pm12); }
 .jx-step button { display: grid; place-items: center; width: var(--s-tap); height: var(--s-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); }
 .jx-step button:disabled { color: var(--s-rule); cursor: default; }
-/* ‎--adm-fs-self‎ تقرؤه قاعدة خط الحقول على الهاتف (mobile-ui.css)، فلا تصغّر رقم العداد */
-.dash-body.calm .jx .jx-step input { width: 100%; min-width: 0; height: var(--s-tap); padding: 0; box-sizing: border-box; border: 0; border-bottom: 1px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--num); --adm-fs-self: var(--num); font-weight: 200; text-align: center; }
+.dash-body.calm .jx .jx-step input { width: 100%; min-width: 0; height: var(--s-tap); padding: 0; box-sizing: border-box; border: 0; border-bottom: 1px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--num); font-weight: 200; text-align: center; }
 .dash-body.calm .jx .jx-step input:is(:hover, :focus) { border-bottom-color: var(--s-rule); }
 .dash-body.calm .jx .jx-step.is-edited input { color: var(--brand-gold-deep); }
 .jx-bar.is-drag { cursor: grab; }
@@ -129,7 +128,7 @@
 .jx-grip::before { content: ''; display: block; width: 3px; height: var(--s7); margin-block: auto; margin-inline: 9px auto; background: var(--ui-text-graphite); }
 .jx-grip:is(:hover, .is-on)::before { background: var(--brand-gold); }
 .jx-ghost { z-index: 1; top: calc(50% + var(--ov)); height: var(--bar); min-width: 3px; background: var(--brand-gold); pointer-events: none; }
-.jx-ghost.bad { background: var(--st-bad); }
+.jx-ghost.bad { background: var(--st-bad-fill); }
 .jx-ghost-t { z-index: 2; bottom: calc(50% + var(--p14)); max-width: 100%; padding-inline-end: var(--s2); color: var(--brand-gold-deep); line-height: 1.5; background: var(--brand-cream-faint); pointer-events: none; }
 .jx-ghost-t.bad { color: var(--st-bad); }
 .jx-hint { position: relative; padding-top: var(--s4); color: var(--brand-muted); background: var(--brand-cream-faint); }

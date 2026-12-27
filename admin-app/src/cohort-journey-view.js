@@ -180,4 +180,4 @@ export function dayActions(row, { canWrite = false, today = riyadhDay(new Date()
 
 /** عدد الواقفين في المرحلة ومتأخريها، كما يُقرأ في اسم زر العدد */
 export const hereAria = (title, p) => `المشاركون في ${stageAr(title)} الآن: ${p.here}${p.late > 0 ? `، منهم ${countAr(p.late, 'متأخر واحد', 'متأخران', 'متأخرين', 'متأخرًا')}` : ''}. اعرضهم`;
-export const lateAr = (n) => countAr(n, 'متأخر واحد', 'متأخران', 'متأخرون', 'متأخرًا');
+export const lateAr = (n) => countAr(n, 'متأخر واحد', 'متأخران', 'متأخرين', 'متأخرًا');
