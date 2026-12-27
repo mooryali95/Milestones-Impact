@@ -29,6 +29,7 @@ describe('قطعة الدخول لتطبيق المشارك', () => {
   });
   it('«رحلتي» لا تجرّ شاشة الأثر والقياس البعدي، والشعار الأفقي خارج ملف العلامة المشترك', () => {
     expect(read('leaders-app/src/screens/Journey.jsx')).not.toContain("from './Impact.jsx'");
+    expect(read('leaders-app/src/screens/Journey.jsx')).not.toContain("from '../SusCard.jsx'");
     expect(read('leaders-app/src/BrandMark.jsx')).not.toContain('pm-leaders-horizontal');
     expect(read('leaders-app/src/screens/SignIn.jsx')).toContain("from '../PmLeadersLogo.jsx'");
   });
