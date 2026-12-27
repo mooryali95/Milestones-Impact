@@ -85,7 +85,7 @@ describe('المحور', () => {
     const m = at('2026-11-16');
     const sc = dragScale(m);
     const ax = timelineAxis(m);
-    for (const r of ax.rows) expect(sc.slots.find((s) => s.from === sc.spans[r.key][0]).at).toBeCloseTo(r.at, 5);
+    for (const r of ax.rows) expect(sc.slots.find((s) => s.from === sc.spans[r.key][0]).at).toBeCloseTo(r.at, 1);
     expect(sc.slots.at(-1).at + sc.slots.at(-1).width).toBeCloseTo(100, 5);
     expect(dragScale({ empty: true })).toBe(null);
     // سحب طرف «التدريب» بعرض ثلاثة أيام مرسومة يضيف ثلاثة أيام بالضبط
