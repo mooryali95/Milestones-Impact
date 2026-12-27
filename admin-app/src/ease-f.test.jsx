@@ -102,9 +102,9 @@ describe('الأثر والتحليل (42 و167 و170)', () => {
     const onPerson = vi.fn();
     await show(<Impact {...props} onPerson={onPerson} />);
     expect(sent('admin.impact')).toEqual([{ organization_id: 'o2' }]);
-    const name = host.querySelector('.im-who button');
+    const name = host.querySelector('.im-name button');
     expect(name.textContent).toBe('سارة');
-    expect(name.closest('tr').hasAttribute('tabindex')).toBe(false);
+    expect(name.closest('li').hasAttribute('tabindex')).toBe(false);
     await click(name);
     expect(onPerson.mock.calls).toEqual([['p1']]);
     const tab = [...host.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('أثر المبادرات') || b.textContent.trim().startsWith('المبادرات'));

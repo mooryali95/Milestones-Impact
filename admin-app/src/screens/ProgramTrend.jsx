@@ -66,8 +66,8 @@ export default function ProgramTrend({ hideSmall = false }) {
         ) : (
           <tr key={w.week}>
             <td>{dateOnly(w.week)}{isPartialWeek(w.week) && <span className="la-chip tr-partial">جارٍ</span>}</td>
-            {keys.map((k) => (
-              <td key={k}><span className="tr-cell"><span className="tr-track" aria-hidden="true"><span className="tr-bar" style={{ width: `${((hideSmall && Number(w[k]) > 0 && Number(w[k]) < 3 ? 3 : Number(w[k] || 0)) / Math.max(max[k], 3)) * 100}%` }} /></span><span className="tnum">{maskSmall(w[k], hideSmall)}</span></span></td>
+            {TREND_COLS.map(([k, l]) => (
+              <td key={k} data-label={l}><span className="tr-cell"><span className="tr-track" aria-hidden="true"><span className="tr-bar" style={{ width: `${((hideSmall && Number(w[k]) > 0 && Number(w[k]) < 3 ? 3 : Number(w[k] || 0)) / Math.max(max[k], 3)) * 100}%` }} /></span><span className="tnum">{maskSmall(w[k], hideSmall)}</span></span></td>
             ))}
           </tr>
         )))}</tbody>
