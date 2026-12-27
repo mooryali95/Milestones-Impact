@@ -55,6 +55,13 @@ const rowsOf = (f, v) => (Array.isArray(v) ? v : []);
 export const rowStarted = (r) => Array.isArray(r) && r.some((c) => txt(c));
 /** موضوع الصف كما يُذكر في سطر: نص عمود السؤال، وإلا أول ما كُتب */
 export const rowTitle = (f, r) => txt(r?.[rowParts(f).main?.ci]) || (Array.isArray(r) ? r.map(txt).find(Boolean) : '') || '';
+/** سطر الصف في القوائم: برقمه، وحيث يشير صف إلى صف (يعتمد على) برمزه الذي يُشار به إليه */
+export const rowLine = (f, r, ri) => {
+  const c = rowParts(f).rest.find((p) => p.code);
+  const code = c && (f.columns || []).some((x) => /يعتمد/.test(x)) ? txt(r?.[c.ci]) : '';
+  const title = rowTitle(f, r);
+  return code && code !== title ? `${code} · ${title}` : `${ri + 1}. ${title}`;
+};
 /** أجزاء بدأ صفها ولم تُكتب: تنبيه لا منع، والمطلوب من الأعمدة وحده */
 export const rowGaps = (f, r) => {
   const { main, rest } = rowParts(f), all = [main, ...rest].filter(Boolean);
@@ -82,15 +89,23 @@ export function nextCode(f, rows, ri, modelKey) {
 }
 
 // ما يُقرأ من البطاقة لا يُسأل عنه هنا: يظهر في المعاينة
-const asked = (f, ctx) => !(f.bind === 'initiative' || f.bind === 'sponsor' || (f.bind === 'objective' && ctx.objective));
+const asked = (f) => !['initiative', 'sponsor', 'objective'].includes(f.bind);
+
+/** الرمز الذي مُلئ وحده يذهب مع صفه: صف لم يبق فيه غيره يعود فارغًا، فلا يُحسب مكتوبًا. وما كتبه المشارك بيده يبقى */
+export function dropAutoCode(f, rows, ri, ci, modelKey) {
+  const c = rowParts(f).rest.find((p) => p.code), r = rows[ri];
+  if (!c || c.ci === ci || !txt(r?.[c.ci]) || r.some((x, j) => j !== c.ci && txt(x))) return rows;
+  const bare = rows.map((x, i) => (i === ri ? x.map((y, j) => (j === c.ci ? '' : y)) : x));
+  return nextCode(f, bare, ri, modelKey)?.value === txt(r[c.ci]) ? bare : rows;
+}
 
 /** الشاشات بترتيبها. list: الحقول مرتبة، at: موضع أول «تعمّق إن شئت» أو -1، scope: يُسأل عن النطاق أولًا، extra: صف زائد فُتح { key, ri } */
-export function chapterSteps({ list, at = -1, answers = {}, scope = false, extra = null, objective = null }) {
+export function chapterSteps({ list, at = -1, answers = {}, scope = false, extra = null }) {
   const out = scope ? [{ id: 'scope', kind: 'scope' }] : [];
   list.forEach((f, i) => {
     const deep = at >= 0 && i >= at;
     if (deep && !out.some((x) => x.kind === 'deep')) out.push({ id: 'deep', kind: 'deep' });
-    if (!asked(f, { objective })) return;
+    if (!asked(f)) return;
     if (f.type !== 'table') { out.push({ id: `f:${f.key}`, kind: 'field', f, deep }); return; }
     const n = Math.max(f.min_rows || 1, rowsOf(f, answers[f.key]).length, extra?.key === f.key ? extra.ri + 1 : 0);
     for (let ri = 0; ri < n; ri++) out.push({ id: `r:${f.key}:${ri}`, kind: 'row', f, ri, n, deep });

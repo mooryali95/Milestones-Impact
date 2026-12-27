@@ -34,7 +34,7 @@ import ChapterChecks from './ChapterChecks.jsx';
 import { errorItems, isDestructive, saveStateOf, UNDO_MS } from '../form-ux.js';
 import { CARD_NAME_MAX, cardProblems, cardWeekDatesAr, isSendRequired, sameAnswers, sponsorHint } from '../../../supabase/functions/leaders-api/card-checks.js';
 import { CARD_CHECKS_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { chapterSteps, firstOpen, nextCode, orderFields, readWriteView, rowParts, rowStarted, saveWriteView, stepOf } from '../chapter-steps.js';
+import { chapterSteps, dropAutoCode, firstOpen, nextCode, orderFields, readWriteView, rowParts, rowStarted, rowTitle, saveWriteView, stepOf } from '../chapter-steps.js';
 import ChapterWriter, { ExampleRead, RowFields } from './ChapterWriter.jsx';
 import { onPhone } from '../on-phone.js';
 import EcoTopic from '../EcoTopic.jsx';
@@ -122,12 +122,12 @@ function Field({ f, value, onChange, locked, initiative, objective, sponsor = nu
         next[row] = cols.map((_, j) => (j === ci ? v : next[row][j] ?? ''));
         const code = ci === rowParts(f).main?.ci && String(v).trim() ? nextCode(f, next, row, modelKey) : null;
         if (code) next[row][code.ci] = code.value;
-        onChange(next);
+        onChange(dropAutoCode(f, next, row, ci, modelKey));
       };
       const cells = <RowFields f={f} r={rows[row] || cols.map(() => '')} labelId={labelId} gaps={gaps} onPut={put}
         cell={(p, label) => <>
           <Cell kind={p.kind} locked={locked} value={rows[row]?.[p.ci] || ''} label={label} onChange={(v) => put(p.ci, v)} />
-          {modelKey === 'schedule' && String(p.column).includes('يعتمد') && <DepCell value={rows[row]?.[p.ci] || ''} own={String(rows[row]?.[0] || '').trim()} codes={rows.map((x) => String(x[0] || '').trim()).filter(Boolean)} level={level} locked={locked} label={label} onChange={(v) => put(p.ci, v)} />}
+          {modelKey === 'schedule' && String(p.column).includes('يعتمد') && <DepCell value={rows[row]?.[p.ci] || ''} own={String(rows[row]?.[0] || '').trim()} codes={rows.map((x) => String(x[0] || '').trim()).filter(Boolean)} names={Object.fromEntries(rows.map((x) => [String(x[0] || '').trim(), rowTitle(f, x)]))} level={level} locked={locked} label={label} onChange={(v) => put(p.ci, v)} />}
         </>} />;
       if (locked) return cells;
       // استيراد الصفوف وهيكل البداية لجدول لم يُكتب، والتنبيه على صف الهيكل كما أُدرج: كما في الجدول كاملًا
@@ -153,7 +153,7 @@ function Field({ f, value, onChange, locked, initiative, objective, sponsor = nu
                   <td key={c} data-label={head(ci)} className={[extra(ci) && 'mt-opt', short(ci) && 'mt-short'].filter(Boolean).join(' ') || undefined}><Cell kind={kinds[ci]} locked={locked} value={r[ci] || ''} label={`${head(ci)} ${ri + 1}`} onChange={(v) => set(ri, ci, v)} />
                     {/* علاقات الأنشطة في الجدول الزمني (schedule.js): أداة اختيار تكتب الصيغة، ووصفها العربي تحت الخلية */}
                     {modelKey === 'schedule' && String(c).includes('يعتمد') && (
-                      <DepCell value={r[ci] || ''} own={String(r[0] || '').trim()} codes={rows.map((x) => String(x[0] || '').trim()).filter(Boolean)} level={level} locked={locked}
+                      <DepCell value={r[ci] || ''} own={String(r[0] || '').trim()} codes={rows.map((x) => String(x[0] || '').trim()).filter(Boolean)} names={Object.fromEntries(rows.map((x) => [String(x[0] || '').trim(), rowTitle(f, x)]))} level={level} locked={locked}
                         label={`${c} ${ri + 1}`} onChange={(v) => set(ri, ci, v)} />
                     )}
                   </td>
@@ -278,7 +278,7 @@ function WhenInput({ id, value, locked, onChange, label = undefined, compact = f
     sent.current = v; setMode(iso ? 'date' : 'week'); setFrom(wk?.[1] || ''); setTo(wk?.[2] || '');
   }, [v]);
   const send = (x) => { sent.current = x; onChange(x); };
-  const writeWeek = (a, b) => { if (a) send(b && b !== a ? `الأسبوع ${a}–${b}` : `الأسبوع ${a}`); };
+  const writeWeek = (a, b) => { if (a) send(b && b !== a ? `الأسبوع ${a}–${b}` : `الأسبوع ${a}`); else if (wk) send(''); };
   const legacy = v && !iso && !wk;
   return (
     <div className={`mf-date${compact ? ' mf-date-cell' : ''}`}>
@@ -302,7 +302,7 @@ function WhenInput({ id, value, locked, onChange, label = undefined, compact = f
 // استيراد صفوف من جدول نموذج آخر (مصدرها الوحيد)، لقطة يعدّلها المشارك بعدها
 // ── علاقة نشاط بسابقه: النوع بالمستوى، فالتأسيسي يرى «بعد انتهاء» وحدها، والمتقدم يضيف التأخير والتقديم ──
 const DEP_LEVEL = { beginner: ['FS'], intermediate: DEP_TYPES, advanced: DEP_TYPES };
-function DepCell({ value, own, codes, level, locked, label, onChange }) {
+function DepCell({ value, own, codes, names = {}, level, locked, label, onChange }) {
   const [open, setOpen] = useState(false);
   const types = DEP_LEVEL[level] || DEP_TYPES;
   const others = codes.filter((c) => c.toUpperCase() !== own.toUpperCase());
@@ -318,7 +318,7 @@ function DepCell({ value, own, codes, level, locked, label, onChange }) {
       {deps.length > 0 && <ul className="dep-list">{deps.map((d) => <li key={d.code}>{depAr(d)}</li>)}</ul>}
       {!locked && others.length > 0 && (open ? (
         <div className="dep-pop" role="group" aria-label={`علاقة جديدة: ${label}`}>
-          <label><span>النشاط السابق</span><select value={pick.code} onChange={(e) => setPick({ ...pick, code: e.target.value })}><option value="">اختر</option>{others.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+          <label><span>النشاط السابق</span><select value={pick.code} onChange={(e) => setPick({ ...pick, code: e.target.value })}><option value="">اختر</option>{others.map((c) => <option key={c} value={c}>{names[c] ? `${c}: ${names[c]}` : c}</option>)}</select></label>
           {types.length > 1 && <label><span>العلاقة</span><select value={pick.type} onChange={(e) => setPick({ ...pick, type: e.target.value })}>{types.map((t) => <option key={t} value={t}>{DEP_AR[t].title} ({t})</option>)}</select></label>}
           {level === 'advanced' && <label><span>تأخير (+) أو تقديم (−) بالأيام</span><input type="number" value={pick.lag} onChange={(e) => setPick({ ...pick, lag: e.target.value })} /></label>}
           <small className="muted">{DEP_AR[pick.type].hint}</small>
@@ -494,6 +494,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   const [serverCard, setServerCard] = useState(null);
   const autoRef = useRef(false);
   const keepRef = useRef(false);
+  const editRef = useRef(false);
   const submittingRef = useRef(false);
   const backupKey = owner ? `model:${owner}:${id}` : null;
   const modelIdRef = useRef(null);
@@ -501,6 +502,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     save: (answers, { keepalive }) => call('models.save', { id: modelIdRef.current, answers, submit: false }, keepalive ? { keepalive: true } : null),
     // نموذج مقدَّم أو معتمد لا يُحفظ آليًا: تعديله يُرسل بزر «تحديث التقديم» أو «احفظ الآن» كما كان
     enabled: () => autoRef.current,
+    // وما تعذّر حفظه منه يُعاد كما تقول الشاشة
+    retryable: () => editRef.current,
     onChange: setAutoState,
     onSaved: (r) => { if (r.submission) { baseRef.current = r.submission.updated_at || baseRef.current; setD((x) => (x ? { ...x, submission: r.submission } : x)); } },
   }));
@@ -575,8 +578,11 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
       baseRef.current = r.submission?.updated_at || null;
       // ما بقي في الجلسة لم يؤكد الخادم حفظه حين أُغلق الفصل: يعود ويُحفظ، ما لم يُحفظ على الخادم بعده ما هو أحدث
       const back = backupKey ? restoreBackup(drafts.take(backupKey), r.submission) : null;
-      if (back && !r.capstone?.locked && (!r.submission || ['draft', 'returned'].includes(r.submission.status))) {
+      const st = r.submission?.status;
+      const sentOpen = (st === 'submitted' || (st === 'reviewed' && !isGateModel(r.model?.key))) && !chapter?.deferred;
+      if (back && !r.capstone?.locked && (!r.submission || ['draft', 'returned'].includes(st) || sentOpen)) {
         answersRef.current = back; setAnswers(back); saver.edit(back);
+        if (sentOpen) saver.flush({ force: true });
         setMsg({ ok: 'أعدنا ما كتبته قبل أن تغادر هذا الفصل، ونحفظه الآن.' });
       }
     });
@@ -594,9 +600,13 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     saver.flush({ keepalive: true });
   });
   // سؤالًا سؤالًا لا زر «احفظ الآن» في الشاشة: ما قُدّم ثم عُدّل يُحفظ حفظًا صريحًا عند المغادرة كما يحفظه «التالي»، ولا يُحفظ أثناء الكتابة
-  const keep = !auto && write === 'step' && !!d && !capLocked && !(s?.status === 'reviewed' && isGateModel(d.model.key)) && !chapter?.deferred;
-  keepRef.current = keep;
-  useUnsavedGuard(dirty && keep, () => { saver.flush({ keepalive: true, force: true }); });
+  const editable = !!d && !capLocked && !(s?.status === 'reviewed' && isGateModel(d.model.key)) && !chapter?.deferred;
+  const keep = !auto && write === 'step' && editable;
+  keepRef.current = keep; editRef.current = editable;
+  useUnsavedGuard(dirty && keep, () => {
+    if (backupKey) drafts.save(backupKey, { base: baseRef.current, answers: answersRef.current });
+    saver.flush({ keepalive: true, force: true });
+  });
   // إخفاء الصفحة (تبديل التطبيق على الهاتف، قفل الشاشة، إغلاق التبويب) يرسل ما لم يُحفظ فورًا، وعودة الاتصال تعيد ما تعذّر
   useEffect(() => {
     const away = () => { if (autoRef.current && saver.state().dirty) saver.flush({ keepalive: true }); else if (keepRef.current && saver.state().dirty) saver.flush({ keepalive: true, force: true }); };
@@ -699,14 +709,17 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     if (!undo) return;
     const { k, prev } = undo;
     setUndo(null); setUndoHold(false);
+    // سؤالًا سؤالًا: يعود إلى الصف المستعاد نفسه
+    const cur = answersRef.current[k];
+    const ri = stepping && Array.isArray(prev) ? prev.findIndex((r, i) => JSON.stringify(r) !== JSON.stringify(cur?.[i])) : -1;
     flushSync(() => set(k, prev, true));
-    goTo(k);
+    if (ri >= 0) setAt(`r:${k}:${ri}`); else goTo(k);
   };
   // شاشات الكتابة: ما بُدئ وفيه رد أو تسليم أو قفل يُفتح على المعاينة، وما سواه على أول ما بقي
   const order = orderFields(m.fields);
   const stepping = write === 'step';
   const isFull = (f) => filledOf(f, answers[f.key], initiative, d.objective);
-  const steps = chapterSteps({ list: order.list, at: order.at, answers, extra, objective: d.objective, scope: m.key === 'initiative-charter' && !d.work_scope && !locked });
+  const steps = chapterSteps({ list: order.list, at: order.at, answers, extra, scope: m.key === 'initiative-charter' && !d.work_scope && !locked });
   // وفصل كل حقوله اختيارية ولم يُكتب فيه شيء يبدأ بأول أسئلته لا بمعاينة فارغة
   if (stepping && (start.current == null || !steps.some((x) => x.id === start.current))) {
     const wrote = steps.some((x) => x.f && (x.kind === 'row' ? rowStarted(answers[x.f.key]?.[x.ri]) : String(answers[x.f.key] ?? '').trim()));
@@ -862,11 +875,11 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   const view = stepping ? (
     <ChapterWriter m={m} steps={steps} at={(steps.some((x) => x.id === at) ? at : null) || (steps.some((x) => x.id === start.current) ? start.current : 'end')} go={setAt} answers={answers} order={order} uid={uid}
       bits={bitsOf} above={above} below={below} isFull={isFull} hasIssue={hasIssue} locked={locked} cardErrs={cardErrs} end={endAction} undo={undoSlot} reply={reply} scope={scopePick} onBlur={blurSave}
-      state={saveState} stateText={saveText[saveState]} back={{ label: backLabel, go: async () => { if ((await settle()) !== false) onBack(); } }} onNext={settle} onFull={() => switchView('full')}
+      state={saveState} stateText={saveText[saveState]} back={{ label: backLabel, go: async () => { if ((await settle()) !== false) onBack(); } }} onNext={settle} onFull={async () => { if ((await settle()) !== false) switchView('full'); }}
       onAddRow={(f, ri) => { setExtra({ key: f.key, ri }); setAt(`r:${f.key}:${ri}`); }}
       onDropRow={(f, ri) => { setExtra(null); set(f.key, answersRef.current[f.key].filter((_, k) => k !== ri)); setAt(`r:${f.key}:${Math.max(0, ri - 1)}`); }}
       input={(f, b, more) => <Field f={f} modelKey={m.key} level={m.level} id={b.single ? b.fid : undefined} labelId={`${b.fid}-l`} describedBy={b.desc} required={f.required !== false} locked={locked}
-        value={answers[f.key]} onChange={(v) => set(f.key, v)} initiative={initiative} objective={d.objective} sponsor={d.sponsor || null} imp={d.imports?.[f.key]} {...more} />}
+        value={answers[f.key]} onChange={(v) => set(f.key, v, more?.row != null && String(answers[f.key]?.[more.row]?.[rowParts(f).main?.ci] ?? '').trim().length === 1)} initiative={initiative} objective={d.objective} sponsor={d.sponsor || null} imp={d.imports?.[f.key]} {...more} />}
       status={(f) => (chapter?.newFields?.includes(f.key) ? <p className="wr-new">جديد في مستواك</p> : null)}
       bound={(f) => (f.bind === 'initiative' ? initiative : f.bind === 'sponsor' ? d.sponsor : f.bind === 'objective' ? d.objective : null)}
       readerAr={gate ? `هذه بطاقتك كما يقرؤها ${who}` : `هكذا يقرؤه ${who}`}

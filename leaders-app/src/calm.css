@@ -169,11 +169,11 @@ html:has(.stp-act) { scroll-padding-bottom: 150px; }
 .wr-read p { margin: 0; } .wr-text { white-space: pre-line; overflow-wrap: anywhere; } .wr-item + .wr-item { margin-top: var(--c-2); } .wr-item p { overflow-wrap: anywhere; } .calm .wr-meta { font-size: var(--fs-md); color: var(--muted); }
 .wr-blank { list-style: none; margin: 0; padding: 0 0 var(--c-2); }
 .wr :is(.card, .mf-guide, .ch-checks, .ch-note) { border: 0; background: none; box-shadow: none; padding: 0; } .wr .mf-guide { border-bottom: 1px solid var(--c-rule); }
-.wr .ws-undo-slot { flex: 1 0 100%; } .wr .ws-undo-slot:empty { display: none; } .wr .ws-undo { display: flex; align-items: center; justify-content: space-between; }
+.wr .ws-undo-slot { flex: 1 0 100%; } .wr .ws-undo-slot:empty { display: none; } .wr .ws-undo { display: flex; align-items: center; justify-content: space-between; color: var(--c-ink); } .wr .ws-undo .btn { color: var(--c-gold); border-color: var(--c-rule); }
 .wr .calm-foot { border-top: 1px solid var(--c-rule); } .wr .calm-go { white-space: normal; }
 .wr-full { display: flex; justify-content: space-between; gap: var(--f-3); }
 main .page:has(> .wr) { max-width: none; padding: 0; } main .page:has(> .wr:not([data-step="end"])) > .ch-nav { display: none; }
-html:has(.wr) { scroll-padding-bottom: 120px; } html:has(.wr :is(.calm-note, .ws-undo)) { scroll-padding-bottom: 210px; }
+html:has(.wr) { scroll-padding-top: calc(var(--topbar-h, 64px) + var(--demo-h, 0px) + 12px); scroll-padding-bottom: 120px; } html:has(.wr :is(.calm-note, .ws-undo)) { scroll-padding-bottom: 210px; }
 main .page:has(> .wr) > .ch-nav { border: 0; background: none; box-shadow: none; max-width: 640px; margin-inline: auto; box-sizing: border-box; }
 .wr .calm-soft { font-size: var(--fs-md); line-height: 1.8; } .wr .calm-in > h2 + .calm-soft { margin-top: calc(var(--c-1) * -1); }
 .wr-ex + .wr-ex { margin-top: var(--c-2); } .wr-ex p { margin: 0; } .wr .wr-help .mf-guide > summary { color: var(--c-ink); }
@@ -202,6 +202,7 @@ main .page:has(> .wr) > .ch-nav { border: 0; background: none; box-shadow: none;
   main .page .model .model-guide { background: none; box-shadow: none; padding: 0; } main .page .model .mstepper li { background: none; border: 0; padding: 0; }
   main .page .model .wsheet .mtable tbody tr { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding-inline: 0; }
   main .page .model .wsheet .mtable textarea { background: none; border: 0; border-bottom: 1px solid var(--gold-text); border-radius: 0; padding-inline: 0; }
+  main .page .model .wsheet .mtable td:has(> .mf-date-cell) { flex-basis: 210px; }
   main .page .sched-preview { background: none; border: 0; border-radius: 0; padding: 0; }
   main .page .ch-layout > .sp { background: none; border: 0; box-shadow: none; }
   main .page .tr .tr-kpis > div, main .page .tr .tr-cps li { border: 0; padding: 0; } main .page .tr .tr-kpis b { font-size: var(--fs-lead); }

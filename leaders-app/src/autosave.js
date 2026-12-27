@@ -24,8 +24,9 @@ export const retryDelay = (n, base = RETRY_BASE_MS, cap = RETRY_CAP_MS) => Math.
  * save(value, { keepalive }) يعيد رد الخادم { success, code, message, … } ولا يرمي (ورمية تُعامل خطأ شبكة).
  * onChange(state) عند كل تغير في الحالة، وonSaved(res) بعد كل حفظ ناجح.
  * enabled() هل الحفظ الآلي متاح الآن (مسودة أو معادة)؛ الحفظ الصريح (flush) لا يتقيد به.
+ * retryable() هل يُعاد ما تعذّر آليًا (الحفظ الصريح لما سبق تقديمه يُعاد إن تعذّر، ولا يُحفظ أثناء الكتابة). الأصل enabled.
  */
-export function createAutosave({ save, enabled = () => true, delay = AUTOSAVE_MS, retryBase = RETRY_BASE_MS, retryCap = RETRY_CAP_MS, onChange = null, onSaved = null, now = () => new Date(), timers = null } = {}) {
+export function createAutosave({ save, enabled = () => true, retryable = enabled, delay = AUTOSAVE_MS, retryBase = RETRY_BASE_MS, retryCap = RETRY_CAP_MS, onChange = null, onSaved = null, now = () => new Date(), timers = null } = {}) {
   const T = timers || { set: (f, ms) => setTimeout(f, ms), clear: (t) => clearTimeout(t) };
   let value = null;
   let v = 0;
@@ -49,7 +50,7 @@ export function createAutosave({ save, enabled = () => true, delay = AUTOSAVE_MS
   const schedule = (ms) => {
     clear();
     if (stopped) return;
-    timer = T.set(() => { timer = null; if (!held && !stopped && enabled()) flush(); }, ms);
+    timer = T.set(() => { timer = null; if (!held && !stopped && (fails ? retryable() : enabled())) flush(); }, ms);
   };
 
   async function send(keepalive) {
@@ -136,7 +137,7 @@ export function createAutosave({ save, enabled = () => true, delay = AUTOSAVE_MS
       }
     },
     /** الاتصال عاد: ما ينتظر إعادة يُرسل الآن لا بعد مهلته */
-    online() { if (fails && !finalErr && savedV < v && enabled()) flush(); },
+    online() { if (fails && !finalErr && savedV < v && retryable()) flush(); },
     // start بعد stop: الوضع الصارم في التطوير يركّب المكوّن ويفكه ثم يركّبه
     start() { stopped = false; },
     stop() { stopped = true; clear(); },

@@ -1,6 +1,6 @@
 // ترتيب شاشات الفصل وأسئلتها (chapter-steps.js): منطق بلا عرض
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { chapterSteps, choicesOf, firstOpen, nextCode, orderFields, questionPos, readWriteView, rowCounts, rowGaps, rowParts, rowQuestion, rowStarted, saveWriteView, stepOf, unitOf, WRITE_VIEW_KEY } from './chapter-steps.js';
+import { dropAutoCode, rowLine, chapterSteps, choicesOf, firstOpen, nextCode, orderFields, questionPos, readWriteView, rowCounts, rowGaps, rowParts, rowQuestion, rowStarted, saveWriteView, stepOf, unitOf, WRITE_VIEW_KEY } from './chapter-steps.js';
 
 const RAID = { key: 'raid', type: 'table', label: 'البنود', required: true, min_rows: 3, columns: ['الرمز', 'النوع (خطر، افتراض، اعتمادية، مشكلة)', 'الوصف', 'الاحتمال (1 إلى 5)', 'شدة الأثر (1 إلى 5)', 'المالك', 'الاستجابة'] };
 const WHY = { key: 'why', type: 'textarea', label: 'لماذا الآن؟', required: true };
@@ -78,6 +78,26 @@ describe('أعمدة المستوى التأسيسي كما في الفصول ا
     const COST = { key: 'c', type: 'table', columns: ['رمز الحزمة', 'البند', 'الكمية', 'سعر الوحدة', 'الإجمالي'] };
     expect(rowGaps(COST, ['1.1', 'أجهزة', '2', '1000', ''])).toEqual([]);
     expect(rowGaps(COST, ['1.1', 'أجهزة', '2', '', '']).map((p) => p.ci)).toEqual([3, 4]);
+  });
+});
+
+describe('الرمز الآلي وصفه', () => {
+  const RISK = { key: 'items', type: 'table', min_rows: 2, columns: ['الرمز', 'النوع (خطر، مشكلة)', 'الوصف'] };
+  it('كتابة حرف ثم محوه لا تترك صفًا برمزه وحده', () => {
+    expect(dropAutoCode(RISK, [['R1', 'خطر', 'أ'], ['R2', '', '']], 1, 2, 'raid')[1]).toEqual(['', '', '']);
+    expect(dropAutoCode(RISK, [['R1', '', '']], 0, 2, 'raid')[0]).toEqual(['', '', '']);
+  });
+  it('رمز كتبه المشارك بيده يبقى، وصف فيه غيره لا يُمس', () => {
+    const own = [['R1', 'خطر', 'أ'], ['X9', '', '']], rest = [['R1', 'خطر', 'أ'], ['R2', 'خطر', '']];
+    expect(dropAutoCode(RISK, own, 1, 2, 'raid')).toBe(own);
+    expect(dropAutoCode(RISK, rest, 1, 2, 'raid')).toBe(rest);
+  });
+  it('حيث يشير صف إلى صف يُقرأ برمزه، وما سواه برقمه', () => {
+    expect(rowLine({ type: 'table', columns: ['الرمز', 'النشاط أو الحزمة', 'يعتمد على'] }, ['A2', 'التصميم', 'A1'], 1)).toBe('A2 · التصميم');
+    expect(rowLine(RISK, ['R1', 'خطر', 'يتأخر الربط'], 0)).toBe('1. يتأخر الربط');
+  });
+  it('ما يُقرأ من البطاقة لا شاشة له، كُتب فيها أو لم يُكتب', () => {
+    expect(chapterSteps({ list: [{ key: 'goal', type: 'text', bind: 'objective', required: true }] }).map((x) => x.id)).toEqual(['end']);
   });
 });
 

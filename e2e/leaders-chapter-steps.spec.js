@@ -135,8 +135,12 @@ test.describe('هاتف 390', () => {
     await page.getByRole('button', { name: 'عدّل البند 2' }).click();
     await expect(page.locator('.wr-main textarea')).toHaveValue(R2[2]);
     await page.getByRole('button', { name: 'احذف البند 2' }).click();
+    // سطر التراجع يُقرأ على خلفية الشاشة، ويعيد البند ويفتحه بعينه
+    const color = (l) => l.evaluate((e) => getComputedStyle(e).color);
+    const ink = await color(q(page));
+    await expect.poll(() => color(page.getByTestId('undo-toast'))).toBe(ink);
     await page.getByTestId('undo-toast').getByRole('button', { name: 'تراجع' }).click();
-    await expect(page.locator('.wr')).toContainText('البند');
+    await expect(page.locator('.wr-main textarea')).toHaveValue(R2[2]);
     await page.locator('[data-write-full]').click();
     await expect(page.locator('.mf').filter({ hasText: 'البنود' }).locator('textarea').filter({ hasText: R2[2] })).toHaveCount(1);
   });
@@ -244,6 +248,76 @@ test.describe('هاتف 360: حالات الفصول القائمة', () => {
     await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'dirty');
     await page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); });
     await expect.poll(() => lastSave(calls)).toMatchObject({ submit: false, answers: { why: `${WHY} بشهر` } });
+  });
+
+  test('حرف كُتب في بند جديد ثم مُحي لا يُحسب بندًا', async ({ page }) => {
+    const { calls } = await open(page, { answers: { why: WHY, items: [R1] } });
+    await chapter(page);
+    const box = page.locator('.wr-main textarea');
+    await box.pressSequentially('ي');
+    await expect.poll(() => lastSave(calls)?.answers.items?.[1]?.[0]).toBe('R2');
+    await box.press('Backspace');
+    await expect.poll(() => String(lastSave(calls)?.answers.items?.[1] || '').replace(/,/g, '')).toBe('');
+    await expect(page.getByTestId('undo-toast')).toHaveCount(0);
+    await go(page).click();
+    if (await q(page).innerText() !== 'سجل المخاطر') await go(page).click();
+    await expect(page.getByTestId('chapter-preview')).toContainText('كتبت 1 من 2');
+    await expect(page.locator('[data-finish]')).toHaveCount(0);
+  });
+
+  test('فصل سبق تقديمه: «الفصل كاملًا» يحفظ التعديل، وما تعذّر حفظه عند المغادرة يعود', async ({ page }) => {
+    const { calls, state } = await open(page, { status: 'submitted', answers: { why: WHY, items: [R1, R2] } });
+    await chapter(page);
+    const edit = async (t) => { await page.getByRole('button', { name: 'عدّل: ما أكثر ما يقلقك؟' }).click(); await page.getByRole('textbox', { name: 'ما أكثر ما يقلقك؟' }).fill(t); };
+    await edit(`${WHY} بشهر`);
+    await page.locator('[data-write-full]').click();
+    await expect.poll(() => lastSave(calls)?.answers.why).toBe(`${WHY} بشهر`);
+    await page.locator('[data-write-step]').click();
+    await edit(`${WHY} بشهرين`);
+    state.failSave = true;
+    const before = calls.filter((c) => c.action === 'models.save').length;
+    await page.goBack();
+    await expect.poll(() => calls.filter((c) => c.action === 'models.save').length).toBeGreaterThan(before);
+    state.failSave = false;
+    await expect(page.locator('.wr')).toHaveCount(0);
+    if (!await page.locator('.sp-node').filter({ visible: true }).count()) await openRow(page, 'chapters');
+    await page.locator('.sp-node').filter({ hasText: 'سجل المخاطر' }).filter({ visible: true }).first().click();
+    await expect(page.getByTestId('chapter-preview')).toContainText('بشهرين');
+    await expect.poll(() => lastSave(calls)).toMatchObject({ submit: false, answers: { why: `${WHY} بشهرين` } });
+    await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'saved');
+  });
+
+  test('الهدف من البطاقة لا يُسأل عنه هنا، وما ينقصه يُقال بمكانه، والعودة إلى الوثيقة بزر', async ({ page }) => {
+    const goal = { key: 'goal', type: 'text', label: 'ما هدف المبادرة؟', required: true, bind: 'objective' };
+    await open(page, { def: { ...model, fields: [goal, model.fields[0]] }, answers: { why: WHY } });
+    await chapter(page);
+    await expect(page.locator('[data-read="goal"]')).toContainText('اكتب «الهدف الأكبر» في «بطاقة المبادرة»');
+    await expect(go(page)).toHaveText('العودة إلى وثيقة مبادرتك');
+  });
+
+  test('الجدول الزمني: السابق يُختار باسمه، والأسبوع يُمحى حين يُمحى، والخانات كلها داخل الشاشة في الفصل كاملًا', async ({ page }) => {
+    const { calls } = await open(page, { def: PLAN, answers: { items: [A1, [...A2.slice(0, 4), 'A1']] } });
+    await chapter(page);
+    await expect(page.getByTestId('chapter-preview')).toContainText('A1 · تحليل البيانات القائمة');
+    await page.getByRole('button', { name: /عدّل .* 2$/ }).click();
+    await page.getByRole('button', { name: '+ علاقة' }).click();
+    await expect(page.getByRole('combobox', { name: 'النشاط السابق' })).toContainText('A1: تحليل البيانات القائمة');
+    await page.getByRole('textbox', { name: 'البداية: الأسبوع' }).fill('');
+    await expect.poll(() => lastSave(calls)?.answers.items?.[1]?.[2]).toBe('');
+    await page.locator('[data-write-full]').click();
+    await expect(page.locator('.mtable .mf-date-cell').first()).toBeVisible();
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.mtable .mf-date-cell input')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.left < 0 || b.right > innerWidth); }).length)).toBe(0);
+  });
+
+  test('المتابعة: مَعلم فيه حال سابقة يُفتح على سؤاله لا على سببه', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await open(page, { approved: true });
+    await openRow(page, 'tracking');
+    await page.getByRole('button', { name: /حدّث متابعة/ }).click();
+    await go(page).click();
+    await expect(q(page)).toContainText('تدريب الفروع');
+    await expect(page.getByRole('radio', { name: 'متأخر', exact: true })).toBeChecked();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   });
 });
 

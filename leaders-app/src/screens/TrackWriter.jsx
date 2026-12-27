@@ -34,7 +34,8 @@ export default function TrackWriter({ t, v, cp, title, setM, setB, setV, busy, e
   // ما يظهر بعد الاختيار (السبب أو التاريخ) يُمرَّر إليه فوق الشريط الثابت، والتركيز باقٍ على الاختيار
   const shown = useRef(null);
   const picked = s.kind === 'milestone' ? v.milestones[s.x.key].status : null;
-  useEffect(() => { shown.current?.scrollIntoView?.({ block: 'nearest' }); }, [picked]);
+  const chose = useRef(false);
+  useEffect(() => { if (chose.current) shown.current?.scrollIntoView?.({ block: 'nearest' }); chose.current = false; }, [picked, at]);
   const go = (n) => setAt(steps[n].id);
   const side = off ? null : i > 0 ? { label: 'السابق', onClick: () => go(i - 1) } : null;
   const next = off ? { label: 'عد إلى الخلاصة', onClick: () => setAt('end') } : { label: i === steps.length - 2 ? 'راجع ما كتبته' : 'التالي', onClick: () => go(i + 1) };
@@ -59,7 +60,7 @@ export default function TrackWriter({ t, v, cp, title, setM, setB, setV, busy, e
     return frame({ side, action: next }, <>
       <CalmHead id="tw-q">{x.title}: كيف حاله؟</CalmHead>
       {(x.due || x.criterion) && <p className="calm-soft">{[x.due && `المستهدف ${dueAr(x.due)}`, x.criterion].filter(Boolean).join(' · ')}</p>}
-      <CalmChoice name={`tw-${x.key}`} labelledby="tw-q" value={r.status} options={options} onChange={(status) => setM(x.key, { status })} />
+      <CalmChoice name={`tw-${x.key}`} labelledby="tw-q" value={r.status} options={options} onChange={(status) => { chose.current = true; setM(x.key, { status }); }} />
       {r.status === 'done' && <label ref={shown} className="wr-part"><span className="wr-l">متى تحقق؟</span><input className="input" type="date" value={r.date} onChange={(e) => setM(x.key, { date: e.target.value })} /></label>}
       {NOTE_FOR.includes(r.status) && <label ref={shown} className="wr-part"><span className="wr-l">{noteLabel(r.status)}</span><textarea className="input" rows={2} value={r.note} onChange={(e) => setM(x.key, { note: e.target.value })} /></label>}
       {links}

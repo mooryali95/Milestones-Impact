@@ -5,7 +5,7 @@
 // ترتيب الشاشات وأسئلتها في chapter-steps.js، والإطار من calm.jsx، والأنماط في calm.css (.wr). لا يُمنع التالي: ما لم يُكتب يُذكر في مكانه من المعاينة.
 import React, { useEffect, useId, useState } from 'react';
 import { CalmHead, CalmScreen, WriteTop } from '../calm.jsx';
-import { questionPos, rowCounts, rowGaps, rowParts, rowQuestion, rowStarted, rowTitle, stepOf, unitOf } from '../chapter-steps.js';
+import { questionPos, rowCounts, rowGaps, rowLine, rowParts, rowQuestion, rowStarted, rowTitle, stepOf, unitOf } from '../chapter-steps.js';
 
 const txt = (v) => String(v ?? '').trim();
 const LIKELY = ['نادر', 'قليل', 'متوسط', 'مرجح', 'شبه مؤكد'];
@@ -128,7 +128,7 @@ export default function ChapterWriter({ m, steps, at, go, answers, order, uid, b
       <div className="wr-title"><small>{locked ? 'كما كتبته' : readerAr}</small><CalmHead>{m.title_ar}</CalmHead></div>
       {notice}{notes}
       <div className="wr-read" data-testid="chapter-preview">
-        {order.list.filter((x) => !blank.includes(x)).map((x) => {
+        {order.list.filter((x) => !blank.includes(x) && !(x.bind && x.required === false && !txt(bound(x)) && !txt(answers[x.key]))).map((x) => {
           const v = x.bind && bound(x) ? bound(x) : answers[x.key];
           const errs = cardErrs.filter((e) => e.key === x.key);
           const list = x.type === 'table' ? (Array.isArray(v) ? v : []).map((r, ri) => ({ r, ri })).filter(({ r }) => rowStarted(r)) : null;
@@ -139,7 +139,7 @@ export default function ChapterWriter({ m, steps, at, go, answers, order, uid, b
               <h3>{x.label}</h3>
               {list ? list.map(({ r, ri }) => (
                 <div className="wr-item" key={ri}>
-                  <p><b>{ri + 1}. {rowTitle(x, r)}</b></p>
+                  <p><b>{rowLine(x, r, ri)}</b></p>
                   <p className="wr-meta">{rowMeta(x, r)}</p>
                   {!locked && x.required !== false && !rowCounts(x, r) && <p className="wr-warn">ينقصه: {[rowParts(x).main, ...rowParts(x).rest].find((p) => p?.ci === (x.key_col || 0))?.label || 'الرمز'}.</p>}
                   {!locked && hasIssue(x, [r]) && <p className="wr-warn">فيه ما يحتاج مراجعة.</p>}
@@ -149,7 +149,7 @@ export default function ChapterWriter({ m, steps, at, go, answers, order, uid, b
               {!locked && !list && hasIssue(x, answers[x.key]) && <p className="wr-warn">فيه ما يحتاج مراجعة.</p>}
               {errs.map((e, k) => <p key={k} className="wr-warn" data-testid="card-check-error">{e.text}</p>)}
               {locked && !list?.length && !txt(v) && <p className="wr-meta">لم يُكتب.</p>}
-              {miss && !locked && <p className="wr-warn">{x.bind === 'initiative' ? 'اكتب اسم المبادرة في «بطاقة المبادرة» فيظهر هنا وفي كل فصول وثيقتك.' : list?.length ? `كتبت ${list.filter(({ r }) => rowCounts(x, r)).length} من ${x.min_rows || 1}.` : txt(v) ? 'أقصر من أن يُفهم: اكتب جملة كاملة.' : 'لم تكتب بعد.'}</p>}
+              {miss && !locked && <p className="wr-warn">{x.bind === 'initiative' ? 'اكتب اسم المبادرة في «بطاقة المبادرة» فيظهر هنا وفي كل فصول وثيقتك.' : x.bind === 'objective' ? 'اكتب «الهدف الأكبر» في «بطاقة المبادرة» فيظهر هنا.' : list?.length ? `كتبت ${list.filter(({ r }) => rowCounts(x, r)).length} من ${x.min_rows || 1}.` : txt(v) ? 'أقصر من أن يُفهم: اكتب جملة كاملة.' : 'لم تكتب بعد.'}</p>}
               {to && !(x.bind && bound(x)) && (miss || !list) && <button type="button" className="wr-link" aria-label={`${miss ? 'اكتب' : 'عدّل'}: ${x.label}`} onClick={to}>{miss ? list?.length ? `أضف ${unitOf(x)}` : 'اكتبها' : 'عدّل'}</button>}
             </section>
           );
@@ -191,7 +191,7 @@ export default function ChapterWriter({ m, steps, at, go, answers, order, uid, b
     {past.length > 0 && (
       <div className="wr-past">
         {past.length > 2 && !older && <button type="button" className="wr-link" onClick={() => setOlder(true)}>ما كتبته قبله ({past.length - 2})</button>}
-        {(older ? past : past.slice(-2)).map((x) => <Said key={x.id} text={`${x.ri + 1}. ${rowTitle(f, rows[x.ri])}`} onEdit={() => jump(x.id)} />)}
+        {(older ? past : past.slice(-2)).map((x) => <Said key={x.id} text={rowLine(f, rows[x.ri], x.ri)} onEdit={() => jump(x.id)} />)}
       </div>
     )}
     <CalmHead id={qid}>{b.single && s.kind === 'field' ? <label htmlFor={b.fid}>{f.label}</label> : s.kind === 'row' && s.n > 1 ? rowQuestion(f, s.ri) : f.label}{f.required === false && <small className="wr-opt">{b.sendReq ? 'يلزم عند الإرسال' : 'اختياري'}</small>}</CalmHead>
