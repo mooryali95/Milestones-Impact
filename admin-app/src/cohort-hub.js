@@ -64,7 +64,8 @@ export const doneLead = (n) => (n === 1 ? 'أمر واحد اكتمل' : n === 2
 const setupTitle = { intake: 'التسجيل', program: 'البرنامج', period: 'مدة الدفعة', schedule: 'خطة المراحل', advisor: 'مستشار الدفعة', sessions: 'الجلسات', members: 'الأعضاء', approval: 'اعتماد المشاركين' };
 
 const enrolledAr = (n) => (!n ? '' : n === 1 ? 'واحد أُلحق يدويًا' : n === 2 ? 'اثنان أُلحقا يدويًا' : `${n} أُلحقوا يدويًا`);
-const waitAr = (n) => (n === 1 ? 'مشارك واحد لا يرى رحلته قبل اعتمادك.' : n === 2 ? 'اثنان لا يريان رحلتهما قبل اعتمادك.' : `${n} لا يرون رحلتهم قبل اعتمادك.`);
+// من يطّلع لا يعتمد، فلا يُقال له «اعتمادك»
+const waitAr = (n, mine) => `${n === 1 ? 'مشارك واحد لا يرى رحلته' : n === 2 ? 'اثنان لا يريان رحلتهما' : `${n} لا يرون رحلتهم`} قبل ${mine ? 'اعتمادك' : 'الاعتماد'}.`;
 const theirs = (n, one, two, many) => (n === 1 ? one : n === 2 ? two : many);
 
 // فعل البند الناقص باسم ما يفعله: لمن يكتب، ثم لمن يطّلع (يفتح المكان ولا يَعِد بفعل)
@@ -80,8 +81,8 @@ function fixOf(x, c, canWrite) {
   if (canWrite && x.action === 'edit' && x.key === 'schedule') return { run: 'edit', label: 'حدّد تاريخ البداية' };
   return { run: x.action, label: (canWrite ? FIX_AR : SEE_AR)[x.action] };
 }
-const missingAr = (x, c, state) => {
-  if (x.key === 'approval') return waitAr(Number(c.pending_approval) || 0);
+const missingAr = (x, c, state, canWrite) => {
+  if (x.key === 'approval') return waitAr(Number(c.pending_approval) || 0, canWrite);
   if (x.key === 'advisor' && !c.advisor_expert_id) return 'لا أحد في هذا الدور بعد.';
   // ما كان يُقرأ في «عن الدفعة» ولا مكان له حين يكون بنده ناقصًا: الحالة مع المدة، والملحقون يدويًا مع الأعضاء
   return [plain(x.detail).replace(/[.،\s]+$/, ''), x.key === 'period' && state ? `حالها: ${state}` : x.key === 'members' ? enrolledAr(Number(c.enrolled) || 0) : ''].filter(Boolean).map((t) => `${t}.`).join(' ');
@@ -124,7 +125,7 @@ export function setupView(hub, c, { canWrite = false, name = '', program = null,
   const x = { c, kind: hub.kind, name, program, version, state, newer: version && latest && latest.id !== version.id ? latest : null };
   const title = (i) => setupTitle[i.key] || i.title;
   return {
-    missing: hub.items.filter((i) => !i.ok && !i.unchecked).map((i) => ({ key: i.key, title: title(i), text: missingAr(i, c, state), fix: fixOf(i, c, canWrite), item: i })),
+    missing: hub.items.filter((i) => !i.ok && !i.unchecked).map((i) => ({ key: i.key, title: title(i), text: missingAr(i, c, state, canWrite), fix: fixOf(i, c, canWrite), item: i })),
     unchecked: hub.items.filter((i) => i.unchecked).map((i) => ({ key: i.key, title: title(i), text: plain(i.detail) })),
     done: hub.items.filter((i) => i.ok).map((i) => ({ key: i.key, title: title(i), ...valueOf(i, x) })),
   };

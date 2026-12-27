@@ -97,7 +97,8 @@ export default function CohortDemo({ c, canWrite }) {
     <section className="stg-sec su-demo" data-testid="cohort-demo" aria-labelledby="su-demo-h">
       <h2 id="su-demo-h">جرّبها كمشارك</h2>
       {!s && <p className="stg-m" role="status">نقرأ حال الحساب</p>}
-      {s?.failed && <p className="stg-m" role="status">تعذّرت قراءة حالة الحساب التجريبي الآن. {s.message || 'أعد المحاولة بعد قليل.'} <button type="button" className="stg-act" onClick={load}>أعد المحاولة</button></p>}
+      {s?.failed && <p className="stg-m" role="status">تعذّرت قراءة حالة الحساب التجريبي الآن. {s.message || 'أعد المحاولة بعد قليل.'}</p>}
+      {s?.failed && <button type="button" className="stg-act" onClick={load}>أعد المحاولة</button>}
       {s && !s.failed && (
         <div role="status" className="stg-m" data-testid="cohort-demo-status">
           <p>{cohortDemoLine(s)}</p>

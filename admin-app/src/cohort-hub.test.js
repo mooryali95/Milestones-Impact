@@ -125,7 +125,7 @@ describe('عرض تبويب «الإعداد»', () => {
   it('الناقص بفعل يسمي ما يفعله، وما كان في «عن الدفعة» لا يضيع معه', () => {
     expect(miss({ ...base, pending_approval: 1 }, 'approval')).toEqual(['مشارك واحد لا يرى رحلته قبل اعتمادك.', 'اعتمده', 'approve']);
     expect(miss({ ...base, pending_approval: 2 }, 'approval')).toEqual(['اثنان لا يريان رحلتهما قبل اعتمادك.', 'اعتمدهما', 'approve']);
-    expect(miss({ ...base, pending_approval: 14 }, 'approval', { canWrite: false })).toEqual(['14 لا يرون رحلتهم قبل اعتمادك.', 'اعرضهم', 'approve']);
+    expect(miss({ ...base, pending_approval: 14 }, 'approval', { canWrite: false })).toEqual(['14 لا يرون رحلتهم قبل الاعتماد.', 'اعرضهم', 'approve']);
     expect(miss({ ...base, advisor_expert_id: null }, 'advisor')).toEqual(['لا أحد في هذا الدور بعد.', 'عيّن مستشارًا', 'advisor']);
     expect(miss({ ...base, advisor_expert_id: null }, 'advisor', { canWrite: false })[1]).toBe('افتح الفريق');
     const p = miss({ ...base, starts_on: null, ends_on: null }, 'period', { state: 'مخطط لها' });
