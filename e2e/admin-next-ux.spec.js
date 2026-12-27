@@ -333,22 +333,24 @@ test('مواضع التعثر: الخانة تفتح أصحابها في قائ�
     return route.fallback();
   });
   await page.goto(`${BASE}#/leaders/insight`);
-  const table = page.locator('.ins-table');
+  const table = page.locator('.ins-mx');
   await expect(table.locator('tbody tr')).toHaveCount(2);
-  await expect(table.locator('tfoot')).toContainText('4');
+  // الإجمالي في المجرى فوق الجدول: المسجلون، ومحطة «لم يكمل الملف» من الجهتين
+  await expect(page.locator('[data-metric="registered"]')).toHaveText('4 مسجلين');
+  await expect(page.locator('.ins-outs [data-k="profile"] b')).toHaveText('2');
   // خانة «لم يكمل الملف» للوزارة = 2، ورابطها يحمل فلتر الجهة والخطوة
-  const cell = table.locator('tbody tr', { hasText: 'وزارة التجربة' }).locator('a.ins-n').first();
+  const cell = table.locator('tbody tr', { hasText: 'وزارة التجربة' }).locator('a.ins-cell').first();
   await expect(cell).toHaveText('2');
   await expect(cell).toHaveAttribute('href', '#/leaders/participants?org=o1&step=profile');
   await page.getByRole('tab', { name: 'بالدفعة' }).click();
-  await expect(page.locator('.ins-table tbody tr')).toContainText('دفعة الخريف');
-  await expect(page.locator('.ins-table tbody tr a.ins-n').first()).toHaveAttribute('href', '#/leaders/participants?cohort=c1&step=profile');
+  await expect(page.locator('.ins-mx tbody tr')).toContainText('دفعة الخريف');
+  await expect(page.locator('.ins-mx tbody tr a.ins-cell').first()).toHaveAttribute('href', '#/leaders/participants?cohort=c1&step=profile');
   await page.getByRole('tab', { name: 'حِمل الخبراء' }).click();
-  await expect(page.locator('.data-table tbody tr').first()).toContainText('فوق طاقته');
+  await expect(page.locator('.ins-load li').first()).toContainText('فوق طاقته');
   await page.getByLabel('الحِمل', { exact: true }).selectOption('idle');
-  await expect(page.locator('.data-table tbody tr')).toHaveCount(1);
+  await expect(page.locator('.ins-load li')).toHaveCount(1);
   await page.getByRole('tab', { name: 'ماذا تغيّر' }).click();
-  await expect(page.locator('.ins-log li')).toContainText('تغيّرت حالته');
+  await expect(page.locator('.ins-day li')).toContainText('تغيّرت حالته');
   await expect.poll(() => calls.find((c) => c.action === 'admin.changes')).toMatchObject({ days: 7 });
   await page.getByLabel('المجال', { exact: true }).selectOption('cohort');
   await expect.poll(() => calls.filter((c) => c.action === 'admin.changes').at(-1)).toMatchObject({ area: 'cohort' });
@@ -373,15 +375,16 @@ test('«أين توقفوا» من ملف الدفعة: الرابط يفتح «
   await page.goto(`${BASE}#/leaders/insight?cohort=c2`);
   await expect(page.getByRole('tab', { name: 'بالدفعة' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('status').filter({ hasText: 'الدفعة: دفعة الربيع' })).toBeVisible();
-  const table = page.locator('.ins-table');
+  const table = page.locator('.ins-mx');
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await expect(table.locator('tbody tr')).toContainText('دفعة الربيع');
   await expect(table.locator('tfoot')).toHaveCount(0);
-  // البطاقات العليا للدفعة المختارة
-  await expect(page.locator('.stat-card').first().locator('.stat-value')).toHaveText('3');
+  // المجرى للدفعة المختارة، وروابطه إلى أهلها
+  await expect(page.locator('[data-metric="registered"] a')).toHaveAttribute('href', '#/leaders/participants?cohort=c2');
+  await expect(page.locator('[data-metric="registered"] b')).toHaveText('3');
   await page.getByRole('button', { name: 'كل الدفعات' }).click();
   await expect(table.locator('tbody tr')).toHaveCount(2);
-  await expect(page.locator('.stat-card').first().locator('.stat-value')).toHaveText('7');
+  await expect(page.locator('[data-metric="registered"] b')).toHaveText('7');
   await expect(page).not.toHaveURL(/cohort=/);
   // دفعة من الرابط ثم دفعة أخرى ثم الرجوع إلى رابط بلا دفعة: الشاشة تتبع الرابط فتعود إلى كل الدفعات
   await page.evaluate(() => { location.hash = '#/leaders/insight?cohort=c1'; });
@@ -391,7 +394,7 @@ test('«أين توقفوا» من ملف الدفعة: الرابط يفتح «
   await expect(table.locator('tbody tr')).toContainText('دفعة الربيع');
   await page.evaluate(() => { location.hash = '#/leaders/insight'; });
   await expect(table.locator('tbody tr')).toHaveCount(2);
-  await expect(page.locator('.stat-card').first().locator('.stat-value')).toHaveText('7');
+  await expect(page.locator('[data-metric="registered"] b')).toHaveText('7');
   await expect(page.getByRole('status').filter({ hasText: 'الدفعة:' })).toHaveCount(0);
   // دفعة بلا مشاركين: رسالة لا جدول فارغ
   await page.goto(`${BASE}#/leaders/insight?cohort=zz`);
