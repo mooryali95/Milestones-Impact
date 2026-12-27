@@ -93,7 +93,7 @@ function Row({ x, saved, value, error, open, off, busy, canWrite, onOpen, onType
 }
 
 /** الحقول الستة بحفظ واحد. r: رد admin.impact أو null قبل وصوله، فلا يُدّعى به حد ولا حكم */
-export function Settings({ model, running, r = null, load, org, canWrite, onSaved, onBack, onGlossary, glossary }) {
+export function Settings({ model, running, r = null, load, org, canWrite, onSaved, onBack, glossary }) {
   const { toast, prompt } = useUI();
   // المحفوظ، والمكتوب فوقه: يُرسل ما تغيّر وحده، والحقل المفرَّغ يُرفض ولا يصير صفرًا
   const [saved, setSaved] = useState(() => savedOf(model));
@@ -145,7 +145,7 @@ export function Settings({ model, running, r = null, load, org, canWrite, onSave
         more={running && <p className="stg-sub" role="note"><em>«{running}» جارية</em>، {canWrite && isSuperAdmin() ? 'فالحفظ بسبب مكتوب' : 'فلا يعدّل الإعدادات أثناءها إلا المدير العام'}</p>}
         act={canWrite && changed.length > 0 && <button type="button" className="stg-go" disabled={busy} onClick={save}>{busy ? 'لحظة…' : 'احفظ الإعدادات'}</button>}
         act2={canWrite && changed.length > 0 && <button type="button" className="stg-go2" disabled={busy} onClick={undo}>تراجع</button>}
-        links={<button type="button" onClick={onGlossary}>تعريفات الأرقام</button>} fig={<Bands now={now} next={next} changed={changed.length > 0} />} />
+        fig={<Bands now={now} next={next} changed={changed.length > 0} />} />
       <StagePage className="im-pg ru-pg" sideLabel="أحكام اليوم" side={<Today r={r} load={load} org={org} changed={changed.length > 0} />} after={glossary}>
         <div ref={form}>
           <h2>خطأ القياس</h2>{rows('error')}
@@ -156,12 +156,11 @@ export function Settings({ model, running, r = null, load, org, canWrite, onSave
   );
 }
 
-export default function ImpactRules({ catalog, reload, r, load, org, canWrite, onBack, onGlossary, glossary }) {
-  if (catalog?.success) return <Settings model={catalog.placement_model?.[0]} running={catalog.running_cohort} {...{ r, load, org, canWrite, onBack, onGlossary, glossary }} onSaved={() => { reload(); load(); }} />;
+export default function ImpactRules({ catalog, reload, r, load, org, canWrite, onBack, glossary }) {
+  if (catalog?.success) return <Settings model={catalog.placement_model?.[0]} running={catalog.running_cohort} {...{ r, load, org, canWrite, onBack, glossary }} onSaved={() => { reload(); load(); }} />;
   return (
     <>
-      <Stage title={BACK} id="im-h" className="ru" busy={!catalog} back={{ label: BACK, onClick: onBack }} say={<>{catalog ? 'تعذّرت قراءة إعدادات الحكم' : 'نقرأ إعدادات الحكم'}</>}
-        links={<button type="button" onClick={onGlossary}>تعريفات الأرقام</button>} />
+      <Stage title={BACK} id="im-h" className="ru" busy={!catalog} back={{ label: BACK, onClick: onBack }} say={<>{catalog ? 'تعذّرت قراءة إعدادات الحكم' : 'نقرأ إعدادات الحكم'}</>} />
       <StagePage className="im-pg ru-pg">{catalog ? <LoadError message={catalog.message} onRetry={reload} /> : <Loading />}{glossary}</StagePage>
     </>
   );

@@ -202,7 +202,7 @@ export default function Impact({ section = 'impact', orgs, onPerson, onCapstone,
   const people = ok && <People list={r.participants} onPerson={onPerson} raterOff={raterOff} paired={paired > 0} />;
   const glossaryBox = <MetricsGlossary board={on === 'path'} />;
   // إعدادات الحكم صفحة بمسرحها ورجوعها، فلا يعلوها رأس الأثر ولا تبويباته
-  if (rules) return <ImpactRules catalog={catalog} reload={reload} r={r} load={load} org={org ? orgs?.find((o) => o.id === org)?.name || 'الجهة المختارة' : null} canWrite={canWrite} onBack={() => go('measure')} onGlossary={glossary} glossary={glossaryBox} />;
+  if (rules) return <ImpactRules catalog={catalog} reload={reload} r={r} load={load} org={org ? orgs?.find((o) => o.id === org)?.name || 'الجهة المختارة' : null} canWrite={canWrite} onBack={() => go('measure')} glossary={glossaryBox} />;
   // التبويب المقيس وحده بعمود رملي، وتكملته (كل مشارك) تلي العمود على الهاتف. تعذّر القياس لا يخفي طابور المقيّمين
   const split = measure && !failed;
   return (
