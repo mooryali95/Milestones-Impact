@@ -255,17 +255,26 @@ describe('الرؤية الشاملة', () => {
     window.location.hash = '#/leaders/insight?tab=changes';
     await again(screen());
     expect(tab('changes').getAttribute('aria-selected')).toBe('true');
-    expect(host.querySelector('.stats-grid')).toBeNull();
+    // أعداد المراحل للجهات والدفعات وحدها، فلا تبقى فوق السجل
+    expect(host.querySelector('[data-testid="insight-flow"]')).toBeNull();
   });
   it('الأرقام روابط إلى أصحابها، ومن ينتظر فوق أعمدته', async () => {
     await show(screen());
-    // النسبة رقم بلا قائمة تطابقه، فلا رابط لها
-    expect(host.querySelectorAll('.stat-value a')).toHaveLength(3);
-    const admin = host.querySelector('[data-metric="awaiting_admin"]');
-    expect(admin.querySelectorAll('.stat-sub a')).toHaveLength(2);
-    const heads = [...host.querySelectorAll('.ins-groups th')];
+    const href = (x) => x.getAttribute('href');
+    const stops = (k) => host.querySelector(`.ins-outs [data-k="${k}"] a`);
+    // المسجلون، ومن لم يُنهِ القياس، ومحطتا من ينتظر الإدارة كل منهما إلى قائمتها
+    expect(href(host.querySelector('[data-metric="registered"] a'))).toBe('#/leaders/participants?');
+    expect(href(host.querySelector('a.stg-go2'))).toBe('#/leaders/participants?view=stuck');
+    expect(host.querySelector('[data-metric="awaiting_admin"]').textContent).toBe('3 ينتظرون قرارك');
+    expect(href(stops('approval'))).toBe('#/leaders/participants?status=pending_approval');
+    expect(href(stops('placed'))).toMatch(/^#\/leaders\/participants\?.+/);
+    expect(href(host.querySelector('.stg-go'))).toBe(href(stops('approval')));
+    // الصفر والنسبة رقمان بلا قائمة تطابقهما، فلا رابط لهما
+    expect(stops('profile')).toBeNull();
+    expect(host.querySelector('.ins-pct a')).toBeNull();
+    const heads = [...host.querySelectorAll('.ins-heads th')];
     expect(heads.map((x) => x.textContent)).toEqual(expect.arrayContaining(['ينتظر المشارك', 'ينتظر الإدارة']));
-    const span = [...host.querySelectorAll('.ins-groups > *')].reduce((n, x) => n + x.colSpan, 0);
+    const span = [...host.querySelectorAll('.ins-heads > *')].reduce((n, x) => n + x.colSpan, 0);
     expect(span).toBe(host.querySelectorAll('thead tr:last-child th').length);
   });
   it('تعذّر السجل: الرسالة وزرها، بلا عدد 0 ولا «لا أحداث»', async () => {
