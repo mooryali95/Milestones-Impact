@@ -239,7 +239,7 @@ async function participantFlow() {
     },
     // سطر الزمن بلا رقم ولا عدد أسئلة (يعرضهما التطبيق من الأداة الفعالة)، والإجابة مع ذكر الحفظ
     assessment: async (i) => {
-      await page.locator('[data-tour="assessment"] .alert.info').first().evaluate((el) => { el.textContent = '⏱ بلا حد زمني. تُحفظ إجاباتك أولًا بأول.'; }).catch(() => {});
+      await page.locator('.quiz .quiz-time').first().evaluate((el) => { el.textContent = '⏱ بلا حد زمني. تُحفظ إجاباتك أولًا بأول.'; }).catch(() => {});
       await beginLine(i);
       await cue('عدّاد', 'زمني'); await click(page.getByRole('button', { name: 'ابدأ' })); await sleep(500);
       await cue('محفوظ', 'وتُحفظ', 'ويُحفظ'); await click(page.getByRole('radio', { name: /غالبًا/ }).first()); await sleep(400);

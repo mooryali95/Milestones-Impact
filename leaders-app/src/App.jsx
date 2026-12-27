@@ -73,6 +73,7 @@ import RetakeOpen from './RetakeOpen.jsx';
 import { clearAttribution } from './attribution.js';
 import { UNEXPECTED_ERROR } from '../../supabase/functions/leaders-api/labels.js';
 import SponsorNote from './SponsorNote.jsx';
+import { StepHead } from './step.jsx';
 const Capstone = lazyView(() => import('./screens/Capstone.jsx'));
 const LevelProof = lazyView(() => import('./screens/LevelProof.jsx'));
 const Katon = lazyView(() => import('./screens/Katon.jsx'));
@@ -203,13 +204,10 @@ const PARTICIPANT_PATHS = ['/', '/verify', '/index.html'];
 
 function NotFound() {
   return (
-    <div className="page narrow">
-      <section className="card stack" style={{ textAlign: 'center' }}>
-        <h1 style={{ fontSize: 'var(--fs-h3)' }}>هذه الصفحة غير موجودة</h1>
-        <p className="muted">قد يكون الرابط ناقصًا أو قديمًا. إن وصلك في رسالة فانسخه كاملًا وجرّب مرة أخرى.</p>
-        <div className="row" style={{ justifyContent: 'center' }}><a className="btn" href="/">بوابة المشاركين</a></div>
-        <p className="small"><a className="link" href="/expert">بوابة الخبراء</a> · <a className="link" href="/org">بوابة الجهات</a></p>
-      </section>
+    <div className="page stp not-found">
+      <StepHead main title="هذه الصفحة غير موجودة"><p>قد يكون الرابط ناقصًا أو قديمًا. إن وصلك في رسالة فانسخه كاملًا وجرّب مرة أخرى.</p></StepHead>
+      <div className="stp-do"><a className="btn gold" href="/">بوابة المشاركين</a></div>
+      <p className="small"><a className="link" href="/expert">بوابة الخبراء</a> · <a className="link" href="/org">بوابة الجهات</a></p>
     </div>
   );
 }
@@ -302,15 +300,10 @@ function Reconnecting({ online, code, working, onRetry, onOther, last }) {
   const busy = tapped || working;
   const now = async () => { setTapped(true); try { await onRetry(); } finally { setTapped(false); } };
   return (
-    <div className="page narrow stack reconnect" role="status" aria-live="polite">
-      <div className="card stack reconnect-card">
-        {online !== false && <div className="spinner" aria-hidden="true" />}
-        <h2>{t.title}</h2>
-        <p className="muted">{t.line}</p>
-        <div className="row">
-          <button className="btn sm ghost" onClick={now} disabled={busy}>{busy ? 'جارٍ المحاولة…' : 'حاول الآن'}</button>
-        </div>
-      </div>
+    <div className="page stp reconnect" role="status" aria-live="polite">
+      <StepHead main title={t.title}><p>{t.line}</p></StepHead>
+      {online !== false && <div className="spinner" aria-hidden="true" />}
+      <div className="stp-do"><button className="btn ghost" onClick={now} disabled={busy}>{busy ? 'جارٍ المحاولة…' : 'حاول الآن'}</button></div>
       <LastKnown summary={last} />
       <button className="link small" onClick={onOther}>ادخل بحساب آخر</button>
     </div>
@@ -714,12 +707,12 @@ function Participant() {
   else if (view === 'messages') screen = <Messages onBack={() => go('home')} onUnread={setUnread} onGo={(v) => go(v)} />;
   else if (!gateDone(me, 'profile') || view === 'profile') {
     screen = <>{!gateDone(me, 'profile') && rail}<Profile me={me} onSaved={(res) => { accept(res); go('home'); }} onboarding={!gateDone(me, 'profile')} onCancel={() => go('home')} />{gateDone(me, 'profile') && <div className="page narrow" style={{ paddingTop: 0 }}><MyData me={me} /></div>}{gateDone(me, 'profile') && opened && ft.f360 && <Feedback360Entry onOpen={() => go('f360')} />}</>;
-  } else if (seatHold(me) && (!paidFor('assessment') || !paidFor('program'))) screen = <SponsorshipPending onProfile={() => go('profile')} onMessages={() => go('messages')} />;   // D20: لا بوابة دفع أثناء قرار الرعاية
+  } else if (seatHold(me) && (!paidFor('assessment') || !paidFor('program'))) screen = <SponsorshipPending assessed={gateDone(me, 'assessment')} onProfile={() => go('profile')} onMessages={() => go('messages')} />;   // D20: لا بوابة دفع أثناء قرار الرعاية
   else if (!gateDone(me, 'assessment') && !paidFor('assessment')) screen = <>{rail}<Paywall item="assessment" me={me} onUpdate={accept} /></>;
-  else if (!gateDone(me, 'assessment')) screen = <>{rail}{me.access?.sponsor && <div className="page narrow" style={{ paddingBottom: 0 }}><SponsorNote access={me.access} /></div>}<Assessment me={me} onSubmitted={accept} /></>;
+  else if (!gateDone(me, 'assessment')) screen = <Assessment me={me} lead={<>{rail}<SponsorNote access={me.access} /></>} onSubmitted={accept} />;   // الرأس والرعاية فوق المقدمة وحدها، لا فوق كل سؤال
   // إعادة القياس لمن رحلته مفتوحة: قبل بوابة الدفع، فالقياس ليس وراءها
   else if (view === 'assessment' && opened && me.retake) screen = <Assessment me={me} onSubmitted={(r) => { accept(r); go('home'); }} onBack={() => go('home')} />;
-  else if (!paidFor('program') && opened && me.retake) screen = <><div className="page narrow" style={{ paddingBottom: 0 }}><RetakeOpen retake={me.retake} onGo={() => go('assessment')} /></div><Paywall item="program" me={me} onUpdate={accept} /></>;
+  else if (!paidFor('program') && opened && me.retake) screen = <Paywall item="program" me={me} notice={<RetakeOpen retake={me.retake} onGo={() => go('assessment')} />} onUpdate={accept} />;
   // D04: رسم البرنامج بعد فتح الرحلة بمستوى معتمد أو مبدئي؛ ومن ينتظر اعتماد مساره يرى حالة انتظار مؤرخة بلا بوابة دفع
   else if (!paidFor('program')) screen = opened ? <Paywall item="program" me={me} onUpdate={accept} /> : <AwaitingApproval me={me} onProfile={() => go('profile')} onMessages={() => go('messages')} />;
   else if (view === 'lab' && hasLab) screen = <LabScreen items={lab.items} points={lab.points} open={labOpen} onOpen={setLabOpen} reload={loadLab} owner={me.participant?.id} onCapstone={() => { setLabOpen(null); go('capstone'); }} onBack={() => { setLabOpen(null); go('home'); }} />;

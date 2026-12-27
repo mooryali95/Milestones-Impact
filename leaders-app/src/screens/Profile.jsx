@@ -6,6 +6,7 @@ import { PasskeyBanner, PreManager } from './Journey.jsx';
 import { gateDone } from '../gates.js';
 import { opensProvisional } from '../level-state.js';
 import SponsorNote from '../SponsorNote.jsx';
+import { StepHead } from '../step.jsx';
 import MyCalendar from './MyCalendar.jsx';
 import { LeaderPageEditor } from './LeaderPage.jsx';
 import { call, uploadFile } from '../api.js';
@@ -180,7 +181,6 @@ export default function Profile({ me, onSaved, onboarding, onCancel }) {
   const set = (k) => (e) => setF({ ...f, [k]: k === 'years_experience' ? latinDigits(e.target.value).replace(/\D/g, '').slice(0, 2) : e.target.value });
 
   const empty = REQUIRED.filter((k) => String(f[k]).trim() === '');
-  const filled = REQUIRED.length - empty.length;
   const bad = (k) => tried && empty.includes(k);
   // سمة الحقل الناقص: يقرؤها قارئ الشاشة ويلوّنها styles.css
   const need = (k) => ({ required: REQUIRED.includes(k), name: k, 'aria-invalid': bad(k) || undefined });
@@ -258,21 +258,14 @@ export default function Profile({ me, onSaved, onboarding, onCancel }) {
   );
 
   return (
-    <div className="page narrow">
+    <div className={onboarding ? 'page stp prof-first' : 'page narrow'}>
       {onboarding && (
-        <div className="stack" style={{ marginBottom: 18 }}>
-          <div className="row between small">
-            <span className="muted">{filled} من {REQUIRED.length} حقول أساسية</span>
-          </div>
-          {/* تقدّم ممنوح: التسجيل نفسه خطوة منجزة، فلا يبدأ الشريط من الصفر */}
-          <div className="bar"><i style={{ width: `${20 + (filled / REQUIRED.length) * 80}%` }} /></div>
-        </div>
+        <StepHead main title={`أهلًا ${p.full_name.split(' ')[0]}، عرّفنا بك`}>
+          <p>هذه البيانات تساعد المستشار على فهم سياقك{opensProvisional(me) ? '' : ' قبل اعتماد مسارك'}. تستغرق دقيقتين.</p>
+        </StepHead>
       )}
-      <form className="card stack" data-tour="profile-form" onSubmit={save} noValidate ref={formRef}>
-        <div>
-          <h1 style={{ fontSize: 'var(--fs-h3)' }}>{onboarding ? `أهلًا ${p.full_name.split(' ')[0]}، عرّفنا بك` : 'ملفي الشخصي'}</h1>
-          {onboarding && <p className="muted">هذه البيانات تساعد المستشار على فهم سياقك{opensProvisional(me) ? '' : ' قبل اعتماد مسارك'}. تستغرق دقيقتين.</p>}
-        </div>
+      <form className={onboarding ? undefined : 'card stack'} data-tour="profile-form" onSubmit={save} noValidate ref={formRef}>
+        {!onboarding && <div><h1 style={{ fontSize: 'var(--fs-h3)' }}>ملفي الشخصي</h1></div>}
 
         <div className="grid2">
           <label className="field"><span>الاسم الكامل <em>(كما يظهر في الشهادة)</em></span>
@@ -312,8 +305,8 @@ export default function Profile({ me, onSaved, onboarding, onCancel }) {
           </details>
         ) : extras}
 
-        {error && <div className="alert err">{error}</div>}
-        <div className="row">
+        {error && <div className="alert err" role="alert">{error}</div>}
+        <div className={onboarding ? 'stp-do' : 'row'}>
           <button className="btn gold" disabled={busy || uploading}>
             {busy ? 'جارٍ الحفظ…' : onboarding ? 'حفظ والانتقال لتحديد المستوى' : 'حفظ'}
           </button>

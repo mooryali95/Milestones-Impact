@@ -87,6 +87,8 @@ describe('تقرير الأثر والشاشة', () => {
     expect(impact).toMatch(/repeat = twinned\.has\(x\.post\.instrument_id\) \? anchorRepeat\(pid\) : true/);
     const screen = read('leaders-app/src/screens/Assessment.jsx');
     expect(screen).toMatch(/في المتوسط بلا حد زمني/);
-    expect(screen).toMatch(/الوقت المنقضي في هذه الجلسة/);
+    // الوقت المنقضي في المراجعة وحدها، لا عدّادًا فوق كل سؤال (المرحلة 4ب)
+    expect(screen.match(/مضى في هذه الجلسة/g)).toHaveLength(1);
+    expect(screen.indexOf('مضى في هذه الجلسة')).toBeGreaterThan(screen.indexOf("if (mode === 'review') {"));
   });
 });

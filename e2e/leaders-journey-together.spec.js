@@ -99,6 +99,7 @@ test('بوابة الدفع: المدة من خطة الرحلة، أطول ال
   });
   await expect(page.getByRole('heading', { name: 'أكمل رحلتك في البرنامج' })).toBeVisible();
   // 7 + 28 = 35 يومًا للمجموعة، ثم 14: سبعة أسابيع، لا ثمانية (14 + 28 + 14)
+  await openRow(page, 'path');
   await expect(page.getByText('نحو 7 أسابيع من بداية دفعتك')).toBeVisible();
   await expect(page.getByText('نحو 8 أسابيع')).toHaveCount(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/paywall-390.png` });

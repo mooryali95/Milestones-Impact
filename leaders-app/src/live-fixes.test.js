@@ -5,7 +5,7 @@ import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PARTICIPANT_VIDEO, PROGRAM_PAGE_VIDEO, VIDEO } from '../../shared/video/scenes.js';
 import { AUTO_CHECKS } from '../../supabase/functions/leaders-api/logic.js';
-import { assessmentMinutes, onboardingStep, ONBOARDING_STEPS, stepTitle } from './Onboarding.jsx';
+import { assessmentMinutes, onboardingStep, ONBOARDING_STEPS } from './Onboarding.jsx';
 import { TABS, tabFromSearch } from './deeplink.js';
 
 const root = join(__dirname, '../..');
@@ -147,8 +147,9 @@ describe('عدّاد واحد ومدد من مصادرها (العيب 10)', () 
       const src = read(`leaders-app/src/${f}`);
       expect(src, f).not.toMatch(/من 3 في القبول|12 دقيقة|دقيقة ونصف/);
     }
-    expect(read('leaders-app/src/screens/Paywall.jsx')).toContain("eyebrow: stepTitle('assessment')");
-    expect(stepTitle('assessment')).toBe('نقطة انطلاقك');
+    // اسم الخطوة من رأس الخطوات وحده: لا سطر فوق العنوان يسميها باسم ثانٍ
+    for (const f of ['screens/Profile.jsx', 'screens/Assessment.jsx', 'screens/Paywall.jsx', 'Onboarding.jsx']) expect(read(`leaders-app/src/${f}`), f).not.toContain('eyebrow');
+    expect(ONBOARDING_STEPS.find((s) => s.key === 'assessment').title).toBe('نقطة انطلاقك');
   });
 });
 
