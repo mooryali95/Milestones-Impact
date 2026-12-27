@@ -208,6 +208,15 @@ describe('تبويب الإعداد', () => {
     for (const i of [0, 1, 2, 5, 6]) await press(done[i].querySelector('button'));
     expect(went).toEqual(['org', 'journey', 'edit', 'activities', 'participants']);
   });
+  it('المثبتة: الشارة تلي نسخة الدفعة لا النسخة الأحدث، والترقية بفعلها', async () => {
+    const v = [{ id: 'v2', number: 2 }, { id: 'v1', number: 1 }];
+    const went = await setup({ program: { ok: true, action: 'upgrade' } }, { c: org({ program_version_id: 'v1', version_locked: true }), program: { id: 'pa', requirements: 35, versions: v }, version: v[1] });
+    const li = host.querySelector('[data-item="program"]');
+    expect(li.querySelector('b').textContent).toMatch(/، النسخة 1، مثبّتة$/);
+    expect(li.querySelector('small').textContent).toBe('35 متطلبًا، والأحدث النسخة 2');
+    await press(button('رقِّ النسخة'));
+    expect(went).toEqual(['upgrade']);
+  });
   it('كل ما ينقص: ثلاثة كبيرة والبقية صفوف، ولا يضيع فعل', async () => {
     const all = { intake: no('edit'), program: no('pin'), period: no('edit'), schedule: no('edit'), advisor: no('team'), sessions: no('activities'), members: no('participants'), approval: no('approve') };
     await setup(all, { c: org({ pending_approval: 12 }) });

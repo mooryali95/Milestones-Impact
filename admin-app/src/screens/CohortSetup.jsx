@@ -40,7 +40,8 @@ function Done({ list, on, can }) {
       <h2 id="su-done-h">{doneLead(list.length)}</h2>
       <ul className="su-done" data-testid="setup-done">
         {list.map((x) => {
-          const body = <><span>{x.title}</span><b>{x.value}</b>{(x.note || x.locked) && <small>{x.note}{x.locked && <span data-testid="version-locked">{x.note ? '، ' : ''}{x.locked}</span>}</small>}</>;
+          // «مثبّتة» تصف نسخة الدفعة، فتلي رقمها لا رقم الأحدث
+          const body = <><span>{x.title}</span><b>{x.value}{x.locked && <span data-testid="version-locked">، {x.locked}</span>}</b>{x.note && <small>{x.note}</small>}</>;
           return (
             <li key={x.key} data-item={x.key}><Dm full />
               <div>
