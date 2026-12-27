@@ -13,7 +13,7 @@ import { COACH_MODE, COHORT_SECTIONS, COHORT_STATUS, cohortErrors, cohortStateAr
 import { LEVEL_MODE_AR, orgProgram, PROJECT_MODE_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { saveCohort } from '../cohort-guard.js';
-import { KIND_AR, cohortKind } from '../cohort-hub.js';
+import { KIND_AR, VIS_AR, cohortKind } from '../cohort-hub.js';
 import '../cohort-editor.css';
 import CohortPass from './CohortPass.jsx';
 
@@ -317,7 +317,7 @@ export default function CohortEditor({ cohort = {}, data, canWrite = true, onClo
             <span className="la-muted">يُضبط في نافذته:</span>
             <button type="button" className="la-link" onClick={go('timeline')}>الرحلة بالتواريخ والمدد</button>
             <button type="button" className="la-link" onClick={go('team')}>الفريق والمجموعات ووضع المراحل</button>
-            <button type="button" className="la-link" onClick={go('vis')}>الرؤية</button>
+            <button type="button" className="la-link" onClick={go('vis')}>{VIS_AR}</button>
           </nav>
         )}
 

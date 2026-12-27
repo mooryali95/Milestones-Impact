@@ -164,7 +164,7 @@ test('رؤية الدفعة: لكل مفتاح الإعداد العام واس�
   const calls = await setup(page);
   await page.locator('[data-cohort]', { hasText: 'سفراء 2026' }).getByRole('button', { name: /^إجراءات أخرى للدفعة/ }).click();
   await page.getByRole('menuitem', { name: 'ما يراه المستشار والخبير' }).click();
-  const dlg = page.getByRole('dialog', { name: 'رؤية دفعة سفراء 2026' });
+  const dlg = page.getByRole('dialog', { name: 'ما يراه المستشار والخبير: سفراء 2026' });
   await expect(dlg.getByRole('group', { name: 'مستشار الدفعة وخبير المجموعة' })).toBeVisible();
   // لكل مفتاح ثلاثة اختيارات متجاورة، و«كالإعداد العام» حالة موروثة تسمّي الإعداد العام
   const contact = dlg.getByRole('radiogroup', { name: 'مستشار الدفعة وخبير المجموعة: وسائل التواصل' });
@@ -186,7 +186,7 @@ test('رؤية الدفعة: لكل مفتاح الإعداد العام واس�
   await expect(answers.getByRole('radio', { name: 'كالإعداد العام (محجوب)' })).toBeChecked();
   await expect(dlg.getByRole('status')).toHaveText('تعديلات غير محفوظة');
   await dlg.getByRole('button', { name: 'احفظ الاستثناءات' }).click();
-  await expect(page.getByText('حُفظت استثناءات الرؤية')).toBeVisible();
+  await expect(page.getByText('حُفظ ما يراه المستشار والخبير')).toBeVisible();
   expect(calls.find((c) => c.action === 'admin.cohort-visibility-save')).toMatchObject({ cohort_id: 'c1', visibility: { adv_contact: false, adv_initiatives: true } });
   expect(calls.find((c) => c.action === 'admin.cohort-visibility-save').visibility).not.toHaveProperty('adv_answers');
 });
