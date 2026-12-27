@@ -88,3 +88,9 @@ it('للقراءة وحدها: الأعضاء والخبير والنمط ظاه
   await press(label('أعضاء المجموعة 1'));
   expect(host.querySelector('.tm-more:not([hidden])').textContent).toBe('أتأسيسيباحترافي');
 });
+it('رأس الصفحة يحمل ذهبيًا (quiet): الأفعال كلها باقية ولا ذهبي ثانيًا', async () => {
+  await show({}, { quiet: true });
+  await press(host.querySelector('[data-testid="mode-training"]'));
+  expect(gold()).toEqual([]);
+  expect([!!button('وزّعه'), button('حفظ نمط العمل').disabled]).toEqual([true, false]);
+});
