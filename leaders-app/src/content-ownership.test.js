@@ -91,7 +91,7 @@ describe('الخادم يطبّق القفل ويحفظ المصدر والقي�
     expect(katon).not.toMatch(/يُسمح ويُعلَن في السجل/);
   });
   it('اللوحة لا تعرض إصدار الأداة ولا تفعيلها ولا إنشاء فقرة ولا باب، وتقرأ الحقول المسموحة من المصدر نفسه', () => {
-    const meth = read('admin-app/src/screens/Methodology.jsx');
+    const meth = read('admin-app/src/screens/Methodology.jsx') + read('admin-app/src/screens/ProgramJourney.jsx');
     expect(meth).not.toMatch(/admin\.clone-instrument|admin\.activate-instrument|سؤال جديد في/);
     expect(read('admin-app/src/methodology.js')).toMatch(/Q_SAFE = Q_FIELDS\.filter\(\(f\) => CONTENT_LOCK\.questions\.editable\.includes\(f\.name\)\)/);
     const hb = read('admin-app/src/screens/Handbook.jsx');

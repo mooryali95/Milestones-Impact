@@ -54,7 +54,7 @@
 .co-acts { display: flex; justify-content: flex-end; gap: var(--s5); }
 .co-foot { margin-top: var(--s6); }
 
-/* ── الإعداد ── */
+/* ── بقي قبل أن تعمل الدفعة (في «المتابعة»). تبويب «الإعداد» نفسه في cohort-setup.css ── */
 .co-setup .cohort-setup { gap: 0; }
 .co-setup .cohort-setup li { display: grid; grid-template-columns: var(--c-dm) minmax(0, 1fr) auto; gap: 0 var(--s4); min-height: 58px; padding: var(--s2) 0; border: 0; border-bottom: 1px solid var(--s-hair); border-radius: 0; background: none; }
 .co-setup .cohort-setup li:last-child { border-bottom: 0; }
@@ -64,19 +64,6 @@
 .co-setup .cohort-setup li.no div > span { color: var(--brand-gold-deep); }
 .co-setup .pg-dm { width: var(--c-dm); height: var(--c-dm); box-sizing: border-box; border: 1px solid var(--brand-gold); transform: rotate(45deg) scale(.82); }
 .co-setup .pg-dm.is-full { background: var(--brand-gold); }
-.co-setup .cohort-kind { margin: 0; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
-.co-setup .co-about { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s9); margin-top: var(--s3); }
-.co-about > div:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
-.co-about .stg-in-link { color: var(--brand-gold-deep); font-weight: 600; min-height: var(--p24); }
-.co-setup .cohort-link { margin: var(--s4) 0 0; padding: var(--s3) 0; border: 0; border-top: 1px solid var(--s-rule); border-radius: 0; background: none; }
-.co-setup .cohort-link code { border: 0; border-radius: 0; background: none; padding: 0; font-size: var(--fs-md); }
-.co-setup .cohort-link span { color: var(--brand-muted); font-size: var(--fs-md); }
-.co-setup .cohort-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s9); margin: 0; }
-.co-setup .cohort-tile { display: grid; align-content: start; min-height: 72px; padding: var(--s3) 0; border: 0; border-bottom: 1px solid var(--s-hair); border-radius: 0; background: none; color: inherit; font-size: var(--fs-md); text-align: start; }
-.co-setup .cohort-tile b { color: var(--ui-text-graphite); font-size: var(--f-name); font-weight: 600; }
-.co-setup .cohort-tile span { color: var(--brand-muted); font-size: var(--fs-md); }
-.co-setup .cohort-tile:is(:hover, :focus-visible) { background: none; border-color: var(--s-hair); }
-.co-setup .cohort-tile:hover b { color: var(--brand-gold-deep); }
 
 /* ── الفريق والرحلة: الشاشتان القائمتان بلغة الورقة. رأس الرحلة سطر لا لوح داكن تحت الرأس، وفعل الإضافة نصي ── */
 /* الذهبي واحد: في «الفريق» و«الرحلة» فعل الورقة هو الذهبي، وفعل الرأس نص (CohortPage.jsx) */
@@ -96,7 +83,6 @@
 .dash-body.calm .co-in .cj-day-add { min-height: var(--s-tap); padding: 0; border: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
 .dash-body.calm .co-in .cj-day-acts .btn-sm { padding-inline: 0; }
 /* خريطة الرحلة لوحها داكن: تنبيهها بالذهبي الفاتح لا بذهبي الورقة، وأرقامها بلا إطار */
-.dash-body.calm .co-in .jm-alert { color: var(--brand-gold-light); }
 .co-in .cj-day-acts { gap: 0 var(--p22); }
 .dash-body.calm .co-in :is(.cj, .cr) .la-link { text-decoration: none; font-weight: 600; }
 .dash-body.calm .co-in :is(.cj, .cr) .la-link:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
@@ -113,7 +99,6 @@
   .co-stage { --c-name: 40px; }
   .co-path :is(button, div) { font-size: var(--fs-sm); }
   .cohort-page { --c-by: 150px; --c-when: 104px; }
-  .co-setup :is(.co-about, .cohort-tiles) { column-gap: var(--p40); }
 }
 @media (max-width: 820px) {
   .co-stage { --c-name: 34px; }
@@ -137,8 +122,6 @@
   .co-days .stg-rows > li > :is(p, .co-acts) { grid-column: 2; justify-content: flex-start; }
   .co-days .stg-rows > li > p:empty { display: none; }
   .co-setup .cohort-setup li > div { grid-template-columns: minmax(0, 1fr); }
-  .co-setup :is(.co-about, .cohort-tiles) { grid-template-columns: minmax(0, 1fr); }
-  .co-about > div:nth-last-child(2):nth-child(odd) { border-bottom: 1px solid var(--s-hair); }
   .co-in .cj-days-head .cj-day-add { inline-size: auto; }
   .dash-body.calm .co-in .cj :is(.la-row, header) > .btn-sm { inline-size: auto; }
   .co-in .cj .ja-add { justify-content: flex-start; inline-size: auto; }

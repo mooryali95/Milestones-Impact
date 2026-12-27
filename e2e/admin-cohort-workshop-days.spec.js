@@ -7,6 +7,7 @@ import { goSection } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
 import { workshopStatus } from '../supabase/functions/leaders-api/logic.js';
 import { openAccountMenu } from './support/phone-menu.js';
+import { dayAct, daysOf } from './support/journey.js';
 
 const ADMIN = 'http://localhost:4303/';
 const APP = 'http://localhost:4304/';
@@ -103,20 +104,20 @@ const shot = async (page, name, target) => {
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
 for (const width of [1440, 390]) {
-  test(`«+ يوم أو ورشة» من بطاقة التدريب: بالمسار نفسه، بسعته وتنبيهها، ويظهر على الخط وفي «الحضور والجلسات» (${width})`, async ({ page }) => {
+  test(`«أضف يومًا» من مرحلة التدريب: بالمسار نفسه، بسعته وتنبيهها، ويظهر على الخط وفي «الحضور والجلسات» (${width})`, async ({ page }) => {
     const state = { capacity: true, sessions: [{ ...firstDay }] };
     const calls = await admin(page, width, state);
-    const card = page.locator('#cj-stage-training');
-    const days = card.locator('#cj-days-training');
+    const days = daysOf(page);
     await expect(days.getByRole('heading', { name: 'أيام التدريب' })).toBeVisible();
-    await expect(days.locator('.cj-days-count')).toHaveText('1 من 4 محددة');
-    const first = days.locator('.cj-day', { hasText: 'اليوم 1' });
+    await expect(days.locator('h4 > span')).toHaveText('، 1 من 4 محددة');
+    const first = days.locator('[data-day]', { hasText: 'اليوم 1' });
     await expect(first).toContainText('الرياض، قاعة الأثر');
-    await expect(first).toContainText('التوثيق برمز QR');
-    await expect(first).toContainText('حضر 19 من 22');
-    await expect(first.getByRole('button', { name: 'اعرض رمز الحضور' })).toBeVisible();
+    await expect(first).toContainText('19 من 22 حضروا');
+    // التوثيق برمز QR يقوله فعله: رمز الحضور لليوم نفسه
+    await expect(await dayAct(first, 'اعرض رمز الحضور')).toBeVisible();
+    await page.keyboard.press('Escape');
 
-    await days.getByRole('button', { name: 'يوم أو ورشة في التدريب' }).click();
+    await days.getByRole('button', { name: 'أضف يومًا أو ورشة في التدريب' }).click();
     const form = page.getByRole('dialog', { name: 'يوم أو ورشة في «التدريب»' });
     // وسم الورشة اختيار صريح بلا قيمة مسبقة (قرار المالك 2026-11-21): النموذج لا يُحفظ قبله
     await form.getByRole('radio', { name: /^إلزامية/ }).check();
@@ -138,35 +139,35 @@ for (const width of [1440, 390]) {
     expect(save.row).toMatchObject({ requirement_id: R, cohort_id: 'c1', title_ar: 'اليوم 2', mode: 'in_person', location_ar: 'الرياض، قاعة الملك فهد', capacity: 20, active: true });
     expect(calls.filter((c) => /workshop-create|day-save/.test(c.action))).toEqual([]);
 
-    const added = days.locator('.cj-day', { hasText: 'اليوم 2' });
+    const added = days.locator('[data-day]', { hasText: 'اليوم 2' });
     await expect(added).toContainText('الرياض، قاعة الملك فهد');
-    await expect(days.locator('.cj-days-count')).toHaveText('2 من 4 محددة');
-    await expect(added).toContainText('المتوقع 22');
+    await expect(days.locator('h4 > span')).toHaveText('، 2 من 4 محددة');
+    await expect(added).toContainText('22 متوقعًا');
     await expect(added).toContainText('22 من السعة 20');
     // تنبيه لا منع: اليوم محفوظ، وأدوات الدعوة والتحرير والإلغاء متاحة
     await expect(added.getByRole('note')).toContainText('المتوقع (22) أكثر مما تسعه (20). الحضور لا يُمنع');
-    await expect(added.getByRole('button', { name: 'أرسل الدعوة' })).toBeVisible();
+    await expect(await dayAct(added, 'أرسل الدعوة')).toBeVisible();
     if (width > 500) {
       // نقطة على شريط التدريب في الخط
-      await expect(page.locator('.jt-dates .jt-dot')).toHaveCount(2);
+      await expect(page.locator('#cj-stage-training .jx-ax > u')).toHaveCount(2);
     }
     expect(await noOverflow(page)).toBe(true);
-    await shot(page, 'stage-days', page.locator('#cj-stage-training .cj-window'));
+    await shot(page, 'stage-days', page.locator('#cj-stage-training h3'));
 
     // التحرير بالنموذج نفسه، والإلغاء صف موقوف لا حذف، والإعادة بنقرة
-    await added.getByRole('button', { name: 'حرّر: اليوم 2' }).click();
+    await (await dayAct(added, 'حرّر: اليوم 2')).click();
     const edit = page.getByRole('dialog', { name: 'تحرير «اليوم 2»' });
     await expect(edit.getByLabel('السعة (اختياري)')).toHaveValue('20');
     await edit.getByLabel('السعة (اختياري)').fill('30');
     await edit.getByRole('button', { name: 'حفظ' }).click();
     await expect(added).toContainText('22 من السعة 30');
     await expect(added.getByRole('note')).toHaveCount(0);
-    await added.getByRole('button', { name: 'ألغِ اليوم: اليوم 2' }).click();
+    await (await dayAct(added, 'ألغِ اليوم: اليوم 2')).click();
     await page.getByRole('button', { name: 'ألغِ اليوم', exact: true }).click();
     await expect(added).toContainText('ملغى لهذه الدفعة');
     expect(calls.filter((c) => c.action === 'admin.workshop-save').at(-1).row).toMatchObject({ id: 'w2', active: false, title_ar: 'اليوم 2' });
-    await expect(days.locator('.cj-days-count')).toHaveText('1 من 4 محددة');
-    await added.getByRole('button', { name: 'أعده: اليوم 2' }).click();
+    await expect(days.locator('h4 > span')).toHaveText('، 1 من 4 محددة');
+    await (await dayAct(added, 'أعده: اليوم 2')).click();
     await expect(added).not.toContainText('ملغى لهذه الدفعة');
 
     // «الحضور والجلسات»: اليوم نفسه بسعته، من القراءة نفسها
@@ -182,8 +183,8 @@ for (const width of [1440, 390]) {
 test('قبل ترحيل السعة: الحقل مخفي في البطاقة و«الحضور والجلسات»، ويُحفظ اليوم بلاها', async ({ page }) => {
   const state = { capacity: false, sessions: [{ ...firstDay }] };
   const calls = await admin(page, 1440, state);
-  const days = page.locator('#cj-days-training');
-  await days.getByRole('button', { name: 'يوم أو ورشة في التدريب' }).click();
+  const days = daysOf(page);
+  await days.getByRole('button', { name: 'أضف يومًا أو ورشة في التدريب' }).click();
   const form = page.getByRole('dialog', { name: 'يوم أو ورشة في «التدريب»' });
   // وسم الورشة اختيار صريح بلا قيمة مسبقة (قرار المالك 2026-11-21): النموذج لا يُحفظ قبله
   await form.getByRole('radio', { name: /^إلزامية/ }).check();
@@ -193,7 +194,7 @@ test('قبل ترحيل السعة: الحقل مخفي في البطاقة و«
   await form.getByLabel('تنتهي').fill('2026-11-18T13:00');
   await form.getByLabel('أرسل الدعوة عند الحفظ').uncheck();
   await form.getByRole('button', { name: 'حفظ' }).click();
-  await expect(days.locator('.cj-day', { hasText: 'اليوم 2' })).toContainText('جدة');
+  await expect(days.locator('[data-day]', { hasText: 'اليوم 2' })).toContainText('جدة');
   const save = calls.find((c) => c.action === 'admin.workshop-save');
   expect('capacity' in save.row).toBe(false);
   await expect(days).not.toContainText('من السعة');
@@ -208,61 +209,65 @@ test('القراءة فقط: الأيام وأعدادها ورمز الحضور
   const state = { capacity: true, sessions: [{ ...firstDay }, { ...firstDay, id: 'w2', title_ar: 'اليوم 2', starts_at: '2026-11-17T07:00:00Z', ends_at: '2026-11-17T13:00:00Z', invited_at: null, capacity: 25 }] };
   await admin(page, 1440, state, { readOnly: true });
   await expect(page.getByRole('status').filter({ hasText: 'للقراءة فقط' })).toBeVisible();
-  const days = page.locator('#cj-days-training');
-  await expect(days.locator('.cj-day')).toHaveCount(2);
-  await expect(days.locator('.cj-day', { hasText: 'اليوم 2' })).toContainText('22 من السعة 25');
-  await expect(days.getByRole('button', { name: 'اعرض رمز الحضور' })).toHaveCount(2);
-  for (const name of [/^يوم أو ورشة/, /^حرّر/, /^ألغِ/, 'أرسل الدعوة']) await expect(days.getByRole('button', { name })).toHaveCount(0);
+  const days = daysOf(page);
+  await expect(days.locator('[data-day]')).toHaveCount(2);
+  await expect(days.locator('[data-day]', { hasText: 'اليوم 2' })).toContainText('22 من السعة 25');
+  await expect(days.getByRole('button', { name: /^أضف/ })).toHaveCount(0);
+  // كل يوم بقائمته مفتوحة: رمزه وقائمة حضوره، ولا فعل كتابة
+  for (const day of ['اليوم 1', 'اليوم 2']) {
+    const row = days.locator('[data-day]', { hasText: day });
+    await expect(await dayAct(row, 'اعرض رمز الحضور')).toBeVisible();
+    if (await row.getByRole('button', { name: /^أفعال أخرى/ }).getAttribute('aria-expanded') !== 'true') await row.getByRole('button', { name: /^أفعال أخرى/ }).click();
+    await expect(row.getByRole('button', { name: /^قائمة الحضور/ })).toBeVisible();
+    for (const name of [/^حرّر/, /^ألغِ/, /الدعوة/]) await expect(row.getByRole('button', { name })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+  }
 });
 
 test('الجلسة العامة من بطاقة الدفعة: قائمة حضورها لأعضاء هذه الدفعة، وتحريرها يقول إنه لكل الدفعات', async ({ page }) => {
   const general = { ...firstDay, id: 'g1', cohort_id: null, title_ar: 'لقاء عام', starts_at: '2026-11-20T07:00:00Z', ends_at: '2026-11-20T09:00:00Z', invited_at: null };
   const state = { capacity: true, sessions: [{ ...firstDay }, general] };
   const calls = await admin(page, 1440, state);
-  const row = page.locator('#cj-days-training .cj-day', { hasText: 'لقاء عام' });
-  await expect(row.locator('.cj-tag', { hasText: 'لكل الدفعات' })).toBeVisible();
-  await row.getByRole('button', { name: 'قائمة الحضور' }).click();
+  const row = daysOf(page).locator('[data-day]', { hasText: 'لقاء عام' });
+  await expect(row).toContainText('لكل دفعات البرنامج');
+  await (await dayAct(row, 'قائمة الحضور')).click();
   const list = page.getByRole('dialog', { name: 'الحضور' });
   await expect(list).toContainText('القائمة هنا لأعضاء هذه الدفعة وحدهم');
   expect(calls.filter((c) => c.action === 'admin.workshop-attendance').at(-1)).toMatchObject({ id: 'g1', cohort_id: 'c1' });
   await list.getByRole('button', { name: 'إغلاق' }).click();
-  await row.getByRole('button', { name: 'حرّر: لقاء عام' }).click();
+  await (await dayAct(row, 'حرّر: لقاء عام')).click();
   const edit = page.getByRole('dialog', { name: 'تحرير «لقاء عام» (جلسة عامة لكل الدفعات)' });
   await expect(edit).toContainText('يسري على كل الدفعات');
   await shot(page, 'w3-general-edit', edit);
   await edit.getByRole('button', { name: 'إلغاء' }).click();
   // يوم الدفعة نفسها: لا وسم عام ولا تنبيه
-  await page.locator('#cj-days-training .cj-day', { hasText: 'اليوم 1' }).getByRole('button', { name: 'حرّر: اليوم 1' }).click();
+  await (await dayAct(daysOf(page).locator('[data-day]', { hasText: 'اليوم 1' }), 'حرّر: اليوم 1')).click();
   await expect(page.getByRole('dialog', { name: 'تحرير «اليوم 1»' })).not.toContainText('يسري على كل الدفعات');
 });
 
-test('غير الإلزامية (T0): «عند الحاجة» و«اختيارية» بإطار متقطع في الخط والبطاقة، والإلزامية بلا وسم', async ({ page }) => {
+test('غير الإلزامية (T0): «عند الحاجة» و«اختيارية» بشريط متقطع على المحور، والإلزامية بلا وسم', async ({ page }) => {
   const state = { capacity: true, sessions: [{ ...firstDay }] };
   await admin(page, 1440, state);
-  const tl = page.locator('.jt');
-  const consult = tl.locator('.jt-stage', { hasText: 'الاستشارة' });
-  await expect(consult).toHaveClass(/nonreq md-on_demand/);
-  await expect(consult.locator('.jt-mode')).toHaveText('عند الحاجة');
-  await expect(tl.locator('.jt-stage', { hasText: 'قراءات إثرائية' }).locator('.jt-mode')).toHaveText('اختيارية');
-  await expect(tl.locator('.jt-stage', { hasText: 'التدريب' }).first().locator('.jt-mode')).toHaveCount(0);
-  expect(await consult.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe('dashed');
-  await expect(tl.locator('.jt-legend')).toContainText('مرحلة غير إلزامية');
-  await shot(page, 't0-timeline', tl);
-  const card = page.locator('#cj-stage-consult');
-  await expect(card.locator('.cj-mode')).toHaveText('عند الحاجة');
-  expect(await card.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe('dashed');
-  await expect(page.locator('#cj-stage-extra .cj-mode')).toHaveText('اختيارية');
-  await expect(page.locator('#cj-stage-training .cj-mode')).toHaveCount(0);
-  // الهاتف: الوسم في الخط الرأسي أيضًا
+  const row = (k) => page.locator(`#cj-stage-${k}`);
+  await expect(row('consult').locator('h3 small').first()).toContainText('عند الحاجة');
+  await expect(row('extra').locator('h3 small').first()).toContainText('اختيارية');
+  await expect(row('training').locator('h3')).not.toContainText(/عند الحاجة|اختيارية/);
+  const dash = (k) => row(k).locator('.jx-bar').evaluate((el) => getComputedStyle(el).borderTopStyle);
+  expect(await dash('consult')).toBe('dashed');
+  expect(await dash('extra')).toBe('dashed');
+  expect(await dash('training')).not.toBe('dashed');
+  await shot(page, 't0-timeline', page.getByTestId('cj-axis'));
+  // الهاتف: الوسم بالكلمة وبالشريط المتقطع أيضًا
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('.jt-m-stage', { hasText: 'الاستشارة' }).locator('.jt-mode')).toHaveText('عند الحاجة');
+  await expect(row('consult').locator('h3 small').first()).toContainText('عند الحاجة');
+  expect(await dash('consult')).toBe('dashed');
   expect(await noOverflow(page)).toBe(true);
 });
 
 test('المشارك يرى اليوم المضاف من البطاقة في رحلته بزر «سجّل حضوري»، والملغى يختفي', async ({ page, browser }) => {
   const state = { capacity: true, sessions: [{ ...firstDay }] };
   await admin(page, 1440, state);
-  await page.locator('#cj-days-training').getByRole('button', { name: 'يوم أو ورشة في التدريب' }).click();
+  await daysOf(page).getByRole('button', { name: 'أضف يومًا أو ورشة في التدريب' }).click();
   const form = page.getByRole('dialog', { name: 'يوم أو ورشة في «التدريب»' });
   // وسم الورشة اختيار صريح بلا قيمة مسبقة (قرار المالك 2026-11-21): النموذج لا يُحفظ قبله
   await form.getByRole('radio', { name: /^إلزامية/ }).check();
@@ -303,8 +308,8 @@ test('المشارك يرى اليوم المضاف من البطاقة في ر�
   await expect(now.getByRole('button', { name: 'سجّل حضوري' })).toBeVisible();
 
   // الإلغاء من البطاقة يخفيه من رحلة المشارك
-  const added = page.locator('#cj-days-training .cj-day', { hasText: 'اليوم الثالث' });
-  await added.getByRole('button', { name: 'ألغِ اليوم: اليوم الثالث' }).click();
+  const added = daysOf(page).locator('[data-day]', { hasText: 'اليوم الثالث' });
+  await (await dayAct(added, 'ألغِ اليوم: اليوم الثالث')).click();
   await page.getByRole('button', { name: 'ألغِ اليوم', exact: true }).click();
   await expect(added).toContainText('ملغى لهذه الدفعة');
   const before = reads;

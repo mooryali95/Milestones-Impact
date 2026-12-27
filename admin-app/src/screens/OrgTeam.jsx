@@ -5,6 +5,7 @@
 // ومنه يُفتح «الفريق والمجموعات» للدفعة نفسها، فالتحرير في مكان واحد.
 import React, { useCallback, useEffect, useState } from 'react';
 import { L } from '../leaders.js';
+import { joinAr } from '../team-parts.jsx';
 import { Empty, LoadError, Spinner, useUI } from '../ui.jsx';
 import { cohortStateAr } from '../methodology.js';
 import { coverageBadge, coverageNotes, expertsAr, ORG_DEFAULT_ADVISOR_AR, ORG_DEFAULT_ADVISOR_HELP_AR, ORG_DEFAULT_ADVISOR_NONE_AR, peopleAr, periodAr, roleAr, statusChip } from '../team.js';
@@ -49,16 +50,16 @@ function OrgAssign({ orgId, d, onDone }) {
         <button className="stg-act" disabled={busy || id === cur} onClick={preview}>اعرض ما سيتغير</button>
       </div>
       {/* القائمة خبراء الرحلة المعتمدون، والمشرف العام منهم (م4): تعيينه مستشارًا مسموح ويُقال بسطر إعلامي */}
-      {!(d.experts || []).length && <small className="la-err" role="status">لا خبير معتمد في الرحلة يحمل دور «مستشار». اعتمد خبيرًا وأضف الدور إلى ملفه من «الخبراء» أولًا.</small>}
+      {!(d.experts || []).length && <small className="stg-late" role="status">لا خبير معتمد في الرحلة يحمل دور «مستشار». اعتمد خبيرًا وأضف الدور إلى ملفه من «الخبراء» أولًا.</small>}
       <p className="stg-m">يُكتب على الدفعات التي بلا مستشار، ولا يبدّل مستشارًا عيّنته. الحالي: {d.default_advisor ? d.default_advisor.full_name : ORG_DEFAULT_ADVISOR_NONE_AR}.</p>
-      <details className="la-more small muted"><summary>كيف يعمل؟</summary>
+      <details className="tm-how"><summary>كيف يعمل؟</summary>
         <p>{ORG_DEFAULT_ADVISOR_HELP_AR}</p>
         {d.fallback?.full_name && <p>المشرف العام ({d.fallback.full_name}) يغطي من بلا مستشار تلقائيًا، ويصح اختياره مستشارًا افتراضيًا للجهة أيضًا.</p>}
         <p>{LINK_AR}</p>
       </details>
       {plan && (
         <>
-          <ul className="ct-notes">
+          <ul className="tm-plan-notes">
             {plan.plan.map((x) => <li key={x.id}>{x.name}: {changeAr[x.change]}{x.change === 'keep' && x.current?.full_name ? ` (${x.current.full_name})` : ''}</li>)}
             {plan.default_change && <li>{plan.expert ? `المستشار الافتراضي للجهة يصير ${plan.expert.full_name}، وتأخذه دفعاتها الجديدة` : 'يُزال المستشار الافتراضي للجهة، ولا يتغير مستشارو دفعاتها'}</li>}
           </ul>
@@ -85,21 +86,22 @@ export default function OrgTeam({ orgId, canWrite }) {
   const card = (c) => {
     const notes = coverageNotes(c.coverage);
     const badge = c.status !== 'closed' ? coverageBadge(c.coverage) : null;
-    const roles = Object.entries(c.roles || {}).map(([k, n]) => `${roleAr(k)} ${n}`).join(' · ');
+    const roles = Object.entries(c.roles || {}).map(([k, n]) => `${roleAr(k)} ${n}`).join('، ');
+    const approved = !c.advisor || c.advisor.status === 'active';
     return (
       <div key={c.id} className="ot-cohort">
-        <div className="stg-h"><h3>{c.name}</h3><small className="stg-m">{cohortStateAr(c)} · {peopleAr(c.coverage.members)} · {periodAr(c)}</small></div>
+        <div className="stg-h"><h3>{c.name}</h3><small className="stg-m">{joinAr([cohortStateAr(c), peopleAr(c.coverage.members), periodAr(c)])}</small></div>
         <dl className="stg-dl ot-dl">
           <div><dt>مستشار الدفعة</dt>
-          <dd>{c.advisor ? <>{c.advisor.full_name} {c.advisor.status !== 'active' && <span className={`la-chip ${statusChip(c.advisor.status)[1]}`}>{statusChip(c.advisor.status)[0]}</span>}</> : <span className="la-muted">بلا مستشار</span>}</dd></div>
+          <dd>{c.advisor ? <>{c.advisor.full_name}{!approved && <>، <span className={`is-${statusChip(c.advisor.status)[1]}`}>{statusChip(c.advisor.status)[0]}</span></>}</> : <span className="stg-m">بلا مستشار</span>}</dd></div>
           <div><dt>الفريق</dt>
-          <dd>{c.team ? `${expertsAr(c.team)}${roles ? ` (${roles})` : ''}${c.not_approved ? ` · ${c.not_approved} لم يُعتمد بعد` : ''}` : <span className="la-muted">لا فريق بعد</span>}</dd></div>
+          <dd>{c.team ? `${expertsAr(c.team)}${roles ? ` (${roles})` : ''}${c.not_approved ? `، منهم ${c.not_approved} لم يُعتمد بعد` : ''}` : <span className="stg-m">لا فريق بعد</span>}</dd></div>
           <div><dt>المجموعات</dt>
-          <dd>{c.coverage.groups ? c.coverage.groups : <span className="la-muted">لا مجموعات</span>}</dd></div>
+          <dd>{c.coverage.groups ? c.coverage.groups : <span className="stg-m">لا مجموعات</span>}</dd></div>
         </dl>
         {/* الناقص يُقال مرة واحدة هنا، ومن بقي بلا أحد بلون التنبيه. والشارة لمن اكتملت تغطيتها */}
-        {notes.length > 0 && <ul className="ct-notes">{notes.map((n) => <li key={n} className={n.includes('بلا أحد') ? 'stg-late' : undefined}>{n}</li>)}</ul>}
-        {badge && (badge.tone === 'ok' || !notes.length) && <p data-coverage={badge.tone}><span className={`la-chip ${badge.tone}`}>{badge.text}</span></p>}
+        {notes.length > 0 && <ul className="tm-notes">{notes.map((n) => <li key={n} className={n.includes('بلا أحد') ? 'stg-late' : undefined}>{n}</li>)}</ul>}
+        {badge && (badge.tone === 'ok' || !notes.length) && <p className={badge.tone === 'ok' ? 'stg-m' : 'tm-warn'} data-coverage={badge.tone}>{badge.text}</p>}
         {/* زر واحد: الدفعة بلا مستشار يفتح فريقها ومنتقي المستشار مفتوح، وغيرها يفتح الفريق */}
         <div className="la-row">{canWrite && badge && badge.tone !== 'ok' && !c.advisor
           ? <button className="stg-act" onClick={() => setOpen({ cohort: c, adding: { scope: 'advisor' } })}>عيّن مستشارًا</button>

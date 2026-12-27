@@ -15,7 +15,7 @@ export const peopleAr = (n) => countAr(n, 'مشارك واحد', 'مشاركان
 // بعد حرف الجر («يسري على مشاركَين»)
 export const peopleGenAr = (n) => countAr(n, 'مشارك واحد', 'مشاركَين', 'مشاركين', 'مشاركًا');
 export const expertsAr = (n) => countAr(n, 'خبير واحد', 'خبيران', 'خبراء', 'خبيرًا');
-const groupsAr = (n) => countAr(n, 'مجموعة واحدة', 'مجموعتان', 'مجموعات', 'مجموعة');
+export const groupsAr = (n) => countAr(n, 'مجموعة واحدة', 'مجموعتان', 'مجموعات', 'مجموعة');
 
 // مدة الدفعة، وهي مدة التكليف فيها (الصياغة نفسها في بريد التكليف وبوابة الخبير)
 export const periodAr = cohortPeriodAr;
@@ -60,6 +60,113 @@ export function coverageBadge(cv) {
   if (cv.fallback_covered) return { tone: 'warn', text: 'مغطى بالمشرف الافتراضي' };
   return { tone: 'ok', text: 'لكل مشارك مستشار' };
 }
+// ── من يتابع من: الرسم وجملة الحال في تبويب «الفريق» ──
+// المصدر serves_here وcoverage من admin.cohort-team وحدهما: لكل من يتولى مشاركين حصته، ثم من لا مستشار له فعليًا
+// (يغطيه المشرف الافتراضي، أو لا أحد). الأعداد كما جاءت، فلا يُكمَّل فرق ولا يُقدَّر
+/** @returns {{ key: string, n: number, name: string, note: string, advisor?: boolean, bare?: 'warn' | 'bad' }[]} */
+export function coverLanes(d) {
+  const cv = d?.coverage;
+  const out = (d?.rows || []).filter((r) => r.serves_here > 0).map((r) => ({ key: r.expert_id, n: r.serves_here, name: r.expert.full_name, advisor: !!r.advisor, note: [r.advisor && 'مستشار الدفعة', ...(r.groups || []).map((g) => g.name)].filter(Boolean).join('، ') }));
+  const split = !!cv && 'uncovered' in cv;
+  const bare = split ? (cv.uncovered || cv.fallback_covered || 0) : cv?.without_advisor || 0;
+  // من بلا مجموعة جزء ممن بلا مستشار متى وُجد هؤلاء: لو كان للدفعة مستشار معتمد لما بقي أحد بلا مستشار
+  const loose = cv?.groups ? cv.ungrouped || 0 : 0;
+  if (bare) out.push({ key: 'bare', n: bare, name: split && cv.uncovered ? 'بلا أحد' : 'بلا مستشار', bare: split && cv.uncovered ? 'bad' : 'warn', note: !loose ? '' : loose === bare ? 'وبلا مجموعة' : `منهم ${loose} بلا مجموعة` });
+  return out;
+}
+/** الجملة الأولى وسطرها. late: من لا أحد له فعلًا */
+export function teamSay(d) {
+  const c = d?.cohort, cv = d?.coverage, lead = (d?.rows || []).find((r) => r.advisor);
+  const name = lead?.expert.full_name;
+  if (c?.is_default) return { say: 'الدفعة المفتوحة بلا فريق خاص', sub: 'يُرشَّح لمشاركيها من الشبكة كلها.' };
+  if (!cv?.members) return { say: cv ? 'لا مشاركين في الدفعة بعد' : d?.rows?.length ? `${expertsAr(d.rows.length)} في فريق الدفعة` : 'لا فريق لهذه الدفعة بعد', sub: name ? `مستشار الدفعة ${name}` : 'لم يُعيَّن مستشار الدفعة بعد' };
+  const lanes = coverLanes(d);
+  const bare = lanes.find((l) => l.bare);
+  if (bare) {
+    // مستشار معيّن لم يُعتمد ملفه لا يتولى أحدًا: سبب النقص يُقال قبل من يغطيه
+    const why = lead && !journeyApproved(lead.expert) ? `مستشار الدفعة ${name} ${lead.expert.status === 'active' || lead.expert.status === 'paused' ? 'بلا دور في ملفه' : statusChip(lead.expert.status)[0]}، ` : '';
+    if (bare.bare === 'bad') return { say: `${peopleAr(bare.n)} بلا أحد`, sub: why ? `${why}ولا مشرف افتراضي معتمد` : 'لا مستشار ولا مشرف افتراضي معتمد', late: true };
+    return { say: `${peopleAr(bare.n)} بلا مستشار`, sub: 'uncovered' in cv ? `${why}${themAr('يتابع', bare.n)} الآن المشرف الافتراضي${d.fallback?.full_name ? ` ${d.fallback.full_name}` : ''}` : `${why}تراجع الإدارة أعمالهم` };
+  }
+  if (lanes.length === 1 && lanes[0].advisor) return { say: 'الجميع مع مستشار الدفعة', sub: [name, lead.expert.title].filter(Boolean).join('، ') };
+  return { say: 'لكل مشارك مستشار', sub: lead?.serves_here ? `من ليس لمجموعته خبير يتابعه مستشار الدفعة ${name}` : 'كلهم مع خبراء مجموعاتهم' };
+}
+/** ما لا يقوله الرسم: المجموعات بلا خبير، ومن بلا مجموعة وله مستشار. وفعلهما في «المجموعات» */
+export function teamGaps(cv) {
+  if (!cv) return [];
+  const bare = cv.without_advisor > 0 || cv.uncovered > 0 || cv.fallback_covered > 0;
+  const g = cv.groups_without_expert;
+  return [
+    g > 0 && { key: 'expert', text: `${groupsAr(g)} بلا خبير${bare ? '' : `، فيتبع ${g === 2 ? 'أعضاؤهما' : 'أعضاؤها'} مستشار الدفعة`}`, act: 'عيّن خبيرًا' },
+    !bare && cv.groups > 0 && cv.ungrouped > 0 && { key: 'loose', text: `${peopleAr(cv.ungrouped)} بلا مجموعة`, act: themAr('وزّع', cv.ungrouped) },
+  ].filter(Boolean);
+}
+/** ضمير الجمع يتبع العدد: وزّعه، وزّعهما، وزّعهم */
+export const themAr = (verb, n) => `${verb}${n === 1 ? 'ه' : n === 2 ? 'هما' : 'هم'}`;
+// ساعات الخبير مربعات بعدد ما أعلنه أسبوعيًا، وفوق HOURS_DRAWN مربعًا بالنسبة نفسها فلا يطول السطر
+export const HOURS_DRAWN = 12;
+const hoursAr = (n) => countAr(n, 'ساعة واحدة', 'ساعتين', 'ساعات', 'ساعة');
+/** @returns {{ of: number, on: number, full: boolean, text: string } | null} */
+export function hoursLine(load) {
+  if (!load) return null;
+  const { hours = 0, used = 0 } = load;
+  if (!(hours > 0)) return { of: 0, on: 0, full: false, text: 'لم يعلن ساعاته الأسبوعية' };
+  const of = Math.min(hours, HOURS_DRAWN);
+  return { of, on: Math.min(of, used ? Math.max(1, Math.floor((used / hours) * of)) : 0), full: !!load.full,
+    text: load.full ? `${used > hours ? `تجاوز سعته، ${used} من ${hoursAr(hours)}` : `بلغ سعته، ${countAr(hours, 'ساعة واحدة', 'ساعتان', 'ساعات', 'ساعة')}`} أسبوعيًا` : `${used} من ${hoursAr(hours)} أسبوعيًا` };
+}
+/** في كم دفعة غير مغلقة يحمل تكليفًا. here: هذه الدفعة منها */
+export function dutyLine(load, here = true) {
+  if (!load) return '';
+  if (!load.cohorts) return 'بلا تكليف في دفعة قائمة';
+  return load.cohorts === 1 && here ? 'مكلّف في هذه الدفعة وحدها' : `مكلّف في ${cohortsAr(load.cohorts)}`;
+}
+
+// ── المجموعات ونمط العمل ──
+/** needed: في الدفعة مرحلة «في مجموعات» أو مشروع جماعي. المجموعات بلا ذلك اختيارية */
+export function groupsSay({ members = [], groups = [] }, needed) {
+  const loose = members.filter((m) => !m.group_id).length;
+  if (!members.length) return { say: 'لا مشاركين في الدفعة بعد', sub: 'تُوزَّع المجموعات بعد انضمامهم.' };
+  if (!groups.length) return needed ? { say: `${peopleAr(members.length)} بلا مجموعات بعد`, sub: 'في الدفعة عمل بالمجموعات، فوزّعهم قبل أن يبدأ.' } : { say: 'لا مجموعات في هذه الدفعة', sub: 'وهي اختيارية هنا: لا مرحلة بنمط «في مجموعات» ولا مشروع جماعي.' };
+  const has = `${peopleAr(members.length - loose)} في ${countAr(groups.length, 'مجموعة واحدة', 'مجموعتين', 'مجموعات', 'مجموعة')}`;
+  const extra = needed ? '' : ' والمجموعات اختيارية هنا: لا مرحلة بنمط «في مجموعات» ولا مشروع جماعي.';
+  if (loose === members.length) return { say: `${peopleAr(loose)} بلا مجموعة`, sub: `أُنشئت ${groupsAr(groups.length)}، ولم يُوزَّع عليها أحد.${extra}` };
+  return loose ? { say: `${peopleAr(loose)} بلا مجموعة`, sub: `والبقية ${has}.${extra}` } : { say: `${peopleAr(members.length)} في ${countAr(groups.length, 'مجموعة واحدة', 'مجموعتين', 'مجموعات', 'مجموعة')}`, sub: extra.trim() || 'لكل مشارك مجموعته.' };
+}
+/** @returns {{ level: string | null, n: number }[]} أعضاء المجموعة بمستوياتهم من التأسيسي، ومن لم يُقس بعدهم */
+export function levelParts(members, levelOf) {
+  return ['beginner', 'intermediate', 'advanced', null].map((level) => ({ level, n: members.filter((m) => (levelOf(m) || null) === level).length })).filter((x) => x.n);
+}
+
+// ── لجنة التحكيم ──
+export const initiativesAr = (n) => countAr(n, 'مبادرة واحدة', 'مبادرتان', 'مبادرات', 'مبادرة');
+export const initiativesGenAr = (n) => countAr(n, 'مبادرة واحدة', 'مبادرتين', 'مبادرات', 'مبادرة');
+/** جملة الحال، بأول ما ينتظر فعلًا: متأخر، فمتطوع، فلجنة بلا محكّمين، ثم ما حُكّم */
+export function panelSay(d) {
+  const { settings: s, states = {}, members = [], accepted = 0, judged = 0, initiatives = 0 } = d;
+  const seats = accepted > 0 ? `في اللجنة ${countAr(accepted, 'محكّم واحد', 'محكّمان', 'محكّمين', 'محكّمًا')}، والمقاعد ${s.seats}` : '';
+  if (!s.enabled) return { say: 'لجنة التحكيم مطفأة', sub: 'كل مبادرة يقيّمها مقرّر واحد. بتفعيلها يحكّم المبادرةَ أكثر من خبير.' };
+  if (states.late > 0) return { say: `تأخر تحكيم ${initiativesGenAr(states.late)}`, sub: seats, late: true };
+  const wait = members.filter((m) => m.status === 'volunteered').length;
+  if (wait) return { say: `${countAr(wait, 'متطوع واحد', 'متطوعان', 'متطوعين', 'متطوعًا')} بانتظار قبولك`, sub: seats || 'لا محكّمين مقبولين بعد' };
+  if (!accepted) return { say: 'لا محكّمين في اللجنة بعد', sub: 'أعلن الدعوة لفريق الدفعة، أو رشّح خبيرًا منه.' };
+  if (!initiatives) return { say: 'لا مبادرات للتحكيم بعد', sub: seats };
+  return { say: judged >= initiatives ? 'حُكّمت المبادرات كلها' : judged ? `حُكّم ${judged} من ${initiativesGenAr(initiatives)}` : `${initiativesAr(initiatives)} بانتظار التحكيم`, sub: seats };
+}
+/** حصص المبادرات بحالها، وآخرها ما لم يُسند. الأعداد من الخادم وحده @param {any} d @param {Record<string, string>} names */
+export function panelLanes({ states = {}, items = 0, initiatives = 0 }, names) {
+  const tone = { closed: 't0', overridden: 't0', provisional: 't1', open: 't2', late: 'bad', routed: 'none' };
+  const out = ['closed', 'overridden', 'provisional', 'open', 'late', 'routed'].filter((k) => states[k] > 0).map((k) => ({ key: k, n: states[k], tone: tone[k], name: names[k] }));
+  if (initiatives > items) out.push({ key: 'rest', n: initiatives - items, tone: 'none', name: 'لم تُسند بعد' });
+  return out;
+}
+/** ما سلّمه المحكّم وما عليه */
+export function judgeLoadAr(m) {
+  if (!m.assigned) return 'لم يُسند إليه شيء بعد';
+  return [`سلّم ${m.submitted || 0} من ${m.assigned}`, m.late > 0 && `تأخر في ${m.late}`, m.unopened > 0 && `لم يفتح ${m.unopened}`].filter(Boolean).join('، ');
+}
+export const seatsLeftAr = (left, seats) => (left > 0 ? `بقي ${countAr(left, 'مقعد واحد', 'مقعدان', 'مقاعد', 'مقعدًا')} من ${seats}` : `شُغلت المقاعد كلها، وهي ${seats}`);
+
 // ترتيب البحث في «أضف إلى الفريق»: من يحمل الدور المطلوب، ثم من لم يبلغ سعته، ثم الأقل حملًا
 export function rankForAdd(experts, { q = '', role = '' } = {}) {
   const s = q.trim().toLowerCase();
@@ -159,6 +266,16 @@ export function policyStatusAr(ap) {
   if (!ap.policy) return `موروث من البرنامج${ap.program_method ? `: ${PROGRAM_METHOD_AR[ap.program_method] || ap.program_method}` : ''}.`;
   const o = POLICY_OPTIONS.find(([k]) => k === ap.policy.signers);
   return `مُعدَّل لهذه الدفعة: ${o ? o[1] : ap.policy.signers}.`;
+}
+
+/** السياسة السارية قيمةً ومصدرًا، لمن يقرأ قبل أن يغيّر */
+export function policyNow(ap) {
+  if (!ap?.ready) return null;
+  if (ap.pending) return { value: 'لم تُحدَّد بعد', from: 'لا يُرفع تقييم ختامي في هذه الدفعة قبل اختيارها.', late: true };
+  const o = POLICY_OPTIONS.find(([k]) => k === policyChoice(ap));
+  if (!ap.policy) return { value: PROGRAM_METHOD_AR[ap.program_method] || o[1], from: PROGRAM_METHOD_AR[ap.program_method] ? 'كإعداد البرنامج' : 'كما في التقييم الختامي للبرنامج' };
+  const x = policyExtras(ap);
+  return { value: o ? o[1] : ap.policy.signers, from: ['خاص بهذه الدفعة', x.separation === 'block' && 'ومن قيّم لا يعتمد وحده', x.min_evaluations > 0 && `والحد الأدنى للتقييمات ${x.min_evaluations}`].filter(Boolean).join('، ') };
 }
 
 // ── استثناء المبادرة (المرحلة 2هـ): سياسة خاصة بمبادرة واحدة تغلب الدفعة، بسبب مكتوب، وتُثبَّت بعد أول توقيع ──

@@ -3,6 +3,7 @@
 // ترتيب الرئيسية (القرارات أولًا) في admin-today.spec.js. الخلفية مُحاكاة.
 import { goSection } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
+import { openTimeline } from './support/journey.js';
 
 const BASE = 'http://localhost:4303/';
 const lv = (m, i, l) => [['milestone', m], ['impact', i], ['leadership', l]].map(([dimension, level]) => ({ dimension, level, approved_at: '2026-10-01' }));
@@ -120,8 +121,8 @@ test('جدول المشاركين: أسهم الفرز وخانات التحدي
 
 test('الرحلة والمتطلبات: لمحة الرحلة بمراحل بلا مدد لا تطبع «undefined» ولا «NaN»، والمدة «—»', async ({ page }) => {
   await open(page, '#/leaders/journey');
-  // المرحلة 21: تفصيل الأنشطة الزمني مطوي تحت الشريط القصير
-  await page.locator('details.j-tl-detail > summary').click();
+  // تفصيل الأنشطة الزمني خلف رابط الرأس «الأنشطة على الزمن»
+  await openTimeline(page);
   const card = page.locator('.jt').first();
   await expect(card).toBeVisible();
   await expect(page.locator('#screen-dashboard')).not.toContainText('undefined');
@@ -144,8 +145,8 @@ test('جدول الدفعات: فعل أساسي واحد ظاهر لكل صف،
   const more = row.getByRole('button', { name: 'إجراءات أخرى للدفعة «سفراء 2026»' });
   await more.click();
   const menu = page.getByRole('menu', { name: 'إجراءات أخرى للدفعة «سفراء 2026»' });
-  // «هويتها في الوثيقة»: هوية الدفعة في الوثيقة المطبوعة (CohortIdentity.jsx، ترحيل 20261129100000)
-  await expect(menu.getByRole('menuitem')).toHaveText(['تحرير', 'الرحلة والمدد', 'الفريق والمجموعات', 'الرؤية', 'هويتها في الوثيقة', 'صدّر مبادراتها']);
+  // «هويتها في وثيقة المبادرة»: هوية الدفعة في الوثيقة المطبوعة (CohortIdentity.jsx، ترحيل 20261129100000)
+  await expect(menu.getByRole('menuitem')).toHaveText(['تحرير', 'الرحلة والمدد', 'الفريق والمجموعات', 'ما يراه المستشار والخبير', 'هويتها في وثيقة المبادرة', 'صدّر مبادراتها']);
   await menu.getByRole('menuitem', { name: 'الرحلة والمدد' }).click();
   await expect(page).toHaveURL(/#\/leaders\/programs\/c1\?view=journey$/);
 });

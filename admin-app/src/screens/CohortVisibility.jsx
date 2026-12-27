@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { L } from '../leaders.js';
 import { ROLE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { Spinner, useEscape, useUI } from '../ui.jsx';
+import { VIS_AR } from '../cohort-hub.js';
 
 const stateAr = (on) => (on ? 'مرئي' : 'محجوب');
 
@@ -31,7 +32,7 @@ export default function CohortVisibility({ cohort, canWrite, onClose }) {
     const r = await L('admin.cohort-visibility-save', { cohort_id: cohort.id, visibility: v });
     setBusy(false);
     if (!r.success) return toast(r.message, 'error');
-    toast(r.widened?.length ? `حُفظت. وُسّعت الرؤية في: ${r.widened.join('، ')}` : 'حُفظت استثناءات الرؤية');
+    toast(r.widened?.length ? `حُفظت. ويرون الآن أيضًا: ${r.widened.join('، ')}` : `حُفظ ${VIS_AR}`);
     onClose(true);
   };
   const groups = d?.success ? [...new Set(d.keys.map((k) => k.audience))] : [];
@@ -40,11 +41,11 @@ export default function CohortVisibility({ cohort, canWrite, onClose }) {
   const off = !canWrite || !d?.ready || busy;
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="la-form mi-form cv-form sd-dialog" role="dialog" aria-modal="true" aria-label={`رؤية دفعة ${cohort.name}`}>
+      <div className="la-form mi-form cv-form sd-dialog" role="dialog" aria-modal="true" aria-label={`${VIS_AR}: ${cohort.name}`}>
         <header className="sd-head">
           <div className="sd-title">
-            <small className="sd-eyebrow">رؤية الدفعة</small>
-            <h3>رؤية «{cohort.name}»</h3>
+            <small className="sd-eyebrow">{cohort.name}</small>
+            <h3>{VIS_AR}</h3>
           </div>
           {dirty && <span className="la-chip warn sd-dirty" role="status">تعديلات غير محفوظة</span>}
         </header>

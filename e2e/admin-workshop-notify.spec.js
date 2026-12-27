@@ -7,6 +7,7 @@
 // SHOTS_DIR: مجلد لقطات نوافذ التأكيد (1440 و390).
 import { goSection } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
+import { dayAct, daysOf } from './support/journey.js';
 
 const ADMIN = 'http://localhost:4303/';
 const SHOTS = process.env.SHOTS_DIR || '';
@@ -160,10 +161,10 @@ for (const width of [1440, 390]) {
   test(`سحب الموعد بلا إبلاغ من بطاقة المرحلة، وإلغاء جلسة غُيّر موعدها بصمت يقول أي موعد يعرفه المدعوون (${width})`, async ({ page }) => {
     const state = fresh();
     const calls = await admin(page, width, state);
-    const days = page.locator('#cj-days-training');
+    const days = daysOf(page);
     // اليوم 3: موعده المخزَّن 7 ديسمبر، والمدعوون يعرفون 30 نوفمبر
-    const d3 = days.locator('.cj-day', { hasText: 'اليوم 3' });
-    await d3.getByRole('button', { name: 'ألغِ اليوم: اليوم 3' }).click();
+    const d3 = days.locator('[data-day]', { hasText: 'اليوم 3' });
+    await (await dayAct(d3, 'ألغِ اليوم: اليوم 3')).click();
     const box = page.getByRole('alertdialog');
     const lines = box.getByTestId('confirm-lines').locator('li');
     await expect(lines).toHaveCount(2);
@@ -181,7 +182,7 @@ for (const width of [1440, 390]) {
     await expect(page.locator('.toast')).toHaveText(`أُلغي اليوم، وأُرسل بريد الإلغاء إلى ${MEMBERS} مشاركًا`);
 
     // اليوم 2 من نموذجه في البطاقة: سحب الموعد مع إزالة العلامة، فلا يُبلَّغ أحد
-    await days.locator('.cj-day', { hasText: 'اليوم 2' }).getByRole('button', { name: /^حرّر/ }).click();
+    await (await dayAct(days.locator('[data-day]', { hasText: 'اليوم 2' }), /^حرّر/)).click();
     const form = page.getByRole('dialog');
     await form.getByLabel('تبدأ').fill('');
     await form.getByLabel('تنتهي').fill('');

@@ -101,22 +101,21 @@ const openJourney = async (page) => {
   return page.getByRole('tabpanel', { name: 'الرحلة' });
 };
 
-// العداد بالأيام: مدة التدريب (14 يومًا) تُعرض بالأسابيع افتراضيًا، فتُختار الأيام ليُقارن الرقم باليوم
-const inDays = async (panel, title = 'التدريب') => panel.getByRole('article', { name: title }).getByRole('combobox', { name: `وحدة مدة ${title}` }).selectOption('days');
+// سطر المرحلة على المحور، وخياراتها (الإزاحة وما تسير معه) تحتها حين تُفتح
+const rowOf = (panel, name) => panel.getByRole('list', { name: 'مراحل الرحلة' }).getByRole('listitem', { name });
+const openRow = async (panel, name) => { const b = rowOf(panel, name).locator('h3 > button'); if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click(); };
 const startEdit = async (page) => {
   const panel = await openJourney(page);
   await panel.getByRole('button', { name: 'عدّل المدد' }).click();
-  await inDays(panel);
-  // الخط في وسط الشاشة، فالمؤشر يقع على ما يسحبه
-  await panel.locator('.jt-track').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await openRow(panel, 'القراءة الموجهة');
   return panel;
 };
-const days = (panel, title) => panel.getByRole('article', { name: title }).getByRole('textbox', { name: `مدة ${title} بالأيام` });
-const offset = (panel, title) => panel.getByRole('article', { name: title }).getByRole('textbox', { name: new RegExp(`^إزاحة ${title}`) });
+const saveBar = (panel) => panel.getByRole('region', { name: 'حفظ الخطة' });
+const days = (panel, title) => rowOf(panel, title).getByRole('textbox', { name: `مدة ${title} بالأيام` });
+const offset = (panel, title) => rowOf(panel, title).getByRole('textbox', { name: new RegExp(`^إزاحة ${title}`) });
 // يسحب من وسط عنصر بمقدار dx بكسل (سالب: إلى اليسار، أي لاحقًا في RTL) ويبقي الزر مضغوطًا إن طُلب
 async function dragBy(page, el, dx, { dy = 0, hold = false, steps = 8 } = {}) {
-  // المسار قد يكون أعرض من إطاره (حد العمود المقروء) فيتمرر داخله: ما يُسحب يُحضر إلى وسط الإطار أولًا
-  await el.evaluate((x) => { x.closest('.jt-track').scrollIntoView({ block: 'center' }); x.scrollIntoView({ block: 'nearest', inline: 'center' }); });
+  await el.evaluate((x) => x.scrollIntoView({ block: 'center' }));
   const b = await el.boundingBox();
   const x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.mouse.move(x, y);
@@ -129,15 +128,16 @@ async function dragBy(page, el, dx, { dy = 0, hold = false, steps = 8 } = {}) {
 test('طرف الشريط: المدة في المسودة كما يكتبها العداد، والشبح بالتواريخ أثناء السحب، ثم نافذة الأثر', async ({ page }) => {
   const calls = await setup(page, 1440);
   const panel = await startEdit(page);
-  const tl = panel.getByRole('region', { name: 'الخط الزمني للدفعة' });
+  const tl = panel.getByTestId('cj-axis');
   await expect(days(panel, 'التدريب')).toHaveValue('14');
   const edge = tl.locator('[data-edge="training"]');
   await expect(edge).toBeVisible();
   await dragBy(page, edge, -70, { hold: true });
   const ghost = tl.getByTestId('jt-ghost');
   await expect(ghost).toBeVisible();
-  await expect(ghost).toContainText('«التدريب»');
-  await expect(ghost).toContainText('إلى');
+  // الشبح على سطر المرحلة المسحوبة نفسها، وتواريخه بجانبه
+  await expect(rowOf(panel, 'التدريب').getByTestId('jt-ghost')).toHaveCount(1);
+  await expect(rowOf(panel, 'التدريب').locator('.jx-ghost-t')).toContainText('إلى');
   // لا شيء يتغير قبل الإفلات
   await expect(days(panel, 'التدريب')).toHaveValue('14');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/admin-cohort-drag-ghost-1440.png` });
@@ -145,21 +145,19 @@ test('طرف الشريط: المدة في المسودة كما يكتبها ا
   await expect(ghost).toBeHidden();
   const after = Number(await days(panel, 'التدريب').inputValue());
   expect(after).toBeGreaterThan(14);
-  const card = panel.getByRole('article', { name: 'الدعم والتمكين' });
-  const supportAfterDrag = await card.locator('.cj-window').textContent();
-  const barAfterDrag = await panel.locator('.cj-savebar').textContent();
-  await expect(panel.locator('.cj-savebar')).toContainText('تعديل واحد غير محفوظ');
+  const card = rowOf(panel, 'الدعم والتمكين');
+  const supportAfterDrag = await card.locator('h3 small').first().textContent();
+  const barAfterDrag = await saveBar(panel).textContent();
+  await expect(saveBar(panel)).toContainText('تعديل واحد غير محفوظ');
   // العداد يكتب المسودة نفسها: نلغي ونكتب الرقم نفسه بالعداد، فتتطابق التواريخ وسطر الحفظ
-  await panel.getByRole('button', { name: 'ألغِ' }).click();
+  await panel.getByRole('button', { name: 'ألغِ التعديل' }).click();
   await panel.getByRole('button', { name: 'عدّل المدد' }).click();
-  await inDays(panel);
   await days(panel, 'التدريب').fill(String(after));
-  await expect(card.locator('.cj-window')).toHaveText(supportAfterDrag);
-  await expect(panel.locator('.cj-savebar')).toHaveText(barAfterDrag);
+  await expect(card.locator('h3 small').first()).toHaveText(supportAfterDrag);
+  await expect(saveBar(panel)).toHaveText(barAfterDrag);
   // ثم بالسحب مرة أخرى فوق المسودة نفسها، والحفظ بنافذة الأثر من الخادم
-  await panel.getByRole('button', { name: 'ألغِ' }).click();
+  await panel.getByRole('button', { name: 'ألغِ التعديل' }).click();
   await panel.getByRole('button', { name: 'عدّل المدد' }).click();
-  await inDays(panel);
   await dragBy(page, edge, -70);
   await expect(days(panel, 'التدريب')).toHaveValue(String(after));
   await panel.getByRole('button', { name: 'راجع واحفظ' }).click();
@@ -177,71 +175,68 @@ test('طرف الشريط: المدة في المسودة كما يكتبها ا
 test('Esc يلغي السحب ولا يتغير شيء، وبداية الممر تكتب الإزاحة', async ({ page }) => {
   await setup(page, 1440);
   const panel = await startEdit(page);
-  const tl = panel.getByRole('region', { name: 'الخط الزمني للدفعة' });
+  const tl = panel.getByTestId('cj-axis');
   await dragBy(page, tl.locator('[data-edge="training"]'), -60, { hold: true });
   await expect(tl.getByTestId('jt-ghost')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(tl.getByTestId('jt-ghost')).toBeHidden();
   await page.mouse.up();
   await expect(days(panel, 'التدريب')).toHaveValue('14');
-  await expect(panel.locator('.cj-savebar')).toContainText('لا تعديل بعد');
+  await expect(saveBar(panel)).toContainText('لا تعديل بعد');
   // ما زال في وضع التحرير (Esc لم يصل إلى غيره)
   await expect(panel.getByRole('button', { name: 'راجع واحفظ' })).toBeVisible();
-  // بداية «القراءة الموجهة» (تسير مع التدريب): الإزاحة من 0 إلى مدة مرجعها
+  // جسم شريط «القراءة الموجهة» (تسير مع التدريب) ينقل بدايتها: الإزاحة من 0 إلى مدة مرجعها
   await expect(offset(panel, 'القراءة الموجهة')).toHaveValue('0');
-  await dragBy(page, tl.locator('[data-grip="reading"]'), -40);
+  await dragBy(page, tl.locator('[data-stage="reading"]'), -40);
   const v = Number(await offset(panel, 'القراءة الموجهة').inputValue());
   expect(v).toBeGreaterThan(0);
   expect(v).toBeLessThanOrEqual(14);
-  await expect(panel.locator('.cj-savebar')).toContainText('تعديل واحد غير محفوظ');
+  await expect(saveBar(panel)).toContainText('تعديل واحد غير محفوظ');
   // المرحلة المتتابعة لا تُسحب بدايتها: سببها، ولا تتغير المسودة
-  await dragBy(page, tl.locator('[data-stage="support"] .jt-acts'), -40);
+  await dragBy(page, tl.locator('[data-stage="support"]'), -40);
   await expect(panel.getByTestId('cj-drag-note')).toContainText('غيّر مدة ما قبلها');
-  await expect(panel.locator('.cj-savebar')).toContainText('تعديل واحد غير محفوظ');
+  await expect(saveBar(panel)).toContainText('تعديل واحد غير محفوظ');
 });
 
 test('الإفلات في «مسارات مستمرة» يُرفض برابط «غيّرها في البرنامج»', async ({ page }) => {
   await setup(page, 1440);
   const panel = await startEdit(page);
-  const tl = panel.getByRole('region', { name: 'الخط الزمني للدفعة' });
-  const from = tl.locator('[data-stage="support"] .jt-stage-head small');
-  const row = tl.getByRole('group', { name: 'مسارات مستمرة' });
-  await row.scrollIntoViewIfNeeded();
-  // المسار يتمرر داخل إطاره: المرحلة المسحوبة إلى وسطه، والإفلات في الجزء الظاهر من صف المسارات
-  await from.evaluate((x) => x.scrollIntoView({ block: 'nearest', inline: 'center' }));
+  const tl = panel.getByTestId('cj-axis');
+  const from = tl.locator('[data-stage="support"]');
+  const row = tl.getByRole('region', { name: 'مسارات مستمرة' });
+  await from.evaluate((x) => x.scrollIntoView({ block: 'center' }));
   const a = await from.boundingBox();
   const r = await row.boundingBox();
-  const view = await tl.locator('.jt-scroll').boundingBox();
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
   await page.mouse.down();
-  await page.mouse.move(Math.max(r.x, view.x) + 30, r.y + r.height - 6, { steps: 10 });
+  await page.mouse.move(a.x + a.width / 2 - 30, r.y + r.height - 6, { steps: 10 });
   await expect(tl.getByTestId('jt-ghost')).toHaveClass(/bad/);
   await page.mouse.up();
   const note = panel.getByTestId('cj-drag-note');
   await expect(note).toContainText('يقررها البرنامج لكل دفعاته');
   await expect(note.getByRole('button', { name: 'غيّرها في البرنامج' })).toBeVisible();
-  await expect(panel.locator('.cj-savebar')).toContainText('لا تعديل بعد');
+  await expect(saveBar(panel)).toContainText('لا تعديل بعد');
 });
 
 test('لوحة المفاتيح بديل كامل: Enter يلتقط، وAlt مع السهم للمدة، وShift أسبوع، وEnter يُفلت، وEsc يلغي', async ({ page }) => {
   await setup(page, 1440);
   const panel = await startEdit(page);
-  const tl = panel.getByRole('region', { name: 'الخط الزمني للدفعة' });
+  const tl = panel.getByTestId('cj-axis');
   const grip = tl.locator('[data-grip="training"]');
   await grip.focus();
   await page.keyboard.press('Enter');
-  await expect(tl.locator('.jt-drag-live')).toContainText('التقطت «التدريب»');
+  await expect(tl.locator('.jx-hint')).toContainText('التقطت «التدريب»');
   // RTL: السهم الأيسر لاحق
   await page.keyboard.press('Alt+ArrowLeft');
   await page.keyboard.press('Alt+ArrowLeft');
-  await expect(tl.getByTestId('jt-ghost')).toContainText('16 يومًا');
+  await expect(tl.locator('.jx-ghost-t')).toContainText('16 يومًا');
   await page.keyboard.press('Enter');
   await expect(days(panel, 'التدريب')).toHaveValue('16');
   // أسبوع للإزاحة ثم إلغاء
   await tl.locator('[data-grip="reading"]').focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Shift+ArrowLeft');
-  await expect(tl.getByTestId('jt-ghost')).toContainText('تبدأ بعد سبعة أيام');
+  await expect(tl.locator('.jx-ghost-t')).toContainText('تبدأ بعد سبعة أيام');
   await page.keyboard.press('Escape');
   await expect(tl.getByTestId('jt-ghost')).toBeHidden();
   await expect(offset(panel, 'القراءة الموجهة')).toHaveValue('0');
@@ -250,42 +245,45 @@ test('لوحة المفاتيح بديل كامل: Enter يلتقط، وAlt مع
   await page.keyboard.press('Shift+ArrowLeft');
   await page.keyboard.press('Enter');
   await expect(offset(panel, 'القراءة الموجهة')).toHaveValue('7');
-  await expect(panel.locator('.cj-savebar')).toContainText('تعديلان غير محفوظين');
+  await expect(saveBar(panel)).toContainText('تعديلان غير محفوظين');
 });
 
 test('لوحة المفاتيح: الإزاحة والمدة تجتمعان في التقاط واحد، وترك المقبض يلغي، و«حسنًا» يعيد التركيز إلى الشريط', async ({ page }) => {
   await setup(page, 1440);
   const panel = await startEdit(page);
-  const tl = panel.getByRole('region', { name: 'الخط الزمني للدفعة' });
+  const tl = panel.getByTestId('cj-axis');
   const grip = tl.locator('[data-grip="reading"]');
   await grip.focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Shift+ArrowLeft');
   await page.keyboard.press('Alt+ArrowLeft');
-  await expect(tl.locator('.jt-drag-live')).toContainText('الحركة السابقة في المسودة');
+  await expect(tl.locator('.jx-hint')).toContainText('الحركة السابقة في المسودة');
   await page.keyboard.press('Enter');
-  // مدة الأسبوع تُعرض بالأسابيع في العداد: ثمانية أيام 1.1
-  const rdays = panel.getByRole('article', { name: 'القراءة الموجهة' }).getByRole('textbox', { name: /^مدة القراءة الموجهة/ });
+  // الوحدة للصفحة كلها: بالأسابيع تُعرض الأيام الثمانية 1.1
+  const rdays = days(panel, 'القراءة الموجهة');
   await expect(offset(panel, 'القراءة الموجهة')).toHaveValue('7');
-  await expect(rdays).toHaveValue('1.1');
-  await expect(tl.locator('.jt-drag-live')).toContainText('8 أيام، تبدأ بعد سبعة أيام');
+  await expect(rdays).toHaveValue('8');
+  await panel.getByRole('button', { name: 'اعرضها بالأسابيع' }).click();
+  await expect(rowOf(panel, 'القراءة الموجهة').getByRole('textbox', { name: 'مدة القراءة الموجهة بالأسابيع' })).toHaveValue('1.1');
+  await panel.getByRole('button', { name: 'اعرضها بالأيام' }).click();
+  await expect(tl.locator('.jx-hint')).toContainText('8 أيام، تبدأ بعد سبعة أيام');
   // Esc بعد الجمع يعيد المسودة كما كانت عند الالتقاط
   await grip.focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Alt+ArrowLeft');
-  await expect(tl.locator('.jt-drag-live')).toContainText('الحركة السابقة في المسودة');
+  await expect(tl.locator('.jx-hint')).toContainText('الحركة السابقة في المسودة');
   await page.keyboard.press('Escape');
-  await expect(tl.locator('.jt-drag-live')).toContainText('عادت المسودة كما كانت');
+  await expect(tl.locator('.jx-hint')).toContainText('عادت المسودة كما كانت');
   await expect(offset(panel, 'القراءة الموجهة')).toHaveValue('7');
-  await expect(rdays).toHaveValue('1.1');
+  await expect(rdays).toHaveValue('8');
   // الضغط وراء الحد لا يتراكم: السهم المعاكس يعيد من أول ضغطة
   await grip.focus();
   await page.keyboard.press('Enter');
   for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowLeft');
-  await expect(tl.getByTestId('jt-ghost')).toContainText('بعد 14 يومًا');
+  await expect(tl.locator('.jx-ghost-t')).toContainText('بعد 14 يومًا');
   await page.keyboard.press('ArrowRight');
-  await expect(tl.getByTestId('jt-ghost')).toContainText('بعد 13 يومًا');
+  await expect(tl.locator('.jx-ghost-t')).toContainText('بعد 13 يومًا');
   // ترك المقبض يلغي الالتقاط: لا شبح ولا زر مضغوط
   await page.keyboard.press('Tab');
   await expect(tl.getByTestId('jt-ghost')).toBeHidden();
@@ -299,7 +297,7 @@ test('لوحة المفاتيح: الإزاحة والمدة تجتمعان في
   await page.keyboard.press('Enter');
   const note = panel.getByTestId('cj-drag-note');
   await expect(note).toContainText('غيّر مدة ما قبلها');
-  await expect(tl.locator('.jt-drag-live')).toHaveText('لم يتغير شيء.');
+  await expect(tl.locator('.jx-hint')).toHaveText('لم يتغير شيء.');
   if (SHOTS) { await note.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}/admin-cohort-drag-kbd-reject-1440.png` }); }
   await note.getByRole('button', { name: 'حسنًا' }).click();
   await expect(note).toBeHidden();
@@ -310,8 +308,9 @@ test('390: لا مقابض سحب، والعدادات وحدها', async ({ pag
   await setup(page, 390);
   const panel = await startEdit(page);
   await expect(days(panel, 'التدريب')).toBeVisible();
-  for (const sel of ['.jt-grip', '.jt-edge']) {
-    const n = await panel.locator(sel).evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden').length);
+  for (const sel of ['.jx-grip', '.jx-bar.is-drag']) {
+    // جسم الشريط ظاهر على الهاتف قياسًا لا مقبضًا، فيُفحص أنه لا يستقبل المؤشر
+    const n = await panel.locator(sel).evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).pointerEvents !== 'none').length);
     expect(n).toBe(0);
   }
   await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
@@ -323,6 +322,7 @@ test('القراءة فقط: لا سحب ولو فُتح وضع التحرير',
   const btn = panel.getByRole('button', { name: 'عدّل المدد' });
   await expect(btn).toBeVisible();
   await btn.click();
-  await expect(panel.locator('.jt-grip')).toHaveCount(0);
-  await expect(panel.locator('.jt-edge')).toHaveCount(0);
+  await expect(saveBar(panel)).toBeVisible();
+  await expect(panel.locator('[data-grip]')).toHaveCount(0);
+  await expect(panel.locator('[data-stage]')).toHaveCount(0);
 });

@@ -42,27 +42,27 @@ async function setup(page, { width = 1280, role = 'admin', replies = {} } = {}) 
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await goSection(page, 'الرحلة والمتطلبات');
-  await expect(page.locator('.j-board')).toBeVisible();
+  await expect(page.locator('.jp-cols')).toBeVisible();
   return calls;
 }
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/j22-${name}.png`, fullPage: false }); };
 
-test('القارئ: لا مفتاح بناء ولا «⋯»، والرابط ‎?mode=build‎ يبقى عرضًا', async ({ page }) => {
+test('القارئ: لا «حرّر الرحلة» ولا «⋯»، والرابط ‎?mode=build‎ يبقى عرضًا', async ({ page }) => {
   await setup(page, { role: 'viewer' });
-  await expect(page.getByRole('radiogroup', { name: 'وضع الصفحة' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'حرّر الرحلة' })).toHaveCount(0);
   await page.evaluate(() => { location.hash = `${location.hash.split('?')[0]}?mode=build`; });
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click().catch(() => {});
-  await expect(page.locator('.j-build')).toHaveCount(0);
+  await expect(page.locator('.is-build')).toHaveCount(0);
   await expect(page.locator('.pf-more-btn')).toHaveCount(0);
 });
 
 for (const width of [1280, 375]) {
-  test(`${width}: البناء يثبت في الرابط، و«⋯» بهدف 44px، واللوحة الجانبية أو الدرج، بلا تمرير أفقي`, async ({ page }) => {
+  test(`${width}: التحرير يثبت في الرابط، و«⋯» بهدف 44px، واللوحة الجانبية أو الدرج، بلا تمرير أفقي`, async ({ page }) => {
     await setup(page, { width });
     await shot(page, `view-${width}`);
-    await page.getByRole('radio', { name: 'بناء' }).click();
+    await page.getByRole('button', { name: 'حرّر الرحلة' }).click();
     await expect(page).toHaveURL(/\?mode=build$/);
     const more = page.getByRole('button', { name: 'إجراءات نشاط «قراءة الباب الأول»' });
     if (width < 1024) await expect(more).toBeVisible();
@@ -97,9 +97,9 @@ test('لوحة المفاتيح: «⋯» يفتح بالإدخال، والأس�
     'admin.requirement-move': (b) => ({ success: true, from: 'training', to: b.stage_key, position: 1, stage_title: 'التطبيق',
       rows: [{ ...reqs[1] }, { ...reqs[2], stage_key: 'ojt', sort: 1 }, { ...reqs[3], sort: 2 }] }),
   } });
-  await page.getByRole('radio', { name: 'عرض' }).focus();
-  await page.keyboard.press('ArrowLeft');
-  await expect(page.getByRole('radio', { name: 'بناء' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'حرّر الرحلة' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'أنهِ التحرير' })).toBeFocused();
   const more = page.getByRole('button', { name: 'إجراءات نشاط «ارفع خطتك»' });
   await more.focus();
   await page.keyboard.press('Enter');
@@ -120,12 +120,12 @@ test('لوحة المفاتيح: «⋯» يفتح بالإدخال، والأس�
   // المرحلتان وحدهما تُحدَّثان، بلا إعادة تحميل الكتالوج
   await expect.poll(() => calls.filter((c) => c.action === 'admin.catalog').length).toBe(1);
   await expect(page.getByTestId('j-said')).toHaveText('نُقل إلى الموضع 1 في مرحلة التطبيق');
-  await expect(page.locator('.la-stage-ed', { hasText: 'التطبيق' }).locator('#jreq-r3')).toBeVisible();
+  await expect(page.locator('.jp-item', { hasText: 'التطبيق' }).locator('#jreq-r3')).toBeVisible();
 });
 
-test('الإخفاء بدل الحذف، و«+ مرحلة» بأربعة حقول تُدرج آخر محورها', async ({ page }) => {
+test('الإخفاء بدل الحذف، و«أضف مرحلة» بأربعة حقول تُدرج آخر محورها', async ({ page }) => {
   const calls = await setup(page, { replies: { 'admin.stage-create': { success: true, row: { key: 's-new' }, next: 'report' } } });
-  await page.getByRole('radio', { name: 'بناء' }).click();
+  await page.getByRole('button', { name: 'حرّر الرحلة' }).click();
   await page.getByRole('button', { name: 'إجراءات نشاط «سجل التطبيق»' }).click();
   await page.getByRole('menuitem', { name: 'إخفاء' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.save')).toMatchObject({ entity: 'stage_requirements', row: { id: 'r4', active: false } });
