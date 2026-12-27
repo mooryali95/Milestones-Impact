@@ -26,7 +26,14 @@ const stop = (key, name, o, metrics) => {
 const STOPS = { profile: 4, assessment_todo: 2, assessment_doing: 1, approval: 6, placed: 2, enrolled: 36, completed: 1, out: 1 };
 // رسالة بأنماطها المضمّنة كما في قوالب البريد، بلا خط خارجي
 const letter = (key, family, label, subject) => ({ key, family, label, subject, html: `<!doctype html><html dir="rtl" lang="ar"><body style="margin:0;background:#F1EEE7;color:#0B272F;font-family:Arial,sans-serif"><table role="presentation" width="100%"><tr><td align="center" style="padding:40px 12px"><table role="presentation" width="100%" style="max-width:580px;background:#FBF8EF"><tr><td style="padding:36px 40px"><h1 style="font-size:23px;line-height:1.6;margin:0 0 18px">${subject}</h1><p style="font-size:15px;line-height:1.9;margin:0 0 18px">أهلًا سارة، هذه رسالة للتجربة.</p></td></tr></table></td></tr></table></body></html>` });
+// أسئلة القياس لا تُعرض برد بلا أدوات: أداة بسؤالين لكل إطار
+const bankQ = (id, dimension, tier, competency_ar, text_ar) => ({ id, instrument_id: 'i1', dimension, tier, competency_ar, text_ar, code: id, form: null, sort: 1, active: true, help_ar: null, options: [{ label: 'الموافقة على التصميم قبل صرف الميزانية', score: 4 }, { label: 'الموافقة على تقرير الإنجاز قبل نشره', score: 0 }] });
+const CATALOG = {
+  ...EMPTY, locked_instruments: [], instruments: [{ id: 'i1', key: 'baseline-v6', kind: 'baseline', version: 6, title_ar: 'القياس المبدئي', active: true }],
+  questions: ['milestone', 'impact', 'leadership'].flatMap((d) => [bankQ(`${d}-k`, d, 'knowledge', 'البوابة والمعلم', 'أي النقاط التالية تمثل بوابة مرحلة؟'), bankQ(`${d}-s`, d, 'skill', 'ضبط التغيير', 'أي التعديلات يمر بإجراء ضبط التغيير؟')]),
+};
 const FIXED = {
+  'admin.catalog': CATALOG,
   'admin.insight': {
     success: true, experts: [],
     by_org: { groups: [stop('o1', 'هيئة المثال', { ...STOPS, enrolled: 20 }), stop('o2', 'وزارة المثال', { enrolled: 16 })], total: stop('all', 'الإجمالي', STOPS) },

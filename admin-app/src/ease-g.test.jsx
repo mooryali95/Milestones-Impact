@@ -10,7 +10,7 @@ const reply = (map, action, body) => { srv.sent.push([action, body]); const r = 
 vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: (a, b) => reply(srv.L, a, b) }));
 vi.mock('./api.js', async (orig) => ({ ...(await orig()), call: (a, b) => reply(srv.call, a, b) }));
 vi.mock('../../src/lib/api.js', async (orig) => ({ ...(await orig()), publicRead: (q) => Promise.resolve(q.startsWith('app_content') ? srv.texts : []) }));
-vi.mock('./screens/ItemQuality.jsx', () => ({ default: () => <p>جودة</p> }));
+vi.mock('./screens/ItemQuality.jsx', () => ({ default: ({ tool, onBack }) => <div><h2>جودة</h2>{tool}<button onClick={onBack}>أسئلة القياس</button></div> }));
 const { UIProvider } = await import('./ui.jsx');
 const { Assessment, Levels } = await import('./screens/Methodology.jsx');
 const { default: Matrix } = await import('./screens/Matrix.jsx');
@@ -98,16 +98,22 @@ describe('أسئلة القياس', () => {
     window.history.replaceState(null, '', '#/leaders/assessment');
     await page();
     type(host.querySelector('select'), 'i2');
-    await click(all('.la-subtabs button')[1]);
-    await click('جودة الأسئلة');
+    await click(all('.stg-tabs button')[1]);
+    await click('راجع جودة الأسئلة');
     expect(window.location.hash).toBe('#/leaders/assessment?tool=post-v2&dim=impact&view=quality');
     act(() => root.render(null));
     await page();
     expect(host.querySelector('select').value).toBe('i2');
+    expect(host.querySelector('h2').textContent).toBe('جودة');
+    await click('أسئلة القياس');
+    expect(window.location.hash).toBe('#/leaders/assessment?tool=post-v2&dim=impact');
+    expect(host.querySelector('select').value).toBe('i2');
+    expect(host.querySelector('.stg-tabs [aria-pressed="true"]').textContent).toContain('تحويل المشروع إلى أثر');
     expect(host.textContent).toContain('سؤال الأثر');
-    expect(btn('جودة الأسئلة').getAttribute('aria-pressed')).toBe('true');
-    expect(btn('التلميح')).toBeTruthy();
-    expect(host.querySelector('.la-note').textContent).not.toMatch(/supabase|ترحيل|المستودع/);
+    await click('سؤال الأثر');
+    expect(btn('اكتب تلميحًا')).toBeTruthy();
+    expect(host.querySelector('[role="note"]').textContent).toContain('لجنة القياس');
+    expect(host.querySelector('[role="note"]').textContent).not.toMatch(/supabase|ترحيل|المستودع/);
   });
 });
 

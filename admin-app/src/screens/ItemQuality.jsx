@@ -1,104 +1,174 @@
 // ════════════════════════════════════════════════════════════════
 // جودة أسئلة القياس: من الإجابات الحقيقية (admin.item-analysis)
 // ════════════════════════════════════════════════════════════════
-// الصعوبة والتمييز لكل سؤال، والثبات لكل إطار، وأعلام لما يحتاج مراجعة.
-import React, { useEffect, useState } from 'react';
+// الصعوبة والتمييز لكل سؤال، والثبات لكل إطار، وأعلام لما يحتاج مراجعة. الحساب كله في الخادم، وقواعد العرض في measure-view.js.
+// كله استشاري: ما دون عتبته يُقال «أولي» أو يُقال ما ينقصه، ولا يدخل أي درجة
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { DIM, L } from '../leaders.js';
-import { LoadError, Spinner } from '../ui.jsx';
-import TableWrap from '../TableWrap.jsx';
+import { LoadError } from '../ui.jsx';
+import { Icon } from '../nav-icons.jsx';
+import { Stage, StagePage } from '../Stage.jsx';
+import { alphaNote, answeredAr, completeAr, fairnessSay, flagAr, flagsOf, formsSay, LIMIT, pairNote, pct, qualitySay, scatter, val } from '../measure-view.js';
+import { TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
+import '../questions.css';
 
-const FLAG = {
-  easy: ['سهل جدًا', 'يجيبه الجميع، فلا يفرّق بين المستويات'],
-  hard: ['صعب جدًا', 'يخطئه الجميع تقريبًا: راجع الصياغة أو مفتاح الإجابة'],
-  low_discrimination: ['تمييز ضعيف', 'لا يسير مع بقية أسئلة إطاره'],
-  dead_option: ['خيار مهمل', 'خيار خاطئ لا يختاره أحد، فلا يعمل مشتِّتًا'],
-  length_cue: ['يُعرف بطوله', 'الخيار الصحيح أطول من الخطأ بوضوح، فيُصاب بالتخمين لا بالفهم: وازن أطوال الخيارات'],
-};
-const alphaNote = (a) => (a == null ? ['لم يُحسب', ''] : a >= 0.7 ? ['جيد', 'ok'] : a >= 0.6 ? ['مقبول', 'warn'] : ['ضعيف', 'bad']);
-const pct = (x) => (x == null ? '·' : `${Math.round(x * 100)}%`);
+const Num = ({ v }) => (v == null ? <span className="msr-nil">لم يُحسب</span> : <bdi dir="ltr">{v}</bdi>);
 
-// أدلة القياس: خطأ القياس ودقة التصنيف، ومخالفة المستشار، وتوزيع المسارات، وعدالة الفقرات.
-// كلها استشارية، وما دون عتبته يُعرض «مؤشرًا أوليًا» أو لا يُعرض
-function Evidence({ e }) {
-  const early = !e.gates.first.met;
-  const o = e.overrides, t = e.tracks, f = e.fairness;
+function Dots({ items }) {
+  const s = scatter(items);
+  if (!s) return null;
   return (
-    <div className="iq-sep">
-      <h4>أدلة القياس {early && <span className="la-chip warn" title={`تستقر الأرقام من ${e.gates.first.need} قياسًا`}>مؤشر أولي</span>}</h4>
-      <TableWrap><table className="la-table" aria-label="خطأ القياس ودقة التصنيف">
-        <thead><tr><th>الإطار</th><th>الثبات</th><th>خطأ القياس (نقطة)</th><th>الهامش الحدّي: المضبوط / المقترح</th><th>دقة التصنيف المتوقعة</th></tr></thead>
-        <tbody>{e.dimensions.map((x) => (
-          <tr key={x.dimension}><td>{DIM[x.dimension] || x.dimension}</td><td>{x.alpha ?? '·'}</td><td>{x.sem ?? '·'}</td>
-            <td>{x.borderline_now} / {x.borderline_suggested ?? '·'}</td>
-            <td>{x.accuracy == null ? '·' : <>{pct(x.accuracy)} {x.below_target && <span className="la-chip warn" title={`دون الهدف ${pct(e.accuracy_target)}: يُنظر في إطالة جانبي المعرفة والمواقف`}>دون الهدف</span>}</>}</td></tr>
-        ))}</tbody>
-      </table></TableWrap>
-      <p className="la-muted small">
-        دقة المسار كله (الأطر الثلاثة معًا): <b>{e.joint_accuracy == null ? 'لم تُحسب' : pct(e.joint_accuracy)}</b>.
-        {' '}اعتماد المستشار: {o.n ? <>خالف المستوى الآلي في {o.overridden} من {o.n} ({pct(o.rate)})، رفع {o.up} وخفض {o.down}</> : 'لا تسكينات معتمدة بعد'}.
-        {' '}المسارات: {t.total ? <>{t.used} مستعملة من {t.cells}، وأكثر ست خلايا تضم {pct(t.top6_share)} من {t.total} مشاركًا</> : 'لا مسارات معتمدة بعد'}.
-      </p>
-      <p className="la-muted small">
-        عدالة الفقرات ({f?.split_ar}): {!f ? 'لم تُحسب' : !f.ready ? `تُحسب من ${f.need} قياسًا (الآن ${f.n_ref + f.n_focal})` : f.items.length ? `فقرات تُراجع: ${f.items.map((x) => `${x.code} (${x.cls}، Δ ${x.delta})`).join('، ')}` : 'لا فقرة تميل لفئة'}.
-        {' '}تكافؤ الصيغتين يُحكم عليه من {e.gates.forms.need} قياسًا لكل صيغة. الأرقام استشارية ولا تدخل أي درجة.
-      </p>
+    <div className="msr-dots" role="img" aria-label={s.alt}>
+      <div>
+        <hr style={{ '--y': `${s.line}%` }} />
+        {s.points.map((p) => <i key={p.id} className={p.flag ? 'is-flag' : undefined} title={p.title} style={{ '--x': `${p.x}%`, '--y': `${p.y}%` }} />)}
+      </div>
+      <p><span>يخطئه الجميع</span><span>تحت الخط تمييزه ضعيف</span><span>يجيبه الجميع</span></p>
+      <p className="msr-key"><span><i className="is-flag" />يحتاج مراجعة</span>{s.out > 0 && <span>بلا إجابات تكفي للرسم: {s.out}</span>}</p>
     </div>
   );
 }
 
-export default function ItemQuality({ instrumentId }) {
-  const [d, setD] = useState(null);
-  const [only, setOnly] = useState(true);
-  const [again, setAgain] = useState(0);
-  useEffect(() => {
-    let live = true;
-    setD(null);
-    L('admin.item-analysis', { instrument_id: instrumentId }).then((r) => live && setD(r));
-    return () => { live = false; };
-  }, [instrumentId, again]);
-  if (!d) return <Spinner />;
-  if (!d.success) return <LoadError message={d.message} onRetry={() => setAgain((n) => n + 1)} />;
-  const items = only ? d.items.filter((x) => x.flags.length) : d.items;
+function Item({ x, on, onOpen }) {
+  const id = useId();
+  const flags = flagsOf(x);
   return (
-    <section className="la-card iq">
-      <div className="la-row between">
-        <h3>جودة الأسئلة من {d.respondents} قياسًا مرسلًا</h3>
-        <label className="la-row"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> ما يحتاج مراجعة فقط</label>
+    <li className={on ? 'is-on' : undefined} data-q={x.id}>
+      <div className="msr-i">
+        <div>
+          <button type="button" title={x.code || undefined} aria-expanded={on} aria-controls={on ? id : undefined} onClick={onOpen}>{x.text || DIM[x.dimension] || 'سؤال بلا نص'}</button>
+          {flags.map((f) => <em key={f}>{flagAr(f)}</em>)}
+        </div>
+        <p><b><Num v={pct(x.p)} /></b> متوسط الدرجة</p>
+        <p><b><Num v={val(x.discrimination)} /></b> التمييز</p>
+        <Icon name="chevron" />
       </div>
-      {d.respondents < 30 && <div className="la-note">العدد أقل من 30، فالأرقام مؤشر أولي. تستقر بعد 30 إلى 50 مشاركًا في كل إطار.</div>}
-      <div className="iq-dims">
-        {d.dimensions.map((x) => {
-          const [l, c] = alphaNote(x.alpha);
-          return <div key={x.dimension} className="stat-card"><div className="stat-label">ثبات {DIM[x.dimension] || x.dimension}</div><div className="stat-value">{x.alpha ?? '·'}</div><div className={`stat-sub iq-${c}`}>{l} · {x.complete} أجابوا كل أسئلته</div></div>;
-        })}
-      </div>
-      {d.correlations?.length > 0 && (
-        <div className="iq-sep">
-          <h4>الفصل بين الأطر</h4>
-          <TableWrap><table className="la-table" aria-label="الارتباط بين الأطر">
-            <thead><tr><th>الإطاران</th><th>المشاركون</th><th>الارتباط</th><th>بعد تصحيح الثبات</th><th>الحكم</th></tr></thead>
-            <tbody>{d.correlations.map((c) => (
-              <tr key={c.a + c.b}><td>{DIM[c.a] || c.a} و {DIM[c.b] || c.b}</td><td>{c.n}</td><td>{c.r ?? '·'}</td><td>{c.corrected ?? '·'}</td>
-                <td>{c.overlap ? <span className="la-chip warn" title="الإطاران يقيسان قدرة متقاربة، فلا تفرّق المسارات بينهما فعلًا">تداخل</span> : c.r == null ? '·' : 'منفصلان'}</td></tr>
-            ))}</tbody>
-          </table></TableWrap>
+      {on && (
+        <div className="msr-o" id={id}>
+          <ul aria-label="نسبة من اختار كل خيار">
+            {(x.options || []).map((o, i) => (
+              <li key={o.k ?? i} className={o.score > 0 ? 'is-good' : undefined}>
+                <span>{o.label}{o.score > 0 && <small> درجته {o.score}</small>}</span>
+                <u aria-hidden="true" style={{ '--w': pct(o.share) || '0%' }} />
+                <b><Num v={pct(o.share)} /></b>
+              </li>
+            ))}
+          </ul>
+          <p className="stg-m">{answeredAr(x)}</p>
         </div>
       )}
-      {d.evidence && <Evidence e={d.evidence} />}
-      {items.length ? (
-        <TableWrap><table className="la-table" tabIndex={0} aria-label="جودة الأسئلة">
-          <thead><tr><th>السؤال</th><th>المجيبون</th><th>الصعوبة</th><th>التمييز</th><th>ما يُراجع</th></tr></thead>
-          <tbody>{items.map((x) => (
-            <tr key={x.id}>
-              <td><small className="la-muted">{x.code || DIM[x.dimension]}</small><br />{x.text}
-                <div className="iq-opts">{x.options.map((o) => <span key={o.k} title={o.label}><i style={{ width: `${o.share * 100}%` }} />{o.score > 0 ? '✓ ' : ''}{pct(o.share)}</span>)}</div></td>
-              <td>{x.n}</td><td>{pct(x.p)}</td><td>{x.discrimination ?? '·'}</td>
-              <td>{x.flags.map((f) => <span key={f} className="la-chip warn" title={FLAG[f][1]}>{FLAG[f][0]}</span>)}</td>
-            </tr>
-          ))}</tbody>
-        </table></TableWrap>
-      ) : <p className="la-muted">{only ? 'لا أسئلة تحتاج مراجعة الآن.' : 'لا إجابات بعد.'}</p>}
-      <><p className="la-muted small">الحدود: التمييز 0.2، والثبات 0.7، والتداخل 0.7.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>الصعوبة متوسط الدرجة من أعلاها. التمييز ارتباط السؤال ببقية أسئلة إطاره، والمقبول 0.2 فأعلى. الثبات ألفا كرونباخ، والجيد 0.7 فأعلى. والتداخل بين إطارين ارتباط 0.7 فأعلى، أو 0.85 فأعلى بعد تصحيح الثبات.</p></details></>
-    </section>
+    </li>
+  );
+}
+
+const EV_COLS = [['alpha', 'ثبات المؤشر'], ['sem', 'خطأ القياس'], ['borderline_now', 'هامش الحدّية المضبوط'], ['borderline_suggested', 'المقترح'], ['accuracy', 'دقة التصنيف']];
+// أدلة القياس: خطأ القياس ودقة التصنيف لكل إطار، ثم المسار كله ومخالفة الاعتماد وتوزيع المسارات
+function Evidence({ e }) {
+  const first = e.gates?.first, o = e.overrides, t = e.tracks, goal = pct(e.accuracy_target);
+  const cell = (x, k) => (k === 'accuracy' ? <><Num v={pct(x.accuracy)} />{x.below_target && <span className="msr-w">دون الهدف{goal ? ` ${goal}` : ''}</span>}</> : <><Num v={val(x[k])} />{k === 'sem' && x.sem != null && ' نقطة'}</>);
+  return (
+    <>
+      {first && !first.met && <p className="stg-m">مؤشر أولي، تستقر الأرقام من {first.need} قياسًا.</p>}
+      <div className="msr-ev" role="table" aria-label="خطأ القياس ودقة التصنيف">
+        <div role="row"><span role="columnheader">الإطار</span>{EV_COLS.map(([k, l]) => <span key={k} role="columnheader">{l}</span>)}</div>
+        {(e.dimensions || []).map((x) => (
+          <div key={x.dimension} role="row"><b role="rowheader">{DIM[x.dimension] || 'إطار'}</b>{EV_COLS.map(([k, l]) => <span key={k} role="cell"><small aria-hidden="true">{l}</small>{cell(x, k)}</span>)}</div>
+        ))}
+      </div>
+      <ul className="msr-three">
+        <li><b><Num v={pct(e.joint_accuracy)} /></b> دقة المسار كله، بأطره الثلاثة معًا</li>
+        {o?.n ? <li><b>{o.overridden} من {o.n}</b> مستوى خالف فيه المعتمد الحساب{pct(o.rate) ? ` (${pct(o.rate)})` : ''}، رفع {o.up} وخفض {o.down}</li>
+          : <li>{o ? 'لا تسكينات معتمدة بعد' : 'لم تصل مخالفات الاعتماد'}</li>}
+        {t?.total ? <li><b>{t.used} من {t.cells ?? TRACK_COUNT}</b> مسارًا مستعملًا{pct(t.top6_share) ? `، وأكثر ستة تضم ${pct(t.top6_share)} من المعتمدين، وعددهم ${t.total}` : ''}</li>
+          : <li>{t ? 'لا مسارات معتمدة بعد' : 'لم تصل أرقام المسارات'}</li>}
+      </ul>
+    </>
+  );
+}
+
+function Side({ d }) {
+  const e = d.evidence, fair = e && fairnessSay(e.fairness, d.items), dims = d.dimensions || [], pairs = d.correlations || [];
+  return (
+    <>
+      <h2>ثبات كل إطار</h2>
+      <ul className="msr-al">
+        {dims.map((x) => {
+          const [word, tone] = alphaNote(x.alpha);
+          return <li key={x.dimension}><span>{DIM[x.dimension] || 'إطار'}<small data-tone={tone || undefined}>{word}، {completeAr(x.complete)}</small></span>{val(x.alpha) != null && <b><Num v={val(x.alpha)} /></b>}</li>;
+        })}
+      </ul>
+      {!dims.length && <p className="stg-m">لم يصل ثبات الأطر.</p>}
+      {pairs.length > 0 && (
+        <section className="stg-sec">
+          <h2>هل يختلف كل إطار عن غيره؟</h2>
+          <ul className="msr-al">
+            {pairs.map((c) => {
+              const n = pairNote(c);
+              return <li key={c.a + c.b}><span>{DIM[c.a] || 'إطار'} و{DIM[c.b] || 'إطار'}<small data-tone={n.tone || undefined}>{n.text}</small>{n.why && <small>{n.why}</small>}</span>{val(c.r) != null && <b><Num v={val(c.r)} /></b>}</li>;
+            })}
+          </ul>
+        </section>
+      )}
+      <section className="stg-sec msr-fair">
+        {fair && <p>{fair.say}</p>}
+        {fair?.rows.length > 0 && <ul>{fair.rows.map((x) => <li key={x.id} title={x.code || undefined}>{x.text}<small>{x.note}</small></li>)}</ul>}
+        {e && formsSay(e.gates) && <p>{formsSay(e.gates)}</p>}
+        <p>الأرقام استشارية ولا تدخل أي درجة.</p>
+      </section>
+    </>
+  );
+}
+
+export default function ItemQuality({ instrumentId, tool = null, headRef = null, onBack }) {
+  const [d, setD] = useState(null);
+  const [view, setView] = useState('review');
+  const [open, setOpen] = useState(null);
+  const [again, setAgain] = useState(0);
+  const main = useRef(null);
+  useEffect(() => {
+    let live = true;
+    setD(null); setOpen(null); setView('review');
+    L('admin.item-analysis', { instrument_id: instrumentId }).then((r) => live && setD(r || { success: false }));
+    return () => { live = false; };
+  }, [instrumentId, again]);
+  // بناء واحد في كل حال، فلا تفقد قائمة الأدوات تركيزها حين يصل الرد
+  const more = (early) => <>{early && <p className="stg-sub">{early}</p>}{tool}</>;
+  const head = { title: 'جودة الأسئلة', className: 'msr', headRef, back: onBack ? { label: 'أسئلة القياس', onClick: onBack } : undefined, more: more('') };
+  if (!d) return <><Stage {...head} busy say="نقرأ إجابات القياس" /><StagePage><ul className="stg-rows" aria-hidden="true">{[0, 1, 2, 3].map((i) => <li key={i}><span className="sk" /></li>)}</ul></StagePage></>;
+  const whole = d.success && Array.isArray(d.items);
+  if (!whole) return <><Stage {...head} say={<>تعذّرت قراءة جودة الأسئلة</>} /><StagePage><LoadError message={d.success ? 'الرد وصل بلا أسئلة' : d.message} onRetry={() => setAgain((n) => n + 1)} /></StagePage></>;
+  const s = qualitySay(d), only = view === 'review';
+  const items = only ? d.items.filter((x) => flagsOf(x).length) : d.items;
+  const start = () => {
+    const id = d.items.find((x) => flagsOf(x).length).id;
+    setView('review'); setOpen(id);
+    requestAnimationFrame(() => { const b = main.current?.querySelector('[data-q] button'); b?.focus({ preventScroll: true }); b?.scrollIntoView?.({ block: 'center' }); });
+  };
+  return (
+    <>
+      <Stage {...head} say={<>{s.say}</>} sub={s.sub} more={more(s.early)} fig={d.items.some((x) => x.p != null && x.discrimination != null) && <Dots items={d.items} />}
+        act={s.k > 0 && <button type="button" className="stg-go" onClick={start}>ابدأ بأولها</button>}
+        tabs={[{ key: 'review', label: 'تحتاج مراجعة', n: s.k }, { key: 'all', label: 'كل الأسئلة', n: s.n }]} tabsLabel="ما يُعرض من الأسئلة" on={view} onTab={(v) => { setView(v); setOpen(null); }} />
+      <StagePage className="msr-pg" side={<Side d={d} />} sideLabel="ثبات الأطر واختلافها">
+        <div ref={main}>
+          {items.length > 0 ? <ul className="msr-il" aria-label="جودة الأسئلة">{items.map((x) => <Item key={x.id} x={x} on={open === x.id} onOpen={() => setOpen(open === x.id ? null : x.id)} />)}</ul>
+            : <p className="stg-m">{!only ? 'لا أسئلة تُحلَّل في هذه الأداة.' : s.early ? 'لا أسئلة تحتاج مراجعة الآن مما اكتملت إجاباته.' : 'لا أسئلة تحتاج مراجعة الآن.'}</p>}
+        </div>
+        <section className="stg-sec">
+          <div className="stg-h"><h2>هل نصيب في المستوى؟</h2></div>
+          {d.evidence ? <Evidence e={d.evidence} /> : <p className="stg-m">تعذّر حساب أدلة القياس الآن، وأرقام الأسئلة أعلاه كاملة.</p>}
+          <details className="msr-how"><summary>كيف يُحسب؟<Icon name="chevron" /></summary>
+            <ul>
+              <li>متوسط الدرجة هو صعوبة السؤال: نسبة ما حصّله المجيبون من أعلى درجاته.</li>
+              <li>التمييز ارتباط السؤال ببقية أسئلة إطاره، والمقبول {LIMIT.discrimination} فأعلى.</li>
+              <li>الثبات ألفا كرونباخ، والجيد {LIMIT.alpha} فأعلى. وتستقر الأرقام بعد 30 إلى 50 مشاركًا في كل إطار.</li>
+              <li>الإطاران متداخلان من ارتباط {LIMIT.overlap} فأعلى، أو {LIMIT.corrected} فأعلى بعد تصحيح الثبات.</li>
+              <li>العلامات من {LIMIT.answers} إجابات فأكثر، عدا «يُعرف بطوله» فمن نص الخيارات.</li>
+              <li>خطأ القياس بالنقاط من مئة، والهامش المقترح خطأ قياس واحد. وما دون هدف الدقة يُنظر في إطالة جانبي المعرفة والمواقف فيه.</li>
+            </ul>
+          </details>
+        </section>
+      </StagePage>
+    </>
   );
 }

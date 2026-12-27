@@ -159,11 +159,11 @@ test('المرحلة 18 و22: Alt مع السهم على صف النشاط في 
 test('القياس: الفقرة وخياراتها ودرجاتها من المستودع، واللوحة تحرر التلميح وحده (D01)', async ({ page }) => {
   const calls = await setup(page);
   await tab(page, 'أسئلة القياس');
-  await expect(page.getByText('ما المعلم؟')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ما المعلم؟' })).toBeVisible();
   await expect(page.getByRole('note').filter({ hasText: 'نص الأسئلة ودرجاتها عند لجنة القياس' })).toBeVisible();
   for (const name of ['إصدار جديد', 'تفعيل هذا الإصدار', /^\+ سؤال في/]) await expect(page.getByRole('button', { name })).toHaveCount(0);
-  await page.getByRole('button', { name: 'التلميح', exact: true }).click();
-  const form = page.getByRole('dialog', { name: /^سؤال / });
+  await page.getByRole('button', { name: 'اكتب تلميحًا', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'تلميح السؤال' });
   await expect(form.getByLabel('الخيار 1', { exact: true })).toHaveCount(0);
   await expect(form.getByLabel('نص السؤال')).toHaveCount(0);
   await expect(form.getByRole('button', { name: 'حذف' })).toHaveCount(0);

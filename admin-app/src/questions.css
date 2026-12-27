@@ -1,0 +1,149 @@
+/* أسئلة القياس وجودتها (Questions.jsx وItemQuality.jsx، اعتماد المالك 2026-12-26): البنك مرسوم في المشهد، والأسئلة بجداراتها،
+   وواحد مفتوح بخياراته. وفي الجودة نقطة لكل سؤال. الأصناف المشتركة في stage.css، والألوان رموز، والمقاسات خصائص هنا */
+.msr, .msr-pg {
+  --m-lbl: 168px; --m-tick: 34px; --m-gap: 6px; --m-col: 20px; --m-row: 18px; --m-plot: 190px; --m-dot: 7px; --m-flag: 11px; --m6: 6px; --m11: 11px; --m13: 13px;
+  --m-bar: 6px; --m-big: 26px; --m-share: 160px; --m-pct: 44px;
+}
+
+/* ── الأداة ── */
+.msr .msr-tool { field-sizing: content; width: auto; max-width: 100%; min-height: var(--s-tap); margin-top: var(--s1); padding-block: 0; padding-inline-start: 0; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ui-on-fill) 34%, transparent); border-radius: 0; background-color: transparent; color: var(--ui-on-fill); font: inherit; font-size: var(--fs-body); text-overflow: ellipsis; }
+.msr .msr-tool option { color: var(--brand-ink-text); background: var(--brand-cream-faint); }
+.msr .msr-tool + .stg-sub { margin-top: var(--s2); }
+
+/* ── البنك: علامة لكل سؤال، وأعمدة الجوانب بعرض أكبر أعدادها ── */
+.msr-bank { display: grid; grid-template-columns: var(--m-lbl) var(--msr-cols); gap: var(--m-row) var(--m-col); align-items: center; color: var(--brand-mist-dark); }
+.msr-bank > div { display: contents; }
+.msr-bank b { font-weight: 400; }
+.msr-bank .on > b { color: var(--ui-on-fill); font-weight: 600; }
+.msr-bank-h .on { color: var(--brand-copper); }
+.msr-bank p { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--m-gap); }
+.msr-bank p i { height: var(--m-tick); background: color-mix(in srgb, var(--ui-on-fill) 34%, transparent); }
+.msr-bank p.on i { background: var(--brand-copper); }
+.msr-bank.is-dense { --m-gap: 3px; } .msr-bank.is-dense2 { --m-gap: 1px; }
+
+/* ── الجوانب والقائمة ── */
+.msr-tiers { display: flex; flex-wrap: wrap; gap: 0 var(--p36); margin-bottom: var(--s4); }
+.msr-tiers button { min-height: 48px; padding: 0; border: 0; background: none; color: var(--brand-muted); font-size: var(--fs-h2); font-weight: 300; }
+.msr-tiers b { font-weight: 300; }
+.msr-tiers button:hover { color: var(--brand-gold-deep); }
+.msr-tiers [aria-pressed="true"] { color: var(--ui-text-graphite); font-weight: 600; }
+.msr-pg .msr-tn { margin-bottom: var(--s3); }
+.msr-l > li { display: grid; grid-template-columns: var(--m-lbl) minmax(0, 1fr); gap: 0 var(--p30); padding: var(--p10) 0; border-top: 1px solid var(--s-hair); }
+.msr-l.is-plain > li { grid-template-columns: minmax(0, 1fr); }
+.msr-l.is-plain > li > ul > li + li { border-top: 1px solid var(--s-hair); }
+.msr-pg h3 { margin: 0; padding-top: var(--m11); color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; line-height: 1.6; }
+.msr-q { position: relative; display: block; width: 100%; min-height: var(--s-tap); padding: var(--p9) 0; border: 0; background: none; color: var(--ui-text-graphite); font-size: var(--f-name); line-height: 1.65; text-align: start; text-wrap: pretty; overflow-wrap: anywhere; }
+.msr-q:hover { color: var(--brand-gold-deep); }
+.msr-q small { display: block; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 400; }
+.is-on > .msr-q { font-weight: 600; }
+.is-on > .msr-q::before { content: ''; position: absolute; inset-block: var(--s3); inset-inline-start: calc(var(--s4) * -1); width: 3px; background: var(--brand-gold); }
+
+/* ── السؤال المفتوح ── */
+@media (min-width: 821px) and (min-height: 800px) { .msr-stay { position: sticky; top: var(--p30); } }
+.msr-at { flex-basis: 100%; color: var(--brand-muted); font-size: var(--fs-sm); }
+.msr-pg .msr-d h2 { margin: 0; font-size: var(--f-unit); font-weight: 300; line-height: 1.6; overflow-wrap: anywhere; }
+.stg-pg .msr-d ul { margin: var(--p22) 0 var(--p14); }
+.msr-d li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s5); padding: var(--m11) 0; border-top: 1px solid var(--s-hair); color: var(--brand-muted); line-height: 1.6; }
+.msr-d li span { min-width: 0; overflow-wrap: anywhere; }
+.msr-d li b { flex: none; font-size: var(--fs-title); font-weight: 300; }
+.msr-d .is-top { color: var(--ui-text-graphite); font-weight: 600; }
+.msr-d .is-top b { color: var(--brand-gold-deep); font-weight: 600; }
+.msr-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--p22); }
+/* زرا النقل المشتركان بكلامهما المقروء نفسه بدل السهمين */
+.msr-acts .la-move { display: flex; flex-wrap: wrap; gap: 0 var(--p22); }
+.msr-acts .la-move-btn { min-height: var(--s-tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-muted); font-size: var(--fs-md); }
+.msr-acts .la-move-btn:hover:not([aria-disabled="true"]) { background: none; color: var(--brand-gold-deep); }
+.msr-acts .la-move-btn > [aria-hidden] { display: none; }
+.msr-acts .la-move-btn > .sr-only { position: static; inline-size: auto; block-size: auto; width: auto; height: auto; clip-path: none; clip: auto; }
+.msr-lock { color: var(--brand-muted); }
+.msr-d + .msr-lock { margin-top: var(--p30); padding-top: var(--s2); border-top: 1px solid var(--s-rule); }
+
+/* ── نقطة لكل سؤال ── */
+.msr-dots > div { position: relative; height: var(--m-plot); border-bottom: 1px solid color-mix(in srgb, var(--ui-on-fill) 34%, transparent); border-inline-start: 1px solid color-mix(in srgb, var(--ui-on-fill) 34%, transparent); }
+.msr-dots i { width: var(--m-dot); height: var(--m-dot); border-radius: var(--r-round); background: color-mix(in srgb, var(--ui-on-fill) 42%, transparent); }
+.msr-dots .is-flag { width: var(--m-flag); height: var(--m-flag); background: var(--brand-ember); }
+.msr-dots div i { position: absolute; inset-inline-start: var(--x); bottom: var(--y); translate: 50% 50%; }
+.msr-dots hr { position: absolute; inset-inline: 0; bottom: var(--y); margin: 0; border: 0; border-top: 1px dashed color-mix(in srgb, var(--ui-on-fill) 34%, transparent); }
+.msr-dots p { display: flex; justify-content: space-between; gap: var(--s3); padding-top: var(--p10); color: var(--brand-mist-dark); }
+.msr-dots .msr-key { justify-content: flex-start; gap: var(--s1) var(--p26); flex-wrap: wrap; padding-top: var(--s1); font-size: var(--fs-sm); }
+.msr-key span { display: inline-flex; align-items: center; gap: var(--s2); }
+
+/* ── قائمة الجودة ── */
+.msr-il > li { padding: var(--s4) 0; border-bottom: 1px solid var(--s-hair); }
+.msr-il > li:last-child { border-bottom: 0; }
+.msr-i { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 100px 72px var(--s5); gap: 0 var(--p22); align-items: center; }
+.msr-i button { padding: 0; border: 0; background: none; color: var(--ui-text-graphite); font-size: var(--f-name); line-height: 1.6; text-align: start; overflow-wrap: anywhere; }
+.msr-i button::after { content: ''; position: absolute; inset: 0; }
+.msr-i:hover button { color: var(--brand-gold-deep); }
+.is-on > .msr-i button { font-weight: 600; }
+.msr-i em { display: block; color: var(--brand-gold-deep); font-style: normal; }
+.msr-i p { color: var(--brand-muted); font-size: var(--fs-sm); line-height: 1.6; white-space: nowrap; }
+.msr-i p b { display: block; color: var(--ui-text-graphite); font-size: var(--m-big); font-weight: 200; line-height: 1.2; }
+.msr-pg .msr-nil { color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
+.msr-i .ico, .msr-how .ico { width: var(--s4); height: var(--s4); fill: none; stroke: currentColor; stroke-width: 1.6; color: var(--brand-muted); transition: rotate var(--dur-fast) var(--ease-soft); }
+.is-on > .msr-i .ico, .msr-how[open] .ico { rotate: 180deg; }
+.msr-o { max-width: 660px; margin-top: var(--p14); }
+.msr-o li { display: grid; grid-template-columns: minmax(0, 1fr) var(--m-share) var(--m-pct); gap: 0 var(--s4); align-items: center; padding: var(--m6) 0; color: var(--brand-muted); }
+.msr-o li b { font-weight: inherit; }
+.msr-o small { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); white-space: nowrap; }
+.msr-o .is-good { color: var(--ui-text-graphite); font-weight: 600; }
+.msr-o u { display: block; height: var(--m-bar); background: var(--s-hair); }
+.msr-o u::before { content: ''; display: block; width: var(--w); height: 100%; background: var(--brand-muted); }
+.msr-o .is-good u::before { background: var(--brand-gold); }
+.stg-pg .msr-o > p { margin-top: var(--p10); }
+
+/* ── هل نصيب في المستوى؟ ── */
+.msr-ev > div { display: grid; grid-template-columns: 1.7fr 1fr 1fr 1.55fr .8fr 1.35fr; gap: 0 var(--s4); padding: var(--m13) 0; border-bottom: 1px solid var(--s-hair); color: var(--ui-text-graphite); }
+.msr-ev > div:first-child { align-items: end; color: var(--brand-muted); }
+.msr-ev b { font-weight: 600; }
+.msr-ev small { display: none; }
+.msr-w { display: block; white-space: nowrap; color: var(--brand-gold-deep); }
+.stg-pg .msr-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--p30); margin-top: var(--p24); color: var(--brand-muted); }
+.msr-three b { display: block; color: var(--ui-text-graphite); font-size: var(--f-row); font-weight: 200; line-height: 1.2; }
+.msr-how { margin-top: var(--p24); color: var(--brand-muted); }
+.msr-how summary { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--s-tap); list-style: none; color: var(--brand-gold-deep); font-weight: 600; cursor: pointer; }
+.msr-how summary::-webkit-details-marker { display: none; }
+.msr-how li { padding: var(--s1) 0; }
+
+/* ── الثبات والاختلاف في الجانب ── */
+.msr-al li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s4); padding: var(--p9) 0; border-bottom: 1px solid var(--s-hair); color: var(--ui-text-graphite); }
+.msr-al li:last-child { border-bottom: 0; }
+.msr-al b { font-size: var(--m-big); font-weight: 200; }
+.msr-al small, .msr-fair small { display: block; color: var(--brand-muted); font-size: var(--fs-sm); }
+.msr-al [data-tone="warn"] { color: var(--brand-gold-deep); }
+.msr-al [data-tone="bad"] { color: var(--st-bad); }
+.msr-fair { color: var(--brand-muted); }
+.msr-fair p + p, .msr-fair ul + p { margin-top: var(--p10); }
+.msr-fair li { padding: var(--m6) 0; color: var(--ui-text-graphite); overflow-wrap: anywhere; }
+
+@media (max-width: 1240px) {
+  .msr, .msr-pg { --m-lbl: 132px; --m-gap: 3px; --m-col: 14px; --m-share: 110px; }
+  .msr-l > li { gap: 0 var(--p22); }
+  .msr-ev > div { font-size: var(--fs-sm); gap: 0 var(--p10); }
+}
+@media (max-width: 820px) {
+  .msr, .msr-pg { --m-tick: 24px; --m-plot: 150px; --m-share: 76px; --m-pct: 40px; }
+  .msr-bank { grid-template-columns: var(--msr-cols); gap: var(--m6) var(--p10); font-size: var(--fs-sm); }
+  /* الإطار المفتوح وحده: صفه وعلاماته، والبقية في تبويباتها */
+  .msr-bank > div:not(.on, .msr-bank-h) { display: none; }
+  .msr-bank b { grid-column: 1 / -1; font-size: var(--fs-md); }
+  .msr-bank-h > i { display: none; }
+  .msr-tiers { gap: 0 var(--p22); }
+  .msr-tiers button { font-size: var(--fs-title); }
+  .msr-l > li, .msr-l.is-plain > li { display: block; padding: var(--p14) 0; }
+  .msr-pg h3 { padding: 0; }
+  .is-on > .msr-q::before { inset-inline-start: calc(var(--s-pad) * -1); width: 4px; }
+  .stg-pg .msr-d { padding-bottom: var(--p14); }
+  .stg-pg .msr-d ul { margin-top: var(--s1); }
+  .msr-i { grid-template-columns: 1fr 1fr var(--s5); gap: var(--s2) var(--s3); }
+  .msr-i > div { grid-column: 1 / 3; }
+  .msr-i .ico { grid-area: 1 / 3; }
+  .msr-i button { min-height: var(--s-tap); }
+  .msr-o li { gap: 0 var(--p10); }
+  .msr-dots > p { font-size: var(--fs-sm); }
+  .msr-ev > div { grid-template-columns: 1fr 1fr; gap: var(--s2) var(--s3); padding: var(--s3) 0; font-size: var(--fs-md); }
+  .msr-ev > div:first-child { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .msr-ev b { grid-column: 1 / -1; }
+  .msr-ev small { display: block; color: var(--brand-muted); font-size: var(--fs-sm); }
+  .stg-pg .msr-three { grid-template-columns: minmax(0, 1fr); gap: var(--p14); }
+}
