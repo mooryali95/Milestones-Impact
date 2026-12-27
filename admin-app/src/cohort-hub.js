@@ -23,15 +23,20 @@ export const KIND_AR = {
 // قواعد البنود في الخادم (cohort-readiness.js)، يقرؤها ملف الدفعة ونبض الدفعات في «مكتب اليوم»
 export { cohortKind, cohortReadiness, hubSummary, intake } from '../../supabase/functions/leaders-api/cohort-readiness.js';
 
-/** ملف الدفعة: بنود جاهزيتها (cohortReadiness) ورابط تسجيل جهتها
+// أسماء بنود الجاهزية في اللوحة كلها: «الإعداد» و«المتابعة» وقائمة الدفعات ومعالج الدفعة الجديدة. وأسماء الخادم تبقى له ولاختباراته
+export const SETUP_TITLE_AR = { intake: 'التسجيل', program: 'البرنامج', period: 'مدة الدفعة', schedule: 'خطة المراحل', advisor: 'مستشار الدفعة', sessions: 'الجلسات', members: 'الأعضاء', approval: 'اعتماد المشاركين' };
+const setupTitle = (i) => SETUP_TITLE_AR[i.key] || i.title;
+
+/** ملف الدفعة: بنود جاهزيتها (cohortReadiness) بأسمائها ورابط تسجيل جهتها
  * @param {{ cohort: any, cohorts?: any[], orgs?: any[], programs?: any[] }} d */
 export function cohortHub(d) {
   if (!d?.cohort) return { kind: null, link: null, items: [] };
   const r = cohortReadiness(d);
+  const items = r.items.map((i) => ({ ...i, title: setupTitle(i) }));
   const link = r.org?.invite_code && r.org.status === 'active' ? inviteUrl(r.org) : null;
   // تنبيه غير مانع (لا يدخل عدّ الجاهزية): نائب الفريق بانتظار اعتماد مدير ثانٍ
   const deputyNote = d.cohort.deputy_pending === true ? DEPUTY_PENDING_AR.note : null;
-  return { ...r, link, deputyNote };
+  return { ...r, items, link, deputyNote };
 }
 
 export const DEPUTY_PENDING_AR = {
@@ -61,7 +66,6 @@ const thingsAr = (n) => (n === 1 ? 'أمر واحد' : n === 2 ? 'أمران' : 
 /** الجملة الأولى في التبويب. ما لم يُفحص لا يقال معه «مكتملة» (hubSummary) */
 export const setupLead = (hub) => (hub.missing ? `${hub.missing > 2 ? 'بقيت' : 'بقي'} ${thingsAr(hub.missing)} لتكتمل الدفعة` : hub.unchecked ? 'لم تُفحص الجلسات' : 'الدفعة مكتملة الإعداد');
 export const doneLead = (n) => (n === 1 ? 'أمر واحد اكتمل' : n === 2 ? 'أمران اكتملا' : `${thingsAr(n)} اكتملت`);
-const setupTitle = { intake: 'التسجيل', program: 'البرنامج', period: 'مدة الدفعة', schedule: 'خطة المراحل', advisor: 'مستشار الدفعة', sessions: 'الجلسات', members: 'الأعضاء', approval: 'اعتماد المشاركين' };
 
 const enrolledAr = (n) => (!n ? '' : n === 1 ? 'واحد أُلحق يدويًا' : n === 2 ? 'اثنان أُلحقا يدويًا' : `${n} أُلحقوا يدويًا`);
 // من يطّلع لا يعتمد، فلا يُقال له «اعتمادك»
@@ -123,11 +127,10 @@ function valueOf(x, { c, kind, name, program, version, newer, state }) {
 export function setupView(hub, c, { canWrite = false, name = '', program = null, version = null, state = '' } = {}) {
   const latest = program?.versions?.[0];
   const x = { c, kind: hub.kind, name, program, version, state, newer: version && latest && latest.id !== version.id ? latest : null };
-  const title = (i) => setupTitle[i.key] || i.title;
   return {
-    missing: hub.items.filter((i) => !i.ok && !i.unchecked).map((i) => ({ key: i.key, title: title(i), text: missingAr(i, c, state, canWrite), fix: fixOf(i, c, canWrite), item: i })),
-    unchecked: hub.items.filter((i) => i.unchecked).map((i) => ({ key: i.key, title: title(i), text: plain(i.detail) })),
-    done: hub.items.filter((i) => i.ok).map((i) => ({ key: i.key, title: title(i), ...valueOf(i, x) })),
+    missing: hub.items.filter((i) => !i.ok && !i.unchecked).map((i) => ({ key: i.key, title: setupTitle(i), text: missingAr(i, c, state, canWrite), fix: fixOf(i, c, canWrite), item: i })),
+    unchecked: hub.items.filter((i) => i.unchecked).map((i) => ({ key: i.key, title: setupTitle(i), text: plain(i.detail) })),
+    done: hub.items.filter((i) => i.ok).map((i) => ({ key: i.key, title: setupTitle(i), ...valueOf(i, x) })),
   };
 }
 

@@ -134,7 +134,7 @@ for (const [kind, { width, height, scale }] of Object.entries(SIZES)) test.descr
     await wiz.getByRole('button', { name: 'التالي' }).click();
     await expect(wiz).toContainText('قادة المبادرات · النسخة 2');
     const left = wiz.getByTestId('wiz-left');
-    await expect(left).toContainText('المستشار والفريق');
+    await expect(left).toContainText('مستشار الدفعة');
     await expect(left).toContainText('شارك رابط تسجيل الجهة');
     await page.mouse.move(2, 2);
     await frame('left', left);

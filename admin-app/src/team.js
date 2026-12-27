@@ -39,16 +39,17 @@ export function statusChip(status) {
   if (status === 'applied') return ['بانتظار اعتماد ملفه', 'warn'];
   return [EXPERT_STATUS[status] || status, 'bad'];
 }
+const membersOfAr = (groups) => (groups === 2 ? 'أعضاؤهما' : 'أعضاؤها');
 // ما ينقص تغطية الدفعة: من بلا مستشار فعلي، والمجموعات بلا خبير، ومن بلا مجموعة
 export function coverageNotes(cv) {
   if (!cv) return [];
   const out = [];
-  // بعد الميزة 2 ينقسم «بلا مستشار» إلى «مغطى بالمشرف الافتراضي» و«بلا أحد». الرد الأقدم بلا الحقلين يبقى بنصه
+  // بعد الميزة 2 ينقسم «بلا مستشار» إلى من يغطيه المشرف الافتراضي و«بلا أحد». الرد الأقدم بلا الحقلين يبقى بنصه
   if ('uncovered' in cv) {
-    if (cv.fallback_covered) out.push(`${peopleAr(cv.fallback_covered)} مغطى بالمشرف الافتراضي حتى يُعيَّن مستشار`);
+    if (cv.fallback_covered) out.push(`${peopleAr(cv.fallback_covered)} ${themAr('يغطي', cv.fallback_covered)} المشرف الافتراضي حتى يُعيَّن مستشار`);
     if (cv.uncovered) out.push(`${peopleAr(cv.uncovered)} بلا أحد: لا مستشار ولا مشرف افتراضي معتمد`);
-  } else if (cv.without_advisor) out.push(`${peopleAr(cv.without_advisor)} بلا مستشار فعلي (تراجع الإدارة أعمالهم)`);
-  if (cv.groups_without_expert) out.push(`${groupsAr(cv.groups_without_expert)} بلا خبير، فيتبع أعضاؤها مستشار الدفعة`);
+  } else if (cv.without_advisor) out.push(`${peopleAr(cv.without_advisor)} بلا مستشار فعلي (تراجع الإدارة ${themAr('أعمال', cv.without_advisor)})`);
+  if (cv.groups_without_expert) out.push(`${groupsAr(cv.groups_without_expert)} بلا خبير، فيتبع ${membersOfAr(cv.groups_without_expert)} مستشار الدفعة`);
   if (cv.groups && cv.ungrouped) out.push(`${peopleAr(cv.ungrouped)} بلا مجموعة`);
   return out;
 }
@@ -86,7 +87,7 @@ export function teamSay(d) {
     // مستشار معيّن لم يُعتمد ملفه لا يتولى أحدًا: سبب النقص يُقال قبل من يغطيه
     const why = lead && !journeyApproved(lead.expert) ? `مستشار الدفعة ${name} ${lead.expert.status === 'active' || lead.expert.status === 'paused' ? 'بلا دور في ملفه' : statusChip(lead.expert.status)[0]}، ` : '';
     if (bare.bare === 'bad') return { say: `${peopleAr(bare.n)} بلا أحد`, sub: why ? `${why}ولا مشرف افتراضي معتمد` : 'لا مستشار ولا مشرف افتراضي معتمد', late: true };
-    return { say: `${peopleAr(bare.n)} بلا مستشار`, sub: 'uncovered' in cv ? `${why}${themAr('يتابع', bare.n)} الآن المشرف الافتراضي${d.fallback?.full_name ? ` ${d.fallback.full_name}` : ''}` : `${why}تراجع الإدارة أعمالهم` };
+    return { say: `${peopleAr(bare.n)} بلا مستشار`, sub: 'uncovered' in cv ? `${why}${themAr('يتابع', bare.n)} الآن المشرف الافتراضي${d.fallback?.full_name ? ` ${d.fallback.full_name}` : ''}` : `${why}تراجع الإدارة ${themAr('أعمال', bare.n)}` };
   }
   if (lanes.length === 1 && lanes[0].advisor) return { say: 'الجميع مع مستشار الدفعة', sub: [name, lead.expert.title].filter(Boolean).join('، ') };
   return { say: 'لكل مشارك مستشار', sub: lead?.serves_here ? `من ليس لمجموعته خبير يتابعه مستشار الدفعة ${name}` : 'كلهم مع خبراء مجموعاتهم' };
@@ -97,7 +98,7 @@ export function teamGaps(cv) {
   const bare = cv.without_advisor > 0 || cv.uncovered > 0 || cv.fallback_covered > 0;
   const g = cv.groups_without_expert;
   return [
-    g > 0 && { key: 'expert', text: `${groupsAr(g)} بلا خبير${bare ? '' : `، فيتبع ${g === 2 ? 'أعضاؤهما' : 'أعضاؤها'} مستشار الدفعة`}`, act: 'عيّن خبيرًا' },
+    g > 0 && { key: 'expert', text: `${groupsAr(g)} بلا خبير${bare ? '' : `، فيتبع ${membersOfAr(g)} مستشار الدفعة`}`, act: 'عيّن خبيرًا' },
     !bare && cv.groups > 0 && cv.ungrouped > 0 && { key: 'loose', text: `${peopleAr(cv.ungrouped)} بلا مجموعة`, act: themAr('وزّع', cv.ungrouped) },
   ].filter(Boolean);
 }

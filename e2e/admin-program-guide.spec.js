@@ -117,7 +117,7 @@ test('مثال الدليل من الصفر إلى النشر والدفعة', a
   await wiz.getByLabel('تنتهي').fill('2027-06-30');
   await wiz.getByRole('button', { name: 'التالي' }).click();
   await expect(wiz).toContainText('قادة المبادرات · النسخة 2');
-  await expect(wiz.getByTestId('wiz-left')).toContainText('المستشار والفريق');
+  await expect(wiz.getByTestId('wiz-left')).toContainText('مستشار الدفعة');
   await page.mouse.move(2, 2);
   await shot('cohort', wiz);
 });

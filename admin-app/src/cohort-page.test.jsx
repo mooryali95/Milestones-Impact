@@ -32,6 +32,8 @@ const show = async (over = {}) => {
 };
 const count = (a) => net.calls.filter((x) => x === a).length;
 const button = (t) => [...host.querySelectorAll('button')].find((b) => b.textContent.includes(t));
+// اسم الزر كما يسمعه قارئ الشاشة حين يسميه عنصر داخله
+const named = (b) => document.getElementById(b.getAttribute('aria-labelledby')).textContent;
 const press = async (el) => { await act(async () => { el.click(); }); await flush(); };
 const tab = (k) => press(host.querySelector(`#cohort-tab-${k}`));
 const path = () => host.querySelector('[data-testid="cohort-path"]')?.textContent || '';
@@ -235,15 +237,16 @@ describe('تبويب الإعداد', () => {
   it('كل الإعدادات تفتح ما كانت تفتحه، بأسمائها المعتمدة', async () => {
     const went = await setup({}, { c: org() });
     const rows = [...host.querySelectorAll('.su-cols button')];
-    expect(rows.map((b) => b.textContent)).toEqual(['الأساسيات', 'ما يراه المستشار والخبير', 'هويتها في وثيقة المبادرة', 'ثبّتها على نسختها', 'رحلة البرنامج', 'الشهادة', 'التقييم الختامي', 'وثيقة المبادرة', 'الجهة']);
-    for (const b of rows) { expect(b.title.length).toBeGreaterThan(10); await press(b); }
+    expect(rows.map(named)).toEqual(['الأساسيات', 'ما يراه المستشار والخبير', 'هويتها في وثيقة المبادرة', 'ثبّتها على نسختها', 'رحلة البرنامج', 'الشهادة', 'التقييم الختامي', 'وثيقة المبادرة', 'الجهة']);
+    // الشرح مكتوب تحت الاسم فيُرى باللمس، ويقرؤه قارئ الشاشة وصفًا للزر لا جزءًا من اسمه
+    for (const b of rows) { const d = document.getElementById(b.getAttribute('aria-describedby')); expect(b.contains(d) && !d.closest('.sr-only')).toBe(true); expect(d.textContent.length).toBeGreaterThan(10); expect(b.title).toBe(''); await press(b); }
     expect(went).toEqual(['edit', 'vis', 'ident', 'lock', 'journey', 'cert', 'final', 'capstone', 'org']);
   });
   it('من يطّلع: لا ذهبي ولا تجربة، ويفتح ما يفتح للجميع وحده', async () => {
     await setup({ advisor: no('team'), schedule: no('edit') }, { c: org(), canWrite: false });
     expect(golds()).toEqual([]);
     expect([...host.querySelectorAll('.su-left button')].map((b) => b.textContent)).toEqual(['افتح الفريق']);
-    expect([...host.querySelectorAll('.su-cols button')].map((b) => b.textContent)).toEqual(['رحلة البرنامج', 'الجهة']);
+    expect([...host.querySelectorAll('.su-cols button')].map(named)).toEqual(['رحلة البرنامج', 'الجهة']);
     expect(host.querySelector('[data-testid="cohort-demo"]')).toBeNull();
     expect(host.querySelector('[data-item="intake"] button')).toBeTruthy();
     expect(host.querySelector('[data-item="period"] button')).toBeNull();

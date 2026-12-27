@@ -40,7 +40,9 @@ button.su-open:hover > b { color: var(--brand-gold-deep); }
 .su .su-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--p40); margin-top: var(--s2); }
 .su-cols h3 { padding-bottom: var(--s2); color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
 .su-cols li { border-top: 1px solid var(--s-hair); }
-.su-cols li button { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); width: 100%; min-height: var(--row); padding: 0; border: 0; background: none; color: var(--ui-text-graphite); font-size: var(--fs-body); text-align: start; }
+.su-cols li button { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); width: 100%; min-height: var(--row); padding: var(--p10) 0; border: 0; background: none; color: var(--ui-text-graphite); font-size: var(--fs-body); text-align: start; }
+.su-cols li :is(b, small) { display: block; font-weight: 400; overflow-wrap: anywhere; }
+.su-cols li small { color: var(--brand-muted); font-size: var(--fs-md); line-height: 1.7; }
 .su-cols li button:hover { color: var(--brand-gold-deep); }
 .su-cols li button::after, .su-more > summary::after { content: ''; flex: none; box-sizing: content-box; width: var(--chev); height: var(--chev); margin-inline-end: var(--chev-in); border: solid var(--brand-muted); border-width: 0 0 1.5px 1.5px; transform: rotate(45deg); }
 
