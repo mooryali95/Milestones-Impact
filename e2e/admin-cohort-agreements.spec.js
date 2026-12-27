@@ -31,16 +31,15 @@ async function openCohort(page, agreements) {
   await page.getByRole('tab', { name: 'الإعداد' }).click();
 }
 
-// members يعدّ حساب الاختبار (21) والمقام agreements.of بدونه (20): السطر يقرأ المقام وحده
-test('ملف الدفعة: سلّمه 12 من 20 وأكّده المدير لـ5', async ({ page }) => {
+// members يعدّ حساب الاختبار (21) والمقام agreements.of بدونه (20): القسم يقرأ المقام وحده
+test('ملف الدفعة: سلّموه 12 من 20 وأكّده المدير 5', async ({ page }) => {
   await openCohort(page, { submitted: 12, confirmed: 5, of: 20 });
   const line = page.getByTestId('cohort-agreements');
   await expect(line).toContainText('اتفاق التعلم مع المدير');
-  await expect(line).toContainText('سلّمه 12 من 20');
-  await expect(line).toContainText('وأكّده المدير لـ5');
+  await expect(line.locator('dl > div')).toHaveText(['سلّموه من 2012', 'أكّده المدير5']);
 });
 
-test('ملف الدفعة: تعذّر العد يخفي السطر', async ({ page }) => {
+test('ملف الدفعة: تعذّر العد يخفي القسم', async ({ page }) => {
   await openCohort(page, null);
   await expect(page.getByRole('tabpanel', { name: 'الإعداد' })).toBeVisible();
   await expect(page.getByTestId('cohort-agreements')).toHaveCount(0);

@@ -99,9 +99,16 @@ for (const width of [1440, 390]) {
     await page.locator('[data-program]', { hasText: 'برنامج سفراء' }).getByRole('button', { name: 'حرّر الرحلة' }).click();
     await expect(page).toHaveURL(/#\/leaders\/journey\/pb$/);
     await expect.poll(() => calls.filter((c) => c.action === 'admin.catalog').at(-1)?.program_id).toBe('pb');
-    const who = page.getByLabel('من يصله التعديل');
+    // «من يصله التعديل» لوح يُفتح من رأس الصفحة (وعلى الهاتف من «المزيد»)، والرأس يقول الجملة نفسها قبل فتحه
+    const openWho = async () => {
+      if (width < 800) await page.locator('.jp-scene').getByRole('button', { name: 'المزيد' }).click();
+      await page.locator('.jp-scene').getByRole('button', { name: 'من يصله التعديل' }).click();
+    };
+    const who = page.locator('.jp-panel', { hasText: 'من يصله التعديل' });
+    await expect(page.getByRole('heading', { name: 'تعديلك لا يصل أحدًا حتى تنشره' })).toBeVisible();
+    await openWho();
     await expect(who).toContainText('ما تحرره هنا مسودة. عند نشر نسخة تنتقل إليها كل دفعة غير مثبّتة تلقائيًا إن كان التعديل آمنًا');
-    await expect(who).toContainText('«منظومة الربيع» على النسخة 1 (بلا أعضاء بعد)');
+    await expect(who.locator('li', { hasText: 'منظومة الربيع' })).toContainText(/على النسخة 1.*بلا أعضاء بعد/);
     await expect(page.getByText('تتبع آخر تعديل')).toHaveCount(0);
     // التحديث يفتح البرنامج نفسه لا الافتراضي
     await page.reload();
@@ -111,8 +118,10 @@ for (const width of [1440, 390]) {
     // تبديل البرنامج من القائمة يكتب الرابط، والدفعة غير المثبتة تُسمى أولًا بأنه يصلها فورًا
     await page.getByLabel('البرنامج', { exact: true }).selectOption('pa');
     await expect(page).toHaveURL(/#\/leaders\/journey\/pa$/);
-    await expect(page.getByLabel('من يصله التعديل').locator('.la-note')).toContainText('يصل ما تحرره هنا فورًا إلى الدفعة غير المثبتة: «الدفعة المفتوحة» (30 مشاركًا)');
-    await expect(page.getByLabel('من يصله التعديل')).toContainText('«سفراء 2026» على النسخة 1 (12 مشاركًا)');
+    await expect(page.getByRole('heading', { name: 'تعديلك يصل فورًا إلى 30 مشاركًا' })).toBeVisible();
+    await openWho();
+    await expect(who.locator('li').first()).toContainText(/الدفعة المفتوحة.*يصلها التعديل فورًا.*30 مشاركًا/);
+    await expect(who.locator('li', { hasText: 'سفراء 2026' })).toContainText(/على النسخة 1.*12 مشاركًا/);
     expect(await noOverflow(page)).toBe(true);
     await shot(page, 'journey-audience');
   });

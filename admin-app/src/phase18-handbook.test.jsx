@@ -108,7 +108,7 @@ describe('Move المشترك في كتاب القائد', () => {
     await mount(<Handbook catalog={catalog()} reload={() => {}} canWrite={false} />);
     expect(host.querySelector('.la-move-btn')).toBeNull();
     expect(src('screens/Handbook.jsx')).not.toMatch(/la-mv/);
-    expect(src('screens/Methodology.jsx')).not.toMatch(/la-mv/);
+    expect(src('screens/Methodology.jsx') + src('screens/ProgramJourney.jsx')).not.toMatch(/la-mv/);
     expect(src('screens/Methodology.jsx')).toMatch(/<Move name=\{name\}/);
   });
   it('title يسمي الباب، والطرف aria-disabled، والنقل عبر admin.reorder ثم إعلان الموضع وkeepSpot', async () => {

@@ -48,7 +48,7 @@ function StagePanel({ stage, total, onClose, late, onPeople }) {
           <h3>{stage.title}</h3>
           <p className="small muted">
             المدة المخططة {durationAr(stage.duration_days)}
-            {stage.window && <> · من {fmtDate(stage.window.from)} إلى {fmtDate(stage.window.to)}</>}
+            {stage.window && <>{onPeople ? '، ' : ' · '}من {fmtDate(stage.window.from)} إلى {fmtDate(stage.window.to)}</>}
           </p>
         </div>
         <button type="button" className="link small" onClick={onClose}>إغلاق</button>
@@ -90,6 +90,7 @@ function StagePanel({ stage, total, onClose, late, onPeople }) {
 // embedded: داخل صفحة لها عنوانها (ملف الدفعة)، فلا يكرر الرأس اسم الدفعة ولا «خريطة الرحلة» عنوانًا ثانيًا
 // onPeople(مفتاح المرحلة): ملف الدفعة في لوحة الإدارة وحده يمرره، فيظهر في تفاصيل المرحلة زر يفتح أهلها صفوفًا في «المتابعة»
 export default function JourneyMap({ map, embedded = false, onPeople = null }) {
+  const dot = embedded ? '، ' : ' · ';
   const [open, setOpen] = useState(null);
   // الخدمة (T2، ب5.2) لمن يريد: ليست محطة على المسار، فتُعرض تحته بمؤشر استخدامها («استفاد 7 من 20») لا بحالة
   const all = map?.stages || [];
@@ -126,9 +127,9 @@ export default function JourneyMap({ map, embedded = false, onPeople = null }) {
           {!embedded && <h2 id="jm-h">{map.cohort?.name || map.program?.name}</h2>}
           <p className="jm-sub">
             {map.program?.name}
-            {map.cohort?.starts_on && <> · بدأت {fmtDate(map.cohort.starts_on)}</>}
-            {todays.length > 0 && <> · الجدول اليوم عند {todays.map((t, i) => <React.Fragment key={t.key}>{i ? ' و' : ''}<b>{t.title}</b></React.Fragment>)}{todays.length > 1 ? ' معًا' : ''}</>}
-            {behind && <> · <b className="jm-behind">الدفعة متأخرة عن جدولها</b></>}
+            {map.cohort?.starts_on && <>{dot}بدأت {fmtDate(map.cohort.starts_on)}</>}
+            {todays.length > 0 && <>{dot}الجدول اليوم عند {todays.map((t, i) => <React.Fragment key={t.key}>{i ? ' و' : ''}<b>{t.title}</b></React.Fragment>)}{todays.length > 1 ? ' معًا' : ''}</>}
+            {behind && <>{dot}<b className="jm-behind">الدفعة متأخرة عن جدولها</b></>}
           </p>
         </div>
         <dl className="jm-totals">
@@ -154,7 +155,7 @@ export default function JourneyMap({ map, embedded = false, onPeople = null }) {
             <div key={ph.key} className={`jm-phase jm-${ph.key}`} style={{ '--k': ph.stages.length }}>
               <div className="jm-phase-head">
                 <b>{ph.title}</b>
-                <small>{stagesAr(ph.stages.length)}{ph.stages.some((s) => s.off) ? ` (${ph.stages.filter((s) => s.off).length} موقوفة)` : ''} · {peopleAr(here)} الآن</small>
+                <small>{stagesAr(ph.stages.length)}{ph.stages.some((s) => s.off) ? ` (${ph.stages.filter((s) => s.off).length} موقوفة)` : ''}{dot}{peopleAr(here)} الآن</small>
               </div>
               <ol>
                 {ph.stages.map((s) => {
@@ -237,7 +238,7 @@ export default function JourneyMap({ map, embedded = false, onPeople = null }) {
                 <b>{m.title}</b>
                 <small>{m.due ? `موعده ${fmtDate(m.due)}` : 'بلا موعد بعد'}</small>
                 <span className="jm-m-bar" aria-hidden="true"><i style={{ width: `${total ? (m.done / total) * 100 : 0}%` }} /></span>
-                <small>{m.done} من {total} أنجزوه{m.late ? <> · <span className="jm-tag">{m.late} متأخر</span></> : null}</small>
+                <small>{m.done} من {total} أنجزوه{m.late ? <>{dot}<span className="jm-tag">{m.late} متأخر</span></> : null}</small>
               </li>
             ))}
           </ol>

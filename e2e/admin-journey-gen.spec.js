@@ -204,9 +204,9 @@ test('أنشئ الرحلة: الخطة بكاتبها ثم أيام كل مجم
     expect(mine.map((s) => s.day_key)).toEqual(['يوم 1', 'يوم 2', 'يوم 3', 'يوم 4', 'يوم 5', 'يوم 6']);
     for (const s of mine) expect(Date.parse(s.starts_at)).toBeGreaterThan(NOW);
   }
-  await expect(panel.locator('.cj-saved')).toContainText('تراجع');
+  await expect(panel.getByRole('status').filter({ hasText: 'حُفظ' })).toContainText('تراجع');
   await panel.getByRole('button', { name: 'سجل الخطة' }).click();
-  await expect(panel.locator('.cj-history')).toContainText('بُنيت الرحلة آليًا');
+  await expect(panel.getByTestId('cj-history')).toContainText('بُنيت الرحلة آليًا');
 });
 
 test('الدفعة الجارية: «أعد توزيع ما لم يبدأ» لا يمس يومًا مضى أو فيه حضور، ويحفظ الخطة قبل الأيام', async ({ page }) => {
@@ -218,7 +218,7 @@ test('الدفعة الجارية: «أعد توزيع ما لم يبدأ» لا
   const dlg = page.getByRole('dialog', { name: 'ابنِ الرحلة آليًا' });
   await expect(dlg.getByTestId('gen-timeline').locator('li').first()).toContainText('يبقى');
   await dlg.getByTestId('gen-redistribute').click();
-  await expect(dlg.getByTestId('gen-done')).toContainText('أُعيد توزيع ما لم يبدأ في 2 مجموعات');
+  await expect(dlg.getByTestId('gen-done')).toContainText('أُعيد توزيع ما لم يبدأ في مجموعتين');
   const p1 = calls.days.sessions.find((s) => s.id === 'p1');
   expect(p1).toEqual(past);
   const g1 = calls.days.sessions.filter((s) => s.group_id === 'g1' && s.active !== false);

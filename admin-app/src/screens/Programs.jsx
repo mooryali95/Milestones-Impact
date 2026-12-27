@@ -22,11 +22,11 @@ import CohortWizard from './CohortWizard.jsx';
 import { FinalConfig } from './FinalEval.jsx';
 import CapstoneSettings, { withRubricReason } from './CapstoneSettings.jsx';
 import { withRulesReason } from '../rubric-reason.js';
-import { cohortHub, DEPUTY_PENDING_AR, deputyPendingCount, hubSummary, KIND_AR } from '../cohort-hub.js';
+import { ACTION_LABEL, cohortHub, DEPUTY_PENDING_AR, deputyPendingCount, hubSummary, IDENT_AR, KIND_AR, OPEN_TO_ALL, VIS_AR } from '../cohort-hub.js';
 import { versionNotice } from '../../../supabase/functions/leaders-api/cohort-readiness.js';
 import { navigate, readQuery, useRoute, writeQuery } from '../route.js';
 import { VERSION_FLOW_AR, VERSION_HOLD_AR, VERSION_LOCK_AR, countAr, PROGRAM_VERSION_STATE, PROGRAM_VERSION_STATE_TONE, RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import CohortPage, { ACTION_LABEL, OPEN_TO_ALL } from './CohortPage.jsx';
+import CohortPage from './CohortPage.jsx';
 import { useToday } from './CohortPulse.jsx';
 import { BeforeNext, BoardHead, CohortColumns, HowItWorks, NoPrograms, PastCohorts, ProgramRows } from './ProgramsBoard.jsx';
 import { splitCohorts, todayIso } from '../cohort-board.js';
@@ -277,7 +277,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
     return (
       <>
         <CohortPage c={shown} hub={cohortHub({ cohort: shown, cohorts: d.cohorts, orgs: d.organizations, programs })} canWrite={canWrite}
-          orgName={orgName} progName={progName} version={versionOf(shown)} onBack={() => onCohort(null)} on={on}
+          orgName={orgName} progName={progName} program={programs.find((p) => p.id === shown.program_id)} version={versionOf(shown)} onBack={() => onCohort(null)} on={on}
           notice={versionNotice({ cohort: shown, programs })} />
         {dialogs}
       </>
@@ -297,8 +297,8 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
       { label: 'تحرير', run: () => editCohort(c) },
       { label: 'الرحلة والمدد', run: () => { window.location.hash = `#/leaders/programs/${encodeURIComponent(c.id)}?view=journey`; } },
       { label: 'الفريق والمجموعات', run: () => setGroups(c) },
-      { label: 'الرؤية', run: () => setVis(c) },
-      { label: 'هويتها في الوثيقة', run: () => setIdent(c) },
+      { label: VIS_AR, run: () => setVis(c) },
+      { label: IDENT_AR, run: () => setIdent(c) },
     ] : []),
     // تصدير مبادرات الدفعة لكل أدوار اللوحة (اطلاع مسجَّل، admin.cohort-export)
     { label: 'صدّر مبادراتها', run: () => setExp(c) },

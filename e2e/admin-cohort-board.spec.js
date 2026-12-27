@@ -110,6 +110,10 @@ const openJourney = async (page) => {
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   return page.getByRole('tabpanel', { name: 'الرحلة' });
 };
+// سطر المرحلة على المحور، وتفاصيلها تُفتح باسمها
+const card = (panel, title) => panel.getByTestId('cj-axis').getByRole('listitem', { name: title, exact: true });
+const openRow = async (row) => { const b = row.locator('h3 > button'); if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click(); return row; };
+const saveBar = (panel) => panel.getByRole('region', { name: 'حفظ الخطة' });
 const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const shot = async (page, el, name) => {
   if (!SHOTS) return;
@@ -125,84 +129,67 @@ for (const width of [390, 1440]) {
     test.skip(!SHOTS, 'لقطات عند الطلب وحده');
     await setup(page, width);
     const panel = await openJourney(page);
-    await expect(panel.getByRole('region', { name: 'الخط الزمني للدفعة' })).toBeVisible();
     // الشريط العلوي اللاصق لا يغطي اللقطة
-    await page.addStyleTag({ content: 'header, .topbar, .app-header, .cj-savebar { position: static !important; }' });
-    await shot(page, panel.getByRole('region', { name: 'الخط الزمني للدفعة' }), `board-${width}`);
+    await page.addStyleTag({ content: 'header, .topbar, .app-header, .jx-lead, .jx-lead-a { position: static !important; }' });
     const axis = panel.getByTestId('cj-axis');
     await expect(axis).toBeVisible();
     await shot(page, axis, `timeline-${width}`);
     await panel.getByRole('button', { name: 'عدّل المدد' }).click();
-    await shot(page, panel.getByRole('article', { name: 'التدريب', exact: true }), `card-${width}`);
-    await shot(page, panel.getByRole('article', { name: 'التقييم والقياس' }), `card-with-${width}`);
+    await shot(page, await openRow(card(panel, 'التدريب')), `card-${width}`);
+    await shot(page, await openRow(card(panel, 'التقييم والقياس')), `card-with-${width}`);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${TAG}-page-${width}.png`, fullPage: true });
   });
 }
 
-const COL_MIN = 168;
-const card = (panel, title) => panel.getByRole('article', { name: title, exact: true });
 const to = (panel, title) => card(panel, title).getByLabel(`تنتهي ${title}`);
 
 for (const width of [1440, 768]) {
-  test(`اللوحة ${width}: لا عمود أضيق من حده ولو سارت ثلاث معًا، ولا قص ولا تراكب، والتمرير داخل إطارها وحده`, async ({ page }) => {
+  test(`المحور ${width}: لا سطر يُقص ولا اسم ينكسر ولا سطران يتراكبان ولو سارت ثلاث معًا، ولا تمرير جانبي`, async ({ page }) => {
     await setup(page, width);
     const panel = await openJourney(page);
-    const tl = panel.getByRole('region', { name: 'الخط الزمني للدفعة' });
-    await expect(tl.locator('[data-stage="training"]')).toBeVisible();
-    const m = await tl.locator('.jt-track').evaluate((track) => {
+    const axis = panel.getByTestId('cj-axis');
+    await expect(card(panel, 'التدريب')).toBeVisible();
+    const rows = await axis.evaluate((root) => {
       const box = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width }; };
-      const slots = [...track.querySelectorAll('.jt-slot')].map((slot) => ({
-        box: box(slot),
-        stages: [...slot.querySelectorAll('.jt-stage')].map((el) => ({
-          key: el.dataset.stage, box: box(el), clipped: el.scrollWidth > el.clientWidth + 1,
-          // النص لا ينكسر حرفًا حرفًا: أول كلمة في الاسم على سطر واحد
-          titleLines: (() => { const b = el.querySelector('.jt-stage-head b'); const lh = parseFloat(getComputedStyle(b).lineHeight) || 18; return Math.round(b.getBoundingClientRect().height / lh); })(),
-          words: el.querySelector('.jt-stage-head b').textContent.trim().split(/\s+/).length,
-        })),
-      }));
-      const scroll = track.closest('.jt-scroll');
-      const bar = track.querySelector('.jt-trackbar');
-      return { slots, track: box(track), scroll: { client: scroll.clientWidth, full: scroll.scrollWidth }, bar: box(bar) };
+      const frame = box(root);
+      return [...root.querySelectorAll('[data-row]')].map((li) => {
+        const name = li.querySelector('h3 > button'), bar = li.querySelector('.jx-bar'), ax = li.querySelector('.jx-ax');
+        const range = document.createRange(); range.selectNodeContents(name);
+        return { key: li.dataset.row, frame, box: box(li), clipped: li.scrollWidth > li.clientWidth + 1, ax: box(ax), bar: bar && box(bar),
+          // النص لا ينكسر حرفًا حرفًا: سطور الاسم لا تزيد على كلماته
+          titleLines: new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size, words: name.textContent.trim().split(/\s+/).length };
+      });
     });
-    const three = m.slots.find((x) => x.stages.length === 3);
-    expect(three.stages.map((s) => s.key)).toEqual(['training', 'reading', 'ojt']);
-    await expect.poll(() => m.slots.filter((x) => x.stages.length === 2).length).toBe(1);
-    for (const slot of m.slots) {
-      for (const s of slot.stages) {
-        expect(s.box.w, `عرض ${s.key}`).toBeGreaterThanOrEqual(COL_MIN - 1);
-        expect(s.clipped, `قص ${s.key}`).toBe(false);
-        expect(s.titleLines, `سطور اسم ${s.key}`).toBeLessThanOrEqual(s.words);
-        // داخل خانته
-        expect(s.box.l).toBeGreaterThanOrEqual(slot.box.l - 0.5);
-        expect(s.box.r).toBeLessThanOrEqual(slot.box.r + 0.5);
-      }
-      // الممرات تحت بعضها بلا تراكب
-      const sorted = [...slot.stages].sort((a, b) => a.box.t - b.box.t);
-      for (let i = 1; i < sorted.length; i += 1) expect(sorted[i].box.t).toBeGreaterThanOrEqual(sorted[i - 1].box.b - 0.5);
+    expect(rows.map((r) => r.key)).toEqual(expect.arrayContaining(['training', 'reading', 'ojt']));
+    for (const r of rows) {
+      expect(r.clipped, `قص ${r.key}`).toBe(false);
+      expect(r.titleLines, `سطور اسم ${r.key}`).toBeLessThanOrEqual(r.words);
+      expect(r.box.l).toBeGreaterThanOrEqual(r.frame.l - 0.5);
+      expect(r.box.r).toBeLessThanOrEqual(r.frame.r + 0.5);
+      // الشريط داخل محوره، ومقروء ولو كانت المرحلة يومًا
+      if (r.bar) { expect(r.bar.l).toBeGreaterThanOrEqual(r.ax.l - 0.5); expect(r.bar.r).toBeLessThanOrEqual(r.ax.r + 0.5); expect(r.bar.w).toBeGreaterThanOrEqual(3); }
     }
-    // الخانات متتالية بلا تراكب (RTL: اللاحقة إلى اليسار)
-    for (let i = 1; i < m.slots.length; i += 1) expect(m.slots[i].box.r).toBeLessThanOrEqual(m.slots[i - 1].box.l + 0.5);
-    // شريط المسار المستمر مقروء وداخل المسار
-    expect(m.bar.w).toBeGreaterThanOrEqual(COL_MIN - 1);
-    expect(m.bar.l).toBeGreaterThanOrEqual(m.track.l - 0.5);
-    // المسار أعرض من إطاره فيتمرر داخله، والصفحة لا تتمرر جانبًا
-    expect(m.scroll.full).toBeGreaterThan(m.scroll.client);
+    // كل مرحلة في سطرها: ما يسير معًا تحت بعضه بلا تراكب
+    const sorted = [...rows].sort((x, y) => x.box.t - y.box.t);
+    for (let i = 1; i < sorted.length; i += 1) expect(sorted[i].box.t).toBeGreaterThanOrEqual(sorted[i - 1].box.b - 0.5);
     expect(await noSideScroll(page)).toBe(true);
   });
 }
 
-test('390: اللوحة قائمة رأسية والمحور يتمرر داخل إطاره، والصفحة لا تتمرر جانبًا', async ({ page }) => {
+test('390: لكل مرحلة شريط بعرض الشاشة وعليه علامة اليوم، والصفحة لا تتمرر جانبًا', async ({ page }) => {
   await setup(page, 390);
   const panel = await openJourney(page);
   const axis = panel.getByTestId('cj-axis');
-  await expect(axis.locator('[data-axis="training"] .ja-bar')).toBeVisible();
-  const sc = await axis.locator('.ja-scroll').evaluate((el) => ({ client: el.clientWidth, full: el.scrollWidth }));
-  expect(sc.full).toBeGreaterThan(sc.client);
+  await expect(card(panel, 'التدريب').locator('.jx-bar')).toBeVisible();
+  // لا إطار يتمرر: المحور كله داخل عرضه
+  const sc = await axis.evaluate((el) => ({ client: el.clientWidth, full: el.scrollWidth }));
+  expect(sc.full).toBeLessThanOrEqual(sc.client + 1);
   expect(await noSideScroll(page)).toBe(true);
-  // يبدأ عند اليوم: خط اليوم داخل الإطار الظاهر
-  const vis = await axis.locator('.ja-scroll').evaluate((el) => { const b = el.getBoundingClientRect(), t = el.querySelector('.ja-today').getBoundingClientRect(); return t.left >= b.left && t.right <= b.right; });
+  // علامة اليوم داخل كل شريط، في موضعها من الزمن
+  const vis = await card(panel, 'التدريب').locator('.jx-ax').evaluate((el) => { const c = getComputedStyle(el, '::after'); const at = parseFloat(c.insetInlineStart || c.right); return c.content === '""' && at > 0 && at < el.clientWidth; });
   expect(vis).toBe(true);
   await panel.getByRole('button', { name: 'عدّل المدد' }).click();
+  await openRow(card(panel, 'التدريب'));
   await expect(to(panel, 'التدريب')).toBeVisible();
   expect(await noSideScroll(page)).toBe(true);
 });
@@ -211,26 +198,28 @@ test('التواريخ من البطاقة: مثبتة بتاريخ تُغيَّ
   const calls = await setup(page, 1440);
   const panel = await openJourney(page);
   // من البطاقة مباشرة: يدخل وضع التحرير والتركيز في حقل البداية
-  await card(panel, 'التدريب').getByRole('button', { name: 'عدّل التاريخين: التدريب' }).click();
+  await (await openRow(card(panel, 'التدريب'))).getByRole('button', { name: 'عدّل التاريخين: التدريب' }).click();
   await expect(card(panel, 'التدريب').getByLabel('تبدأ التدريب')).toBeFocused();
-  await expect(card(panel, 'التدريب')).toContainText('مثبتة بتاريخ (يوم)');
+  await openRow(card(panel, 'القراءة الموجهة'));
+  await expect(card(panel, 'التدريب')).toContainText('مثبتة بتاريخ');
+  await expect(card(panel, 'التدريب').locator('.jx-n b')).toHaveText('يوم');
   await expect(to(panel, 'التدريب')).toHaveValue('2026-11-18');
   await to(panel, 'التدريب').fill('2026-11-20');
-  await expect(card(panel, 'التدريب').locator('.cj-window b')).toHaveText('18 نوفمبر إلى 20 نوفمبر');
-  await expect(panel.locator('.cj-savebar')).toContainText('تعديل واحد غير محفوظ');
+  await expect(card(panel, 'التدريب').locator('h3')).toContainText('18 إلى 20 نوفمبر');
+  await expect(saveBar(panel)).toContainText('تعديل واحد غير محفوظ');
   // المحور والبطاقات معاينة حية: ما بعدها يُزاح
-  await expect(card(panel, 'التوجيه القيادي').locator('.cj-window b')).toHaveText('25 نوفمبر إلى 28 نوفمبر');
+  await expect(card(panel, 'التوجيه القيادي').locator('h3')).toContainText('25 إلى 28 نوفمبر');
   // «تسير مع»: بداية خارج مدى مرجعها تُرفض بسببها ولا تتغير المسودة
   await card(panel, 'القراءة الموجهة').getByLabel('تبدأ القراءة الموجهة').fill('2026-11-25');
   const err = card(panel, 'القراءة الموجهة').getByRole('alert');
   await expect(err).toContainText('«القراءة الموجهة» تسير مع «التدريب»، فبدايتها من 18 نوفمبر 2026 إلى 21 نوفمبر 2026');
   await expect(err).toContainText('لم تتغير المسودة');
-  await expect(panel.locator('.cj-savebar')).toContainText('تعديل واحد غير محفوظ');
+  await expect(saveBar(panel)).toContainText('تعديل واحد غير محفوظ');
   // وداخل المدى إزاحة كما يكتبها عدادها
   await card(panel, 'القراءة الموجهة').getByLabel('تبدأ القراءة الموجهة').fill('2026-11-19');
   await expect(err).toBeHidden();
   await expect(card(panel, 'القراءة الموجهة').getByRole('textbox', { name: /^إزاحة القراءة الموجهة/ })).toHaveValue('1');
-  await expect(panel.locator('.cj-savebar')).toContainText('تعديلان غير محفوظين');
+  await expect(saveBar(panel)).toContainText('تعديلان غير محفوظين');
   if (SHOTS) { await page.addStyleTag({ content: 'header { position: static !important; }' }); await shot(page, card(panel, 'القراءة الموجهة'), 'card-with-edited-1440'); }
   await panel.getByRole('button', { name: 'راجع واحفظ' }).click();
   const dlg = page.getByRole('dialog', { name: 'راجع أثر التعديل قبل الحفظ' });
@@ -250,6 +239,8 @@ test('«اجعلها تتبع المدد» لمرحلة واحدة، وتغيي�
   const calls = await setup(page, 1440);
   const panel = await openJourney(page);
   await panel.getByRole('button', { name: 'عدّل المدد' }).click();
+  await openRow(card(panel, 'الدعم والتمكين'));
+  await openRow(card(panel, 'التوجيه القيادي'));
   await card(panel, 'الدعم والتمكين').getByRole('button', { name: 'اجعلها تتبع المدد: الدعم والتمكين' }).click();
   // صارت مدة بطولها (أسبوعان) وتبدأ بعد ما قبلها، والعداد يعمل
   await expect(card(panel, 'الدعم والتمكين').getByRole('group', { name: 'مدة الدعم والتمكين' })).toBeVisible();
@@ -257,7 +248,8 @@ test('«اجعلها تتبع المدد» لمرحلة واحدة، وتغيي�
   // مرحلة غير مثبتة: تغيير بدايتها ينقلها بمدتها ويثبتها
   await card(panel, 'التوجيه القيادي').getByLabel('تبدأ التوجيه القيادي').fill('2026-11-26');
   await expect(card(panel, 'التوجيه القيادي').getByLabel('تنتهي التوجيه القيادي')).toHaveValue('2026-11-29');
-  await expect(card(panel, 'التوجيه القيادي')).toContainText('مثبتة بتاريخ (4 أيام)');
+  await expect(card(panel, 'التوجيه القيادي')).toContainText('مثبتة بتاريخ');
+  await expect(card(panel, 'التوجيه القيادي').locator('.jx-n b')).toHaveText('4 أيام');
   await expect(card(panel, 'الدعم والتمكين').getByLabel('تبدأ الدعم والتمكين')).toHaveValue('2026-11-30');
   await panel.getByRole('button', { name: 'راجع واحفظ' }).click();
   const dlg = page.getByRole('dialog', { name: 'راجع أثر التعديل قبل الحفظ' });
@@ -267,28 +259,30 @@ test('«اجعلها تتبع المدد» لمرحلة واحدة، وتغيي�
   expect(calls.plan.schedule).toEqual({ training: SAVED.training, lead: { start: '2026-11-26', end: '2026-11-29' } });
 });
 
-test('المحور الزمني: شريط لكل مرحلة بتواريخها، وما يسير معًا في صفوف، واليوم ونهاية الدفعة ونقطة الورشة، والشريط يفتح البطاقة', async ({ page }) => {
+test('المحور الزمني: شريط لكل مرحلة بتواريخها، وما يسير معًا في سطور، واليوم ونهاية الدفعة ونقطة الورشة، والاسم يفتح تفاصيلها', async ({ page }) => {
   await setup(page, 1440);
   const panel = await openJourney(page);
-  const axis = panel.getByRole('region', { name: 'المحور الزمني الكامل' });
+  const axis = panel.getByTestId('cj-axis');
   await expect(axis).toBeVisible();
-  const bars = axis.locator('.ja-row .ja-bar');
-  await expect(bars).toHaveCount(11);
-  await expect(axis.locator('.ja-today')).toContainText('اليوم 19 نوفمبر');
-  await expect(axis.locator('.ja-foot')).toContainText('نهاية الدفعة والرحلة 15 ديسمبر');
-  await expect(axis.locator('.ja-months')).toContainText('نوفمبر 2026');
-  await expect(axis.locator('.ja-months')).toContainText('ديسمبر');
-  await expect(axis.locator('.ja-weeks span')).toHaveCount(6);
-  await expect(axis.locator('[data-axis="training"] .ja-dot')).toHaveCount(1);
-  const g = await axis.locator('.ja-plot').evaluate((plot) => {
-    const p = plot.getBoundingClientRect();
+  await expect(axis.locator('[data-row] .jx-bar')).toHaveCount(11);
+  await expect(axis.locator('.jx-now')).toContainText('اليوم');
+  // نهاية الدفعة والرحلة في الصدر، والأشهر فوق المحور
+  await expect(panel.locator('.jx-lead')).toContainText('15 ديسمبر');
+  await expect(axis.locator('.jx-top')).toContainText('نوفمبر');
+  await expect(axis.locator('.jx-top')).toContainText('ديسمبر');
+  await expect(axis.locator('[data-row="training"] .jx-ax > u')).toHaveCount(1);
+  const g = await axis.evaluate((root) => {
     const out = {};
-    for (const row of plot.querySelectorAll('.ja-row')) {
-      const r = row.querySelector('.ja-fill').getBoundingClientRect();
+    let p = null;
+    for (const row of root.querySelectorAll('[data-row]')) {
+      const bar = row.querySelector('.jx-bar');
+      if (!bar) continue;
+      p = row.querySelector('.jx-ax').getBoundingClientRect();
+      const r = bar.getBoundingClientRect(), box = row.getBoundingClientRect();
       // RTL: البداية من اليمين. النسبة من عرض المحور
-      out[row.dataset.axis] = { start: ((p.right - r.right) / p.width) * 100, end: ((p.right - r.left) / p.width) * 100, top: r.top, bottom: r.bottom };
+      out[row.dataset.row] = { start: ((p.right - r.right) / p.width) * 100, end: ((p.right - r.left) / p.width) * 100, top: box.top, bottom: box.bottom };
     }
-    const t = plot.querySelector('.ja-today').getBoundingClientRect();
+    const t = root.querySelector('.jx-now b').getBoundingClientRect();
     return { rows: out, today: ((p.right - t.right) / p.width) * 100 };
   });
   // 36 يومًا من 10 نوفمبر: القراءة الموجهة من اليوم 8 إلى 15، والتوجيه على رأس العمل من 9 إلى 12
@@ -301,65 +295,45 @@ test('المحور الزمني: شريط لكل مرحلة بتواريخها،
   expect(g.rows.ojt.start).toBeLessThan(g.rows.reading.end);
   expect(g.rows.ojt.top).toBeGreaterThanOrEqual(g.rows.reading.bottom);
   expect(await noSideScroll(page)).toBe(true);
-  // الشريط زر باسمه وتواريخه، ينقل إلى بطاقة مرحلته
-  const bar = axis.getByRole('button', { name: /^التوجيه القيادي، 25 نوفمبر إلى 28 نوفمبر/ });
-  await bar.focus();
+  // اسم المرحلة زر بتواريخها بجانبه، ويفتح تفاصيلها من لوحة المفاتيح
+  const lead = card(panel, 'التوجيه القيادي');
+  await expect(lead.locator('h3')).toContainText('25 إلى 28 نوفمبر');
+  await lead.locator('h3 > button').focus();
   await page.keyboard.press('Enter');
-  await expect(card(panel, 'التوجيه القيادي')).toBeFocused();
+  await expect(lead.locator('h3 > button')).toHaveAttribute('aria-expanded', 'true');
+  await expect(lead.getByRole('button', { name: 'عدّل التاريخين: التوجيه القيادي' })).toBeVisible();
   // والمحور يتبع المسودة
   await panel.getByRole('button', { name: 'عدّل المدد' }).click();
+  await openRow(card(panel, 'التدريب'));
   await to(panel, 'التدريب').fill('2026-11-21');
-  await expect(axis.getByRole('button', { name: /^التدريب، 18 نوفمبر إلى 21 نوفمبر/ })).toBeVisible();
+  await expect(card(panel, 'التدريب').locator('h3')).toContainText('18 إلى 21 نوفمبر');
 });
 
 for (const width of [1440, 768]) {
-  test(`سطر «تسير معًا» ${width}: كل سطوره داخل خانته لثلاث ولاثنتين، وخط اليوم خلف النص لا فوقه`, async ({ page }) => {
+  test(`«تسير معًا» ${width}: جملتها كاملة في مرحلتها لثلاث ولاثنتين، وعلامة اليوم خلف الأسماء وتفاصيل المراحل لا فوقها`, async ({ page }) => {
     await setup(page, width);
     const panel = await openJourney(page);
-    const tl = panel.getByRole('region', { name: 'الخط الزمني للدفعة' });
-    await expect(tl.locator('.jt-slot.together')).toHaveCount(2);
-    const m = await tl.locator('.jt-track').evaluate((track) => {
-      const b = (r) => ({ l: r.left, r: r.right, t: r.top, b: r.bottom });
-      // لون معتم: لا شفافية في القيمة المحسوبة
-      const opaque = (el) => { const c = getComputedStyle(el).backgroundColor; return !/\/|rgba\(.*,\s*0?\.\d+\)|transparent/.test(c); };
-      const z = (el) => { const v = Number(getComputedStyle(el).zIndex); return Number.isFinite(v) ? v : 0; };
-      const today = track.querySelector('.jt-today');
-      return {
-        slots: [...track.querySelectorAll('.jt-slot.together')].map((slot) => {
-          const p = slot.querySelector('.jt-together');
-          const range = document.createRange();
-          range.selectNodeContents(p);
-          return { n: slot.querySelectorAll('.jt-stage').length, slot: b(slot.getBoundingClientRect()), p: b(p.getBoundingClientRect()), lines: [...range.getClientRects()].map(b),
-            clipped: p.scrollWidth > p.clientWidth + 1, opaque: opaque(slot) };
-        }),
-        today: today ? { box: b(today.getBoundingClientRect()), z: z(today) } : null,
-        slotsZ: z(track.querySelector('.jt-slots')), phasesZ: z(track.querySelector('.jt-phases')),
-        phases: [...track.querySelectorAll('.jt-phase')].map((el) => ({ box: b(el.getBoundingClientRect()), opaque: opaque(el) })),
-      };
-    });
-    expect(m.slots.map((x) => x.n).sort()).toEqual([2, 3]);
-    for (const x of m.slots) {
-      expect(x.clipped).toBe(false);
-      for (const r of [x.p, ...x.lines]) {
-        expect(r.l, `يسار سطر في خانة ${x.n}`).toBeGreaterThanOrEqual(x.slot.l - 0.5);
-        expect(r.r, `يمين سطر في خانة ${x.n}`).toBeLessThanOrEqual(x.slot.r + 0.5);
-        expect(r.t).toBeGreaterThanOrEqual(x.slot.t - 0.5);
-        expect(r.b).toBeLessThanOrEqual(x.slot.b + 0.5);
-      }
-      // خانة «تسير معًا» معتمة وفوق خط اليوم، فلا يمر في سطرها
-      expect(x.opaque).toBe(true);
+    const axis = panel.getByTestId('cj-axis');
+    for (const t of ['التدريب', 'التقييم والقياس']) {
+      const fact = (await openRow(card(panel, t))).locator('.jx-facts p', { hasText: 'في الأسابيع نفسها' });
+      await expect(fact).toHaveCount(1);
+      const fit = await fact.evaluate((p) => { const r = p.getBoundingClientRect(), li = p.closest('li').getBoundingClientRect(); return { clipped: p.scrollWidth > p.clientWidth + 1, inside: r.left >= li.left - 0.5 && r.right <= li.right + 0.5 && r.bottom <= li.bottom + 0.5 }; });
+      expect(fit).toEqual({ clipped: false, inside: true });
     }
-    // اليوم (19 نوفمبر) يقع في خانة الثلاث وتحت شريط المحاور: الخط خلفهما
-    expect(m.today).not.toBeNull();
-    const hit = m.slots.find((x) => m.today.box.l >= x.slot.l && m.today.box.r <= x.slot.r);
-    expect(hit?.n).toBe(3);
-    expect(m.slotsZ).toBeGreaterThan(m.today.z);
-    expect(m.phasesZ).toBeGreaterThan(m.today.z);
-    for (const ph of m.phases) expect(ph.opaque).toBe(true);
+    await expect(card(panel, 'التدريب').locator('.jx-facts')).toContainText('«التدريب»، ومعها «القراءة الموجهة» و«التوجيه على رأس العمل»');
+    // خط اليوم لا يمر فوق نص: تحت كل حرف من التفاصيل المفتوحة النص نفسه لا الخط
+    const over = await axis.evaluate((root) => {
+      const now = root.querySelector('.jx-now b').getBoundingClientRect();
+      const z = (el) => { const v = Number(getComputedStyle(el).zIndex); return Number.isFinite(v) ? v : 0; };
+      const opaque = (el) => !/\/|rgba\(.*,\s*0?\.?\d+\)|transparent/.test(getComputedStyle(el).backgroundColor);
+      return [...root.querySelectorAll('.jx-in')].map((el) => { const b = el.getBoundingClientRect(); return { crosses: now.left < b.right && now.right > b.left, z: z(el), nowZ: z(root.querySelector('.jx-now')), opaque: opaque(el) }; });
+    });
+    expect(over.length).toBeGreaterThanOrEqual(2);
+    for (const x of over) if (x.crosses) { expect(x.opaque).toBe(true); expect(x.z).toBeGreaterThanOrEqual(x.nowZ); }
   });
 }
 
-test('الهاتف بشريطه السفلي: شريط الحفظ يقف فوقه ولا يُغطى', async ({ page }) => {
+test('الهاتف بشريطه السفلي: زر الحفظ ظاهر على الشاشة ولا يغطيه الشريط', async ({ page }) => {
   await setup(page, 390);
   await page.evaluate(() => {
     // طبقة الهاتف لمالك المنصة وحده
@@ -371,12 +345,13 @@ test('الهاتف بشريطه السفلي: شريط الحفظ يقف فوق�
   await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
-  await card(panel, 'التدريب').getByRole('button', { name: 'عدّل التاريخين: التدريب' }).click();
+  await (await openRow(card(panel, 'التدريب'))).getByRole('button', { name: 'عدّل التاريخين: التدريب' }).click();
   await to(panel, 'التدريب').fill('2026-11-20');
-  const bar = panel.locator('.cj-savebar');
+  const bar = saveBar(panel);
   await expect(bar).toContainText('تعديل واحد غير محفوظ');
   const nav = page.getByRole('navigation', { name: 'التنقل السريع' });
   await expect(nav).toBeVisible();
-  const [b, n] = [await bar.boundingBox(), await nav.boundingBox()];
+  const [b, n] = [await bar.getByRole('button', { name: 'راجع واحفظ' }).boundingBox(), await nav.boundingBox()];
+  expect(b.y).toBeGreaterThanOrEqual(0);
   expect(b.y + b.height).toBeLessThanOrEqual(n.y);
 });

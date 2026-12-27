@@ -153,17 +153,18 @@ for (const width of [390, 1440]) {
       await expect(card).toBeVisible();
       const status = page.getByTestId('cohort-demo-status');
       // لم يُنشأ بعد: القراءة لا تنشئه، ولا زر إعادة ضبط لما لم يوجد
-      await expect(status).toHaveText('لم يُنشأ بعد: يُنشأ عند أول فتح');
-      await expect(card).toContainText('ليس عضوًا فيها');
+      await expect(status).toHaveText('لم يُنشأ حسابها التجريبي بعد: يُنشأ عند أول فتح.');
+      await card.getByText('المستوى والبداية', { exact: true }).click();
+      await expect(card.getByText('ليس عضوًا فيها')).toBeVisible();
       await expect(card.getByRole('button', { name: 'أعِده إلى البداية' })).toHaveCount(0);
       expect(be.s.calls.find((c) => c.action === 'admin.demo-cohort')).toMatchObject({ cohort_id: C1 });
       await noOverflow(page);
       await shot(page, `admin-cohort-not-created-${width}`, card);
       // عدد الدفعة قبل الحساب
-      await expect(page.locator('.co-about > div', { hasText: 'الأعضاء' }).locator('dd')).toHaveText('2 من 25');
+      await expect(page.locator('[data-testid="setup-done"] [data-item="members"] b')).toHaveText('2 من 25 مقعدًا');
 
       // الفتح: يرسل معرّف الدفعة، وينشئ الحساب، وتُفتح المنصة في نافذة جديدة بجلسة جاهزة
-      const [pop] = await Promise.all([page.waitForEvent('popup'), card.getByRole('button', { name: 'افتح الحساب التجريبي' }).click()]);
+      const [pop] = await Promise.all([page.waitForEvent('popup'), card.getByRole('button', { name: 'افتح الرحلة' }).click()]);
       expect(be.s.calls.find((c) => c.action === 'admin.demo-open')).toMatchObject({ cohort_id: C1 });
       await pop.setViewportSize({ width, height: width > 500 ? 900 : 844 });
       // الرابط يبدأ من شاشة الدخول والجولة الحيّة كما للحساب العام، والدخول بزر الجولة ثم تُصغَّر لوحتها
@@ -203,19 +204,17 @@ for (const width of [390, 1440]) {
       // اللوحة حين يعود إليها المدير: تُقرأ الحالة من جديد. قائم، ومرحلته، وآخر استعماله، ومن فتحه. وزر إعادة الضبط للمدير العام
       await page.bringToFront();
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-      await expect(status).toContainText('قائم');
-      await expect(status).toContainText('المرحلة: التقرير النهائي');
-      await expect(status).toContainText('آخر استعمال');
-      await expect(status).toContainText('فتحته الإدارة');
-      // البريد لا يُعرض: «الإدارة» في الشارة، والبريد في التلميح وحده
-      await expect(status).not.toContainText('a@x.com');
-      await expect(status.locator('[title="a@x.com"]')).toContainText('الإدارة');
+      await expect(status).toContainText('حساب تجريبي يقف الآن عند التقرير النهائي، وآخر استعمال له');
+      // البريد لا يُعرض: «الإدارة» في السطر، والبريد في التلميح وحده
+      await expect(card).not.toContainText('a@x.com');
+      await expect(card.locator('[title="a@x.com"]')).toContainText('آخر فتح من الإدارة');
       await expect(card.getByRole('button', { name: 'أعِده إلى البداية' })).toBeVisible();
       await noOverflow(page);
       await shot(page, `admin-cohort-created-${width}`, card);
 
       // رابط تجربة للدفعة: يحمل معرّفها، ويُعرض مرة واحدة، ويدخل به المستلم حساب الدفعة بسطر «مشترك»
       const links = card.getByTestId('demo-links');
+      await card.locator('summary', { hasText: 'روابط التجربة' }).click();
       await expect(links).toContainText('رحلة هذه الدفعة بحسابها التجريبي');
       await expect(links).toContainText('الرابط يتوقف عند إغلاق الدفعة');
       await links.getByLabel('لمن الرابط؟').fill('مدير الدفعة في الجهة');
@@ -242,7 +241,7 @@ for (const width of [390, 1440]) {
 
       // الحساب ليس في عدد الدفعة ولا في متابعتها: العدد كما كان، والصفوف للعضوين وحدهما
       await page.reload();
-      await expect(page.locator('.co-about > div', { hasText: 'الأعضاء' }).locator('dd')).toHaveText('2 من 25');
+      await expect(page.locator('[data-testid="setup-done"] [data-item="members"] b')).toHaveText('2 من 25 مقعدًا');
       await page.getByRole('tablist', { name: 'أقسام ملف الدفعة' }).getByRole('tab', { name: /^المشاركون/ }).click();
       const box = page.getByTestId('cohort-roster');
       await expect(box.locator('.cr-table tbody tr, .cr-card')).toHaveCount(2);
@@ -254,6 +253,8 @@ for (const width of [390, 1440]) {
 
       // إعادة الضبط: بتأكيد يسمّي الدفعة ورابطها، وترسل معرّف الدفعة
       await page.getByRole('tablist', { name: 'أقسام ملف الدفعة' }).getByRole('tab', { name: /^الإعداد/ }).click();
+      await expect(card.locator('summary', { hasText: 'روابط التجربة' })).toContainText('1');
+      await card.getByText('المستوى والبداية', { exact: true }).click();
       await card.getByRole('button', { name: 'أعِده إلى البداية' }).click();
       const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
       await expect(dialog).toContainText(`إعادة الحساب التجريبي لدفعة «${COHORT_NAME}» إلى البداية؟`);
@@ -262,15 +263,15 @@ for (const width of [390, 1440]) {
       expect(be.s.calls.some((c) => c.action === 'admin.demo-reset')).toBe(false);
       await dialog.getByRole('button', { name: 'أعده إلى البداية' }).click();
       await expect.poll(() => be.s.calls.find((c) => c.action === 'admin.demo-reset')?.cohort_id).toBe(C1);
-      await expect(status).toHaveText('لم يُنشأ بعد: يُنشأ عند أول فتح');
+      await expect(status).toHaveText('لم يُنشأ حسابها التجريبي بعد: يُنشأ عند أول فتح.');
     });
 
-    test('قبل الترحيل: «غير مفعّلة بعد» بلا زر فتح ولا روابط، والدفعة المفتوحة حسابها العام، والمغلقة بلا حساب، والمراقب لا يرى البطاقة', async ({ page }) => {
+    test('قبل الترحيل: غير مفعّل بلا زر فتح ولا روابط، والدفعة المفتوحة حسابها العام، والمغلقة بلا حساب، والمراقب لا يرى البطاقة', async ({ page }) => {
       const be = backend({ ready: false });
       await route(page, be);
       await openCohortPage(page);
       const card = page.getByTestId('cohort-demo');
-      await expect(page.getByTestId('cohort-demo-status')).toHaveText('غير مفعّلة بعد');
+      await expect(page.getByTestId('cohort-demo-status')).toContainText('الحساب التجريبي غير مفعّل بعد.');
       await expect(card).toContainText('يُفعَّل بعد تحديث قاعدة البيانات، بلا نشر جديد');
       await expect(card).toContainText('استعمل الحساب التجريبي العام من «صحة المنصة»');
       await expect(card.getByRole('button')).toHaveCount(0);
@@ -282,9 +283,9 @@ for (const width of [390, 1440]) {
       // الدفعة المفتوحة: حسابها العام، يُفتح بلا معرّف دفعة حتى قبل الترحيل، وروابطه في صحة المنصة
       await openCohortPage(page, OPEN);
       await expect(card).toContainText('الدفعة المفتوحة حسابها هو الحساب التجريبي العام');
-      await expect(card.getByRole('button', { name: 'افتح الحساب التجريبي' })).toBeVisible();
+      await expect(card.getByRole('button', { name: 'افتح الرحلة' })).toBeVisible();
       await expect(card.getByTestId('demo-links')).toHaveCount(0);
-      const [pop] = await Promise.all([page.waitForEvent('popup'), card.getByRole('button', { name: 'افتح الحساب التجريبي' }).click()]);
+      const [pop] = await Promise.all([page.waitForEvent('popup'), card.getByRole('button', { name: 'افتح الرحلة' }).click()]);
       await pop.close();
       expect(be.s.calls.find((c) => c.action === 'admin.demo-open').cohort_id).toBeUndefined();
 
@@ -298,7 +299,7 @@ for (const width of [390, 1440]) {
       // المراقب (بلا صلاحية كتابة): لا بطاقة ولا طلب حالة
       const before = be.s.calls.filter((c) => c.action === 'admin.demo-cohort').length;
       await openCohortPage(page, C1, 'viewer');
-      await expect(page.getByRole('region', { name: 'عن الدفعة' })).toBeVisible();
+      await expect(page.getByRole('region', { name: /أمور اكتملت|أمران اكتملا|أمر واحد اكتمل/ })).toBeVisible();
       await expect(page.getByTestId('cohort-demo')).toHaveCount(0);
       await expect.poll(() => be.s.calls.filter((c) => c.action === 'admin.demo-cohort').length).toBe(before);
     });

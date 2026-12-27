@@ -5,6 +5,7 @@
 // SHOTS_DIR: مجلد لقطات نوافذ التأكيد (1440 و390).
 import { goSection } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
+import { dayAct, daysOf } from './support/journey.js';
 
 const ADMIN = 'http://localhost:4303/';
 const SHOTS = process.env.SHOTS_DIR || '';
@@ -115,9 +116,9 @@ for (const width of [1440, 390]) {
   test(`إلغاء يوم معلن: العدد والمدرب قبل التأكيد، والإبلاغ افتراضًا، ثم الإعادة تسأل عن الدعوة من جديد (${width})`, async ({ page }) => {
     const state = fresh();
     const calls = await admin(page, width, state);
-    const days = page.locator('#cj-days-training');
-    const d2 = days.locator('.cj-day', { hasText: 'اليوم 2' });
-    await d2.getByRole('button', { name: 'ألغِ اليوم: اليوم 2' }).click();
+    const days = daysOf(page);
+    const d2 = days.locator('[data-day]', { hasText: 'اليوم 2' });
+    await (await dayAct(d2, 'ألغِ اليوم: اليوم 2')).click();
     const box = page.getByRole('alertdialog');
     await expect(box).toContainText('يُلغى «اليوم 2»');
     // العدد من الخادم (المعاينة لا تكتب)، والمدرب باسمه
@@ -138,7 +139,7 @@ for (const width of [1440, 390]) {
     await expect(page.locator('.toast')).toHaveText(`أُلغي اليوم، وأُرسل بريد الإلغاء إلى ${MEMBERS} مشاركًا، وأُبلغ المدرب`);
 
     // الإعادة: يوم أُعلن ثم أُلغي يسأل قبلها، بالعدد، والدعوة من جديد معلَّمة
-    await d2.getByRole('button', { name: 'أعده: اليوم 2' }).click();
+    await (await dayAct(d2, 'أعده: اليوم 2')).click();
     const back = page.getByRole('alertdialog');
     await expect(back).toContainText('يُعاد «اليوم 2» ويظهر للمشاركين في رحلتهم.');
     await expect(back.getByTestId('confirm-lines')).toHaveText(`أُعلن هذا اليوم ثم أُلغي. تُرسل دعوته من جديد إلى ${MEMBERS} مشاركًا، وإلى المدرب ${TRAINER}، ومعها ملف يعيد الموعد إلى التقويم.`);
@@ -154,8 +155,8 @@ for (const width of [1440, 390]) {
   test(`يوم انتهى وحُضر: لا بريد، وسطر تحذير بعدد من يُسحب اكتماله. ويوم لم يُعلن: لا بريد ولا مربع (${width})`, async ({ page }) => {
     const state = fresh();
     const calls = await admin(page, width, state);
-    const days = page.locator('#cj-days-training');
-    await days.locator('.cj-day', { hasText: 'اليوم 1' }).getByRole('button', { name: 'ألغِ اليوم: اليوم 1' }).click();
+    const days = daysOf(page);
+    await (await dayAct(days.locator('[data-day]', { hasText: 'اليوم 1' }), 'ألغِ اليوم: اليوم 1')).click();
     const box = page.getByRole('alertdialog');
     const lines = box.getByTestId('confirm-lines').locator('li');
     await expect(lines).toHaveText(['لا يُرسل بريد: الجلسة انتهت.', `! ${LOST} مشاركين أتموا نشاط الحضور أو مرحلته بهذه الجلسة، وبإلغائه يعود غير مكتمل لهم.`]);
@@ -166,17 +167,17 @@ for (const width of [1440, 390]) {
     // «إلغاء» يترك اليوم كما هو
     await box.getByRole('button', { name: 'إلغاء', exact: true }).click();
     expect(saves(calls).every((c) => c.preview)).toBe(true);
-    await expect(days.locator('.cj-day', { hasText: 'اليوم 1' })).not.toContainText('ملغى لهذه الدفعة');
+    await expect(days.locator('[data-day]', { hasText: 'اليوم 1' })).not.toContainText('ملغى لهذه الدفعة');
 
-    const d3 = days.locator('.cj-day', { hasText: 'اليوم 3' });
-    await d3.getByRole('button', { name: 'ألغِ اليوم: اليوم 3' }).click();
+    const d3 = days.locator('[data-day]', { hasText: 'اليوم 3' });
+    await (await dayAct(d3, 'ألغِ اليوم: اليوم 3')).click();
     await expect(page.getByRole('alertdialog').getByTestId('confirm-lines')).toHaveText('لا يُرسل بريد: لم تُرسل دعوة هذه الجلسة لأحد.');
     await expect(page.getByRole('alertdialog').getByRole('checkbox')).toHaveCount(0);
     await page.getByRole('alertdialog').getByRole('button', { name: 'ألغِ اليوم', exact: true }).click();
     await expect(d3).toContainText('ملغى لهذه الدفعة');
     await expect(page.locator('.toast')).toHaveText('أُلغي اليوم');
     // وإعادته بنقرة بلا سؤال كما كانت: لم يُعلن قبل إلغائه
-    await d3.getByRole('button', { name: 'أعده: اليوم 3' }).click();
+    await (await dayAct(d3, 'أعده: اليوم 3')).click();
     await expect(d3).not.toContainText('ملغى لهذه الدفعة');
     expect('reinvite' in saves(calls).at(-1)).toBe(false);
   });
