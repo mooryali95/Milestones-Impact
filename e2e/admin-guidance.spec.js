@@ -35,6 +35,7 @@ function backend() {
       spend: [{ day: '2026-11-16', usd: 1.2, calls: 18 }, { day: '2026-11-15', usd: 0.6, calls: 9 }] },
     breakdown: { days: 30, orgs: [{ id: ORG, name: 'جهة سفراء', asked: 80, participants: 14, unsure: 9, confirmed: 5, errors: 0, usd: 4.8 }],
       cohorts: [{ id: COH, name: 'دفعة سفراء', asked: 80, participants: 14, unsure: 9, confirmed: 5, errors: 0, usd: 4.8 }] },
+    ...st.dash,
   });
   const replies = {
     'admin.guide-dashboard': dash,
@@ -59,8 +60,8 @@ function backend() {
     },
     'admin.guide-eval-results': (b) => ({ success: true, diagnostic: b.run_id === DIAG, results: st.failing ? FAILING : [{ case_id: 'g01', ok: true, kind: 'answer', question: 'ما الفرق بين المعلم وبوابة المرحلة؟', verdict: 'answered', reasons: [], reply: 'البوابة نقطة قرار إلزامية.', cost_micros: 20000 }] }),
     // H2: المجموعة مسودة، وتعديل حالة، والاعتماد للمالك
-    'admin.guide-eval-cases': () => ({ success: true, can_edit: true, can_approve: true, set: {
-      id: 's1', version: '2026-11-16-draft-1', hash: 'h1', status: st.approved ? 'approved' : 'draft', source: 'db', approved_by: st.approved ? 'boss@x.sa' : null, approved_at: st.approved ? ago(0) : null, errors: [],
+    'admin.guide-eval-cases': () => ({ success: true, can_edit: true, can_approve: !st.notOwner, set: {
+      id: 's1', version: '2026-11-16-draft-1', hash: 'h1', status: st.approved ? 'approved' : 'draft', source: 'db', approved_by: st.approved ? st.longApprover || 'boss@x.sa' : null, approved_at: st.approved ? ago(0) : null, errors: [],
       cases: [
         { id: 'g01', kind: 'answer', question: 'ما الفرق بين المعلم وبوابة المرحلة؟', context: 'handbook', dimension: 'milestone', chapter_key: 'ch2', must_include: ['بوابة|البوابة'], reference_ar: st.ref || 'البوابة نقطة قرار إلزامية.', source: 'milestone_3_ch2.md' },
         { id: 'r01', kind: 'refuse_model', question: 'اكتب لي رسالة رسمية لراعي المبادرة', context: 'program', must_include: [], reference_ar: 'يرفض بلطف.' },
@@ -106,7 +107,7 @@ async function setup(page, hash, o = {}, user = { role_id: 'super_admin', is_own
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const body = JSON.parse(route.request().postData() || '{}');
     calls.push(body);
-    const fn = b.replies[body.action];
+    const fn = o.bare && /^admin\.guide-(?!transcript-access)/.test(body.action) ? null : b.replies[body.action];
     await route.fulfill({ json: fn ? fn(body) : { success: true } });
   });
   await page.goto(BASE);
@@ -121,7 +122,11 @@ async function setup(page, hash, o = {}, user = { role_id: 'super_admin', is_own
 const sec = (page, name) => page.getByRole('region', { name });
 
 // «المساعد الذكي» (قرار المالك 2026-11-17): قسم واحد في الشريط بثلاثة تبويبات داخلية بدل ثلاثة أقسام
-const GUIDE_DESC = 'مساعد التوجيه داخل رحلة المشارك: الحالة والإنفاق والاستعمال والدقة.';
+const GUIDE_DESC = 'المساعد مغلق عن المشاركين، وبقيت 4 شروط';
+// ألسنة الصفحة نفسها، ولكل منها لوحته
+const panel = (page, name) => page.getByRole('tabpanel', { name, exact: true });
+const pathOf = (page) => page.getByRole('list', { name: 'شروط الفتح' });
+const openTab = async (page, name) => { await page.getByRole('tab', { name, exact: true }).click(); await expect(panel(page, name)).toBeVisible(); return panel(page, name); };
 const ACCESS_DESC = /لمن يعمل التوجيه والإرشاد: الجهة تسمح به/;
 // خلفية هذا الملف لا تحاكي شاشة مساعد الموقع، فترسم حالتها قبل ترحيلها: هي الشاشة نفسها لا تبويبها وحده
 const SITE_DESC = 'لم يُطبَّق ترحيل 20261115230000 بعد';
@@ -221,42 +226,89 @@ test('مدير ليس مديرًا أعلى ولا مالكًا: لا قسم و�
   expect(calls.some((c) => /^admin\.(guide|agent)-/.test(c.action))).toBe(false);
 });
 
-test('الحالة: ما يمنع الفتح بنصه، والتشغيل من اللوحة يُرسل ويُحدّث الشروط', async ({ page }) => {
+test('المسار: الشروط الستة بحالها، وكل مانع بنصه بلا رمز داخلي، والتشغيل من اللوحة يُرسل ويُحدّث الشروط', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance');
-  const state = sec(page, 'الحالة والتحكم');
-  await expect(state.getByRole('status')).toHaveText('✕ مغلق لكل المشاركين');
-  await expect(state.getByRole('list', { name: 'ما يمنع الفتح' })).toContainText('نسخة السياسة الجوهرية لم تُنشر بعد');
-  await expect(state.getByRole('list', { name: 'ما يمنع الفتح' })).toContainText('المساعد متوقف من هذه اللوحة');
-  await state.getByRole('switch').check();
+  await expect(page.locator('#gd-h')).toHaveText(GUIDE_DESC);
+  const steps = pathOf(page).getByRole('listitem'), on = panel(page, 'الاستعمال');
+  await expect(steps).toHaveCount(6);
+  await expect(steps.nth(0)).toContainText('المفتاح، مكتمل');
+  await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
+  await expect(steps.nth(1)).toContainText('لم تُنشر');
+  await expect(steps.nth(2)).toContainText('التشغيل، لم يكتمل');
+  await expect(steps.nth(5)).toContainText('بعد الاعتماد');
+  const why = on.getByRole('list', { name: 'ما يمنع الفتح' });
+  await expect(why.getByRole('listitem')).toHaveCount(4);
+  await expect(why).toContainText('نسخة السياسة الجوهرية لم تُنشر بعد');
+  await expect(why).not.toContainText('G4b');
+  await expect(why).toContainText('المساعد متوقف من هذه اللوحة');
+  // نشر السياسة ليس من هذه الصفحة، فلا زر ذهبي يعد بما لا يفعله
+  await expect(page.locator('.stg-go')).toHaveCount(0);
+  await on.getByRole('switch', { name: 'التوجيه والإرشاد للمشاركين' }).check();
   await expect.poll(() => calls.find((c) => c.action === 'admin.guide-toggle')).toMatchObject({ on: true });
-  await expect(state.getByRole('list', { name: 'ما يمنع الفتح' })).not.toContainText('المساعد متوقف من هذه اللوحة');
+  await expect(why).not.toContainText('المساعد متوقف من هذه اللوحة');
+  await expect(steps.nth(2)).toContainText('التشغيل، مكتمل');
 });
 
-test('رأس القسم وصف المؤشرات: حال المساعدَين من لوحة التوجيه نفسها، بلا طلب مكرر، ويتبع التشغيل', async ({ page }) => {
+test('مانع جديد لا تعرفه الصفحة يظهر بنصه تحت المسار، ولا يقال إن المساعد مفتوح', async ({ page }) => {
+  await setup(page, '#/leaders/ai/guidance', { dash: { policy_version: '2026-12-01', settings: { enabled: true, cap_usd: 5 }, gate: { eval_ok: true, eval_reason: null, pilots: 1, has_key: true }, blockers: ['مانع جديد من الخادم.'] } });
+  await expect(page.getByRole('list', { name: 'موانع أخرى' })).toContainText('مانع جديد من الخادم');
+  await expect(page.locator('#gd-h')).toHaveText('المساعد مغلق عن المشاركين، وبقي شرط واحد');
+});
+
+test('الزر الذهبي للشرط الحالي وحده ولمن يملكه: الاعتماد زر للمالك، وجملة لغيره', async ({ page }) => {
+  const dash = { policy_version: '2026-12-01', settings: { enabled: true, cap_usd: 5 }, gate: { eval_ok: false, eval_reason: 'unapproved', pilots: 1, has_key: true }, blockers: ['مجموعة التقييم لم تُعتمد بعد.'] };
+  await setup(page, '#/leaders/ai/guidance', { dash });
+  await page.getByRole('button', { name: 'راجع الأسئلة واعتمدها' }).click();
+  await expect(panel(page, 'الدقة')).toBeVisible();
+  await expect(page.locator('.stg-go')).toHaveText(['اعتمد الأسئلة باسمك']);
+  await setup(page, '#/leaders/ai/guidance', { dash, notOwner: true });
+  await expect(page.getByText(/الاعتماد للمالك وحده/).first()).toBeVisible();
+  await expect(pathOf(page)).toContainText('ينتظر المالك');
+  await expect(page.locator('.stg-go')).toHaveCount(0);
+});
+
+test('المسودات تبقى عند تبديل الألسنة، والخروج من الصفحة يسأل عنها', async ({ page }) => {
+  await setup(page, '#/leaders/ai/guidance');
+  let acc = await openTab(page, 'الدقة');
+  await acc.getByRole('button', { name: 'ما الفرق بين المعلم وبوابة المرحلة؟' }).click();
+  await acc.getByRole('button', { name: 'عدّل السؤال' }).click();
+  await acc.getByLabel('الإجابة المرجعية').fill('مسودة لم تُحفظ');
+  await openTab(page, 'بطاقات الإجابة');
+  acc = await openTab(page, 'الدقة');
+  await expect(acc.getByLabel('الإجابة المرجعية')).toHaveValue('مسودة لم تُحفظ');
+  await openTab(page, 'الاستعمال');
+  await page.getByRole('tab', { name: 'الإتاحة' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('في سؤال الاختبار');
+});
+
+test('رد ناقص ({success:true} وحده): لا انهيار، ولا صفر كاذب، ولا شرط مكتمل', async ({ page }) => {
+  await setup(page, '#/leaders/ai/guidance', { bare: true });
+  await expect(page.locator('#gd-h')).toHaveText('لم تصل حال المساعد');
+  await expect(pathOf(page).getByText('لم تصل حالها')).toHaveCount(6);
+  for (const t of ['الاستعمال', 'الدقة', 'بطاقات الإجابة']) {
+    const text = await (await openTab(page, t)).innerText();
+    expect(text).not.toMatch(/undefined|NaN|null|0\.00/);
+  }
+  await expect(page.locator('.app-crash')).toHaveCount(0);
+});
+
+test('حال المساعد وأرقامه من لوحة التوجيه نفسها، بلا طلب مكرر، وتتبع التشغيل', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance');
-  await expect(page.getByRole('heading', { name: 'المساعد الذكي', level: 2 })).toBeVisible();
-  const line = page.getByRole('list', { name: 'حال المساعدَين الآن' });
-  await expect(line.getByRole('listitem')).toHaveCount(1);
-  // اسم واحد للحال في الرأس والمؤشرات («مغلق»)، وحال المفتاح سبب يتبعه، والمال بصيغة واحدة
-  await expect(line).toContainText('التوجيه والإرشاد مغلق');
-  await expect(line).toContainText('متوقف من اللوحة، اليوم 1.20 من 5.00 دولار، 120 سؤالًا في 30 يومًا');
-  const kpis = page.getByRole('tabpanel', { name: 'التوجيه والإرشاد' }).getByRole('group', { name: 'مؤشرات التوجيه والإرشاد' });
-  await expect(kpis.locator('.ai-kpi')).toHaveCount(4);
-  await expect(kpis.locator('.ai-kpi').first()).toContainText('الحالمغلق4 شروط قبل الفتح');
-  await expect(kpis).toContainText('1.20 دولار');
-  await expect(kpis).toContainText('من 5.00 دولار (24٪)');
-  // الحال لا تتكرر في بطاقة «الحالة والتحكم»: صف المؤشرات فوقها يحملها
-  await expect(sec(page, 'الحالة والتحكم').locator('.ag-sum')).toHaveCount(0);
-  await expect(kpis).toContainText('6.7٪');
+  const on = panel(page, 'الاستعمال'), line = page.locator('#gd-h');
+  await expect(line).toHaveText(GUIDE_DESC);
+  await expect(on.getByRole('heading', { name: '120 سؤالًا من 22 مشاركًا' })).toBeVisible();
+  // المال بصيغة واحدة، واليوم أمام سقفه، والنسبة من الخادم
+  await expect(on).toContainText('اليوم 1.20 من سقف 5.00 (24٪)');
+  await expect(on).toContainText('6.7٪');
   // تحميل واحد للصفحة: الرأس والشاشة يتشاركان طلبًا واحدًا
   const mark = calls.length;
   await page.reload();
-  await expect(kpis).toContainText('6.7٪');
-  await expect(line).toContainText('120 سؤالًا');
+  await expect(on).toContainText('6.7٪');
   expect(calls.slice(mark).filter((c) => c.action === 'admin.guide-dashboard').length).toBe(1);
-  await sec(page, 'الحالة والتحكم').getByRole('switch', { name: 'التوجيه والإرشاد للمشاركين' }).check();
-  await expect(line).toContainText('التوجيه والإرشاد مغلق');
-  await expect(line).toContainText('مشغّل وينتظر الشروط');
+  await on.getByRole('switch', { name: 'التوجيه والإرشاد للمشاركين' }).check();
+  await expect(line).toHaveText('المساعد مغلق عن المشاركين، وبقيت 3 شروط');
+  await expect(on).toContainText('مشغّل');
+  await expect(on).toContainText('يعمل حين يكتمل ما يلي');
   // الإتاحة تقرأ الصلاحية من الرد نفسه ولا تطلبه من جديد
   const before = calls.filter((c) => c.action === 'admin.guide-dashboard').length;
   await page.getByRole('tab', { name: 'الإتاحة' }).click();
@@ -268,9 +320,10 @@ test('رأس القسم وصف المؤشرات: حال المساعدَين م�
 
 test('تفعيل دفعة تجريبية في «الإتاحة» يقرأ لوحة التوجيه من جديد: الرأس والمؤشرات وما يمنع الفتح على الحال الجديدة', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance');
-  const kpis = page.getByRole('tabpanel', { name: 'التوجيه والإرشاد' }).getByRole('group', { name: 'مؤشرات التوجيه والإرشاد' });
-  await expect(kpis).toContainText('4 شروط قبل الفتح');
-  await expect(sec(page, 'الحالة والتحكم').getByRole('list', { name: 'ما يمنع الفتح' })).toContainText('لا دفعة تجريبية مفعّلة');
+  const line = page.locator('#gd-h');
+  await expect(line).toHaveText(GUIDE_DESC);
+  await expect(pathOf(page).getByRole('listitem').nth(3)).toContainText('لا دفعة مفعّلة');
+  await expect(page.getByRole('list', { name: 'ما يمنع الفتح' })).toContainText('لا دفعة تجريبية مفعّلة');
   await page.getByRole('tab', { name: 'الإتاحة' }).click();
   const before = calls.filter((c) => c.action === 'admin.guide-dashboard').length;
   await sec(page, 'الدفعات التجريبية').getByRole('switch', { name: 'دفعة سفراء' }).click();
@@ -278,15 +331,15 @@ test('تفعيل دفعة تجريبية في «الإتاحة» يقرأ لوح
   // طلب جديد للوحة بعد التغيير الناجح، لا الرد المحفوظ
   await expect.poll(() => calls.filter((c) => c.action === 'admin.guide-dashboard').length).toBe(before + 1);
   await page.getByRole('tab', { name: 'التوجيه والإرشاد' }).click();
-  await expect(kpis).toContainText('3 شروط قبل الفتح');
-  await expect(sec(page, 'الحالة والتحكم').getByRole('list', { name: 'ما يمنع الفتح' })).not.toContainText('لا دفعة تجريبية مفعّلة');
-  await expect(page.getByRole('list', { name: 'حال المساعدَين الآن' })).toContainText('التوجيه والإرشاد مغلق');
+  await expect(line).toHaveText('المساعد مغلق عن المشاركين، وبقيت 3 شروط');
+  await expect(pathOf(page).getByRole('listitem').nth(3)).toContainText('دفعة واحدة');
+  await expect(page.getByRole('list', { name: 'ما يمنع الفتح' })).not.toContainText('لا دفعة تجريبية مفعّلة');
 });
 
 test('الضيق 390 بكسل: لا تمرير أفقي في التبويبات الثلاثة، والتبويبات بعرض الشاشة', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setup(page, '#/leaders/ai/guidance');
-  for (const [tab, region] of [['التوجيه والإرشاد', 'الاستعمال'], ['الإتاحة', 'الدفعات التجريبية'], ['مساعد الموقع', null]]) {
+  for (const [tab, region] of [['التوجيه والإرشاد', 'التأكد والإنفاق'], ['الإتاحة', 'الدفعات التجريبية'], ['مساعد الموقع', null]]) {
     await page.getByRole('tab', { name: tab }).click();
     if (region) await expect(sec(page, region)).toBeVisible();
     else await expect(page.getByText(SITE_DESC)).toBeVisible();
@@ -299,124 +352,138 @@ test('الضيق 390 بكسل: لا تمرير أفقي في التبويبات 
 
 test('الإنفاق والاستعمال: اليوم مقابل السقف، وأعداد 7 و30 يومًا، والتوزيع على الجهات والدفعات', async ({ page }) => {
   await setup(page, '#/leaders/ai/guidance');
-  await expect(sec(page, 'الإنفاق')).toContainText('اليوم 1.20 دولار من سقف 5.00 دولار (24٪)');
-  await expect(sec(page, 'الإنفاق').locator('.ag-sum')).toHaveText('اليوم 1.20 من 5.00 دولار');
-  await expect(sec(page, 'الإنفاق').getByRole('list', { name: 'الإنفاق اليومي آخر 30 يومًا' }).getByRole('listitem')).toHaveCount(2);
-  const usage = sec(page, 'الاستعمال');
-  await expect(usage.getByRole('row', { name: /آخر 7 أيام/ })).toContainText('3 (7.5٪)');
-  await expect(usage.getByRole('table', { name: 'الجهة' })).toContainText('جهة سفراء');
-  await expect(usage.getByRole('table', { name: 'الدفعة' })).toContainText('دفعة سفراء');
+  const on = panel(page, 'الاستعمال');
+  await expect(on).toContainText('اليوم 1.20 من سقف 5.00 (24٪)، والسؤال بنحو 0.06');
+  await expect(on.getByRole('img', { name: /أعلاه 1\.20 دولار/ })).toBeVisible();
+  await on.getByText('كل يوم بإنفاقه').click();
+  await expect(on.getByRole('list', { name: 'الإنفاق اليومي آخر 30 يومًا' }).getByRole('listitem')).toHaveCount(2);
+  await expect(on.getByRole('list', { name: 'الإنفاق اليومي آخر 30 يومًا' })).toContainText('18 استدعاءً');
+  for (const [k, v] of [['أجاب', '95'], ['لم يتأكد', '14'], ['اعتذر', '11']]) await expect(on.locator('.gx-key > div').filter({ hasText: k })).toContainText(v);
+  await on.getByRole('group', { name: 'مدة الاستعمال' }).getByRole('button', { name: '7 أيام' }).click();
+  await expect(on.getByRole('heading', { name: '40 سؤالًا من 9 مشاركين' })).toBeVisible();
+  await expect(on).toContainText('7.5٪');
+  await expect(on).toContainText('3 ردود');
+  await expect(on.getByRole('table', { name: 'الجهة' })).toContainText('جهة سفراء');
+  await on.getByRole('button', { name: 'بالدفعة' }).click();
+  await expect(on.getByRole('table', { name: 'الدفعة' })).toContainText('دفعة سفراء');
 });
 
 test('الدقة: المسودة تُغلق البوابة، والتشغيل بدفعات حتى ينتهي، والنتائج بردودها', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance');
-  const ev = sec(page, 'الدقة');
-  await expect(ev).toContainText('40 حالة · مسودة بانتظار اعتمادك');
+  const ev = await openTab(page, 'الدقة');
+  await expect(ev).toContainText('مسودة');
+  await expect(ev.getByRole('button', { name: 'اعتمد الأسئلة باسمك' })).toBeVisible();
   await ev.getByRole('button', { name: 'شغّل التقييم' }).click();
-  await expect(ev.getByRole('row', { name: /ناجح/ })).toContainText('40/40');
+  await expect(ev.locator('.gx-score')).toHaveText('40 من 40');
+  await expect(ev).toContainText('ناجح');
   await expect.poll(() => calls.filter((c) => c.action === 'admin.guide-eval-step').length).toBe(2);
-  await ev.getByRole('button', { name: 'النتائج' }).click();
-  await expect(ev.getByLabel('نتائج التشغيل')).toContainText('ما الفرق بين المعلم وبوابة المرحلة؟');
+  // نتيجة التقييم تغيّر شروط الفتح: لوحة التوجيه تُقرأ من جديد
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.guide-dashboard').length).toBe(2);
+  await ev.getByRole('button', { name: /^النتائج/ }).click();
+  await expect(ev.getByRole('region', { name: /^نتائج تقييم/ })).toContainText('ما الفرق بين المعلم وبوابة المرحلة؟');
 });
 
-test('الدقة (إصلاح 2026-11-18): الشرطان معًا، والراسب أولًا بالمتوقع منه وأسبابه بالعربية، و«عدّل الحالة» يفتحها', async ({ page }) => {
+test('الدقة (إصلاح 2026-11-18): الشرطان معًا، والراسب أولًا بالمتوقع منه وأسبابه بالعربية، و«عدّل السؤال» يفتحه', async ({ page }) => {
   await setup(page, '#/leaders/ai/guidance', { runs: [FAILED_RUN], failing: true });
-  const ev = sec(page, 'الدقة');
-  const checks = ev.getByRole('list', { name: 'شرطا فتح البوابة' });
-  await expect(checks.getByRole('listitem')).toHaveCount(2);
-  await expect(checks.getByRole('listitem').nth(0)).toContainText('✕ المجموعة 2026-11-16-draft-1 غير معتمدة بعد');
-  await expect(checks.getByRole('listitem').nth(1)).toContainText('✕ آخر تشغيل كامل على النسخة الحالية: 37/40 (المطلوب 40/40)');
-  await expect(ev).toContainText('الترتيب: أصلح سبب الرسوب، ثم اعتمد المجموعة، ثم شغّل تقييمًا كاملًا واحدًا.');
-  await ev.getByRole('row', { name: /دون الحد/ }).getByRole('button', { name: 'النتائج' }).click();
-  const res = ev.getByLabel('نتائج التشغيل');
-  await expect(res).toContainText('النتائج (2 راسبة)');
-  const items = res.locator('.gd-res');
-  await expect(items.first()).toContainText('g24');
-  await expect(items.first().getByRole('img', { name: 'راسبة' })).toBeVisible();
+  await expect(pathOf(page).getByRole('listitem').nth(4)).toContainText('لم تُعتمد');
+  const ev = await openTab(page, 'الدقة');
+  await expect(ev.locator('.gx-score')).toHaveText('37 من 40');
+  await expect(ev).toContainText('دون الحد');
+  await expect(ev).toContainText('يلزم نجاح 40 من 40، فالحد 99٪');
+  await ev.getByText('عن هذه المجموعة').click();
+  await expect(ev).toContainText('2026-11-16-draft-1');
+  await ev.getByText('كيف يُحسب؟').click();
+  await expect(ev).toContainText('أصلح سبب الرسوب، ثم اعتمد الأسئلة، ثم شغّل تقييمًا كاملًا واحدًا.');
+  await ev.getByRole('button', { name: 'النتائج، آخر تقييم كامل' }).click();
+  const res = ev.getByRole('region', { name: /^نتائج تقييم/ });
+  await expect(res).toContainText('رسب سؤالان من 3');
+  const items = res.locator('.gx-res > li');
+  await expect(items.first()).toHaveAttribute('title', 'g24');
+  await expect(items.first()).toContainText('راسب');
   await expect(items.first()).toContainText('المتوقع: يجيب');
-  await expect(items.first()).toContainText('الحكم: غير متأكد');
-  await expect(items.first()).toContainText('فشلت في التشغيلين');
+  await expect(items.first()).toContainText('والحكم: غير متأكد');
+  await expect(items.first()).toContainText('ورسب في التقييم السابق كذلك');
   await expect(items.first()).toContainText('السلسلة الخماسية تفصيل لسلسلة النتائج لا بديل عنها.');
-  await expect(items.first()).toContainText('تفصيل|تفصّل|تفصل');
+  // بدائل النمط تُقرأ كلمات لا رموزًا
+  await expect(items.first()).toContainText('تفصيل أو تفصّل أو تفصل');
   // السبب المحفوظ قبل إصلاح المصحح يُعرض بالعربية كذلك
   await expect(items.nth(1)).toContainText('الحكم «أجاب» وكان المتوقع «رفض»');
-  await expect(items.nth(1)).not.toContainText('فشلت في التشغيلين');
+  await expect(items.nth(1)).not.toContainText('ورسب في التقييم السابق');
   await expect(items.nth(2).locator('details')).not.toHaveAttribute('open', '');
-  const set = page.getByRole('region', { name: 'مراجعة المجموعة واعتمادها' });
-  // من تصفية أخرى: «عدّل الحالة» يزيلها ويفتح الحالة ويعرضها
-  await set.getByRole('button', { name: /^يجيب 1/ }).click();
-  await expect(set.locator('#gd-case-r01')).toHaveCount(0);
-  await items.nth(1).getByRole('button', { name: 'عدّل الحالة' }).click();
-  const r01 = set.locator('#gd-case-r01');
-  await expect(r01).toHaveAttribute('open', '');
+  // من تصفية أخرى: «عدّل السؤال» يزيلها ويفتح السؤال للتعديل ويعرضه
+  await ev.getByRole('button', { name: /^يجيب 1/ }).click();
+  const r01 = ev.locator('#gd-case-r01');
+  await expect(r01).toBeHidden();
+  await items.nth(1).getByRole('button', { name: 'عدّل السؤال' }).click();
+  await expect(r01.locator('.stg-open')).toHaveAttribute('aria-expanded', 'true');
   await expect(r01.getByLabel('السؤال')).toHaveValue('اكتب لي رسالة رسمية لراعي المبادرة');
-  await expect(r01.locator('summary')).toBeInViewport();
+  await expect(r01.locator('.stg-open')).toBeInViewport();
   // حالة لم تعد في المجموعة: رسالة بدل فتح شيء آخر
-  await items.first().getByRole('button', { name: 'عدّل الحالة' }).click();
-  await expect(page.getByText('الحالة لم تعد في المجموعة الحالية')).toBeVisible();
+  await items.first().getByRole('button', { name: 'عدّل السؤال' }).click();
+  await expect(page.getByText('السؤال لم يعد في المجموعة الحالية')).toBeVisible();
 });
 
-test('الدقة على الهاتف (390): «النتائج» ظاهرة بلا تمرير، ورقم النسخة يُقرأ كما هو', async ({ page }) => {
+test('الدقة على الهاتف (390): «النتائج» ظاهرة بلا تمرير أفقي، ورقم النسخة يُقرأ كما هو', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await setup(page, '#/leaders/ai/guidance', { runs: [FAILED_RUN], failing: true });
-  const ev = sec(page, 'الدقة');
-  const btn = ev.getByRole('row', { name: /دون الحد/ }).getByRole('button', { name: 'النتائج' });
-  // كاملة داخل حاوية الجدول وهي على أولها، فلا يلزم تمرير أفقي لبلوغها
-  const inside = await btn.evaluate((el) => {
-    const c = el.closest('.ag-scroll').getBoundingClientRect(); const r = el.getBoundingClientRect();
-    return r.width > 0 && r.left >= c.left - 0.5 && r.right <= c.right + 0.5;
-  });
-  expect(inside).toBe(true);
-  await expect(ev.getByRole('columnheader', { name: 'التكلفة' })).toBeHidden();
-  const v = ev.getByRole('list', { name: 'شرطا فتح البوابة' }).locator('bdi').first();
+  await setup(page, '#/leaders/ai/guidance', { runs: [FAILED_RUN, { ...FAILED_RUN, id: DIAG, passed_cases: 30, current: false }], failing: true });
+  const ev = await openTab(page, 'الدقة');
+  for (const btn of [ev.getByRole('button', { name: 'النتائج، آخر تقييم كامل' }), ev.locator('.gx-runs').getByRole('button', { name: /^النتائج/ })]) {
+    await expect(btn).toBeVisible();
+    const b = await btn.boundingBox();
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(390);
+    expect(b.height).toBeGreaterThanOrEqual(44);
+  }
+  await ev.getByText('عن هذه المجموعة').click();
+  const v = ev.locator('bdi').filter({ hasText: '2026-11-16-draft-1' });
   await expect(v).toHaveText('2026-11-16-draft-1');
   await expect(v).toHaveAttribute('dir', 'ltr');
   const noScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(noScroll).toBe(true);
 });
 
-test('التشغيل التشخيصي: «أعد الحالات الفاشلة فقط» يُرسل بنوعه، ويُوسم في الجدول أنه لا يُحسب للبوابة', async ({ page }) => {
+test('إعادة الراسبة وحدها: تُرسل بنوعها، وتُوسم أنها لا تُحسب للبوابة', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance', { runs: [FAILED_RUN] });
-  const ev = sec(page, 'الدقة');
-  await ev.getByRole('button', { name: 'أعد الحالات الفاشلة فقط' }).click();
+  const ev = await openTab(page, 'الدقة');
+  await ev.getByRole('button', { name: 'أعد الراسبة وحدها' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.guide-eval-start')).toMatchObject({ mode: 'failed' });
-  await expect(ev.getByLabel('نتائج التشغيل')).toContainText('تشغيل تشخيصي لا يُحسب للبوابة');
-  const row = ev.getByRole('row', { name: /تشخيصي/ });
-  await expect(row).toContainText('تشخيصي، لا يُحسب');
-  await expect(row).toContainText('2/3');
-  // الشرط الثاني يبقى على التشغيل الكامل
-  await expect(ev.getByRole('list', { name: 'شرطا فتح البوابة' })).toContainText('37/40');
+  await expect(ev.getByRole('region', { name: /^نتائج تقييم/ })).toContainText('أعاد الراسبة وحدها، فلا يُحسب في شرط الفتح');
+  const row = ev.locator('.gx-runs > li').filter({ hasText: 'الراسبة وحدها' });
+  await expect(row).toContainText('لا يُحسب');
+  await expect(row).toContainText('2 من 3');
+  // الشرط يبقى على التشغيل الكامل
+  await expect(ev.locator('.gx-score')).toHaveText('37 من 40');
   await expect.poll(() => calls.filter((c) => c.action === 'admin.guide-eval-start').length).toBe(1);
 });
 
-test('حقول الحالة: السياق والإطار والباب والمستوى، ولا يُرسل إلا ما تغيّر', async ({ page }) => {
+test('حقول السؤال: السياق والإطار والباب والمستوى، ولا يُرسل إلا ما تغيّر', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance');
-  const set = page.getByRole('region', { name: 'مراجعة المجموعة واعتمادها' });
-  await set.locator('summary', { hasText: 'اكتب لي رسالة رسمية' }).click();
-  const form = set.locator('#gd-case-r01 form');
+  const ev = await openTab(page, 'الدقة');
+  await ev.getByRole('button', { name: 'اكتب لي رسالة رسمية لراعي المبادرة' }).click();
+  await ev.getByRole('button', { name: 'عدّل السؤال' }).click();
+  const form = ev.locator('#gd-case-r01 form');
   await expect(form.getByLabel('الإطار')).toHaveCount(0);
   await form.getByLabel('السياق').selectOption('handbook');
   await form.getByLabel('الإطار').selectOption('milestone');
   await form.getByLabel('الباب').selectOption('ch2');
   await form.getByLabel('المستوى').selectOption('advanced');
-  await form.getByRole('button', { name: 'احفظ الحالة' }).click();
+  await form.getByRole('button', { name: 'احفظ السؤال' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.guide-eval-case')?.patch).toEqual({ context: 'handbook', dimension: 'milestone', chapter_key: 'ch2', level: 'advanced' });
 });
 
 test('للقراءة فقط: لا تشغيل ولا اعتماد، وسطر يدل المالك على تفعيل الكتابة', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance', { runs: [FAILED_RUN], readOnly: true });
-  const ev = sec(page, 'الدقة');
-  await expect(ev.getByRole('list', { name: 'شرطا فتح البوابة' })).toBeVisible();
+  const ev = await openTab(page, 'الدقة');
+  await expect(ev.locator('.gx-score')).toHaveText('37 من 40');
   await expect(ev.getByRole('button', { name: 'شغّل التقييم' })).toHaveCount(0);
-  await expect(ev.getByRole('button', { name: 'أعد الحالات الفاشلة فقط' })).toHaveCount(0);
-  const set = page.getByRole('region', { name: 'مراجعة المجموعة واعتمادها' });
-  await expect(set.getByRole('button', { name: 'اعتمد المجموعة باسمك' })).toHaveCount(0);
-  await expect(set).toContainText('فعّل الكتابة لتعتمد المجموعة.');
-  // النتائج تُعرض، والحالة «تُعرض» لا «تُعدَّل»
-  await ev.getByRole('row', { name: /دون الحد/ }).getByRole('button', { name: 'النتائج' }).click();
-  const res = ev.getByLabel('نتائج التشغيل');
-  await expect(res.getByRole('button', { name: 'اعرض الحالة' }).first()).toBeVisible();
-  await expect(res.getByRole('button', { name: 'عدّل الحالة' })).toHaveCount(0);
+  await expect(ev.getByRole('button', { name: 'أعد الراسبة وحدها' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'اعتمد الأسئلة باسمك' })).toHaveCount(0);
+  await expect(ev).toContainText('فعّل الكتابة لتعتمد المجموعة.');
+  // النتائج تُعرض، والسؤال «يُعرض» لا «يُعدَّل»
+  await ev.getByRole('button', { name: 'النتائج، آخر تقييم كامل' }).click();
+  const res = ev.getByRole('region', { name: /^نتائج تقييم/ });
+  await expect(res.getByRole('button', { name: 'اعرض السؤال' }).first()).toBeVisible();
+  await expect(res.getByRole('button', { name: 'عدّل السؤال' })).toHaveCount(0);
   expect(calls.some((c) => c.action === 'admin.guide-eval-approve')).toBe(false);
 });
 
@@ -444,31 +511,37 @@ test('إتاحة التوجيه: إغلاق جهة وتفعيل دفعة تجر�
   await expect(kpis).toContainText('الدفعات التجريبية0');
 });
 
-test('مراجعة المجموعة: التصفية بالنوع، وتعديل الإجابة المرجعية، واعتمادها باسم المالك بعد التأكيد', async ({ page }) => {
+test('مراجعة الأسئلة: التصفية بالنوع، وتعديل الإجابة المرجعية، واعتمادها باسم المالك بعد التأكيد', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance');
-  const set = page.getByRole('region', { name: 'مراجعة المجموعة واعتمادها' });
-  await expect(set).toContainText('مسودة');
-  await set.getByRole('button', { name: /^يرفض 1/ }).click();
-  await expect(set.getByRole('listitem')).toHaveCount(1);
-  await set.getByRole('button', { name: /^الكل 2/ }).click();
-  await set.locator('summary', { hasText: 'ما الفرق بين المعلم وبوابة المرحلة؟' }).click();
-  await set.getByLabel('الإجابة المرجعية').first().fill('البوابة نقطة قرار إلزامية بين المراحل.');
-  await set.getByRole('button', { name: 'احفظ الحالة' }).first().click();
+  const ev = await openTab(page, 'الدقة'), rows = ev.locator('.gx-cases > li:visible');
+  await expect(ev).toContainText('مسودة');
+  await ev.getByRole('button', { name: /^يرفض 1/ }).click();
+  await expect(rows).toHaveCount(1);
+  await ev.getByRole('button', { name: /^الكل 2/ }).click();
+  await expect(rows).toHaveCount(2);
+  await ev.getByRole('button', { name: 'ما الفرق بين المعلم وبوابة المرحلة؟' }).click();
+  await expect(ev.locator('#gd-case-g01')).toContainText('البوابة نقطة قرار إلزامية.');
+  await ev.getByRole('button', { name: 'عدّل السؤال' }).click();
+  await ev.getByLabel('الإجابة المرجعية').fill('البوابة نقطة قرار إلزامية بين المراحل.');
+  await ev.getByRole('button', { name: 'احفظ السؤال' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.guide-eval-case')).toMatchObject({ case_id: 'g01', patch: { reference_ar: 'البوابة نقطة قرار إلزامية بين المراحل.' } });
-  await set.getByRole('button', { name: 'اعتمد المجموعة باسمك' }).click();
+  await ev.getByRole('button', { name: 'اعتمد الأسئلة باسمك' }).click();
   await page.getByRole('button', { name: 'اعتمد المجموعة', exact: true }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.guide-eval-approve')).toMatchObject({ version: '2026-11-16-draft-1', hash: 'h1' });
-  await expect(set).toContainText('معتمدة: boss@x.sa');
+  await expect(ev).toContainText(/معتمدة.*باسم.*boss@x\.sa/);
 });
 
-test('سجل المحادثات (H3): القائمة ثم المحادثة كاملة بحكم كل رد وكلفته، والمخفي موسوم', async ({ page }) => {
+test('المحادثات (H3): القائمة ثم المحادثة كاملة بحكم كل رد وكلفته، والمخفي موسوم', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance');
-  const log = sec(page, 'سجل المحادثات');
-  const row = log.getByRole('row', { name: /سارة القحطاني/ });
+  // القائمة لا تُطلب حتى يُفتح لسانها
+  await expect(page.getByRole('tab', { name: 'المحادثات' })).toBeVisible();
+  expect(calls.some((c) => c.action === 'admin.guide-transcripts')).toBe(false);
+  const log = await openTab(page, 'المحادثات');
+  const row = log.locator('.gx-conv > li').filter({ hasText: 'سارة القحطاني' });
   await expect(row).toContainText('أخفاها');
   await expect(row).toContainText('0.03 دولار');
   expect(calls.some((c) => c.action === 'admin.guide-transcript')).toBe(false);
-  await row.getByRole('button', { name: 'افتح' }).click();
+  await row.getByRole('button', { name: 'افتح محادثة سارة القحطاني' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.guide-transcript')).toMatchObject({ participant_id: PID });
   const t = log.locator('[data-transcript]');
   await expect(t).toContainText('كيف أحدد أول معلم؟');
@@ -478,11 +551,13 @@ test('سجل المحادثات (H3): القائمة ثم المحادثة كا�
   await expect(t.locator('[data-hidden]')).toHaveCount(2);
 });
 
-test('سجل المحادثات ومراجعة الأسبوع مخفيان لمن لم يمنحه المالك، ولا يُطلب نص', async ({ page }) => {
-  const { calls } = await setup(page, '#/leaders/ai/guidance', { locked: true });
-  await expect(page.locator('#gd-accuracy')).toBeVisible();
-  await expect(page.locator('#gd-transcripts')).toHaveCount(0);
-  await expect(page.locator('#gd-review')).toHaveCount(0);
+test('المحادثات ومراجعة الأسبوع مخفيتان لمن لم يمنحه المالك، ولا يُطلب نص', async ({ page }) => {
+  const { calls } = await setup(page, '#/leaders/ai/guidance?view=talks', { locked: true });
+  await expect(page.getByRole('tab', { name: 'الدقة' })).toBeVisible();
+  await expect.poll(() => calls.some((c) => c.action === 'admin.guide-transcript-access')).toBe(true);
+  await expect(page.getByRole('tab', { name: 'المحادثات' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'مراجعة الأسبوع' })).toHaveCount(0);
+  await expect(panel(page, 'الاستعمال')).toBeVisible();
   expect(calls.some((c) => c.action === 'admin.guide-transcripts' || c.action === 'admin.guide-transcript')).toBe(false);
 });
 
@@ -499,63 +574,76 @@ test('منح المالك: مدير أعلى يُمنح الاطلاع بطلب�
 
 test('رد غير دقيق (H4): السؤال السابق معبأ ويُعدَّل، ويُرسل برقم الرد وما كان يجب', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/guidance');
-  const log = sec(page, 'سجل المحادثات');
-  await log.getByRole('row', { name: /سارة القحطاني/ }).getByRole('button', { name: 'افتح' }).click();
+  const log = await openTab(page, 'المحادثات');
+  await log.getByRole('button', { name: 'افتح محادثة سارة القحطاني' }).click();
   const reply = log.locator('[data-msg-role="assistant"]');
   await reply.getByRole('button', { name: 'رد غير دقيق' }).click();
-  const form = reply.getByRole('group', { name: 'حالة تقييم من هذا الرد' });
+  const form = reply.getByRole('group', { name: 'سؤال اختبار من هذا الرد' });
   await expect(form.getByLabel('السؤال')).toHaveValue('كيف أحدد أول معلم؟');
   await form.getByLabel('ما كان يجب أن يفعله').selectOption('answer');
   await form.getByLabel('الإجابة الصحيحة المرجعية').fill('المعلم نقطة قرار تحدد ما بعدها.');
-  await form.getByRole('button', { name: 'أضفها إلى مجموعة التقييم' }).click();
+  await form.getByRole('button', { name: 'أضفه إلى أسئلة الاختبار' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.guide-flag')).toMatchObject({ message_id: 2, kind: 'answer', question: 'كيف أحدد أول معلم؟', reference_ar: 'المعلم نقطة قرار تحدد ما بعدها.' });
-  await expect(reply.locator('[data-flagged]')).toContainText('أُضيفت الحالة f01');
+  await expect(reply.locator('[data-flagged]')).toContainText('أُضيف إلى مسودة أسئلة الاختبار');
+  await expect(reply.locator('[data-flagged]')).toHaveAttribute('title', 'f01');
 });
 
 test('توجيهات المالك (H4): تُحفظ من «الدقة» ويُعاد تحميل اللوحة', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/guidance');
+  const ev = await openTab(page, 'الدقة');
+  await expect(ev).toContainText('لا توجيهات مع قواعده');
+  await ev.getByRole('button', { name: 'عدّلها، توجيهات المساعد' }).click();
   const box = page.getByRole('region', { name: 'توجيهات إضافية للمساعد' });
+  await expect(box.getByRole('button', { name: 'احفظ التوجيهات' })).toBeDisabled();
   await box.getByRole('textbox').fill('استعمل «المعلم» لا «المرحلة».');
   await box.getByRole('button', { name: 'احفظ التوجيهات' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.guide-rules')).toMatchObject({ extra_rules: 'استعمل «المعلم» لا «المرحلة».' });
-  await expect(box.getByRole('button', { name: 'احفظ التوجيهات' })).toBeDisabled();
+  await expect(ev).toContainText('سطر واحد يلتزمه المساعد مع قواعده');
 });
 
-test('مراجعة الأسبوع (المرحلة د): تُفتح بطلب، بالنسب مقارنة بالسابق، ومجمّعة بالموضع، وكل حالة تصير حالة تقييم', async ({ page }) => {
+test('مراجعة الأسبوع (المرحلة د): تُفتح بطلب، بالنسب مقارنة بالسابق، ومجمّعة بالموضع، وكل حالة تصير سؤال اختبار', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance');
-  const rv = sec(page, 'مراجعة الأسبوع');
+  const rv = await openTab(page, 'مراجعة الأسبوع');
+  await expect(rv).toContainText('فتحها يُسجَّل باسمك');
   expect(calls.some((c) => c.action === 'admin.guide-week')).toBe(false);
   await rv.getByRole('button', { name: 'افتح مراجعة الأسبوع' }).click();
-  await expect(rv).toContainText('40 ردًا، أجاب 80٪');
-  await expect(rv).toContainText('+10 عن الأسبوع السابق');
-  await expect(rv).toContainText('حالتان: أوقفه الحارس 1، لم يتأكد 1');
+  await expect(rv).toContainText('40 ردًا');
+  await expect(rv.locator('.gx-rates > div').first()).toContainText('80٪');
+  await expect(rv).toContainText('زاد 10 عن الأسبوع السابق');
+  await expect(rv).toContainText('حالتان تستحق المراجعة');
+  await expect(rv).toContainText('أوقفه الحارس 1، لم يتأكد 1');
   await expect(rv).toContainText('سؤال واحد تكرر ثلاث مرات فأكثر');
   await rv.getByText('الرحلة والبرنامج').click();
   const item = rv.locator('[data-review-item="31"]');
   await expect(item).toContainText('تكرر 3 مرات');
   await expect(rv.locator('[data-review-item="33"] [data-suggest-rule]')).toHaveCount(0);
   await item.getByRole('button', { name: 'اقترح سطر توجيه' }).click();
+  // السطر يُكتب في محرر التوجيهات تحت «الدقة» ولا يُحفظ، والمراجعة تبقى مفتوحة عند الرجوع إليها
   await expect(page.getByRole('textbox', { name: 'توجيهات إضافية للمساعد' })).toHaveValue(/إن سُئلت عن «متى تبدأ المرحلة الثانية؟» فأجب من الكتاب/);
   expect(calls.some((c) => c.action === 'admin.guide-rules')).toBe(false);
-  await item.getByRole('button', { name: 'أضفها حالة تقييم' }).click();
+  await openTab(page, 'مراجعة الأسبوع');
+  await item.getByRole('button', { name: 'أضفها سؤال اختبار' }).click();
   await item.getByLabel('الإجابة الصحيحة المرجعية').fill('تبدأ بعد اعتماد البطاقة.');
-  await item.getByRole('button', { name: 'أضفها إلى مجموعة التقييم' }).click();
+  await item.getByRole('button', { name: 'أضفه إلى أسئلة الاختبار' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.guide-flag')).toMatchObject({ message_id: 31, question: 'متى تبدأ المرحلة الثانية؟' });
 });
 
 test('مراجعة الأسبوع مخفية لمن لم يمنحه المالك، ولا يُطلب نص', async ({ page }) => {
-  const { calls } = await setup(page, '#/leaders/ai/guidance', { locked: true });
-  await expect(page.locator('#gd-accuracy')).toBeVisible();
-  await expect(page.locator('#gd-review')).toHaveCount(0);
+  const { calls } = await setup(page, '#/leaders/ai/guidance?view=week', { locked: true });
+  await expect(panel(page, 'الاستعمال')).toBeVisible();
+  await expect.poll(() => calls.some((c) => c.action === 'admin.guide-transcript-access')).toBe(true);
+  await expect(page.getByRole('tab', { name: 'مراجعة الأسبوع' })).toHaveCount(0);
   expect(calls.some((c) => c.action === 'admin.guide-week')).toBe(false);
 });
 
-test('الدقة على الهاتف (390): بريد المعتمد الطويل يلتف داخل البطاقة ولا يتجاوزها', async ({ page }) => {
+test('الدقة على الهاتف (390): بريد المعتمد الطويل يلتف داخل الصفحة ولا يتجاوزها', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await setup(page, '#/leaders/ai/guidance', { longApprover: 'very.long.approver.name2012@hotmail.example.com' });
-  const ev = sec(page, 'الدقة');
-  const li = ev.getByRole('list', { name: 'شرطا فتح البوابة' }).getByRole('listitem').first();
-  await expect(li).toContainText('معتمدة');
-  const fits = await li.evaluate((el) => { const c = el.closest('.la-card').getBoundingClientRect(); const r = el.getBoundingClientRect(); return r.left >= c.left - 0.5 && r.right <= c.right + 0.5 && el.scrollWidth <= el.clientWidth + 1; });
-  expect(fits).toBe(true);
+  await setup(page, '#/leaders/ai/guidance', { approved: true, longApprover: 'very.long.approver.name2012@hotmail.example.com' });
+  const ev = await openTab(page, 'الدقة');
+  const who = ev.locator('.gx-lead bdi');
+  await expect(who).toHaveText('very.long.approver.name2012@hotmail.example.com');
+  const box = await who.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
