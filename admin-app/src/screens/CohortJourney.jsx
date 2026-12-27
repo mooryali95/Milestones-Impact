@@ -25,7 +25,7 @@ import {
   blockedNotes, applyDrop, cohortTimeline, datesPatch, impactTail, endsOffer, dragGhostAr, dropToEdit, historyRows, mergeEdit, journeyHeader, journeyLanes, membersAr, planBody, planCohort, planDraft,
   planLock, suggestDays, unpinPatch,
 } from '../cohort-journey.js';
-import { dragScale, editLead, journeyLead, journeyMilestones, lateAr, milestoneFrom, openDefault } from '../cohort-journey-view.js';
+import { dragScale, editLead, journeyLead, journeyMilestones, lateAr, milestoneFrom, openDefault, outsideLines } from '../cohort-journey-view.js';
 import { planOffKeys } from '../../../supabase/functions/leaders-api/stage-windows.js';
 import { outsideSessions, scalePos, timelineAxis } from '../../../supabase/functions/leaders-api/journey-timeline.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
@@ -432,10 +432,12 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
 
   // راجع واحفظ: الأثر من الخادم وحده (planImpact على رحلة كل عضو)، ثم الحفظ بما بُنيت عليه المسودة
   const openReview = async () => {
-    setReview({ r: null });
+    const mine = { r: null };
+    setReview(mine);
     setSaveOpts({ notify: false, reenable: 'exempt' });
     const r = await L('admin.cohort-plan', planBody(cohort, edit, 'preview'));
-    setReview({ r });
+    // أُغلقت النافذة قبل وصول الأثر: لا تعود من نفسها
+    setReview((x) => (x === mine ? { r } : x));
   };
   const applySaved = (r, msg) => {
     // ما يعيده الحفظ من أعمدة الدفعة (الخطة ونهايتها، وما كتبه مولد الرحلة) فوق ما قُرئ
@@ -465,9 +467,10 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
     applySaved(r, 'تراجعت الخطة إلى ما كانت عليه قبل آخر حفظ');
   };
   const loadHistory = async () => {
-    setHistory({ loading: true });
+    const mine = { loading: true };
+    setHistory(mine);
     const r = await L('admin.cohort-plan', { cohort_id: c.id, op: 'history' });
-    setHistory(r.success ? { rows: historyRows(r.history), can_undo: !!r.can_undo } : { error: r.message || 'تعذّرت قراءة سجل الخطة' });
+    setHistory((x) => (x !== mine ? x : r.success ? { rows: historyRows(r.history), can_undo: !!r.can_undo } : { error: r.message || 'تعذّرت قراءة سجل الخطة' }));
   };
   const suggest = () => {
     const sug = suggestDays((d.def.stages || []).filter((x) => x.active !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)), cohort.starts_on, cohort.ends_on, draft?.schedule || cohort.schedule, d.def.blocked || []);
@@ -547,7 +550,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
       {outside.length > 0 && (
         <div className="jx-note is-warn" role="note" data-testid="cj-outside">
           <p>{outside.length === 1 ? (isSprint(stageOf(outside[0].stage)) ? `يوم حضور خارج تاريخي «${outside[0].stage_title}»` : 'يوم ورشة خارج نافذة مرحلته') : `${countAr(outside.length, 'يوم', 'يومان', 'أيام', 'يومًا')} ورش خارج نافذة مراحلها`}. الحضور يُحسب، وراجع الموعد أو مدة المرحلة.</p>
-          <ul>{outside.map((x) => <li key={x.session}><button type="button" className="stg-act" onClick={() => toCard(x.stage)}>{x.text}</button></li>)}</ul>
+          <ul>{outsideLines(outside).map((x) => <li key={x.key}><button type="button" className="stg-act" onClick={() => toCard(x.stage)}>{x.text}</button></li>)}</ul>
           {hasSprints && canWrite && !editing && outside.some((x) => isSprint(stageOf(x.stage))) && <button type="button" className="stg-act" disabled={busy} onClick={refit} data-testid="cj-refit">انقلها داخل تواريخها</button>}
         </div>
       )}
@@ -589,7 +592,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
               <dl className="stg-dl">{milestones.map((m) => (
                 <div key={m.id} className={m.excluded ? 'is-off' : undefined}>
                   <dt>{m.title}{milestoneFrom(m) && <small>{milestoneFrom(m)}</small>}</dt>
-                  <dd>{m.due ? dayOnly(m.due) : m.due_ar}{m.late > 0 && <small className="is-bad">{lateAr(m.late)}</small>}</dd>
+                  <dd title={m.source_ar || undefined}>{m.due ? dayOnly(m.due) : m.due_ar}{m.late > 0 && <small className="is-bad">{lateAr(m.late)}</small>}</dd>
                 </div>
               ))}</dl>
             )}

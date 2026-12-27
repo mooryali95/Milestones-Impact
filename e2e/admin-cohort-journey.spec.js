@@ -599,11 +599,45 @@ test('«بعد ما قبلها» يخرج المرحلة من مجموعتها،
   // الإزاحة لا تتجاوز مدة المرجع (التدريب 14 يومًا)
   const off = card.getByRole('textbox', { name: /إزاحة الاستشارة/ });
   // الحد مكتوب بجانب الحقل ومربوط به، وما فوقه يُحصر ويظهر في الحقل فورًا لا بعد مغادرته
-  await expect(off).toHaveAccessibleDescription('بعد بدايتها، حتى أسبوعان');
+  await expect(off).toHaveAccessibleDescription('بعد بدايتها، وأقصاها أسبوعان');
   await off.fill('40');
   await expect(off).toHaveValue('14');
   await off.blur();
   await expect(off).toHaveValue('14');
   await expect(card.getByRole('button', { name: 'زد إزاحة الاستشارة' })).toBeDisabled();
   await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-plan').length).toBe(0);
+});
+
+test('جواب يصل بعد إغلاق السجل أو نافذة الأثر لا يعيد فتحهما', async ({ page }) => {
+  await setup(page);
+  let release; let held = 0;
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action === 'admin.cohort-plan' && ['history', 'preview'].includes(b.op)) { held += 1; await new Promise((r) => { release = r; }); }
+    await route.fallback();
+  });
+  await openCohort(page);
+  await page.getByRole('tab', { name: 'الرحلة' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
+  const answered = () => page.waitForResponse((r) => /admin\.cohort-plan/.test(r.request().postData() || ''));
+  const log = panel.getByRole('button', { name: 'سجل الخطة' });
+  await log.click();
+  await expect(panel.getByTestId('cj-history')).toBeVisible();
+  await log.click();
+  await expect.poll(() => held).toBe(1);
+  let done = answered(); release(); await done;
+  await expect(log).toHaveAttribute('aria-expanded', 'false');
+  await expect(panel.getByTestId('cj-history')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'عدّل المدد' }).click();
+  await rowOf(panel, 'التدريب').getByRole('button', { name: 'زد مدة التدريب' }).click();
+  await panel.getByRole('button', { name: 'راجع واحفظ' }).click();
+  const dlg = page.getByRole('dialog', { name: 'راجع أثر التعديل قبل الحفظ' });
+  await expect(dlg).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dlg).toBeHidden();
+  await expect.poll(() => held).toBe(2);
+  done = answered(); release(); await done;
+  await page.evaluate(() => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); }));
+  await expect(dlg).toBeHidden();
+  await expect(panel.getByRole('region', { name: 'حفظ الخطة' })).toContainText('تعديل واحد غير محفوظ');
 });

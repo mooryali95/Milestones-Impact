@@ -15,8 +15,8 @@
 .jx-lead-a { display: flex; align-items: center; gap: var(--s6); }
 .jx-ends { min-height: 0; margin-bottom: 1px; line-height: 1.8; }
 .is-editing > .jx-lead { position: sticky; z-index: 4; top: var(--la-head-h); padding-block: var(--s2); background: var(--brand-cream-faint); }
-.jx-note { margin-top: var(--s4); color: var(--brand-muted); }
-.jx-note.is-warn { color: var(--st-warn-text); }
+.cj .jx-note { margin-top: var(--s4); color: var(--brand-muted); }
+.cj .jx-note.is-warn { color: var(--st-warn-text); }
 .jx-note .stg-act { min-height: var(--p30); }
 .jx-note ul { margin-top: var(--s1); }
 .stg-pg .jx-note li .stg-act { color: inherit; font-weight: 400; text-align: start; }
@@ -58,7 +58,7 @@
 .jx-ax > u.is-out { background: var(--st-bad-fill); }
 .jx-len { top: calc(50% - var(--p14)); padding-inline: var(--s3); color: var(--brand-muted); line-height: var(--s6); white-space: nowrap; background: linear-gradient(var(--brand-cream-faint), var(--brand-cream-faint)) no-repeat center / calc(100% - var(--s2)) 100%; }
 .jx-len.is-in { top: calc(50% + var(--p10)); padding-inline-start: 0; line-height: var(--p24); background: none; }
-.jx-n { text-align: end; line-height: 1.2; }
+.jx-n { padding-block: var(--s3); text-align: end; line-height: 1.2; }
 .jx-n button { padding: 0; border: 0; background: none; color: inherit; text-align: end; line-height: 1.2; }
 .jx-n b { display: block; color: var(--ui-text-graphite); font-size: var(--big); font-weight: 200; }
 .jx-n small { display: block; color: var(--st-bad); }
@@ -77,8 +77,10 @@
 .jx-in { position: relative; z-index: 1; grid-column: 1 / -1; display: grid; grid-template-columns: calc(var(--c-ph) + var(--c-nm)) minmax(0, 1fr); padding: var(--s1) 0 var(--p36); background: var(--brand-cream-faint); }
 .jx-in:has([aria-expanded="true"]) { z-index: 3; }
 .jx-in h4 { margin: 0; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
+.jx-day-add { flex: none; white-space: nowrap; }
 .jx-facts { padding-inline-end: var(--s6); }
 .jx-facts > .stg-m + .stg-m { margin-top: var(--s1); }
+.jx-facts > .jx-done { margin-block: var(--s3); }
 .jx-facts h4 { min-height: var(--s-tap); display: flex; align-items: center; }
 .jx-facts li, .jx-facts li button { color: var(--ui-text-graphite); font-size: var(--fs-body); }
 .jx-facts li button { min-height: var(--s7); padding: 0; border: 0; background: none; text-align: start; }
@@ -156,7 +158,7 @@
 .jx .jx-lane { cursor: copy; }
 .jx-lane:hover { background: color-mix(in srgb, var(--brand-gold) 9%, transparent); }
 .jx-lane.is-off { border-color: var(--s-rule); }
-.jx-mark { z-index: 3; top: 0; bottom: 0; display: flex; align-items: flex-end; padding-inline: var(--s2); border-inline-start: 2px solid var(--brand-gold); color: var(--brand-gold-deep); font-weight: 600; white-space: nowrap; pointer-events: none; }
+.jx-mark { z-index: 3; top: 0; bottom: 0; display: flex; align-items: flex-end; padding: 0 var(--s2) var(--s2); border-inline-start: 2px solid var(--brand-gold); color: var(--brand-gold-deep); font-weight: 600; white-space: nowrap; pointer-events: none; }
 .jx-mark.is-before { border-inline: 0 2px solid var(--brand-gold); }
 
 /* ── ما يُقرأ مع المحور ── */
@@ -203,8 +205,7 @@
 @media (max-width: 820px) {
   .cj { --big: 38px; --mid: 26px; }
   .jx-lead { display: block; }
-  .jx-lead-a { flex-direction: row-reverse; justify-content: flex-end; margin-top: var(--s4); }
-  .jx-lead-a { flex-wrap: wrap; gap: 0 var(--s5); }
+  .jx-lead-a { flex-flow: row-reverse wrap-reverse; justify-content: flex-end; gap: 0 var(--s5); margin-top: var(--s4); }
   .jx-lead-a .stg-go { flex: 1 0 auto; }
   /* الحفظ يبقى تحت اليد والصفحة طويلة، والجملة تمر معها */
   .is-editing > .jx-lead { display: contents; }
@@ -219,6 +220,7 @@
   .jx h3 button { min-height: var(--s-tap); }
   .jx-n, .jx-rows > li > .jx-step { grid-column: 2; grid-row: 1; align-self: start; }
   .jx-rows > li.is-first > :is(.jx-n, .jx-step) { grid-row: 2; }
+  .jx-n { padding: 0; }
   .jx-n button { min-width: var(--s-tap); min-height: var(--s-tap); }
   .jx-rows .jx-ax { grid-column: 1 / -1; height: var(--p30); }
   .jx-rows > li:is(.is-off, [data-testid]) .jx-ax { display: none; }
@@ -230,7 +232,10 @@
   .jx-grip::before { height: var(--p26); margin-block: 9px; }
   .jx-hint { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .jx-ends { flex: 0 0 auto; min-height: var(--s-tap); }
-  .jx-lane { inset-block: -7px; }
+  /* وضع الإضافة: مساحة لمس أعلى، وتاريخ اليوم المختار تحت الشريط لا فوقه */
+  .jx-rows .jx-ax:has(> .jx-lane) { height: 76px; margin-top: var(--s2); }
+  .jx-lane { inset-block: 0; }
+  .jx-mark { padding-bottom: 0; }
   .jx-in, .jx-in:only-child { padding: var(--s3) 0 0; }
   .jx-facts ul { display: flex; flex-wrap: wrap; gap: 0 var(--s6); }
   .jx-facts li button { min-height: var(--s-tap); }

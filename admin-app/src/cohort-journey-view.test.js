@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { cohortTimeline, dropToEdit, journeyLanes, mergeEdit, planDraft } from './cohort-journey.js';
 import { timelineAxis } from '../../supabase/functions/leaders-api/journey-timeline.js';
 import {
-  afterAr, axisTicks, dayActions, dayParts, dayPlace, dragScale, editLead, hereAria, journeyLead, journeyMilestones, labelPlace, lateAr, milestoneFrom, openDefault, windowAr,
+  afterAr, axisTicks, dayActions, dayParts, dayPlace, dragScale, editLead, hereAria, journeyLead, journeyMilestones, labelPlace, lateAr, milestoneFrom, openDefault, outsideLines, windowAr,
 } from './cohort-journey-view.js';
 
 const stages = [
@@ -155,5 +155,13 @@ describe('ما يُفتح ويُقرأ في السطر', () => {
     expect([afterAr(0), afterAr(1), afterAr(2)]).toEqual(['اليوم', 'غدًا', 'بعد يومين']);
     expect(lateAr(1)).toBe('متأخر واحد');
     expect(hereAria('التدريب', { here: 5, late: 0 })).toBe('المشاركون في مرحلة التدريب الآن: 5. اعرضهم');
+  });
+  it('أيام خارج المرحلة: سطر لكل نشاط بأيامه، واليوم الواحد بجملته كما هي', () => {
+    const o = (date, x = {}) => ({ session: date, date, activity: 'أيام التدريب', stage: 'training', stage_title: 'التدريب', window_ar: '1 إلى 5 نوفمبر', text: `يوم ${date}`, ...x });
+    expect(outsideLines([o('2026-12-24'), o('2026-11-30'), o('2026-12-17'), o('2026-12-17', { session: 'b' })])).toEqual([
+      { key: 'training|أيام التدريب', stage: 'training', text: '«أيام التدريب» في 30 نوفمبر و17 و24 ديسمبر، خارج نافذة «التدريب» (1 إلى 5 نوفمبر)' }]);
+    expect(outsideLines([o('2026-12-24')])[0].text).toBe('يوم 2026-12-24');
+    expect(outsideLines([o('2026-12-24'), o('2026-12-25', { stage: 'final' })]).map((x) => x.stage)).toEqual(['training', 'final']);
+    expect(outsideLines([])).toEqual([]);
   });
 });

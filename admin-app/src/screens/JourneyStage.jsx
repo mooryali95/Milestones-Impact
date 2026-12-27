@@ -6,6 +6,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { useEscape } from '../ui.jsx';
 import { dayOnly, riyadhDay, riyadhTime } from '../dates.js';
 import { dayActions, dayParts, dayPlace } from '../cohort-journey-view.js';
+import { peopleAr } from '../team.js';
 import { fromUnit, inUnit, stepDays } from '../cohort-journey.js';
 import { PLAN_DAYS_MAX, planDaysMin } from '../../../supabase/functions/leaders-api/stage-windows.js';
 import { addDays, daysBetween } from '../../../supabase/functions/leaders-api/milestones.js';
@@ -17,6 +18,9 @@ export const GUIDED_HINT_AR = 'تُضاف إليها ورشة إلزامية أ�
 const clean = (t) => String(t || '').replace(/[.،\s]+$/, '');
 const Svg = ({ d }) => <svg className="jx-ico" viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
 
+// طبقة الهاتف ترفع خط الحقول إلى 16 على الأقل وتأخذ منه الأكبر، والرقم هنا هو المقروء
+const NUM = { '--adm-fs-self': 'var(--num)' };
+
 /** العداد: ناقص والرقم وزائد. الرقم حقل يُكتب، والوحدة للصفحة كلها */
 function Step({ id, title, what, days, unit, min, max, edited, describedby, onSet }) {
   const [text, setText] = useState(null);
@@ -25,7 +29,7 @@ function Step({ id, title, what, days, unit, min, max, edited, describedby, onSe
   return (
     <div className={`jx-step${edited ? ' is-edited' : ''}`} role="group" aria-label={`${what} ${title}`}>
       <button type="button" aria-label={`أنقص ${what} ${title}`} disabled={days <= min} onClick={() => set(stepDays(days, unit, -1, min, max))}><Svg d="M5 10h10" /></button>
-      <input id={id} type="text" inputMode="numeric" dir="ltr" autoComplete="off" aria-label={`${what} ${title} ${unitAr}`} aria-describedby={describedby} value={text ?? String(inUnit(days, unit))}
+      <input id={id} type="text" inputMode="numeric" dir="ltr" autoComplete="off" aria-label={`${what} ${title} ${unitAr}`} aria-describedby={describedby} style={NUM} value={text ?? String(inUnit(days, unit))}
         onChange={(e) => {
           const v = e.target.value, d = fromUnit(v, unit);
           if (d == null || v.trim() === '') { setText(v); return; }
@@ -106,7 +110,7 @@ export function StageOptions({ s, row, plan, foldOf, rules }) {
                 </select></dd></div>
             )}
             {row.with && !row.with_lock && (
-              <div><dt id={`cj-offset-${s.key}-max`}>بعد بدايتها، حتى {row.track ? `${row.offset_max} يومًا` : row.offset_max ? durationAr(row.offset_max) : 'صفر'}</dt>
+              <div><dt id={`cj-offset-${s.key}-max`}>بعد بدايتها، وأقصاها {row.track ? `${row.offset_max} يومًا` : row.offset_max ? durationAr(row.offset_max) : 'صفر'}</dt>
                 <dd><Step id={`cj-offset-${s.key}`} title={s.title} what="إزاحة" days={row.offset} unit={plan.unit} min={0} max={row.offset_max} describedby={`cj-offset-${s.key}-max`} onSet={(d) => plan.onOffset(s.key, d)} /></dd></div>
             )}
             {row.track && (
@@ -162,7 +166,7 @@ export function RowMenu({ label, items, onPick }) {
   return (
     <div className="jx-more" ref={box} onBlur={(e) => { if (open && e.relatedTarget && !box.current?.contains(e.relatedTarget)) setOpen(false); }}>
       <button type="button" ref={btn} className="jx-dots" aria-label={label} aria-expanded={open} aria-controls={id} onClick={() => setOpen((x) => !x)}><Svg d="M4.5 10h.01M10 10h.01M15.5 10h.01" /></button>
-      {open && <div className="jx-menu" id={id}>{items.map((x) => <button key={x.key} type="button" className={x.danger ? 'is-danger' : undefined} aria-label={x.aria} onClick={() => { setOpen(false); btn.current?.focus(); onPick(x.key); }}>{x.label}</button>)}</div>}
+      {open && <div className="jx-menu" id={id}>{items.map((x) => <button key={x.key} type="button" className={x.danger ? 'is-danger' : undefined} title={x.title} aria-label={x.aria} onClick={() => { setOpen(false); btn.current?.focus(); onPick(x.key); }}>{x.label}</button>)}</div>}
     </div>
   );
 }
@@ -200,7 +204,7 @@ export function StageDays({ s, days, act }) {
                 </div>
                 <p className="jx-at">{r.expected == null ? '' : r.started ? <><b>{r.attended}</b> من {r.expected} حضروا</> : <><b>{r.expected}</b> {countAr(r.expected, 'متوقع', 'متوقعان', 'متوقعون', 'متوقعًا').replace(/^\d+\s*/, '')}</>}
                   {r.capacity_ar && <small className={r.over ? 'is-warn' : undefined}>{r.capacity_ar}</small>}</p>
-                {main ? <button type="button" className={`stg-act${main.gold ? '' : ' quiet'}`} aria-label={`${main.aria}: ${r.title}`} onClick={() => run(main.key)}>{main.label}</button> : <span />}
+                {main ? <button type="button" className={`stg-act${main.gold ? '' : ' quiet'}`} title={main.title} aria-label={`${main.aria}: ${r.title}`} onClick={() => run(main.key)}>{main.label}</button> : <span />}
                 <RowMenu label={`أفعال أخرى: ${r.title}`} items={rest.map((x) => ({ ...x, aria: `${x.aria}: ${r.title}` }))} onPick={run} />
               </li>
             );
@@ -241,7 +245,7 @@ export function StageFacts({ s, row, group, lead, acts, hasDays, foldOf, onJourn
       {acts.length > 0 ? <ul>{acts.map((a) => <li key={a.id}>{onJourney ? <button type="button" title={a.kind_ar} aria-label={`${a.title}، افتحه في رحلة البرنامج`} onClick={() => onJourney()}>{a.title}</button> : a.title}</li>)}</ul> : !hasDays && <p className="stg-m">{s.acts.text}</p>}
       {s.acts.shown < s.acts.total && <p className="stg-m">{s.acts.text}</p>}
       {service && !s.usage && <p className="stg-m">من استفاد منها يظهر مع أعداد المشاركين.</p>}
-      {s.people?.done > 0 && <p className="stg-m">أنهاها {s.people.done}</p>}
+      {s.people?.done > 0 && <p className="stg-m jx-done">أنهى المرحلة {peopleAr(s.people.done)}</p>}
       {row?.source === 'cohort' && !row.pinned && <p className="stg-m">{row.source_ar}</p>}
       {onEditDates && row?.dates && <button type="button" className="stg-act" aria-label={`عدّل التاريخين: ${s.title}`} onClick={() => onEditDates(s.key)}>عدّل التاريخين</button>}
     </div>

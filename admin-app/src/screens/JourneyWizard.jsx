@@ -300,7 +300,7 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
                     {(!grid || daysPv?.loading) && <Spinner />}
                     {daysPv && !daysPv.loading && !daysPv.success && <p className="act-err" role="alert">{daysPv.message || 'تعذّرت معاينة الأيام'}</p>}
                     <SprintTable g={g} days={daysPv?.success ? daysPv.days : null} blocked={blocked || []} />
-                    {daysPv?.success && <p className="dy-s" data-testid="gen-days-summary">{daysPv.summary}{sprintGroups > 1 ? `، ل${countAr(sprintGroups, 'مجموعة واحدة', 'مجموعتين', 'مجموعات', 'مجموعة')}` : ''}</p>}
+                    {daysPv?.success && <p className="dy-s" data-testid="gen-days-summary">{daysPv.summary}{sprintGroups > 1 ? `، ${sprintGroups > 2 ? 'لـ' : 'ل'}${countAr(sprintGroups, 'مجموعة واحدة', 'مجموعتين', 'مجموعات', 'مجموعة')}` : ''}</p>}
                     {daysPv?.success && daysPv.conflicts?.length > 0 && <p className="is-warn" role="note">{countAr(daysPv.conflicts.length, 'موعد واحد يتعارض', 'موعدان يتعارضان', 'مواعيد تتعارض', 'موعدًا تتعارض')} مع جلسة للمدرب نفسه أو في المكان نفسه أو مع أيام محجوبة. تُسأل عن السبب عند الإنشاء.</p>}
                     {grid && !sprintGroups && (grid.success && grid.ready !== false && g.dayPlan.length > 0 ? (
                       <div className="cj-gen-group" role="note" data-testid="gen-days-none">
@@ -310,7 +310,7 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
                     ) : <p className="dy-s" role="note" data-testid="gen-days-none">{grid.ready === false ? grid.message : !g.dayPlan.length ? 'لا نشاط حضور في هذا البرنامج، فتُحفظ الخطة وحدها.' : grid.message || 'تعذّرت قراءة المجموعات، فتُحفظ الخطة وحدها.'}</p>)}
                   </>
                 )}
-                {!sprints && <h3>الأيام{target && target.groups.length > 1 ? ` لكل مجموعة من ${target.groups.length}` : ''}</h3>}
+                {!sprints && <h3>الأيام{target && target.groups.length > 1 ? ` لكل مجموعة من ${target.groups.length === 2 ? 'المجموعتين' : target.groups.length}` : ''}</h3>}
                 {sprints ? null : !dayPlan ? <p className="dy-s">بلا أيام تدريب.</p>
                   : !grid ? <Spinner />
                   : !target ? <p className="dy-s" role="note" data-testid="gen-days-none">{grid?.ready === false ? grid.message : 'لا مجموعة أو نشاط حضور في هذه الدفعة بعد، فتُحفظ الخطة وحدها. أضف مجموعة ثم ولّد الأيام من شبكة الأيام.'}</p>

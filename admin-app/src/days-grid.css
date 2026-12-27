@@ -35,9 +35,11 @@ button.dg-cellbtn:hover b { color: var(--brand-gold-deep); }
   .dg-table thead { display: none; }
   .dg-table tbody tr { padding: var(--s4) 0; border-top: 1px solid var(--s-hair); }
   .dg-table :is(td, th[scope="row"]) { position: static; padding: 0; border: 0; }
-  .dg-cell { padding: var(--s2) 0; }
-  .dg-cell::before { content: attr(data-day); display: block; color: var(--brand-muted); }
-  .dg-cell.empty { display: none; }
+  /* اليوم سطر واحد: اسمه في عمود وموعده في عمود، وبينه وبين جاره خط شعري */
+  .dg-table td.dg-cell { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); padding: var(--s3) 0; border-top: 1px solid var(--s-hair); }
+  .dg-table th[scope="row"] { margin-bottom: var(--s3); }
+  .dg-cell::before { content: attr(data-day); color: var(--brand-muted); }
+  .dg-table td.dg-cell.empty { display: none; }
   .dg-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s6); }
   .dg-acts .stg-act, .dg .dg-acts select { min-height: var(--s-tap); }
   .dg .dg-acts select { width: auto; }

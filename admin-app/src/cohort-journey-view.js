@@ -47,7 +47,8 @@ export function windowAr(model, key) {
  * العرض مقدّر على أضيق هاتف (346px). وover: تقع على علامة اليوم، فينزلها الهاتف تحت الشريط
  */
 export function labelPlace(row, label = '', today = null) {
-  const need = (String(label).length * 7 + 14) / 3.46;
+  // علامات التشكيل لا تأخذ عرضًا
+  const need = (String(label).replace(/[\u064B-\u0652]/g, '').length * 7 + 14) / 3.46;
   const end = row.at + row.width;
   const free = (from, to) => from >= 0 && to <= 100 && !(row.dots || []).some((d) => d.at >= from && d.at <= to && (d.at < row.at || d.at > end));
   const side = free(end, end + need) ? 'after' : free(row.at - need, row.at) ? 'before' : 'in';
@@ -148,6 +149,22 @@ export function milestoneFrom(m) {
   return [from === m.title ? '' : from, src].filter(Boolean).join('، ');
 }
 
+/** أيام الورش الخارجة عن مرحلتها: سطر لكل نشاط في مرحلته بأيامه كلها، فلا تتكرر الجملة لكل يوم
+ * @param {any[]} list ناتج outsideSessions */
+export function outsideLines(list) {
+  const by = new Map();
+  for (const x of list) { const k = `${x.stage}|${x.activity}`; by.set(k, [...(by.get(k) || []), x]); }
+  return [...by.entries()].map(([key, xs]) => {
+    const x = xs[0];
+    const days = [...new Set(xs.map((d) => String(d.date).slice(0, 10)))].sort();
+    if (days.length < 2) return { key, stage: x.stage, text: x.text };
+    const months = new Map();
+    for (const d of days) { const [n, ...m] = dayOnly(d).split(' '); const t = m.join(' '); months.set(t, [...(months.get(t) || []), n]); }
+    const when = [...months].map(([m, ns]) => `${ns.join(' و')} ${m}`).join(' و');
+    return { key, stage: x.stage, text: `«${x.activity}» في ${when}، خارج نافذة «${x.stage_title}»${x.window_ar ? ` (${x.window_ar})` : ''}` };
+  });
+}
+
 /** مكان اليوم كما يعني المدير: الرابط الناقص يُقال هنا، لا «يصلك الرابط» التي يقرؤها المشارك */
 export const dayPlace = (row) => (row.mode === 'online' ? `عن بعد${row.raw.join_url ? '' : '، بلا رابط بعد'}` : row.place_ar);
 
@@ -166,7 +183,7 @@ export function dayActions(row, { canWrite = false, today = riyadhDay(new Date()
   const all = [];
   if (row.qr && row.active) all.push({ key: 'qr', label: 'رمز الحضور', aria: 'اعرض رمز الحضور' });
   if (row.expected != null) all.push({ key: 'attendance', label: 'قائمة الحضور', aria: 'قائمة الحضور' });
-  if (canWrite && row.can_invite) all.push({ key: 'invite', label: row.invited ? 'أُرسلت الدعوة' : 'أرسل الدعوة', aria: row.invited ? 'أُرسلت الدعوة' : 'أرسل الدعوة' });
+  if (canWrite && row.can_invite) all.push({ key: 'invite', label: row.invited ? 'أُرسلت الدعوة' : 'أرسل الدعوة', aria: row.invited ? 'أُرسلت الدعوة' : 'أرسل الدعوة', title: 'بريد بالموعد والمكان وملف تقويم لأعضاء الدفعة. التذكير قبل يوم وقبل ساعة يُرسل آليًا.' });
   if (canWrite) all.push({ key: 'edit', label: 'حرّر', aria: 'حرّر' });
   if (canWrite) all.push(row.active ? { key: 'cancel', label: 'ألغِ اليوم', aria: 'ألغِ اليوم', danger: true } : { key: 'restore', label: 'أعده', aria: 'أعده' });
   const has = (k) => all.some((x) => x.key === k);
