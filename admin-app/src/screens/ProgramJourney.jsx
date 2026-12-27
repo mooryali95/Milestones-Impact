@@ -13,7 +13,7 @@ import {
   newStageFields, NO_AXIS_NOTE_AR, reorderIds, reqFields, reqPanelFields, reqPanelGroups, reqToForm, stageFields, stagePanelFields, stagePanelGroups, stageToForm, suggestCode,
   SYSTEM_CODE_AR, withMode,
 } from '../methodology.js';
-import { activityLineAr, axisCols, dayUnitAr, issueShortAr, issuesAr, issuesByOwner, journeyLeadAr, journeyRule, ruleAr, stageDaysAr } from '../program-journey.js';
+import { axisDays, activityLineAr, axisCols, dayUnitAr, issueShortAr, issuesAr, issuesByOwner, journeyLeadAr, journeyRule, ruleAr, stageDaysAr } from '../program-journey.js';
 import { audienceRowAr, journeyAudience, journeySceneAr } from '../program-reach.js';
 import { publishLine } from '../program-state.js';
 import { peopleAr } from '../team.js';
@@ -69,11 +69,11 @@ function JourneyDays({ model, onStage }) {
     <>
       <p className="sr-only" id="jp-fig-h">أيام الرحلة في كل محور</p>
       <ol className={`jp-fig${model.stages.length > 12 ? ' is-many' : ''}`} aria-labelledby="jp-fig-h">
-        {model.phases.map((ph) => (
+        {axisDays(model).map((ph) => (
           <li key={ph.key} style={{ '--w': Math.max(1, ph.days) }}>
             {ph.days > 2 ? <b>{ph.days}<small> {dayUnitAr(ph.days)}</small></b> : <b className="is-word">{stageDaysAr(ph.days) || 'بلا أيام'}</b>}
             <span>{ph.title}</span>
-            <div>{model.slots.filter((x) => by.get(x.stages[0])?.phase === ph.key).map((slot) => (
+            <div>{ph.slots.map((slot) => (
               <div key={slot.key} style={{ '--w': Math.max(1, slot.days) }}>
                 {slot.stages.map((k) => by.get(k)).map((s) => bar(s, { marginInlineStart: `${Math.min(92, s.lane_at)}%`, inlineSize: `${s.lane_width}%` }))}
               </div>

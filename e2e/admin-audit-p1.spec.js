@@ -3,6 +3,7 @@
 // ترتيب الرئيسية (القرارات أولًا) في admin-today.spec.js. الخلفية مُحاكاة.
 import { goSection } from './support/la-nav.js';
 import { test, expect } from '@playwright/test';
+import { openTimeline } from './support/journey.js';
 
 const BASE = 'http://localhost:4303/';
 const lv = (m, i, l) => [['milestone', m], ['impact', i], ['leadership', l]].map(([dimension, level]) => ({ dimension, level, approved_at: '2026-10-01' }));
@@ -120,8 +121,8 @@ test('جدول المشاركين: أسهم الفرز وخانات التحدي
 
 test('الرحلة والمتطلبات: لمحة الرحلة بمراحل بلا مدد لا تطبع «undefined» ولا «NaN»، والمدة «—»', async ({ page }) => {
   await open(page, '#/leaders/journey');
-  // المرحلة 21: تفصيل الأنشطة الزمني مطوي تحت الشريط القصير
-  await page.locator('details.j-tl-detail > summary').click();
+  // تفصيل الأنشطة الزمني خلف رابط الرأس «الأنشطة على الزمن»
+  await openTimeline(page);
   const card = page.locator('.jt').first();
   await expect(card).toBeVisible();
   await expect(page.locator('#screen-dashboard')).not.toContainText('undefined');

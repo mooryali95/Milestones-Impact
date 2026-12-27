@@ -3,7 +3,8 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activityLineAr, axisCols, inStagesAr, issueShortAr, issuesByOwner, journeyLeadAr, journeyRule, milestoneWhenAr } from './program-journey.js';
+import { journeyTimeline } from '../../supabase/functions/leaders-api/journey-timeline.js';
+import { activityLineAr, axisCols, axisDays, inStagesAr, issueShortAr, issuesByOwner, journeyLeadAr, journeyRule, milestoneWhenAr } from './program-journey.js';
 
 let reply = {};
 const calls = [];
@@ -65,6 +66,13 @@ describe('دوال العرض', () => {
     expect(w({ anchor: 'date', fixed_date: '2027-02-10' })).toBe('2027-02-10');
     expect(w({ anchor: 'date' })).toBe('بلا تاريخ');
     expect(w({ anchor: 'stage_end', stage_key: 'gone' })).toBe('نهاية مرحلة غير موجودة');
+  });
+  it('أيام المحاور تجمع مدة الرحلة، ولو رُتبت مرحلة تأهيل بعد الأثر، والمسار المستمر لا يزيدها', () => {
+    const add = [{ key: 't', title_ar: 'متابعة', phase: 'qualification', sort: 2.5, duration_days: 90, active: true, rules: { lane: 'track', with: 'b' } }, { key: 'z', title_ar: 'لاحقة', phase: 'qualification', sort: 9, duration_days: 5, active: true }];
+    const m = journeyTimeline({ stages: [...stages, ...add], requirements: [] });
+    const d = axisDays(m).map((x) => x.days);
+    expect(d).toEqual([4, 33, 60]);
+    expect(d.reduce((a, b) => a + b, 0)).toBe(m.total_days);
   });
   it('الأعمدة: الفارغ ضيق، والطويل عمودان، والفارغة كلها متساوية', () => {
     const p = (n) => ({ stages: Array(n).fill({}) });

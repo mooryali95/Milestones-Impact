@@ -74,3 +74,13 @@ export function milestoneWhenAr(m, stages = [], fmt = (d) => String(d || '')) {
 
 /** عرض عمود المحور من عدد مراحله: الفارغ (في التحرير) يكفيه زر الإضافة، والطويل يأخذ عمودين */
 export const axisCols = (phases) => phases.map((p) => (!p.stages.length && phases.some((x) => x.stages.length) ? '170px' : `minmax(0, ${p.stages.length > 6 ? 2 : 1}fr)`)).join(' ');
+
+// أيام كل محور في المشهد = مجموع خاناته المرسومة تحته، لا المدى من أول مراحله إلى آخرها: مرحلة تأهيل مرتبة بعد الأثر
+// كانت تُدخل أيام الأثر في التأهيل فلا تجمع الأرقام مدة الرحلة. ومحور كل مراحله في خانة غيره يبقى بمداه
+export const axisDays = (model) => {
+  const phaseOf = new Map(model.stages.map((s) => [s.key, s.phase]));
+  return model.phases.map((ph) => {
+    const slots = model.slots.filter((x) => phaseOf.get(x.stages[0]) === ph.key);
+    return { ...ph, slots, days: slots.length ? slots.reduce((n, x) => n + x.days, 0) : ph.days };
+  });
+};

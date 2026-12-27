@@ -3,6 +3,7 @@
 // وفي «الرحلة والمتطلبات» نموذج المرحلة يضبط الطبيعة ومرجعها ونهايتها وما يشترطه. الخلفية مُحاكاة، واليوم 16 نوفمبر 2026.
 // T1_SHOTS: مجلد تُحفظ فيه اللقطات (1440 و390 للدفعة، و1440 لإعدادات البرنامج).
 import { test, expect } from '@playwright/test';
+import { openTimeline } from './support/journey.js';
 import { cohortPlan } from '../supabase/functions/leaders-api/stage-windows.js';
 import { impactSummary, planEdit, planImpact, sameSchedule } from '../supabase/functions/leaders-api/cohort-plan.js';
 import { goSection } from './support/la-nav.js';
@@ -172,13 +173,13 @@ test('البرنامج: نموذج المرحلة يضبط «مسار مستمر
   const calls = await setup(page, 1440);
   await nav(page, 'الرحلة والمتطلبات');
   const tl = page.getByRole('region', { name: 'رحلة البرنامج' });
-  // المرحلة 21: تفصيل الأنشطة الزمني مطوي تحت الشريط القصير
-  await page.locator('details.j-tl-detail > summary').click();
+  // تفصيل الأنشطة الزمني خلف رابط الرأس «الأنشطة على الزمن»
+  await openTimeline(page);
   await expect(tl.getByRole('group', { name: 'مسارات مستمرة' })).toContainText('التوجيه على رأس العمل');
-  const sec = page.locator('.la-stage-ed', { hasText: 'التوجيه على رأس العمل' });
-  await expect(sec.locator('.la-rule')).toHaveText('مسار مستمر · تُفتح مع بداية «التدريب»، ومخطط بعد يوم واحد من بدايتها · يمتد حتى نهاية الرحلة · بنوده الإلزامية مطلوبة قبل «التقرير النهائي» وحدها');
-  // المرحلة 22: التحرير في وضع البناء من «⋯»، و«شروط متقدمة» مطوية في اللوحة الجانبية
-  await page.getByRole('radio', { name: 'بناء' }).click();
+  const sec = page.locator('.jp-item', { hasText: 'التوجيه على رأس العمل' });
+  await expect(sec.locator('.jp-body > .stg-m').first()).toHaveText('مسار مستمر، تُفتح مع بداية «التدريب»، ومخطط بعد يوم واحد من بدايتها، يمتد حتى نهاية الرحلة، بنوده الإلزامية مطلوبة قبل «التقرير النهائي» وحدها');
+  // المرحلة 22: التحرير بعد «حرّر الرحلة» من «⋯»، و«شروط متقدمة» مطوية في اللوحة الجانبية
+  await page.getByRole('button', { name: 'حرّر الرحلة' }).click();
   await sec.getByRole('button', { name: /^إجراءات المرحلة/ }).first().click();
   await page.getByRole('menuitem', { name: 'تحرير' }).click();
   const form = page.getByRole('dialog', { name: 'مرحلة: التوجيه على رأس العمل' });

@@ -125,12 +125,12 @@ test('المسارات: اللوحة وتحرير هوية المسار', async 
   await expect.poll(() => calls.find((c) => c.action === 'admin.save')).toMatchObject({ entity: 'tracks', row: { key: 'M1I1L2', title_ar: 'مسار البداية الجديد' } });
 });
 
-// المرحلة 22: الإضافة والترتيب في وضع البناء: «+ نشاط» يختار النوع أولًا ثم اللوحة الجانبية، والترتيب بقائمة «⋯» عبر النقل الذري
+// المرحلة 22: الإضافة والترتيب بعد «حرّر الرحلة»: «أضف نشاطًا» يختار النوع أولًا ثم اللوحة الجانبية، والترتيب بقائمة «⋯» عبر النقل الذري
 test('الرحلة: نشاط جديد باختيار النوع ثم لوحته، وترتيب داخل المرحلة من «⋯»', async ({ page }) => {
   const calls = await setup(page);
   await tab(page, 'الرحلة والمتطلبات');
-  await page.getByRole('radio', { name: 'بناء' }).click();
-  await page.getByRole('button', { name: '+ نشاط' }).first().click();
+  await page.getByRole('button', { name: 'حرّر الرحلة' }).click();
+  await page.getByRole('button', { name: /^أضف نشاطًا إلى/ }).first().click();
   await page.getByRole('radio', { name: 'رفع ملف' }).check();
   await page.getByRole('button', { name: 'التالي' }).click();
   const panel = page.getByRole('dialog', { name: 'نشاط جديد' });
@@ -145,10 +145,10 @@ test('الرحلة: نشاط جديد باختيار النوع ثم لوحته�
   await expect.poll(() => calls.find((c) => c.action === 'admin.requirement-move')).toMatchObject({ id: 'r1', stage_key: 's1', position: 2, target_ids: ['r2'] });
 });
 
-test('المرحلة 18 و22: Alt مع السهم على صف النشاط في وضع البناء ينقله وحده دون مرحلته', async ({ page }) => {
+test('المرحلة 18 و22: Alt مع السهم على صف النشاط في التحرير ينقله وحده دون مرحلته', async ({ page }) => {
   const calls = await setup(page);
   await tab(page, 'الرحلة والمتطلبات');
-  await page.getByRole('radio', { name: 'بناء' }).click();
+  await page.getByRole('button', { name: 'حرّر الرحلة' }).click();
   await page.getByRole('button', { name: 'إجراءات نشاط «خطة التطوير»' }).focus();
   await page.keyboard.press('Alt+ArrowDown');
   await expect.poll(() => calls.filter((c) => c.action === 'admin.requirement-move')).toHaveLength(1);
