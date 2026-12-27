@@ -118,7 +118,6 @@ export const COMPONENTS = [
   ['.ats-result.bad, .ats-chip.gone, .ats-row.is-remove label', { background: P('bad-tint') }],
   ['.ats-result.warn', { background: P('raised') }],
   // اسم العضو في بطاقة جدول التقدم: رابط بلون النص الأساسي وتسطيره، فتباينه على سطح البطاقة الداكن كالنص
-  ['.prg-card .prg-name', { color: P('fg'), 'text-decoration-color': P('fg-soft') }],
   // الخط الزمني المشترك: أسطحه قيم ثابتة لا رموز. وخريطة الرحلة نصها رمز سطح فوق خلفية داكنة أصلًا
   ['.jt', { '--jt-surface': P('raised'), '--jt-soft': P('band'), '--jt-line': P('line-strong') }],
   ['.jm', { '--mist': P('fg') }],

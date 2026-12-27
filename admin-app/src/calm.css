@@ -108,7 +108,7 @@
   padding: var(--c4) 0; border: 0; border-top: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
 .dash-body.calm .ag-sec::before { display: none; }
 /* الصنف المكرر في آخرها يحفظ أولوية القاعدة على قواعد الصفحات */
-.dash-body.calm :is(.cps-ws-list, .cps-ws-empty, .ct-pane, .eco-scroll, .eco-apps, .dg-scroll, .jt-panel, .mbs-frame, .of-link, .of-chips, .ce-source, .pay-creem, .ins-focus, .pf-obs-form, .gs-card, .mj-seg, .mj-seg.mj-seg) { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm :is(.cps-ws-list, .cps-ws-empty, .ct-pane, .eco-scroll, .eco-apps, .dg-scroll, .jt-panel, .mbs-frame, .of-link, .of-chips, .ce-source, .pay-creem, .pf-obs-form, .gs-card, .mj-seg, .mj-seg.mj-seg) { border: 0; border-radius: 0; background: none; box-shadow: none; }
 .dash-body.calm :is(.cps-ws-list, .ct-pane) { border-inline-start: 1px solid var(--brand-line-strong); }
 .dash-body.calm .cps-ws-list { border-inline-start: 0; border-inline-end: 1px solid var(--brand-line-strong); }
 .dash-body.calm .cps-ws-row { border-bottom: 1px solid var(--brand-line); }
@@ -121,7 +121,7 @@
 .dash-body.calm :is(.cr-late td, .cps-table :is(th, td), td.la-row-acts, .cv-row.over) { box-shadow: none; }
 
 /* الشارات والعدادات الصغيرة: نص */
-.dash-body.calm :is(.tag, .ats-chip, .ops-pill, .ce-pill, .jt-chip, .jt-status, .la-lvl, .ins-n, .jt-none, .ats-result, .mc-verdict, .jm-alert, .cs-only, .gs-saved, .gs-conflict, .exp-warn, .demo-links-empty, .pf-empty-next, .eco-ent, .gd-flag, .wiz-notes, .la-form-notes, .la-rule, .k-cohort, .k-chain) {
+.dash-body.calm :is(.tag, .ats-chip, .ops-pill, .ce-pill, .jt-chip, .jt-status, .la-lvl, .jt-none, .ats-result, .mc-verdict, .jm-alert, .cs-only, .gs-saved, .gs-conflict, .exp-warn, .demo-links-empty, .pf-empty-next, .eco-ent, .gd-flag, .wiz-notes, .la-form-notes, .la-rule, .k-cohort, .k-chain) {
   padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--fs-sm); }
 .dash-body.calm :is(.tag-warn, .jm-alert, .exp-warn, .gs-conflict) { color: var(--st-warn-text); }
 /* زالت تعبئة شارة «احترافي» الداكنة فوقها، فنصها بلون النص لا أبيض */
@@ -153,7 +153,7 @@
 .dash-body.calm :is(.fcard-l, .fcard-s) { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); }
 
 /* رسوم الخط الزمني والأشرطة: لون البيانات يبقى، والزوايا مستقيمة */
-.dash-body.calm :is(.jt-phase, .jt-stage, .jt-trackbar, .jt-slot, .jt-m-phase-head, .jt-m-cards > *, .jt-cards > *, .jt-m-track, .mc-gauge-bar, .mc-gauge-bar i, .vs-share-bar, .la-cell, .la-matrix td, .hb-page, .mb-vol, .ft-switch, .la-org-mark, .cs-n, .pj-no, .jm-totals, .lc-bar, .prg-bar) { border-radius: 0; box-shadow: none; }
+.dash-body.calm :is(.jt-phase, .jt-stage, .jt-trackbar, .jt-slot, .jt-m-phase-head, .jt-m-cards > *, .jt-cards > *, .jt-m-track, .mc-gauge-bar, .mc-gauge-bar i, .vs-share-bar, .la-cell, .la-matrix td, .hb-page, .mb-vol, .ft-switch, .la-org-mark, .cs-n, .pj-no, .jm-totals, .lc-bar) { border-radius: 0; box-shadow: none; }
 
 /* النوافذ فوق الصفحة: حواف مستقيمة */
 .dash-body.calm :is(.mi-form, .ats, .mid-box, .cps-dl-menu, .pf-menu, .of, .pt-cols-menu) { border-radius: 0; }
@@ -182,20 +182,17 @@
 .dash-body.calm :is(input, select, textarea):not([type="checkbox"], [type="radio"]):focus-visible { border-bottom-color: var(--brand-gold); }
 
 /* خلايا الجدول الثابتة على أرضية الصفحة نفسها */
-.dash-body.calm :is(.cps-table :is(th, td), td.la-row-acts, .prg-table :is(th, td)) { background-color: var(--brand-cream-faint); box-shadow: none; }
+.dash-body.calm :is(.cps-table :is(th, td), td.la-row-acts) { background-color: var(--brand-cream-faint); box-shadow: none; }
 .dash-body.calm .cps-ws-row, .dash-body.calm .cps-ws-row:hover { background: none; }
 @media (max-width: 720px) { .dash-body.calm .data-table td.la-row-acts { position: static; } }
 
 /* التقدم الموحد والمنظومة: أرقامها كبقية الأرقام، وصف الهاتف سطر */
-.dash-body.calm :is(.prg-stat, .eco-kpi, .eco-stats > *, .eco-cross > *) { padding: 0 0 var(--c2); border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; }
-.dash-body.calm .prg-stat.on { border-bottom-color: var(--brand-copper); }
-.dash-body.calm :is(.prg-stat b, .eco-kpi b) { font-size: var(--c-num); font-weight: 200; line-height: 1.3; }
-.dash-body.calm .prg-table tr { border-radius: 0; box-shadow: none; }
+.dash-body.calm :is(.eco-kpi, .eco-stats > *, .eco-cross > *) { padding: 0 0 var(--c2); border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; }
+.dash-body.calm .eco-kpi b { font-size: var(--c-num); font-weight: 200; line-height: 1.3; }
 /* لمحة «أين هو الآن» تبدأ من خط الرأس نفسه */
 .dash-body.calm .pf-now li > :is(button, span) { border-top: 0; padding-top: 0; }
 .dash-body.calm :is(.ai-sw-row span, .ag-st) { background: none; }
 .dash-body.calm fieldset.of-field { padding: 0; border: 0; }
-.dash-body.calm .prg-density { display: inline-flex; gap: 0 var(--c4); }
 /* ما يعلو الصفحة أرضيته صلبة دائمًا */
 .dash-body.calm [role="dialog"].hb-editor { background: var(--brand-white); }
 /* خريطة الرحلة (shared/css/journey-map.css) سطح داكن بطبيعته، ونصها فاتح: تبقى أرضيتها وتستقيم حوافها */
@@ -223,8 +220,6 @@
 .dash-body.calm :is(.ats, [role="dialog"]) :is(.btn-sm, .btn, button.primary) { border-radius: 0; }
 .dash-body.calm .jt-cards { gap: var(--c4) var(--c6); }
 .dash-body.calm .jt-cards div { min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; }
-.dash-body.calm .prg-cards { gap: 0; }
-:root .dash-body.calm .prg-cards .prg-card { border: 0; border-bottom: 1px solid var(--brand-line); border-radius: 0; background: none; box-shadow: none; padding: var(--c4) 0; }
 /* تقدم الجهة تحت القيمة: أربعة في صف واحد */
 /* المسارات مرشّحات لا تبويبات: تلتف ولا تدفع الصفحة */
 .dash-body.calm .la-pills { flex-wrap: wrap; }
