@@ -23,8 +23,8 @@ const HEALTH_CHIP = { green: 'ok', amber: 'warn', red: 'bad', stale: 'warn', pen
 /** حال المعالم في جملة: «وصل 3 من 5 معالم، وتأخر واحد.» */
 export function trackSayAr({ total, done, late = 0 }) {
   const tail = late ? `، وتأخر ${late === 1 ? 'واحد' : late === 2 ? 'اثنان' : late}` : '';
-  if (total === 1) return done ? 'وصل المعلم الوحيد.' : late ? 'تأخر المعلم الوحيد.' : 'لم يصل المعلم الوحيد بعد.';
-  const all = total === 2 ? 'معلمين' : total <= 10 ? `${total} معالم` : `${total} معلمًا`;
+  if (total === 1) return done ? 'وصل المَعلم الوحيد.' : late ? 'تأخر المَعلم الوحيد.' : 'لم يصل المَعلم الوحيد بعد.';
+  const all = total === 2 ? 'مَعلمين' : total <= 10 ? `${total} معالم` : `${total} مَعلمًا`;
   return `${done ? `وصل ${done} من ${all}` : `لم يصل بعد أي من ${all}`}${tail}.`;
 }
 const pct = (v) => (v == null ? '·' : fmtPct(v));
