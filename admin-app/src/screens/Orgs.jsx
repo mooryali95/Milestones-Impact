@@ -2,7 +2,7 @@
 // الجهات: قائمتها، وملف الجهة بتبويباته ومشاركيه وتقريره (المشهد والأسطر في OrgStage.jsx)
 // ════════════════════════════════════════════════════════════════
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import OrgFinance from './OrgFinance.jsx';
+import OrgFinance, { SponsorRegister, useOrgFinance } from './OrgFinance.jsx';
 import {
   date, domainsOf, inviteUrl, L, STATUS, validCampaign, VIA,
 } from '../leaders.js';
@@ -25,9 +25,10 @@ import { orgReadiness, readinessSummary } from '../org-hub.js';
 import { navigate, readQuery, writeQuery } from '../route.js';
 import { ALL_TAB, InviteBox, NONE_TAB, ORG_PRESETS, OrgHead, OrgRows, OrgsHead, orgTabs } from './OrgStage.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
-import { CATEGORY_AR, exceptionAr, registerChips, rowStatusAr, waitingOf } from '../org-sponsor-view.js';
+import { waitingOf } from '../org-sponsor-view.js';
 
 export { Funnel, FUNNEL_UNIT, OrgAlert, RegisterLine } from './OrgStage.jsx';
+export { REGISTER_COLS, SponsorRegister } from './OrgFinance.jsx';
 
 // ترتيب الأسطر من قائمة في الشريط
 // معدود الأعداد من 3 إلى 10 جمع، وما فوقها مفرد منصوب
@@ -187,7 +188,7 @@ export const ORG_TABS = [
   ['members', 'المشاركون'],
   ['sponsor', 'الرعاية'],
 ];
-// الرعاية موضع واحد بأقسامه الثلاثة: العقد وقيمته، ومن تغطيهم، ورموزها. والروابط القديمة تفتح قسمها فيه
+// الرعاية موضع واحد: العقد وقيمته ومن تغطيهم في الورقة (OrgFinance.jsx)، ورموزها في الجانب. والروابط القديمة تفتح قسمها فيه
 const SPONSOR_PART = { finance: 'org-finance', codes: 'org-sponsor-codes' };
 const ORG_TAB_KEY = 'mi_admin_org_tab';
 const tabFromUrl = () => new URLSearchParams(readQuery()).get('tab');
@@ -197,67 +198,13 @@ export function orgStartTab(url, kept) {
   if (SPONSOR_PART[url]) return 'sponsor';
   return ok(url) ? url : ok(kept) ? kept : 'ready';
 }
-// تبويب «سجل الرعاية»: ملخص بأرقام البطاقة نفسها (الخادم الواحد)، وجدول بالحالة ونوع الاستثناء ومن قرره وسببه
-const REG_SORTS = { name: (r) => r.full_name, joined: (r) => r.created_at, status: (r) => rowStatusAr(r), kind: (r) => r.exception_kind || '', by: (r) => r.approved_by || '', at: (r) => r.decided_at || '' };
-export const REGISTER_COLS = [
-  { key: 'name', label: 'الاسم', width: 26, get: (r) => r.full_name },
-  { key: 'joined', label: 'تاريخ التسجيل', width: 16, get: (r) => date(r.created_at) },
-  { key: 'status', label: 'الحالة', width: 20, get: (r) => rowStatusAr(r) },
-  { key: 'kind', label: 'نوع الاستثناء', width: 22, get: (r) => exceptionAr(r) },
-  { key: 'by', label: 'اعتمده', width: 24, get: (r) => r.approved_by || '' },
-  { key: 'reason', label: 'السبب', width: 30, get: (r) => r.reason || '' },
-  { key: 'at', label: 'تاريخ القرار', width: 16, get: (r) => date(r.decided_at) },
-];
-const catFromUrl = () => new URLSearchParams(readQuery()).get('cat') || '';
-export function SponsorRegister({ o, d, onPerson }) {
-  const [f, setF, clearF, replaceF] = useFilters(['q', 'cat', 'sort'], catFromUrl() ? { cat: catFromUrl() } : {}, { url: false });
-  const all = d?.rows || [];
-  const fields = useMemo(() => [
-    { key: 'cat', label: 'الحالات', aria: 'الحالة', get: (r) => r.category, options: Object.entries(CATEGORY_AR) },
-  ], []);
-  const rows = useMemo(() => sortRows(applyFilters(all, { fields, text: (r) => [r.full_name, r.approved_by, r.reason].join(' ') }, f), REG_SORTS, f.sort), [all, f, fields]);
-  if (!d) return <section className="stg-sec" id="org-sponsor-register"><h2>سجل الرعاية</h2><p className="stg-m">تعذّر قراءة سجل الرعاية الآن.</p></section>;
-  const s = d.summary;
-  return (
-    <section className="stg-sec" id="org-sponsor-register">
-      <div className="stg-h">
-        <h2>سجل الرعاية <small>{s.total} مسجلًا</small></h2>
-        <ExportButton scope="org-sponsor" className="stg-act" meta={{ kind: 'ORG', title: `سجل رعاية ${o.name}`, subtitle: 'برنامج القادة', for: o.name, sheet: 'سجل الرعاية', file: 'Sponsorship', code: o.invite_code }}
-          columns={REGISTER_COLS} all={all} filtered={rows} noun="مشارك" />
-      </div>
-      <p className="og-chips">{registerChips(s).map((c, i) => <React.Fragment key={c.key}>{i > 0 && '، '}<span>{c.label}</span></React.Fragment>)}</p>
-      <FilterBar scope="org-sponsor" calm inline={['cat']} state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} shown={rows.length} total={all.length} noun={few(all.length) ? 'مشاركين' : 'مشاركًا'} placeholder="بحث بالاسم أو من اعتمد أو السبب…" />
-      <div className="table-wrap"><table className="data-table">
-        <thead><tr>
-          <SortTh k="name" state={f} set={setF}>الاسم</SortTh><SortTh k="joined" state={f} set={setF}>تاريخ التسجيل</SortTh><SortTh k="status" state={f} set={setF}>الحالة</SortTh>
-          <SortTh k="kind" state={f} set={setF}>نوع الاستثناء</SortTh><SortTh k="by" state={f} set={setF}>اعتمده</SortTh><th>السبب</th><SortTh k="at" state={f} set={setF}>تاريخ القرار</SortTh>
-        </tr></thead>
-        <tbody>{rows.length ? rows.map((r) => (
-          <tr key={r.id}>
-            <td><button className="la-link" onClick={() => onPerson(r.id)}><b>{r.full_name}</b></button></td>
-            <td>{date(r.created_at)}</td>
-            <td>{rowStatusAr(r)}</td>
-            <td>{r.exception_kind ? <>{exceptionAr(r).replace(' (محسوب)', '')}{r.derived && <> <span className="la-chip" title="ثُبّت قبل وسم الاستثناء، فنوعه محسوب من تاريخه ومدة العقد">محسوب</span></>}</> : <span className="la-muted">·</span>}</td>
-            <td dir="auto">{r.approved_by || ''}</td>
-            <td>{r.reason || ''}</td>
-            <td>{date(r.decided_at)}</td>
-          </tr>
-        )) : <tr><td colSpan={7}>{all.length ? <NoMatch what="مشاركين" /> : <Empty compact title="لا مشاركين في هذه الجهة بعد" />}</td></tr>}</tbody>
-      </table></div>
-    </section>
-  );
-}
-
 // jump: كل نقرة على جزء من سطر «سجّل» في الرأس تعيد بناء السجل فيقرأ فئته من الرابط من جديد، ولو كانت الفئة نفسها
-function SponsorPanel({ o, d, jump, canWrite, onPerson }) {
+function SponsorPanel({ o, d, fin, onRetry, jump, onPerson }) {
   useEffect(() => { document.getElementById(SPONSOR_PART[tabFromUrl()])?.scrollIntoView({ block: 'start' }); }, []);
-  return (
-    <div>
-      <div id="org-finance"><OrgFinance id={o.id} onPerson={onPerson} /></div>
-      <SponsorRegister key={jump} o={o} d={d} onPerson={onPerson} />
-      <div id="org-sponsor-codes"><SponsorCodes key={`codes-${o.id}`} org={o} canWrite={canWrite} /></div>
-    </div>
-  );
+  return (<>
+    <div id="org-finance"><OrgFinance d={fin} onRetry={onRetry} /></div>
+    <SponsorRegister key={jump} o={o} d={d} fin={fin} onPerson={onPerson} />
+  </>);
 }
 
 // من مستواه مبدئي خيار مستقل في الحالة، فلا تجمعه الشارة ولا المرشّح مع «معتمد المستوى»
@@ -303,6 +250,8 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   const loadJourney = useCallback(() => { setJourney(null); if (id !== 'none') L('admin.org-journey', { organization_id: id }).then(setJourney); }, [id]);
   useEffect(() => { loadJourney(); }, [loadJourney]);
 
+  const [fin, loadFin] = useOrgFinance(id, tab === 'sponsor' && id !== 'none' && !!d?.success, d?.sponsor);
+
   const all = d?.participants || [];
   // اسم المسار بدالة trackName المشتركة (المرحلة 9)، بأسماء المسارات التي يرسلها الخادم مع كل عضو
   const tt = useMemo(() => Object.fromEntries(all.filter((p) => p.track && p.track_title).map((p) => [p.track, p.track_title])), [all]);
@@ -312,15 +261,15 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   ], [all, tt]);
   const rows = useMemo(() => sortRows(applyFilters(all, { fields: memberFields, text: (p) => [p.full_name, p.email, p.job_title, p.track, trackName(p.track, tt)].join(' ') }, f), MEMBER_SORTS, f.sort), [all, f, memberFields, tt]);
 
-  if (!d?.success) {
+  if (!d?.success || !d.org) {
     const name = orgs.find((x) => x.id === id)?.name;
     return (<>
       <Stage title="الجهات" className="ogf" busy={!d} back={{ label: 'كل الجهات', onClick: onBack }} say={d ? 'تعذّرت قراءة الجهة' : name || 'نقرأ الجهة'} />
-      <StagePage className="og-pg">{d ? <LoadError message={d.message} onRetry={load} /> : <Spinner />}</StagePage>
+      <StagePage className="og-pg">{d ? <LoadError message={d.success ? 'لم تصل بيانات الجهة' : d.message} onRetry={load} /> : <Spinner />}</StagePage>
     </>);
   }
 
-  const { org: o, funnel: fn, by_track: bt } = d;
+  const { org: o, funnel: fn = {}, by_track: bt = {} } = d;
   const isNone = o.id === 'none';
   const tracks = Object.entries(bt).sort((a, b) => b[1] - a[1]);
   const titleOf = (k) => all.find((p) => p.track === k)?.track_title || '';
@@ -393,8 +342,9 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
           <button type="button" onClick={printReport}>تقرير الجهة</button>
           {canWrite && !isNone && <button type="button" onClick={editIt}>تحرير</button>}
         </>} />
-      <StagePage className={`og-pg og-file is-${panel}`} sideLabel="رابط الدعوة والحملات"
-        side={panel === 'ready' ? <InviteBox {...{ o, canWrite, copy, campaign, setCampaign }} onCampaign={copyCampaign} /> : null}>
+      <StagePage className={`og-pg og-file is-${panel}`} sideLabel={panel === 'sponsor' ? 'رموز الرعاية ودفعة الاستقبال' : 'رابط الدعوة والحملات'}
+        side={panel === 'ready' ? <InviteBox {...{ o, canWrite, copy, campaign, setCampaign }} onCampaign={copyCampaign} />
+          : panel === 'sponsor' ? <div id="org-sponsor-codes"><SponsorCodes key={`codes-${o.id}`} org={o} canWrite={canWrite} /></div> : null}>
         <div role={isNone ? undefined : 'tabpanel'} id={`org-panel-${panel}`} aria-labelledby={isNone ? undefined : `org-tab-${panel}`}>
           {panel === 'ready' && (<>
             <OrgReadiness org={o} r={ready} canWrite={canWrite} onEdit={editIt} />
@@ -402,7 +352,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
           </>)}
           {panel === 'journey' && <div id="org-journey"><OrgJourney key={`journey-${o.id}`} orgId={o.id} canWrite={canWrite} data={journey} onRetry={loadJourney} /></div>}
           {panel === 'team' && <div id="org-team"><OrgTeam key={`team-${o.id}`} orgId={o.id} canWrite={canWrite} /></div>}
-          {panel === 'sponsor' && <SponsorPanel o={o} d={d.sponsor} jump={jump} canWrite={canWrite} onPerson={onPerson} />}
+          {panel === 'sponsor' && <SponsorPanel o={o} d={d.sponsor} fin={fin} onRetry={loadFin} jump={jump} onPerson={onPerson} />}
           {panel === 'members' && (<>
             <section id="org-members" aria-labelledby="og-mem">
               <h2 id="og-mem" className="sr-only">المشاركون</h2>

@@ -5,12 +5,13 @@
 // ملخص الخادم نفسه (org-sponsor-view.js وorg-hub.js)، فلا عدّ ثانٍ هنا.
 import React from 'react';
 import '../orgs.css';
-import { date, domainsOf, FUNNEL, inviteUrl, L, orgColor } from '../leaders.js';
+import '../org-sponsor.css';
+import { date, dateOnly, domainsOf, FUNNEL, inviteUrl, L, orgColor } from '../leaders.js';
 import { countAr, participantsAr, PROVISIONAL_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { Stage } from '../Stage.jsx';
 import { NUMBER_DEFS, seatsUsedOf } from '../org-hub.js';
 import { barPct } from '../ui.jsx';
-import { closedSeatsText, contractNote, decideRequestsLink, orgAlert, registerParts, requestsHref, seatsHint, waitingOf } from '../org-sponsor-view.js';
+import { closedSeatsText, contractNote, decideRequestsLink, orgAlert, registerParts, requestsHref, seatPlan, seatsHint, settleText, termPlan, waitingOf } from '../org-sponsor-view.js';
 import { MoreMenu } from './PersonShell.jsx';
 
 const joinAr = (parts) => parts.filter(Boolean).map((p, i) => <React.Fragment key={i}>{i > 0 && '، '}{p}</React.Fragment>);
@@ -198,27 +199,78 @@ export function OrgAlert({ o, s, bare }) {
 const alertHref = (o, a) => `${requestsHref(o.id)}${a.settle ? '&pick=1' : ''}`;
 const alertText = (a) => (a.settle ? 'ثبّت المعلقين' : 'راجع طلبات الرعاية');
 
+/** مقاعد العقد خانةً خانة، وتحتها أعدادها، ثم مدة العقد وموضع اليوم. مشهد تبويب «الرعاية» وحده */
+export function SponsorFig({ o, summary, seatsUsed }) {
+  const seats = o.seats ?? summary?.contract?.seats ?? null;
+  // عدد الملخص أولًا: يُعاد مع المنتظرين بعد كل قرار، ورقم قائمة الجهات قد يسبقه
+  const p = seatPlan({ seats, used: summary?.contract?.seats_used ?? seatsUsed ?? null, summary });
+  const unlinked = summary?.pending?.unlinked || 0;
+  const held = summary?.pending_holding_seat || 0;
+  if (!p) return <div className="os-fig"><p className="os-note">{seats ? `في العقد ${countAr(seats, 'مقعد واحد', 'مقعدان', 'مقاعد', 'مقعدًا')}، ولم يصل عدد المشغول منها` : 'لم يصل عدد المقاعد'}</p><Term o={o} summary={summary} /></div>;
+  const of = seats == null ? '' : ` من ${seats}`;
+  const said = [`${p.confirmed} ${p.words.confirmed}`, p.waiting > 0 && `${p.waiting} ${p.words.waiting}`, p.free > 0 && `${p.free} ${p.words.free}${of}`, p.over > 0 && `${p.over} فوق المقاعد`].filter(Boolean);
+  return (
+    <div className="os-fig">
+      {p.cells.length > 0 && (
+        <div className={`os-cells${p.shut ? ' is-shut' : ''}${p.cells.length > 40 ? ' is-many' : ''}`} style={{ '--n': p.cells.length }} role="img" aria-label={`المقاعد: ${said.join('، ')}`}>
+          {p.cells.map((k, i) => <i key={i} className={`is-${k}${p.edge != null && i >= p.edge ? ' is-out' : ''}${i === p.edge ? ' is-edge' : ''}`} />)}
+        </div>
+      )}
+      <ul className="os-count" title={NUMBER_DEFS.seats}>
+        <li><b>{p.confirmed}</b>{p.words.confirmed}</li>
+        {p.waiting > 0 && <li className="is-wait"><b>{p.waiting}</b>{p.words.waiting}</li>}
+        {seats == null ? <li>بلا حد مقاعد في العقد</li> : p.free > 0 ? <li><b>{p.free}</b>{p.words.free} من {seats}</li> : <li>{p.waiting > 0 && p.left > 0 ? `لا يبقى مقعد من ${seats}` : seats === 1 ? 'لا مقعد غيره في العقد' : `لا مقاعد متاحة من ${seats}`}</li>}
+        {p.over > 0 && <li className="is-wait"><b>{p.over}</b>فوق المقاعد</li>}
+      </ul>
+      {(p.per > 1 || unlinked > 0 || held > 0) && (
+        <p className="os-note">{[p.per > 1 && `كل خانة ${countAr(p.per, 'مقعد', 'مقعدان', 'مقاعد', 'مقعدًا')}`, held > 0 && `${countAr(held, 'واحد من المنتظرين يشغل مقعدًا', 'اثنان من المنتظرين يشغلان مقعدين', 'من المنتظرين يشغلون مقاعد', 'من المنتظرين يشغلون مقاعد')} بالإلحاق في دفعة الجهة`,
+          unlinked > 0 && `${countAr(unlinked, 'واحد من المنتظرين غير مرتبط', 'اثنان من المنتظرين غير مرتبطين', 'من المنتظرين غير مرتبطين', 'من المنتظرين غير مرتبطين')} بالجهة`].filter(Boolean).map((t) => <span key={t}>{t}</span>)}</p>
+      )}
+      <Term o={o} summary={summary} shut={p.shut && p.left > 0} />
+    </div>
+  );
+}
+
+function Term({ o, summary, shut = false }) {
+  const t = termPlan(o, summary);
+  const tail = !shut ? '' : t.state === 'ended' ? '، ولا يُمنح ما بقي من مقاعده إلا بتمديده أو استثناء' : '، ولا يُمنح مقعد قبله إلا باستثناء';
+  if (t.state === 'none') return <p className="os-note os-open">بلا مدة مسجلة للعقد</p>;
+  if (t.pct == null) return <><p className="os-note os-open">{t.starts ? `العقد من ${dateOnly(t.starts)}، بلا تاريخ نهاية` : `العقد حتى ${dateOnly(t.ends)}، بلا تاريخ بداية`}</p>{t.note && <p className="os-late">{t.note}{tail}</p>}</>;
+  return (<>
+    <div className={`os-term is-${t.state}`} style={{ '--t': `${t.pct}%` }}>
+      <i aria-hidden="true" />
+      <span><span className="sr-only">بدء العقد </span>{dateOnly(t.starts)}</span>
+      {t.state === 'in_term' && <em>اليوم</em>}
+      <span><span className="sr-only">نهاية العقد </span>{dateOnly(t.ends)}</span>
+    </div>
+    {t.note && <p className="os-late">{t.note}{tail}</p>}
+  </>);
+}
+
 export function OrgHead({ o, summary, fn, members, seatsUsed, links, tabs, on, onTab, onBack, onPart }) {
   const isNone = o.id === 'none';
   const a = orgAlert(summary);
-  const act = a?.requests ? [alertText(a), alertHref(o, a)] : fn.pending_approval > 0 && !isNone ? ['اعتمد المسارات المنتظرة', approveHref(o.id)] : null;
+  // تبويب الرعاية مشهده المقاعد ومدة العقد، وتنبيه العقد والطلبات جزء من الرسم نفسه
+  const sponsor = !isNone && on === 'sponsor';
+  const act = a?.requests ? [sponsor && a.settle ? settleText(summary.pending.sponsorship) : alertText(a), alertHref(o, a)] : fn.pending_approval > 0 && !isNone ? ['اعتمد المسارات المنتظرة', approveHref(o.id)] : null;
   const rest = [
     fn.pending_approval > 0 && countAr(fn.pending_approval, 'مسار واحد بانتظار الاعتماد', 'مساران بانتظار الاعتماد', 'مسارات بانتظار الاعتماد', 'مسارًا بانتظار الاعتماد'),
     fn.provisional > 0 && `${fn.provisional} ${PROVISIONAL_STATUS_AR}`,
     fn.withdrawn > 0 && `${fn.withdrawn} منسحب أو موقوف`,
   ].filter(Boolean);
-  const who = [o.sector, o.contact_name, o.contact_email && <a key="m" href={`mailto:${o.contact_email}`} dir="ltr">{o.contact_email}</a>, o.status === 'inactive' && <span key="s" className="stg-late">موقوفة</span>,
-    'companion_allowed' in o && !isNone && <span key="c" className="og-companion">المرافق: {o.companion_allowed === false ? 'غير مسموح' : 'مسموح'}</span>];
+  const mail = o.contact_email && `mailto:${o.contact_email}`;
+  const who = [o.sector, ...(sponsor && mail && o.contact_name ? [<a key="m" href={mail} title={o.contact_email}>{o.contact_name}</a>] : [o.contact_name, mail && <a key="m" href={mail} dir="ltr">{o.contact_email}</a>]), o.status === 'inactive' && <span key="s" className="stg-late">موقوفة</span>,
+    'companion_allowed' in o && !isNone && <span key="c" className="og-companion">{sponsor ? 'المرافق' : 'المرافق:'} {o.companion_allowed === false ? 'غير مسموح' : 'مسموح'}</span>];
   return (
-    <Stage title="الجهات" className="ogf" aria="org" brief={!!tabs && on !== tabs[0].key} back={{ label: 'كل الجهات', onClick: onBack }} links={links}
+    <Stage title="الجهات" className={sponsor ? 'ogf os' : 'ogf'} aria="org" brief={!!tabs && on !== tabs[0].key && !sponsor} back={{ label: 'كل الجهات', onClick: onBack }} links={links}
       say={isNone ? (members ? `${participantsAr(members)} بلا جهة` : 'لا أحد بلا جهة') : o.name} sub={isNone ? 'حدّدهم في القائمة وانقلهم إلى جهتهم' : joinAr(who)}
-      more={<>
+      more={sponsor ? null : <>
         {!isNone && <Seats org={{ ...o, sponsor: undefined, seats_used: seatsUsed }} members={members} />}
         {!isNone && seatsHint(summary) && <p className="og-hint">{seatsHint(summary)}</p>}
         <OrgAlert o={o} s={summary} bare />
       </>}
       act={act && <a className="stg-go" href={act[1]}>{act[0]}</a>}
-      fig={<><Funnel f={fn} big />{(rest.length > 0 || !isNone) && <div className="og-under">{rest.length > 0 && <p>{joinAr(rest)}</p>}{!isNone && <RegisterLine o={{ ...o, sponsor: summary }} onPick={onPart} />}</div>}</>}
+      fig={sponsor ? <SponsorFig {...{ o, summary, seatsUsed }} /> : <><Funnel f={fn} big />{(rest.length > 0 || !isNone) && <div className="og-under">{rest.length > 0 && <p>{joinAr(rest)}</p>}{!isNone && <RegisterLine o={{ ...o, sponsor: summary }} onPick={onPart} />}</div>}</>}
       tabs={tabs} on={on} onTab={onTab} tabsLabel="أقسام صفحة الجهة" />
   );
 }
