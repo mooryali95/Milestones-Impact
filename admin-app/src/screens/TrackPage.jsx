@@ -164,7 +164,7 @@ function PeopleTab({ ps, onOpen }) {
               <p className="stg-n"><button type="button" className="stg-open" data-pid={p.id} onClick={() => onOpen(p.id)}>{p.full_name}</button><small dir="ltr">{p.email}</small></p>
               <span className="trk-org">{p.organization_name || 'بلا جهة'}</span>
               <span>{participantStatusAr({ status: p.status, level_provisional: !p.approved }) || 'حالته لم تصل'}</span>
-              <span className={p.approved ? 'stg-m' : 'trk-not'}>{p.approved ? 'مساره معتمد' : 'مساره مبدئي'}</span>
+              <span className={p.approved ? 'stg-m' : 'trk-not'}>{p.approved ? 'مساره معتمد' : 'لم يُعتمد بعد'}</span>
             </li>
           ))}</ul>
         ) : <p className="stg-m">لا مشاركين في هذا المسار بعد.</p>}

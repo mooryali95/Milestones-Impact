@@ -66,8 +66,10 @@ test('الرئيسية: عدد ما ينتظر القرار وأسطره، وا�
   await expect(page.locator('[data-metric="in_program"] .im-say')).toContainText('مشارك واحد في البرنامج الآن');
   await page.getByRole('group', { name: 'أقسام الأثر والتحليل' }).getByRole('button', { name: 'المستويات' }).click();
   await page.getByRole('button', { name: /M1I1L2/ }).click();
-  await expect(page.getByRole('heading', { name: 'مسار البداية' })).toBeVisible();
-  await expect(page.locator('.la-md b')).toHaveText('مهم');
+  await expect(page.getByRole('heading', { name: 'البداية', exact: true })).toBeVisible();
+  // متن الباب بتنسيقه في تبويب «الكتاب»
+  await page.getByRole('tab', { name: /^الكتاب/ }).click();
+  await expect(page.locator('.trk-md b')).toHaveText('مهم');
 });
 
 test('التحليل في «الأثر والتحليل»: المستوى العام والجهات والقياس والكتاب وقياس الأثر، والصندوق في القائمة الكاملة', async ({ page }) => {
