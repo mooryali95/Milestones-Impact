@@ -36,7 +36,7 @@
 .bk-sec .stg-rows > li { grid-template-columns: var(--k-v) minmax(0, 1fr) auto; }
 .bk-sec .stg-v { display: flex; align-items: baseline; gap: var(--s2); }
 .bk-sec .stg-v small { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); }
-.bk-sec .stg-v.is-word { font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
+.bk-sec .stg-v.is-word { white-space: normal; line-height: 1.5; font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
 .bk-sec .stg-n em { font-style: normal; color: var(--brand-gold-deep); }
 .bk-sec .is-off :is(.stg-v, .stg-n) { color: var(--brand-muted); }
 .bk-sec .is-off .stg-n { font-weight: 400; }
