@@ -1,7 +1,7 @@
 // ما تقوله «قواعد التنبيهات» من بياناتها: الجملة، والتعديلات، والرسم، وساعات الهدوء (notify-rules.js)
 import { describe, expect, it } from 'vitest';
 import {
-  alertSplit, alertsSay, alertsSub, channelsAr, draftValue, editsLine, flowCap, flowOf, flowText, heldAr, pendingAr, previewState, queueSay, quietDay, ruleEdits, ruleGroups, ruleTab, writtenAr,
+  alertSplit, alertsSay, alertsSub, channelsAr, draftValue, editsLine, flowCap, flowOf, flowText, heldAr, pendingAr, previewState, queueSay, quietDay, ruleEdits, ruleGroups, ruleTab, stable, writtenAr,
 } from './notify-rules.js';
 import { CHANNELS, EVENTS, impactOf } from '../../supabase/functions/_shared/notify-routing.js';
 import { ALERTS } from '../../supabase/functions/leaders-api/participant-alerts.js';
@@ -63,11 +63,23 @@ describe('رسم الإدارة', () => {
     const f = flowOf({ counts, saved: base, draft: { ...base, preset: 'quiet' }, days: 7 });
     expect(f.lines.filter((l) => l.mark === 'gone').map((l) => `${l.tier}-${l.channel}`)).toContain('info-digest');
   });
+  it('رفع قناة عن حدث واحد والباقي عليها خط منقوص لا يغيب، والعدد ينقص معه', () => {
+    const two = { ...base, rows: { payment_new: { email: true, slack: true, digest: true }, sponsor_request: { email: true, slack: true, digest: true } } };
+    const f = flowOf({ counts, saved: two, draft: { ...two, rows: { sponsor_request: two.rows.sponsor_request } }, days: 7 });
+    expect(f.lines.filter((l) => l.mark)).toMatchObject([{ tier: 'important', channel: 'email', mark: 'less', solid: true }]);
+  });
+  it('بصمة القيم لا تتأثر بترتيب المفاتيح، وتتغير بالقيمة', () => {
+    expect(stable({ a: 1, r: { x: 1, y: [2, 1] } })).toBe(stable({ r: { y: [2, 1], x: 1 }, a: 1 }));
+    expect(stable({ a: 1 })).not.toBe(stable({ a: 2 }));
+  });
   it('أعداد لم تصل لا تصير أصفارًا، والصفر يُقال', () => {
     const none = flowOf({ counts: undefined, saved: base, draft: base });
     expect([none.now, none.total]).toEqual([null, null]);
     expect(flowCap({}, none, 'ok')).toBe('لم تصل أعداد الأحداث، فلا يُقدَّر ما يصلك');
     expect(flowText(none)).not.toMatch(/NaN|undefined|null/);
+    const failed = flowOf({ counts: {}, partial: true, saved: base, draft: base, days: 7 });
+    expect([failed.now, failed.total]).toEqual([null, null]);
+    expect(flowOf({ counts, partial: true, saved: base, draft: base }).total).toBe(7);
     const zero = flowOf({ counts: {}, saved: base, draft: base, days: 7 });
     expect(zero.now).toEqual({ email: 0, slack: 0, digest: 0 });
     expect(flowCap({ days: 7, alert_mail_week: 0 }, zero, 'ok')).toBe('لا أحداث في آخر 7 أيام');

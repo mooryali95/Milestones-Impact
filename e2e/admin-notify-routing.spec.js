@@ -178,6 +178,7 @@ test('تنبيهات المشارك: تفعيل بريد إعلام يعرض أ�
   const s = paSec(page);
   await expect(s.locator('[data-alert="nudge"]').getByText('دائمًا')).toBeVisible();
   await expect(s.locator('[data-alert="nudge"] select')).toHaveCount(0);
+  await expect(s.locator('[data-alert="stage-move"]')).toContainText('انتقاله إلى مرحلة أخرى كُتب 4 مرات بلا بريد');
   await expect(s.getByLabel('قناة عمل أُعيد إليه بملاحظة').locator('option')).toHaveCount(2);
   await expect(s.getByRole('button', { name: 'احفظ التنبيهات' })).toHaveCount(0);
   const move = s.getByLabel('قناة انتقاله إلى مرحلة أخرى');
@@ -228,7 +229,7 @@ test('التبويبات: لكل واحد رابطه، والأسهم تنقل �
   await expect(page.getByRole('tabpanel', { name: 'الخبراء' })).toBeVisible();
   await page.goBack();
   await expect(paSec(page)).toBeVisible();
-  expect(calls.filter((c) => c.action === 'admin.notify-routing').length).toBe(before);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.notify-routing').length).toBe(before);
 });
 
 test('التبويبات: تعديل لم يُحفظ يسأل قبل قلب التبويب، والبقاء يحفظه، والمغادرة تتركه', async ({ page }) => {
@@ -276,6 +277,58 @@ test('شريط الحفظ: يظهر حين يغيب الرأس ويحفظ بال
   await expect.poll(() => calls.some((c) => c.action === 'admin.settings-save')).toBe(true);
 });
 
+test('رفع قناة عن حدث معدّل: خط متقطع وعدد «بدل» وإن بقي غيره على القناة', async ({ page }) => {
+  const row = { email: true, slack: true, digest: true };
+  await setup(page, { counts: { payment_new: 6, sponsor_request: 3 }, settings: { preset: 'balanced', rows: { sponsor_request: row, payment_new: row }, digest_hour: 9 } });
+  const s = sec(page);
+  await s.locator('[data-event="payment_new"]').getByRole('checkbox', { name: /بريد$/ }).uncheck();
+  await expect(s.locator('[data-line="important-email"]')).toHaveClass('is-less');
+  await expect(s.locator('[data-was="email"]')).toHaveText('بدل 9');
+  await expect(s.getByText('يُرفع البريد عن «دفعة جديدة»')).toBeVisible();
+});
+
+test('بعد الحفظ لا يُسأل عن المغادرة وإن تأخرت القراءة، والقراءة المتأخرة لا تمحو تعديلًا بعدها', async ({ page }) => {
+  await setup(page, full);
+  let free;
+  const gate = new Promise((ok) => { free = ok; });
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    if (JSON.parse(route.request().postData() || '{}').action !== 'admin.notify-routing') return route.fallback();
+    await gate;
+    return route.fulfill({ json: routing({ ...full, saved: true, settings: { preset: 'quiet', rows: {}, digest_hour: 9 } }) });
+  });
+  const s = sec(page);
+  await s.getByRole('radio', { name: /هادئ/ }).check();
+  await s.getByRole('button', { name: 'احفظ القواعد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'احفظ القواعد' }).click();
+  await expect(s.getByText('التنبيهات على الإعداد «هادئ»')).toBeVisible();
+  await expect(s.getByText('لا تعديل بعد')).toBeVisible();
+  await page.getByRole('tab', { name: 'المشاركون' }).click();
+  await expect(paSec(page)).toBeVisible();
+  await page.getByRole('tab', { name: 'الإدارة' }).click();
+  await s.getByLabel('ساعة الملخص اليومي بتوقيت الرياض').selectOption('8');
+  const back = page.waitForResponse((r) => r.url().includes('leaders-api') && (r.request().postData() || '').includes('admin.notify-routing'));
+  free();
+  await (await back).finished();
+  await expect(s.getByText('لم يُعدّل بعد')).toBeVisible();
+  await expect(s.getByText('تعديل واحد ينتظر الحفظ').first()).toBeVisible();
+  await expect(s.getByLabel('ساعة الملخص اليومي بتوقيت الرياض')).toHaveValue('8');
+});
+
+test('رد ينقصه حقل: يُعرض ما وصل، ولا حفظ يكتب الافتراضي فوق المحفوظ', async ({ page }) => {
+  const people = pa();
+  delete people.values.gap_days;
+  const queue = dq();
+  delete queue.values.quiet_to;
+  await setup(page, { participant_alerts: people, decision_queue: queue }, undefined, 'routing-people');
+  await expect(paSec(page).getByText(/لم تصل كل القيم المحفوظة/)).toBeVisible();
+  await expect(paSec(page).getByLabel('قناة انتقاله إلى مرحلة أخرى')).toBeDisabled();
+  await page.getByRole('tab', { name: 'الخبراء' }).click();
+  await expect(dqSec(page).getByText(/لم تصل كل القيم المحفوظة/)).toBeVisible();
+  await expect(dqSec(page).getByText('لم تصل ساعات الهدوء')).toBeVisible();
+  await expect(dqSec(page).getByRole('checkbox', { name: 'مفعّل لكل الخبراء' })).toBeDisabled();
+  await expect(page.locator('.dash-body')).not.toContainText(/NaN|undefined/);
+});
+
 for (const tab of Object.keys(TAB)) {
   test(`رد بلا قيم لا يُسقط الصفحة ولا يدّعي إعدادًا: ${tab}`, async ({ page }) => {
     const errors = [];
@@ -291,7 +344,8 @@ for (const tab of Object.keys(TAB)) {
       await page.setViewportSize({ width, height: 844 });
       await setup(page, full, undefined, tab);
       if (tab === 'routing') await openAll(sec(page));
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+      if (tab === 'routing') await expect(page.locator('[data-event]')).toHaveCount(71);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     });
   }
 }

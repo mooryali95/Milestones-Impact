@@ -33,6 +33,9 @@ export const draftValue = (d) => ({ preset: d.preset, rows: compactRows(d.preset
 // حال Slack المفترضة للمعاينة من صحة القنوات: يعمل إن ضُبط بوته أو الرابط، وإلا غير مضبوط. وما لم تصل حاله يُفترض عاملًا
 export const previewState = (h) => (h?.slack || h?.alerts ? (h.slack?.configured || h.alerts?.webhook ? 'ok' : 'unconfigured') : 'ok');
 
+/** بصمة قيم محفوظة: القاعدة تعيد المفاتيح بترتيب آخر، وهي القيم نفسها */
+export const stable = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+
 const on = (want) => CHANNELS.filter((c) => want[c]);
 const listAr = (names) => names.join(' و');
 export const channelsAr = (want) => listAr(on(want).map((c) => CHANNEL_THE[c])) || 'السجل وحده';
@@ -73,9 +76,9 @@ export const editsLine = (edits) => (edits.length > 1 ? `${edits[0]}، ومعه 
 
 /**
  * رسم الإدارة: من كل درجة إلى قنواتها كما يقررها route لأحداثها، والعدد من impactOf على أحداث المدة.
- * most: القناة لنصف أحداث الدرجة فأكثر. mark: new يضيفها تعديل لم يُحفظ، وgone يرفعها كلها.
+ * most: القناة لنصف أحداث الدرجة فأكثر. mark: new يضيفها تعديل لم يُحفظ، وless يرفع بعض أحداثها، وgone يرفعها كلها.
  */
-export function flowOf({ counts, saved, draft, state = 'ok', days }) {
+export function flowOf({ counts, partial = false, saved, draft, state = 'ok', days }) {
   const all = matrixOf(draft);
   const tiers = TIERS.filter((t) => all.some((e) => e.tier === t));
   const lines = [];
@@ -87,12 +90,14 @@ export function flowOf({ counts, saved, draft, state = 'ok', days }) {
       const [w, n] = [was.filter(Boolean).length, now.filter(Boolean).length];
       if (!w && !n) continue;
       const added = now.some((x, i) => x && !was[i]);
-      lines.push({ tier, channel, most: Math.max(w, n) * 2 >= events.length, solid: w > 0 && n > 0, mark: added ? 'new' : w && !n ? 'gone' : null });
+      lines.push({ tier, channel, most: Math.max(w, n) * 2 >= events.length, solid: w > 0 && n > 0, mark: added ? 'new' : w && !n ? 'gone' : n < w ? 'less' : null });
     }
   }
-  const known = !!counts && typeof counts === 'object';
+  const total = counts && typeof counts === 'object' ? Object.values(counts).reduce((n, x) => n + (Number(x) || 0), 0) : null;
+  // مصدر تعذرت قراءته ولا عدد من غيره: غير معروف لا صفر
+  const known = total != null && (total > 0 || !partial);
   return { tiers, lines, now: known ? impactOf(counts, draft, state, days || 7) : null, was: known ? impactOf(counts, saved, state, days || 7) : null,
-    total: known ? Object.values(counts).reduce((n, x) => n + (Number(x) || 0), 0) : null };
+    total: known ? total : null };
 }
 export const FLOW_UNIT = {
   email: (n) => countAr(n, 'رسالة بريد', 'رسائل بريد', 'رسائل بريد', 'رسالة بريد').replace(/^\d+ /, ''),
@@ -108,10 +113,10 @@ export function flowText(f) {
 }
 /** سطر تحت الرسم: مداه، وما وصل فعلًا، وما نقص منه */
 export function flowCap(d, f, state) {
-  if (!f.now) return 'لم تصل أعداد الأحداث، فلا يُقدَّر ما يصلك';
+  const slack = state === 'ok' ? '' : '. Slack غير مضبوط، فالمهم يتحول إلى البريد';
+  if (!f.now) return `لم تصل أعداد الأحداث، فلا يُقدَّر ما يصلك${slack}`;
   const real = d.alert_mail_week == null ? '' : d.alert_mail_week > 0 ? `، ووصلت فعلًا ${mailsAr(d.alert_mail_week)}` : '، ولم تصل فعلًا أي رسالة';
-  const base = `${f.total ? `تقدير ل${daysAr(d.days)}` : `لا أحداث في ${daysAr(d.days)}`}${f.total || d.alert_mail_week ? real : ''}`;
-  return state === 'ok' ? base : `${base}. Slack غير مضبوط، فالمهم يتحول إلى البريد`;
+  return `${f.total ? `تقدير ل${daysAr(d.days)}` : `لا أحداث في ${daysAr(d.days)}`}${f.total || d.alert_mail_week ? real : ''}${slack}`;
 }
 
 /** تنبيهات المشارك بحسب قناتها: البريد أولًا ثم المنصة ثم الموقوف، وما تغير عن المحفوظ */

@@ -19,7 +19,7 @@ export function Flow({ f, cap }) {
       <div className="nt-flow" aria-hidden="true">
         <ul>{f.tiers.map((t) => <li key={t}>{TIER_THE[t]}</li>)}</ul>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-          {f.lines.filter((l) => l.solid).map((l) => <path key={`${l.tier}-${l.channel}`} className={l.most ? 'is-most' : ''} d={path(l)} />)}
+          {f.lines.filter((l) => l.solid && !l.mark).map((l) => <path key={`${l.tier}-${l.channel}`} className={l.most ? 'is-most' : ''} d={path(l)} />)}
           {f.lines.filter((l) => l.mark).map((l) => <path key={`${l.tier}-${l.channel}-${l.mark}`} data-line={`${l.tier}-${l.channel}`} className={`is-${l.mark}`} d={path(l)} />)}
         </svg>
         <ul className="nt-to">
@@ -120,10 +120,14 @@ export function SaveDock({ say, save, busy }) {
 export function useFirstError(errors) {
   const form = useRef(null);
   useEffect(() => {
-    if (Object.keys(errors).length) form.current?.querySelector('[aria-invalid="true"]')?.focus();
+    if (!Object.keys(errors).length) return;
+    const field = form.current?.querySelector('[aria-invalid="true"]');
+    // خطأ يخص القيم معًا لا حقل له، فيُنقل النظر إلى نصه أعلى الورقة
+    if (field) field.focus(); else form.current?.querySelector('.la-err')?.scrollIntoView({ block: 'center' });
   }, [errors]);
   return form;
 }
 
-export const Panel = ({ tab, children }) => <div role="tabpanel" id={`nt-panel-${tab}`} aria-labelledby={`nt-tab-${tab}`}>{children}</div>;
+// ما يُكتب أثناء الحفظ كان يُمحى حين يعود، فاللوحة خاملة حتى يعود
+export const Panel = ({ tab, busy = false, children }) => <div inert={busy ? '' : undefined} role="tabpanel" id={`nt-panel-${tab}`} aria-labelledby={`nt-tab-${tab}`}>{children}</div>;
 export const NotReady = ({ ready, whole = true, text = 'مخزن الإعدادات لم يُرحَّل بعد، فلا يُحفظ تعديل.' }) => (ready && whole ? null : <p className="nt-note" role="status">{ready ? 'لم تصل كل القيم المحفوظة، فلا يُحفظ تعديل حتى تُقرأ.' : text}</p>);

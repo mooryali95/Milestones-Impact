@@ -4,14 +4,14 @@
 // الحقول وتحققها من تعريف المجموعة نفسه الذي يتحقق به الخادم (SETTINGS.decision_queue وcleanGroup في settings.js)، فلا
 // قائمة حقول ثانية هنا. القراءة مع القواعد كلها (admin.notify-routing: decision_queue)، والحفظ عبر admin.settings-save للمالك
 // وحده. مطفأ للجميع افتراضيًا، ويُفعَّل لخبراء التجربة بأعيانهم أولًا، ولكل خبير تفضيله فوق هذه الافتراضيات من لوحته.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { dateTime, L } from '../leaders.js';
 import { useUI } from '../ui.jsx';
 import { useLeaveGuard } from '../leave-guard.js';
 import { StagePage } from '../Stage.jsx';
 import { RulesHead } from './MailStage.jsx';
 import { Chev, Columns, Hour, NotReady, Panel, QuietDay, Switch, SaveDock, Updated, useFirstError } from './NotifyParts.jsx';
-import { heldAr, pendingAr, queueSay, quietDay } from '../notify-rules.js';
+import { heldAr, pendingAr, queueSay, quietDay, stable } from '../notify-rules.js';
 import { cleanGroup, SETTINGS } from '../../../supabase/functions/leaders-api/settings.js';
 import { DQ_MODE_AR } from '../../../supabase/functions/leaders-api/decision-queue.js';
 
@@ -27,7 +27,7 @@ const text = (k, x) => (k === 'experts' ? JSON.stringify([...x].sort()) : String
 // ساعات الهدوء تعديل واحد بطرفيها
 const editsOf = (a, b) => Object.keys(F).filter((k) => k !== 'quiet_to' && (text(k, a[k]) !== text(k, b[k]) || (k === 'quiet_from' && text('quiet_to', a.quiet_to) !== text('quiet_to', b.quiet_to)))).length;
 
-/** @param {{ dq: any, owner: boolean, ready: boolean, onSaved: () => void, tab?: string, onTab?: (k: string) => void }} props */
+/** @param {{ dq: any, owner: boolean, ready: boolean, onSaved: (patch: any) => void, tab?: string, onTab?: (k: string) => void }} props */
 export default function DecisionQueueDefaults({ dq, owner, ready, onSaved, tab = 'routing-experts', onTab }) {
   const { toast, confirm } = useUI();
   const saved = useMemo(() => ({ ...dq.values, experts: dq.values?.experts || [] }), [dq.values]);
@@ -37,7 +37,7 @@ export default function DecisionQueueDefaults({ dq, owner, ready, onSaved, tab =
   const [pick, setPick] = useState('');
   const form = useFirstError(errors);
   // بالمحتوى لا بالكائن: قراءة جديدة بالقيم نفسها لا تمحو ما عُدّل هنا
-  useEffect(() => { setV(saved); setErrors({}); }, [JSON.stringify(saved)]); // eslint-disable-line
+  useEffect(() => { setV(saved); setErrors({}); }, [stable(saved)]); // eslint-disable-line
   // قيمة لم تصل تُحفظ بافتراضها فتمحو المحفوظ، فلا حفظ إلا بعد وصول الكل
   const whole = Object.keys(F).every((k) => k in (dq.values || {}));
   const canEdit = owner && ready && whole;
@@ -45,6 +45,9 @@ export default function DecisionQueueDefaults({ dq, owner, ready, onSaved, tab =
   const dirty = edits > 0;
   useLeaveGuard(dirty, confirm, `في «${DEF.title_ar}»`);
   const set = (k, x) => setV((cur) => ({ ...cur, [k]: x }));
+  // الزر المضغوط يغيب أو يتعطل بفعله، فيبقى التركيز على قائمة التجربة
+  const trial = useRef(null);
+  const setTrial = (ids) => { set('experts', ids); trial.current?.focus({ preventScroll: true }); };
   const names = new Map((dq.experts || []).map((e) => [e.id, e.full_name]));
   const nameOf = (id) => names.get(id) || (dq.experts_error ? 'خبير لم يُقرأ اسمه الآن' : 'خبير غير معتمد الآن');
   const save = async (e) => {
@@ -58,7 +61,7 @@ export default function DecisionQueueDefaults({ dq, owner, ready, onSaved, tab =
     if (!r.success) { setErrors(r.errors || { _: r.message }); toast(r.message, 'error'); return; }
     setErrors({}); setV(c.value);
     toast('حُفظت افتراضيات ما ينتظر القرار');
-    onSaved();
+    onSaved({ decision_queue: { ...dq, values: c.value } });
   };
   const err = (k) => (errors[k] ? <p className="la-err" role="alert" id={`nt-e-${k}`}>{errors[k]}</p> : null);
   // بلا حال مقروءة لا يُقال «مطفأ»
@@ -70,12 +73,12 @@ export default function DecisionQueueDefaults({ dq, owner, ready, onSaved, tab =
     <h2>من يعمل له</h2>
     <Switch label="لكل الخبراء" name={F.enabled.label_ar} checked={!!v.enabled} disabled={!canEdit} aria-describedby="nt-h-enabled" onChange={(e) => set('enabled', e.target.checked)}
       hint={!known ? null : v.enabled ? 'يعمل للجميع، ومنهم خبراء التجربة' : v.experts.length ? 'مطفأ، فيعمل لخبراء التجربة وحدهم' : 'مطفأ، فيصل كل خبير بريد لكل عنصر'}>{err('enabled')}</Switch>
-    <fieldset className="nt-trial">
+    <fieldset className="nt-trial" ref={trial} tabIndex={-1}>
       <legend>{F.experts.label_ar}</legend>
       <ul aria-label={F.experts.label_ar}>
         {v.experts.length === 0 && <li className="stg-m">لا أحد بعد</li>}
         {v.experts.map((id) => (
-          <li key={id}>{nameOf(id)}{canEdit && <button type="button" className="stg-act quiet" aria-label={`أزل ${names.get(id) || 'الخبير'} من التجربة`} onClick={() => set('experts', v.experts.filter((x) => x !== id))}>أزل</button>}</li>
+          <li key={id}>{nameOf(id)}{canEdit && <button type="button" className="stg-act quiet" aria-label={`أزل ${names.get(id) || 'الخبير'} من التجربة`} onClick={() => setTrial(v.experts.filter((x) => x !== id))}>أزل</button>}</li>
         ))}
       </ul>
       {canEdit && left.length > 0 && (
@@ -86,7 +89,7 @@ export default function DecisionQueueDefaults({ dq, owner, ready, onSaved, tab =
               {left.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
             </select><Chev />
           </span>
-          <button type="button" className="stg-act" disabled={!pick} onClick={() => { set('experts', [...v.experts, pick]); setPick(''); }}>أضف</button>
+          <button type="button" className="stg-act" disabled={!pick} onClick={() => { setTrial([...v.experts, pick]); setPick(''); }}>أضف</button>
         </div>
       )}
       {dq.experts_error && <p className="la-err" role="alert">{dq.experts_error}</p>}
@@ -107,7 +110,7 @@ export default function DecisionQueueDefaults({ dq, owner, ready, onSaved, tab =
         why={!owner ? <span data-owner-only>الحفظ للمالك وحده. ترى هنا ما يجري الآن.</span> : null}
         say={dirty ? pendingAr(edits) : state} sub={dirty ? <>بعد الحفظ: {state}</> : dq.held_now != null ? <span data-held>{heldAr(dq.held_now)}</span> : null}
         save={act} fig={<QuietDay day={quietDay(saved, v)} from={v.quiet_from} to={v.quiet_to} />} />
-      <Panel tab={tab}>
+      <Panel tab={tab} busy={busy}>
         <StagePage className="nt-pg" side={side} sideLabel="من يعمل له البريد المجمّع">
           <NotReady ready={ready} whole={whole} />
           {err('_')}

@@ -11,7 +11,7 @@ import { useLeaveGuard } from '../leave-guard.js';
 import { StagePage } from '../Stage.jsx';
 import { RulesHead } from './MailStage.jsx';
 import { Chev, NotReady, Panel, Switch, Ticks, SaveDock, Updated, useFirstError } from './NotifyParts.jsx';
-import { alertSplit, alertsSay, alertsSub, daysAr, pendingAr, writtenAr } from '../notify-rules.js';
+import { alertSplit, alertsSay, alertsSub, daysAr, pendingAr, stable, writtenAr } from '../notify-rules.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { cleanGroup, SETTINGS } from '../../../supabase/functions/leaders-api/settings.js';
 import { addedMail, ALERT_CHANNEL_AR, ALERT_GROUP_AR, alertChannel, ALERTS, compactAlerts } from '../../../supabase/functions/leaders-api/participant-alerts.js';
@@ -31,7 +31,7 @@ function AlertRow({ a, rows, count, canEdit, onSet }) {
   const now = alertChannel(a.key, rows);
   return (
     <li data-alert={a.key} className={now !== a.channel ? 'custom' : ''}>
-      <p>{a.label}{(count > 0 || now !== a.channel) && <small>{now !== a.channel && <em>معدّل</em>}{now !== a.channel && count > 0 && '، '}{writtenAr(count)}</small>}</p>
+      <p>{a.label} {(count > 0 || now !== a.channel) && <small>{now !== a.channel && <em>معدّل</em>}{now !== a.channel && count > 0 && '، '}{writtenAr(count)}</small>}</p>
       {a.allow.length === 1 ? <span className="nt-sel is-lock">{ALERT_CHANNEL_AR[now]} <small>دائمًا</small></span> : (
         <span className={`nt-sel is-${now}`}>
           <select aria-label={`قناة ${a.label}`} value={now} disabled={!canEdit} onChange={(e) => onSet(a.key, e.target.value)}>
@@ -43,7 +43,7 @@ function AlertRow({ a, rows, count, canEdit, onSet }) {
   );
 }
 
-/** @param {{ alerts: any, days?: number, ready: boolean, onSaved: () => void, tab?: string, onTab?: (k: string) => void }} props */
+/** @param {{ alerts: any, days?: number, ready: boolean, onSaved: (patch: any) => void, tab?: string, onTab?: (k: string) => void }} props */
 export default function ParticipantAlerts({ alerts, days, ready, onSaved, tab = 'routing-people', onTab }) {
   const { toast, confirm } = useUI();
   const saved = useMemo(() => ({ ...alerts.values, rows: alerts.values?.rows || {} }), [alerts.values]);
@@ -52,7 +52,7 @@ export default function ParticipantAlerts({ alerts, days, ready, onSaved, tab = 
   const [busy, setBusy] = useState(false);
   const form = useFirstError(errors);
   // بالمحتوى لا بالكائن: قراءة جديدة بالقيم نفسها لا تمحو ما عُدّل هنا
-  useEffect(() => { setV(saved); setErrors({}); }, [JSON.stringify(saved)]); // eslint-disable-line
+  useEffect(() => { setV(saved); setErrors({}); }, [stable(saved)]); // eslint-disable-line
   // قيمة لم تصل تُحفظ بافتراضها فتمحو المحفوظ، فلا حفظ إلا بعد وصول الكل
   const whole = Object.keys(F).every((k) => k in (alerts.values || {}));
   const canEdit = !!alerts.can_edit && ready && whole;
@@ -74,7 +74,7 @@ export default function ParticipantAlerts({ alerts, days, ready, onSaved, tab = 
     if (!r.success) { setErrors(r.errors || { _: r.message }); toast(r.message, 'error'); return; }
     setErrors({}); setV(c.value);
     toast('حُفظت تنبيهات المشارك');
-    onSaved();
+    onSaved({ participant_alerts: { ...alerts, values: c.value } });
   };
   const err = (k) => (errors[k] ? <p className="la-err" role="alert" id={`nt-e-${k}`}>{errors[k]}</p> : null);
   const effect = added == null ? `تعذّر عدّ ما كُتب بلا بريد${dirty ? '، فلا يُقدَّر أثر التعديل الآن' : ''}`
@@ -107,7 +107,7 @@ export default function ParticipantAlerts({ alerts, days, ready, onSaved, tab = 
         say={dirty ? pendingAr(edits) : alertsSay(split)} sub={dirty ? (split.email === split.was ? null : `${alertsSay(split)} بعد الحفظ`) : alertsSub(split)}
         more={<p className="stg-sub" role="status" aria-live="polite" data-added>{effect}</p>}
         save={act} fig={<Ticks s={split} />} />
-      <Panel tab={tab}>
+      <Panel tab={tab} busy={busy}>
         <StagePage className="nt-pg" side={side} sideLabel="حدود التذكير">
           <NotReady ready={ready} whole={whole} />
           {err('_')}{err('rows')}

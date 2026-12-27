@@ -16,7 +16,7 @@ import DecisionQueueDefaults from './DecisionQueueDefaults.jsx';
 import ParticipantAlerts from './ParticipantAlerts.jsx';
 import { Chev, Columns, Flow, Hour, NotReady, Panel, SaveDock, Updated } from './NotifyParts.jsx';
 import {
-  CHANNEL_SHORT, channelsAr, draftValue, editsLine, eventsAr, flowCap, flowOf, pendingAr, PRESET_HINT, previewState, ruleEdits, ruleGroups, ruleTab,
+  CHANNEL_SHORT, channelsAr, draftValue, editsLine, eventsAr, flowCap, flowOf, pendingAr, PRESET_HINT, previewState, ruleEdits, ruleGroups, ruleTab, stable,
 } from '../notify-rules.js';
 import { agoAr, slackLabel } from '../../../supabase/functions/leaders-api/ops-health.js';
 import { CHANNEL_AR, CHANNELS, DEFAULT_PRESET, EVENTS, paymentFallback, PRESETS, TIER_AR } from '../../../supabase/functions/_shared/notify-routing.js';
@@ -32,8 +32,8 @@ function Channels({ h, failed }) {
   return (
     <dl className="stg-dl nt-chs">
       {s && <div><dt>Slack</dt><dd className={fine ? 'is-ok' : 'is-bad'}>{!fine ? 'لا يعمل' : s.ok_at ? `يعمل، آخر نجاح ${dayAt(s.ok_at)}` : 'يعمل، ولم يُنشر شيء بعد'}</dd>
-        {!s.configured ? <small>غير مضبوط{s.missing?.length > 0 && <>: ينقص <bdi>{s.missing.join(' و')}</bdi></>}، فالمهم يصل بالبريد والملخص ببريد واحد يوميًا</small>
-          : (s.error || !fine) && <small>{!fine && (s.ok_at ? `آخر نجاح ${dayAt(s.ok_at)}، و` : 'لم يُنشر شيء بعد، و')}آخر خطأ: {slackLabel(s.error)}{s.error_at ? ` ${dayAt(s.error_at)}` : ''}</small>}</div>}
+        {!s.configured ? <small>غير مضبوط{s.missing?.length > 0 && <>: ينقص {s.missing.map((m, i) => <React.Fragment key={m}>{i > 0 && ' و'}<bdi>{m}</bdi></React.Fragment>)}</>}، فالمهم يصل بالبريد والملخص ببريد واحد يوميًا</small>
+          : (s.error || !fine) && <small>{!fine && (s.ok_at ? `آخر نجاح ${dayAt(s.ok_at)}، و` : 'لم يُنشر شيء بعد، و')}آخر خطأ{s.error_at ? ` ${dayAt(s.error_at)}` : ''}: {slackLabel(s.error)}</small>}</div>}
       {a && <div><dt>بريد التنبيه</dt><dd className={a.email ? '' : 'is-bad'}>{a.email ? 'مضبوط' : 'غير مضبوط'}</dd>
         {!a.email && <small>لا يصلك بريد تنبيه. أضف <bdi>LEADERS_ALERT_EMAIL</bdi></small>}</div>}
       {a && <div><dt>رابط التنبيه</dt><dd>{a.webhook ? 'مضبوط' : 'غير مضبوط، وهو اختياري'}</dd></div>}
@@ -78,7 +78,8 @@ function AdminRules({ d, tab, onTab, onSaved }) {
   const [draft, setDraft] = useState(base);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { setDraft(base); }, [base]);
+  // بالمحتوى لا بالكائن: قراءة جديدة بالقيم نفسها لا تمحو ما عُدّل هنا بعد الحفظ
+  useEffect(() => { setDraft(base); }, [stable(base)]); // eslint-disable-line
   const ops = useOpsHealth(true);
   const edits = useMemo(() => ruleEdits(base, draftValue(draft)), [base, draft]);
   const dirty = edits.length > 0;
@@ -89,17 +90,20 @@ function AdminRules({ d, tab, onTab, onSaved }) {
   const flip = (k) => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const canEdit = !!d.owner && !!d.ready;
   const state = previewState(ops.data);
-  const flow = useMemo(() => flowOf({ counts: d.counts, saved: base, draft: draftValue(draft), state, days: d.days }), [d, base, draft, state]);
+  const flow = useMemo(() => flowOf({ counts: d.counts, partial: d.count_errors?.length > 0, saved: base, draft: draftValue(draft), state, days: d.days }), [d, base, draft, state]);
   const custom = groups.reduce((n, g) => n + g.custom, 0);
   const setCell = (e, c, on) => setDraft((cur) => ({ ...cur, rows: { ...cur.rows, [e.key]: { ...e.want, [c]: on } } }));
+  // الزر يغيب بفعله، فينتقل التركيز إلى أول قسم بدل أن يضيع
+  const reset = (x) => { x.currentTarget.closest('.nt-gs').querySelector('.nt-gh')?.focus({ preventScroll: true }); setDraft((cur) => ({ ...cur, rows: {} })); };
   const save = async () => {
     if (!(await confirm('حفظ توجيه الإشعارات؟ يصل الملاك جميعًا بريد أمني بما تغير، ويُسجَّل الحفظ في سجل التدقيق.', { ok: 'احفظ القواعد' }))) return;
     setBusy(true); setErr('');
-    const r = await L('admin.settings-save', { group: 'notifications', values: draftValue(draft) });
+    const values = draftValue(draft);
+    const r = await L('admin.settings-save', { group: 'notifications', values });
     setBusy(false);
     if (!r.success) { setErr(r.message); toast(r.message, 'error'); return; }
     toast(r.notice?.mailed ? `حُفظت القواعد، وأُرسل البريد الأمني إلى ${r.notice.mailed} من الملاك` : 'حُفظت القواعد');
-    onSaved();
+    onSaved({ settings: values, saved: true });
   };
   const act = { type: 'button', onClick: save, children: 'احفظ القواعد' };
   const label = PRESETS[draft.preset].label;
@@ -114,7 +118,7 @@ function AdminRules({ d, tab, onTab, onSaved }) {
       <details className="nt-how"><summary>كيف يعمل؟</summary>
         <p>الحرج بالبريد وSlack معًا، والمهم في Slack فورًا والبريد احتياطه إن لم يصل، والمعلوماتي في الملخص اليومي. وما كُتب بجواره «دائمًا» (الأمان والمال والحذف وطلبات التواصل) بريده لا يُطفأ، ويُضاف إليه Slack والملخص فقط. والحدث بلا أي قناة يبقى في السجل. رموز الدخول وبريد المشاركين لا يمر بهذا الجدول.</p>
         <p>الملخص اليومي سلسلة واحدة في Slack، ولا يُنشر فارغًا، وإن لم يصل فبريد واحد بدله. ورابط التنبيه إن ضُبط يُعد قناة Slack حين يصل، وبريد التنبيه يصله الحرج والمقفل دائمًا.</p>
-        <p>الخط الأوضح في الرسم لنصف أحداث الدرجة فأكثر، والمتقطع تعديل لم يُحفظ. والأعداد {flow.total == null ? 'لم تصل' : `من ${eventsAr(flow.total)} في سجل التنبيهات والإشعارات`}، وهي تقدير: فترات التهدئة تخفض الفعلي عنه.</p>
+        <p>الخط الأوضح في الرسم لنصف أحداث الدرجة فأكثر، والمتقطع تعديل لم يُحفظ. والأعداد {flow.total == null ? 'لم تصل' : `من ${eventsAr(flow.total)} في سجل التنبيهات والإشعارات`}، وهي تقدير{state === 'ok' && ' على فرض أن Slack يعمل'}: فترات التهدئة تخفض الفعلي عنه.</p>
       </details>
       <Updated u={d.updated} at={dateTime} />
     </div>
@@ -125,18 +129,18 @@ function AdminRules({ d, tab, onTab, onSaved }) {
         say={dirty ? pendingAr(edits.length) : `التنبيهات على الإعداد «${label}»`}
         sub={dirty ? editsLine(edits) : `${all}، ${custom === 0 ? 'ولا معدّل بينها' : `منها ${custom === 1 ? 'واحد معدّل' : custom === 2 ? 'اثنان معدّلان' : countCustom(custom)} عنه`}`}
         save={act} fig={<Flow f={flow} cap={flowCap(d, flow, state)} />} />
-      <Panel tab={tab}>
+      <Panel tab={tab} busy={busy}>
         <StagePage className="nt-pg" side={side} sideLabel="موعد الملخص والقنوات">
           {err && <p className="la-err" role="alert">{err}</p>}
           <NotReady ready={d.ready} text="مخزن الإعدادات لم يُرحَّل بعد، فيعمل «متوازن» ولا يُحفظ تعديل." />
           {d.legacy_payment_owner && !d.saved && <p className="nt-note is-warn">مفتاح «تنبيه الإدارة عند كل دفعة» القديم مفتوح، فتنبيه الدفعة المالية واستردادها بالبريد مع Slack. عدّلهما هنا واحفظ ليحل المركز محله.</p>}
-          {d.count_errors?.length > 0 && <p className="nt-note">تعذّرت قراءة بعض المصادر ({d.count_errors.join('، ')})، فالأعداد في الرسم ناقصة.</p>}
-          {d.capped && <p className="nt-note">بلغ السجل سقف القراءة، فالأعداد الفعلية أكبر مما في الرسم.</p>}
+          {d.count_errors?.length > 0 && <p className="nt-note">تعذّرت قراءة بعض المصادر ({d.count_errors.join('، ')})، {flow.now ? 'فالأعداد في الرسم ناقصة' : 'فلا أعداد في الرسم'}.</p>}
+          {d.capped && flow.now && <p className="nt-note">بلغ السجل سقف القراءة، فالأعداد الفعلية أكبر مما في الرسم.</p>}
           <Columns name="nt-preset" label="الإعداد الجاهز" note={DEFAULT_PRESET} value={draft.preset} disabled={!canEdit}
             options={Object.entries(PRESETS).map(([k, p]) => [k, p.label, PRESET_HINT[k]])} onChange={(k) => setDraft((cur) => ({ ...cur, preset: k }))} />
           <div className="nt-gs">
             <div className="nt-cap-row">
-              <span>{canEdit && custom > 0 && <button type="button" className="stg-act" onClick={() => setDraft((cur) => ({ ...cur, rows: {} }))}>أعد المعدّل إلى «{label}»</button>}</span>
+              <span>{canEdit && custom > 0 && <button type="button" className="stg-act" onClick={reset}>أعد المعدّل إلى «{label}»</button>}</span>
               {CHANNELS.map((c) => <span key={c} aria-hidden="true">{CHANNEL_SHORT[c]}</span>)}
             </div>
             {groups.map((g) => <Group key={g.key} g={g} open={open.has(g.key)} onOpen={() => flip(g.key)} canEdit={canEdit} onSet={setCell} />)}
@@ -154,7 +158,16 @@ const toRoute = (id) => navigate({ ctx: 'leaders', tab: 'mailcenter', id });
 export default function NotifyRouting({ view = 'routing', onView = toRoute }) {
   const tab = ruleTab(view);
   const [d, setD] = useState(null);
-  const load = useCallback(async () => setD(await L('admin.notify-routing')), []);
+  // قراءة بدأت قبل حفظ أحدث منها لا تعيد القديم فوقه
+  const turn = useRef(0);
+  const load = useCallback(async () => {
+    turn.current += 1;
+    const mine = turn.current;
+    const r = await L('admin.notify-routing');
+    if (mine === turn.current) setD(r);
+  }, []);
+  // ما حُفظ يصير المحفوظ فورًا، فلا يسأل تنبيه المغادرة عنه قبل أن تعود القراءة
+  const onSaved = (patch) => { setD((cur) => ({ ...cur, ...patch })); load(); };
   useEffect(() => { load(); }, [load]);
   // لكل تبويب رأسه ومسودته، فيُركَّب من جديد عند التبديل: من بدّله بلوحة المفاتيح يبقى تركيزه على التبويب المفتوح
   const moved = useRef(false);
@@ -164,7 +177,7 @@ export default function NotifyRouting({ view = 'routing', onView = toRoute }) {
     moved.current = false;
   }, [tab]);
   const part = { routing: d?.settings, 'routing-people': d?.participant_alerts, 'routing-experts': d?.decision_queue }[tab];
-  const got = d?.success && (tab === 'routing' ? !!PRESETS[part?.preset] : part?.values && typeof part.values === 'object');
+  const got = d?.success && (tab === 'routing' ? !!PRESETS[part?.preset] && !!part.rows && Number.isInteger(part.digest_hour) : part?.values && typeof part.values === 'object');
   if (!got) {
     return (
       <section data-rules>
@@ -173,7 +186,7 @@ export default function NotifyRouting({ view = 'routing', onView = toRoute }) {
       </section>
     );
   }
-  const p = { tab, onTab, ready: !!d.ready, onSaved: load };
+  const p = { tab, onTab, ready: !!d.ready, onSaved };
   if (tab === 'routing-people') return <ParticipantAlerts alerts={part} days={d.days} {...p} />;
   if (tab === 'routing-experts') return <DecisionQueueDefaults dq={part} owner={!!d.owner} {...p} />;
   return <AdminRules d={d} {...p} />;

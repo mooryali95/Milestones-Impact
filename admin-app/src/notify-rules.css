@@ -16,7 +16,7 @@
 .nt-flow path { stroke: var(--l-soft); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .nt-flow path.is-most { stroke: var(--l-most); }
 .nt-flow path.is-new { stroke: var(--brand-copper); stroke-dasharray: 6 6; }
-.nt-flow path.is-gone { stroke: var(--l-most); stroke-dasharray: 2 7; }
+.nt-flow path:is(.is-less, .is-gone) { stroke: var(--brand-copper); stroke-dasharray: 2 7; }
 .nt-to li { display: grid; grid-template-columns: minmax(var(--s8), auto) minmax(0, 1fr); align-items: center; gap: 0 var(--s3); }
 .nt-to b { font-size: var(--f-fig); font-weight: 200; line-height: 1; }
 .nt-to span { color: var(--brand-mist-dark); line-height: 1.4; }
@@ -45,6 +45,7 @@
 .nt-pg small { color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
 .nt-pg em { font-style: normal; color: var(--brand-gold-deep); }
 .nt-pg .la-err { margin: var(--s2) 0; padding: 0; border-radius: 0; background: none; color: var(--st-bad); font-size: var(--fs-md); }
+.nt-pg .stg-main > .la-err { margin: 0 0 var(--s5); }
 .nt-pg .nt-note { margin-bottom: var(--s5); max-width: 78ch; color: var(--brand-muted); }
 .nt-pg .is-warn { color: var(--st-warn-text); }
 .nt-pg .is-bad { color: var(--st-bad); }
