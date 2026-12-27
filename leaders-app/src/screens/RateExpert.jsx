@@ -20,7 +20,8 @@ function Stars({ label, value, onChange }) {
 const Thanks = ({ text }) => <div className="banner" role="status"><span className="ico">✓</span><div className="grow">{text}</div></div>;
 
 // row: مكوّن السطر (step.jsx) حين تُعرض في «رحلتي»: السؤال عنوان السطر، والنجوم داخله
-export default function RateExpert({ row: R = null }) {
+// onDue: هل ينتظر تقييم؟ فلا يُطلب من المشارك رأيان معًا في الرئيسية
+export default function RateExpert({ row: R = null, onDue = null }) {
   // ما جاء مع الحساب عند الفتح يُعرض فورًا ويُؤخذ مرة واحدة (البند 7.5)
   const [first] = useState(() => bootPreload.take('ratings'));
   const [d, setD] = useState(first ?? null);
@@ -33,6 +34,7 @@ export default function RateExpert({ row: R = null }) {
   const [err, setErr] = useState('');
   const load = () => call('ratings.pending').then((r) => { setD(r); setV({}); setComment(''); });
   useEffect(() => { if (!first) load(); }, []);
+  useEffect(() => { if (d) onDue?.(!!(d.success && d.items?.length)); }, [d]);
   if (!d?.success || !d.items?.length) return ok ? <Thanks text={ok} /> : null;
   const it = d.items[0];
   const keys = Object.keys(d.criteria);

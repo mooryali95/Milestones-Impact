@@ -31,6 +31,7 @@ const IMPACT_FULL = {
 };
 // شكل ناقص كما في محاكاة سابقة (admin-next-methodology): إطار واحد، ولا config ولا transfer ولا مقيّمين
 const IMPACT_SPARSE = { success: true, counts: { participants: 5, baseline: 3, post: 2, paired: 2 }, cohort: { milestone: { n: 2, pre: 55, post: 70, diff: 15, reliable_up: 1 } },
+  reaction: { n: 3, min: 5, questions: [] },
   participants: [{ id: 'p3', full_name: 'منى', baseline_at: ago(10), overall: { composite_pre: 50, verdict: { key: 'mystery' } }, dimensions: [{ dimension: 'impact', pre: {}, post: {}, verdict: {} }] }] };
 
 const GUIDE_FULL = {
@@ -191,4 +192,12 @@ test('المشاركون على 1100: الجدول الأعرض من إطاره 
     await wrap.evaluate((el) => { el.scrollLeft = -el.scrollWidth; });
     expect(await wrap.evaluate((el) => Math.abs(el.scrollLeft))).toBeGreaterThan(0);
   }
+});
+
+test('رأي أيام التدريب: دون خمس إجابات يظهر العدد وحده، بلا متوسط ولا نص', async ({ page }) => {
+  await setup(page, '#/leaders/impact', { impact: IMPACT_SPARSE });
+  await page.getByRole('button', { name: 'آراء المشاركين' }).click();
+  const said = page.getByRole('region', { name: 'رأي المشاركين في أيام التدريب' });
+  await expect(said).toContainText('الإجابات 3. تظهر الخلاصة بعد 5 إجابات، فلا يُعرف رأي أحد بعينه.');
+  await expect(said.getByRole('listitem')).toHaveCount(0);
 });

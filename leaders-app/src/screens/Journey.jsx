@@ -33,7 +33,7 @@ import { CommitmentCard } from './Commitments.jsx';
 import { GuidancePanel } from './Guidance.jsx';
 import { openConsult, useConsultNews, useConsultReady } from '../consult.js';
 import { CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
-import { attendanceHold, COACH_UNSET_AR, currentStages, nextStep, ownStep, unscheduledCoaching } from '../../../supabase/functions/leaders-api/journey-map.js';
+import { attendanceHold, COACH_UNSET_AR, currentStages, nextStep, openOpinion, ownStep, unscheduledCoaching } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { FINAL_ASK_DETAIL_AR, FINAL_NO_DETAIL_AR, finalDetailView, finalView, fmtDate, fmtTime, fmtWhen, holdLine, lateBannerAr, lateByAr, MILESTONE_DEF_AR, lateShortAr, stageDates, stageOffAr, stageTally, stagesOfAr } from '../journey-copy.js';
 import { foldStore, stageFoldId } from '../journey-folds.js';
 import { canReplaceFile } from '../../../supabase/functions/leaders-api/upload-file.js';
@@ -248,14 +248,18 @@ const AUTO_HINT = {
 
 
 // الاستبانة: تكتمل بإرسال الإجابات (الخادم يتحقق منها)، وتُعدَّل ما دامت المرحلة مفتوحة
-function Survey({ item, open, onUpdate, setToast }) {
+// at: موضعها، فلا يتكرر معرّف الحقل حين تظهر في الرئيسية وفي مرحلتها معًا
+function Survey({ item, open, onUpdate, setToast, at = 'sv', children = null }) {
   const qs = surveyQuestions(item.config);
   const [edit, setEdit] = useState(item.status !== 'done');
   const [v, setV] = useState(item.answers || {});
+  const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!qs.length) return null;
-  const ready = qs.every((q) => !q.required || (q.type === 'rating' ? v[q.key] >= 1 : String(v[q.key] || '').trim()));
+  const left = qs.filter((q) => q.required && !(q.type === 'rating' ? v[q.key] >= 1 : String(v[q.key] || '').trim()));
   const send = async () => {
+    // ما ينقص يُقال ويُنقل إليه، لا زر معطل بلا سبب
+    if (left.length) { setMissing(true); document.getElementById(`${at}-${item.id}-${left[0].key}`)?.focus(); return; }
     setBusy(true);
     const r = await call('requirement.update', { requirement_id: item.id, answers: v });
     setBusy(false);
@@ -271,14 +275,30 @@ function Survey({ item, open, onUpdate, setToast }) {
           {/* سؤال النص مربوط بحقله (label)، وسؤال النجوم اسم مجموعتها (aria-label) */}
           {q.type === 'rating'
             ? <span>{q.label}{!q.required && <small className="muted"> (اختياري)</small>}</span>
-            : <label htmlFor={`sv-${item.id}-${q.key}`}>{q.label}{!q.required && <small className="muted"> (اختياري)</small>}</label>}
+            : <label htmlFor={`${at}-${item.id}-${q.key}`}>{q.label}{!q.required && <small className="muted"> (اختياري)</small>}</label>}
           {q.type === 'rating'
-            ? <span className="rx-stars" role="radiogroup" aria-label={q.label}>{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" role="radio" aria-checked={v[q.key] === n} aria-label={`${n} من 5`} className={n <= (v[q.key] || 0) ? 'on' : ''} onClick={() => setV({ ...v, [q.key]: n })}>★</button>)}</span>
-            : <textarea id={`sv-${item.id}-${q.key}`} className="input" rows={2} maxLength={2000} value={v[q.key] || ''} onChange={(e) => setV({ ...v, [q.key]: e.target.value })} />}
+            ? <span className="rx-stars" role="radiogroup" aria-label={q.label}>{[1, 2, 3, 4, 5].map((n) => <button key={n} id={n === 1 ? `${at}-${item.id}-${q.key}` : undefined} type="button" role="radio" aria-checked={v[q.key] === n} aria-label={`${n} من 5`} className={n <= (v[q.key] || 0) ? 'on' : ''} onClick={() => setV({ ...v, [q.key]: n })}>★</button>)}</span>
+            : <textarea id={`${at}-${item.id}-${q.key}`} className="input" rows={2} maxLength={2000} value={v[q.key] || ''} onChange={(e) => setV({ ...v, [q.key]: e.target.value })} />}
         </div>
       ))}
-      <div className="actions"><button className="btn sm" disabled={busy || !ready} onClick={send}>{busy ? 'لحظة…' : 'أرسل إجاباتك'}</button></div>
+      {missing && left.length > 0 && <p className="small" role="status" data-testid="survey-left">بقي: {left[0].label}</p>}
+      <div className="actions"><button className="btn sm" disabled={busy} onClick={send}>{busy ? 'لحظة…' : 'أرسل إجاباتك'}</button>{children}</div>
     </div>
+  );
+}
+
+// «رأيك في أيام التدريب» في الرئيسية: سطر اختياري بعد آخر يوم تدريب (openOpinion)، يبقى بعد اكتمال مرحلته. «ليس الآن» يطويه من
+// هذا الجهاز وحده، ومكانه في مرحلته باقٍ
+const opinionKey = (who, id) => `mi_leaders_opinion_later_${who}_${id}`;
+const opinionLater = (who, id) => { try { return !!localStorage.getItem(opinionKey(who, id)); } catch { return false; } };
+function TrainingOpinion({ item, who, onUpdate, setToast, onLater }) {
+  const minutes = Math.max(2, Math.round(surveyQuestions(item.config).reduce((n, q) => n + (q.type === 'rating' ? 20 : 60), 0) / 60));
+  const skip = () => { try { localStorage.setItem(opinionKey(who, item.id), '1'); } catch { /* تخزين مغلق: يُطوى لهذه الزيارة */ } onLater(item.id); setToast('تجده متى أردت في مراحل رحلتك.'); };
+  return (
+    <Row id="opinion" title={item.title_ar} value={`اختياري، ${countAr(minutes, 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة')}`}>
+      <p className="small muted">رأيك لا يؤثر في تقييمك، ويقرأ فريق البرنامج خلاصة الآراء بلا أسماء.</p>
+      <Survey item={item} open onUpdate={onUpdate} setToast={setToast} at="op"><button type="button" className="link small" onClick={skip}>ليس الآن</button></Survey>
+    </Row>
   );
 }
 
@@ -390,7 +410,7 @@ function Requirement({ item, open, onUpdate, onEditProfile, onHandbook, onImpact
             {item.code === 'P-PROJECT' && <> <button className="link" onClick={onCapstone}>اكتب بطاقة مبادرتك</button></>}
           </p>
         )}
-        {item.kind === 'survey' && <Survey item={item} open={open} onUpdate={onUpdate} setToast={setToast} />}
+        {item.kind === 'survey' && <Survey key={item.status} item={item} open={open} onUpdate={onUpdate} setToast={setToast} />}
         {open && item.code === 'E-POST' && (
           <div className="actions">
             <button className={`btn sm${item.status === 'done' ? '' : ' gold'}`} onClick={onImpact}>{item.status === 'done' ? 'اعرض ما تغيّر' : 'ابدأ القياس البعدي'}</button>
@@ -1095,6 +1115,10 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
   const refreshMe = async () => { const r = await call('me'); if (r.success) onUpdate(r); };
   const { journey, profile, participant } = me;
   // حالة الاستبيان من الطلب المجمّع عند الفتح، تُقرأ مرة في أول رسم (البند 7.5)
+  const [rating, setRating] = useState(null);
+  const [later, setLater] = useState(null);
+  const asked = openOpinion(journey)?.item;
+  const opinion = asked && later !== asked.id && !opinionLater(participant.id, asked.id) ? asked : null;
   const [susFirst] = useState(() => bootPreload.take('sus'));
   // المرحلة الحالية (R3b): الموضع ومعه ما يسير معه نشطًا، من currentStages التي تعدّه بها الخريطة ويذكّره بها التذكير
   const { now, tracksNow, current } = heroNow(journey);
@@ -1437,9 +1461,11 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
       {!ended && summaryRow}
       {/* ما يظهر وحده حين يلزم: دعوة المدير قبل البرنامج، وتقييم الخبير، والتزامات الورش، ورأيه في المنصة */}
       {participant.status !== 'completed' && <PreManager row={Row} />}
-      <RateExpert row={Row} />
+      <RateExpert row={Row} onDue={setRating} />
+      {/* رأي واحد يُطلب في المرة: الخبير، ثم أيام التدريب، ثم المنصة */}
+      {rating === false && opinion && !rateItem && <TrainingOpinion key={opinion.id} who={participant.id} item={opinion} onUpdate={onUpdate} setToast={setToast} onLater={setLater} />}
       {opened && <CommitmentCard row={Row} />}
-      {opened && <SusCard call={call} initial={susFirst} row={Row} />}
+      {opened && rating === false && !opinion && !later && <SusCard call={call} initial={susFirst} row={Row} />}
       {/* الاستشارة سطر ظاهر: على الهاتف مدخلها الوحيد هنا (الحبة العائمة تختفي، calm.css)، ورحلة السبرنتات زرها في الشريط */}
       {opened && <GuidanceEntry guidance={me.guidance} inBar={!!(sp && act)} store={store} onHandbook={onHandbook} tour={!!me.participant?.is_demo} />}
       {moreRow}

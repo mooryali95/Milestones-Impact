@@ -501,15 +501,27 @@ export function completionSource(r) {
 // يبني الرحلة كما يراها المشارك: كل مرحلة بحالتها ومتطلباتها.
 // المرحلة تكتمل حين تكتمل متطلباتها الإلزامية، والمرحلة الأولى غير
 // المكتملة هي الحالية، وما بعدها مقفل. لا قفز فوق مرحلة.
-// استبانة أيام التدريب تُفتح بعد الحضور لا قبله (التدقيق 2026-11-10، البند 7.8): «رأيك في أيام التدريب ✓» مع «حضرت 0 من 4».
-// في مرحلة فيها بند حضور (ورشة موثقة، kind: workshop) تنتظر الاستبانة غير المرسلة أول حضور مسجل. ما أُرسل قبل هذا يبقى كما هو.
-export const SURVEY_WAITS_AR = 'تُفتح بعد حضورك أول يوم تدريبي، فرأيك يكون فيما حضرته';
-export function gateSurveys(items) {
+// استبانة أيام التدريب تُفتح بعد آخر يوم تدريب لمن حضر (اعتماد المالك 2026-12-27؛ كانت تُفتح بعد أول يوم، التدقيق 2026-11-10 البند 7.8):
+// الرأي في الأيام كلها لا في أولها. ما أُرسل قبل هذا يبقى كما هو.
+export const SURVEY_WAITS_AR = 'تُفتح بعد آخر يوم تدريب، فرأيك يكون في الأيام التي حضرتها';
+/** انتهت أيام التدريب لصاحبها؟ حضر يومًا أو اعتمد الفريق حضوره، ولم يبق في مرحلته يوم جارٍ ولا قادم. يوم بلا موعد يُنتظر في
+ * البند الذي بدأه وحده، وورشة لم يحضرها وانقضت لا تحبس رأيه فيما حضر، ويوم حضر نظيره مع مجموعة أخرى (day_key) لا يُنتظر
+ * @param {any[]} attend بنود الحضور التي تُعد @param {any} now */
+const trainingOver = (attend, now) => {
+  const t = new Date(now).getTime();
+  const began = (i) => Number(i.activity?.count || 0) > 0;
+  const full = (i) => i.status === 'done' || !!i.activity?.done;
+  if (!attend.some((i) => began(i) || full(i))) return false;
+  return !attend.some((i) => {
+    const days = countedSessions(i.activity?.sessions), did = new Set(days.filter((s) => s.attended && s.day_key).map((s) => s.day_key));
+    return days.some((s) => (s.attended || !did.has(s.day_key))
+      && (s.undated || !s.ends_at ? !s.attended && began(i) && !full(i) : new Date(s.ends_at).getTime() > t));
+  });
+};
+export function gateSurveys(items, now = new Date()) {
   // الورشة الاختيارية لا تحبس الاستبانة: البوابة على بند حضور يُعد وحده (optional.js)
   const attend = items.filter((i) => i.kind === 'workshop' && countsItem(i));
-  if (!attend.length) return items;
-  // ما اعتمده فريق البرنامج مكتملًا حضور، ولو لم تُسجَّل أيامه
-  if (attend.some((i) => i.status === 'done' || Number(i.activity?.count || 0) > 0)) return items;
+  if (!attend.length || trainingOver(attend, now)) return items;
   // optional-exempt: البوابة حُسمت أعلاه ببند حضور يُعد (countsItem)، وهذا وسم الاستبانات غير المرسلة
   return items.map((i) => (i.kind === 'survey' && i.status !== 'done' ? { ...i, waits: SURVEY_WAITS_AR } : i));
 }
@@ -541,7 +553,7 @@ export function buildJourney({ stages, requirements, progress, levels, state, ac
     // ما لا يخص مستوى المشارك لا يظهر له في سبرنته (sprint.js)
     const list = isSprint(stage) ? items.filter((i) => !i.activity?.na) : items;
     const n = countedProgress(list);
-    return { ...stage, items: gateSurveys(list), done: n.done, total: n.total };
+    return { ...stage, items: gateSurveys(list, today), done: n.done, total: n.total };
   // سبرنت لا بند فيه يخصه لا يظهر ولا يقفل ما بعده
   });
   // optional-exempt: هل فيه ما يُعرض له أصلًا، إلزاميًا كان أو اختياريًا، لا عدّ إنجاز
@@ -1278,20 +1290,30 @@ export function cleanSurvey(config, raw) {
 }
 // تجميع استبانة لدفعة (رد الفعل، كيركباتريك المستوى 1): لكل سؤال تقدير عدده ومتوسطه من 5 وتوزيعه
 // ونسبة أعلى تقديرين، ولكل سؤال نص إجاباته كما كُتبت. لا يُحكم بها على الأفراد.
-export function surveySummary(config, answersList) {
+// دون MIN_COHORT إجابات لا متوسط ولا نص، في الاستبانة كلها وفي كل سؤال وحده: عدد صغير يدل على صاحبه. والنصوص بترتيب هجائي
+// لا بترتيب أصحابها، فلا تُجمع إجابتا سؤالين لشخص واحد
+// groups: إجابات كل جهة حين تُقرأ خلاصة جهة وحدها. جهة أجاب منها أقل من الحد تُكشف بطرح غيرها من خلاصة الكل، فلا يُفصل (splitSafe)
+/** @param {any} config @param {any[]} answersList @param {any[][]|null} [groups] */
+export function surveySummary(config, answersList, groups = null) {
+  const parts = groups?.map((g) => g.filter((a) => a && typeof a === 'object'));
+  const alone = (count) => !!parts && !splitSafe(parts.map(count));
   const rows = (answersList || []).filter((a) => a && typeof a === 'object');
+  if (rows.length < MIN_COHORT) return { n: rows.length, min: MIN_COHORT, questions: [] };
+  if (alone((g) => g.length)) return { n: rows.length, min: MIN_COHORT, split: true, questions: [] };
   return {
     n: rows.length,
     questions: surveyQuestions(config).map((q) => {
       if (q.type === 'rating') {
         const v = rows.map((a) => Math.round(Number(a[q.key]))).filter((x) => x >= 1 && x <= 5);
         const dist = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+        if (v.length < MIN_COHORT) return { key: q.key, label: q.label, type: 'rating', n: v.length, min: MIN_COHORT, mean: null, top2_pct: null, dist: null };
         for (const x of v) dist[x] += 1;
         return { key: q.key, label: q.label, type: 'rating', n: v.length, mean: v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null,
           top2_pct: v.length ? Math.round((v.filter((x) => x >= 4).length / v.length) * 100) : null, dist };
       }
-      const texts = rows.map((a) => String(a[q.key] ?? '').trim()).filter(Boolean).slice(0, 100);
-      return { key: q.key, label: q.label, type: 'text', n: texts.length, texts };
+      const texts = rows.map((a) => String(a[q.key] ?? '').trim()).filter(Boolean).sort((a, b) => a.localeCompare(b, 'ar'));
+      if (texts.length < MIN_COHORT || alone((g) => g.filter((a) => String(a[q.key] ?? '').trim()).length)) return { key: q.key, label: q.label, type: 'text', n: texts.length, min: MIN_COHORT, texts: [] };
+      return { key: q.key, label: q.label, type: 'text', n: texts.length, texts: texts.slice(0, 100) };
     }),
   };
 }

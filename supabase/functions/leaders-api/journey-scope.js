@@ -100,3 +100,5 @@ export function scopeJourney(journey, audience, ctx = {}) {
 export const withoutAnswers = (journey) => (journey || []).map((s) => ({
   ...s, items: (s.items || []).map((i) => (i?.kind === 'survey' && i.answers ? { ...i, answers: undefined } : i)),
 }));
+/** صفوف المتطلبات نفسها بلا إجابات الاستبانات (stage_requirements.kind)، وما سواها كوصف الملف المرفوع يبقى @param {any[]} rows */
+export const rowsWithoutAnswers = (rows) => (rows || []).map((r) => (r?.stage_requirements?.kind === 'survey' && r.answers ? { ...r, answers: null } : r));

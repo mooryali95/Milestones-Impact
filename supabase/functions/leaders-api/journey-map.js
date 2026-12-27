@@ -108,6 +108,18 @@ export function nextStep(journey, now = new Date()) {
 export const ownStep = (journey, now = new Date()) => activeRequired(journey)
   .flatMap((stage) => countedItems(stage.items).filter((i) => i.status === 'pending' && i.auto && inHand(i, now)).map((item) => ({ stage, item })))[0] || null;
 
+/** رأيه في أيام التدريب: استبانة اختيارية لم تُرسل، فُتحت بعد أيامها (gateSurveys). سطر وحده في الرئيسية لا خطوة ولا تذكير،
+ * ويبقى بعد اكتمال مرحلته. رحلة السبرنتات تعرضها في ختام سبرنتها @param {any[]} journey */
+export function openOpinion(journey) {
+  for (const s of journey || []) {
+    if (s.sprint || s.status === 'locked' || !(s.items || []).some((i) => i.kind === 'workshop' && countsItem(i))) continue;
+    // optional-exempt: الاستبانة الاختيارية وحدها، والإلزامية خطوة في nextStep
+    const item = s.items.find((i) => i.kind === 'survey' && !i.required && i.status === 'pending' && !i.waits && surveyQuestions(i.config).length);
+    if (item) return { stage: s, item };
+  }
+  return null;
+}
+
 // ── حضور لم يُسجَّل: من أنجز ما عليه ولا يوم قادم له ──
 const dayEnd = (s) => (s.undated || !s.ends_at ? NaN : new Date(s.ends_at).getTime());
 /** أيام بند حضور ناقص لا يوم قادم له فيها، ولماذا نقص. null: مكتمل، أو له يوم قادم أو جارٍ

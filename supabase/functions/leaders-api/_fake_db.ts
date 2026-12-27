@@ -121,7 +121,7 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
         // نص JSON لمصفوفة كائنات (cs.[{"k":"v"}]): كل كائن مطلوب يحويه أحد عناصر العمود
         if (typeof v === 'string') { const want = JSON.parse(v) as Row[]; filters.push((r) => want.every((w) => (r[c] || []).some((x: Row) => Object.entries(w).every(([k, y]) => x?.[k] === y)))); return q; }
         filters.push((r) => Array.isArray(v) ? v.every((x) => (r[c] || []).includes(x)) : Object.entries(v || {}).every(([k, x]) => (r[c] || {})[k] === x)); return q; },
-      is: (c: string, v: unknown) => { filters.push((r) => (r[c] ?? null) === v); return q; },
+      is: (c: string, v: unknown) => { filters.push((r) => (get(r, c) ?? null) === v); return q; },
       not: (c: string, o: string, v: unknown) => {
         if (o === 'is') filters.push((r) => (get(r, c) ?? null) !== v);
         else if (o === 'in') filters.push((r) => !inList(v).includes(String(r[c])));
