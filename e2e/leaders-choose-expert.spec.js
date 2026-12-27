@@ -39,10 +39,18 @@ test('المشارك يختار خبيره من ثلاثة مرشحين', async 
   await page.locator('[data-consult-entry="journey"]').click();
   const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
   await drawer.locator('[data-path="expert"]').click();
-  const card = drawer.locator('section.rx', { has: page.locator('#cx-h') });
-  await expect(card.getByText('خالد المطيري')).toBeVisible();
-  await expect(card.getByRole('button', { name: 'اختره' }).first()).toBeDisabled();
+  const card = drawer.locator('section.cx');
+  // سؤال واحد وزر واحد باسم الأنسب؛ والضغط بلا حاجة مكتوبة يقول ما ينقص ولا يرسل
+  await expect(card.getByTestId('cx-to')).toContainText('خالد المطيري');
+  const send = card.getByTestId('cx-send');
+  await expect(send).toHaveText('أرسل إلى خالد المطيري');
+  await expect(send).toHaveAttribute('aria-disabled', 'true');
+  await send.click({ force: true });
+  await expect(card.getByText('اكتب ما تحتاجه أولًا')).toBeVisible();
+  await expect(card.getByLabel(/ما الذي تحتاجه/)).toBeFocused();
+  await expect.poll(() => s.sent).toBeUndefined();
   await card.getByLabel(/ما الذي تحتاجه/).fill('مراجعة سجل المخاطر قبل عرضه على الراعي');
+  await card.getByText('غيّر الخبير أو الموعد').click();
   await card.getByLabel('متى').selectOption('tracking');
   // غياب التقييم المعلن لا يُقرأ «خبيرًا جديدًا» (تصور 360، المرحلة 0)، والمشارك لا يرى نجوم الخبير
   // ولو وصلت من خادم قديم (المرحلة 0ب): التقييم داخل الترتيب وحده، وتشرحه «كيف نرشّح؟»
@@ -52,9 +60,14 @@ test('المشارك يختار خبيره من ثلاثة مرشحين', async 
   await card.getByText('كيف نرشّح؟').click();
   await expect(card).toContainText('لا نعرض تقييم الخبير');
   await expect(card).not.toContainText(/ريال|ساعة/);
-  await card.getByRole('button', { name: 'اختره' }).first().click();
+  // غيره من الثلاثة: الزر يحمل اسمه
+  await expect(card.getByTestId('cx-card')).toHaveCount(3);
+  await card.getByRole('radio', { name: /نورة السالم/ }).check();
+  await expect(send).toHaveText('أرسل إلى نورة السالم');
+  await send.click();
   await expect(card).toContainText('معروض على خبير');
   await expect(card).toContainText('مراجعة سجل المخاطر');
-  expect(s.sent).toMatchObject({ role: 'coach', context: 'tracking', expert_id: 'e1' });
-  await expect(card).toContainText('خالد المطيري');
+  expect(s.sent).toMatchObject({ role: 'coach', context: 'tracking', expert_id: 'e2' });
+  await expect(card).toContainText('نورة السالم');
+  await expect(card.getByRole('status').first()).toBeFocused();
 });

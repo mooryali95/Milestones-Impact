@@ -209,11 +209,11 @@ test('طلب الاستشارة المنتهي بلا خبير يبقى ظاهر
   await page.locator('[data-consult-entry="journey"]').click();
   const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
   await drawer.locator('[data-path="expert"]').click();
-  const card = drawer.locator('section.rx', { has: page.locator('#cx-h') });
+  const card = drawer.locator('section.cx');
   await expect(card.locator('[data-request="unmatched"]')).toContainText('لدى فريق البرنامج');
   await expect(card.locator('[data-request="unmatched"]')).toContainText(UNMATCHED);
   await card.getByLabel(/ما الذي تحتاجه/).fill('مراجعة خطة المخاطر');
-  await card.getByRole('button', { name: 'اختره' }).click();
+  await card.getByRole('button', { name: 'أرسل إلى خالد المطيري' }).click();
   await expect(card.getByText('أرسلنا طلبك إلى خالد المطيري مع ما كتبته. يصلك بريد حين يقبله، وإن اعتذر أو لم يرد خلال يومين عرضناه على التالي الأنسب تلقائيًا.')).toBeVisible();
   await expect(card.locator('[data-request="offered"]')).toContainText(OFFERED);
   await expect(card.locator('[data-request="unmatched"]')).toHaveCount(0);

@@ -26,7 +26,7 @@ test('التنقل يعيد حركة دخول القسم، وزر الرجوع �
   const main = page.locator('#main');
   await expect(main).not.toHaveAttribute('data-enter', /./);
   await page.locator('nav.tabbar').getByRole('button', { name: 'ملفي' }).click();
-  await expect(page.getByRole('heading', { name: 'ملفي الشخصي' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'ملفي' })).toBeVisible();
   await expect(main).toHaveAttribute('data-enter', 'a');
   expect(await animation(page)).toBe('mi-view-in-a');
   await page.goBack();
@@ -42,7 +42,7 @@ test('تفضيل تقليل الحركة: التنقل بلا حركة', async (
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page);
   await page.locator('nav.tabbar').getByRole('button', { name: 'ملفي' }).click();
-  await expect(page.getByRole('heading', { name: 'ملفي الشخصي' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'ملفي' })).toBeVisible();
   expect(await animation(page)).toBe('none');
 });
 

@@ -76,8 +76,8 @@ async function mount(page, me) {
 test('رابط بريد الأمان /?tab=profile يفتح الملف مباشرة ثم يُنظَّف العنوان', async ({ page }) => {
   await mount(page, participant());
   await page.goto(`${APP}?tab=profile`);
-  await expect(page.getByRole('heading', { name: 'ملفي الشخصي' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'الدخول بالبصمة', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'ملفي' })).toBeVisible();
+  await expect(page.locator('details[data-row="security"] > summary')).toBeVisible();
   await expect.poll(() => new URL(page.url()).search).toBe('');
 });
 

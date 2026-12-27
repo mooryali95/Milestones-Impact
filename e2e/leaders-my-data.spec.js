@@ -1,5 +1,6 @@
 // بياناتي: المشارك ينزّل نسخة من بياناته، ويطلب حذفها ويسحب الطلب. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const me = {
@@ -38,7 +39,7 @@ test('المشارك ينزّل نسخة بياناته، ويطلب الحذف 
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-mydata-00000000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'سارة الأحمد' }).click();
-  const card = page.getByRole('region', { name: 'بياناتي' });
+  const card = await openRow(page, 'my-data');
   await expect(card).toBeVisible();
   await expect(card).toContainText('بقي لك 3 خلال 24 ساعة');
 

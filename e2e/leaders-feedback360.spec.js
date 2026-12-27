@@ -52,7 +52,7 @@ async function mount360(page, { cycle = null, self = {}, settings = SETTINGS, ne
 }
 async function open360(page) {
   await page.locator('.tabbar').getByRole('button', { name: 'ملفي' }).click();
-  await page.getByRole('region', { name: 'تقييم 360 للتطوير' }).getByRole('button', { name: /^(ابدأ|افتح) تقييم 360$/ }).click();
+  await page.getByTestId('f360-entry').click();
 }
 const sentOf = (st, action) => st.calls.filter((c) => c.action === action);
 const group = (page, title) => page.locator('details.stp-row').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
@@ -166,7 +166,7 @@ test('تقديره لنفسه يبقى إن غادر 360 وعاد، ويزول �
   await expect(page.getByRole('heading', { level: 1, name: 'من يقيّمك؟' })).toBeVisible();
   await expect.poll(() => sentOf(st, 'f360.self').map((c) => c.answers)).toEqual([{ q1: 3, q2: 5 }]);
   await page.getByRole('button', { name: '→ ملفي' }).click();
-  await expect(page.getByRole('region', { name: 'تقييم 360 للتطوير' })).toBeVisible();
+  await expect(page.getByTestId('f360-entry')).toBeVisible();
   await expect.poll(stored).toBe(null);
 });
 
@@ -348,7 +348,7 @@ test('المشارك بعد فتح النافذة: أعداد لكل مجموع�
   await page.evaluate(() => { localStorage.setItem('mi_leaders_session', 't'); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
   await page.reload();
   await page.locator('.tabbar').getByRole('button', { name: 'ملفي' }).click();
-  await page.getByRole('region', { name: 'تقييم 360 للتطوير' }).getByRole('button', { name: 'افتح تقييم 360' }).click();
+  await page.getByTestId('f360-entry').click();
   const box = page.getByRole('region', { name: 'التقديرات حتى الآن' });
   await expect(box).toContainText('الزملاء');
   await expect(box).toContainText('2 من 4');
@@ -469,7 +469,7 @@ test('المشارك بعد التسليم: يقرأ تقريره على الج�
   await page.evaluate(() => { localStorage.setItem('mi_leaders_session', 't'); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
   await page.reload();
   await page.locator('.tabbar').getByRole('button', { name: 'ملفي' }).click();
-  await page.getByRole('region', { name: 'تقييم 360 للتطوير' }).getByRole('button', { name: 'افتح تقييم 360' }).click();
+  await page.getByTestId('f360-entry').click();
   const rep = page.getByRole('region', { name: 'تقريرك' });
   // المقارنة أسطر تُقرأ لا جدول، ومجموعة دون حد الإخفاء لا تظهر في سطرها
   await expect(rep.locator('table')).toHaveCount(0);

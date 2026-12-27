@@ -241,7 +241,8 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
             <div className="cs-body">
               {path === 'home' && (
                 <>
-                  {!seen && <p className="cs-first" data-consult-first>{T.first}</p>}
+                  {/* «ثلاث طرق» تصف الثلاث: حين يكون المساعد موقفًا يكفي سطر كل طريق عن نفسه */}
+                  {!seen && paths.length > 2 && <p className="cs-first" data-consult-first>{T.first}</p>}
                   {!ready && (
                     <div className="cs-start" role="status">
                       <p><b>{GUIDANCE_TEXT.start}</b></p>
@@ -303,14 +304,8 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
               )}
               {path === 'expert' && (
                 <div className="cs-inner">
-                  {ctx.need && (
-                    <div className="cs-need" data-consult-need>
-                      <NeedPicker value={need} onChange={setNeed} />
-                      <p className="small muted">{T.need_hint}</p>
-                    </div>
-                  )}
-                  <ChooseExpert key={`${ctx.key}${aiNote ? '-ai' : ''}`} context={ctx.expert} title={T.expert.title} note={aiNote || ctx.prefill} dimension={ctx.dimension}
-                    {...(ctx.need ? { role: roleForNeed(need) } : {})} open />
+                  <ChooseExpert key={`${ctx.key}${aiNote ? '-ai' : ''}`} context={ctx.expert} title={T.expert.title} titled={false} closable={false} note={aiNote || ctx.prefill} dimension={ctx.dimension}
+                    {...(ctx.need ? { role: roleForNeed(need), hint: T.need_hint, need: <NeedPicker value={need} onChange={setNeed} /> } : {})} open />
                 </div>
               )}
               {path === 'team' && (

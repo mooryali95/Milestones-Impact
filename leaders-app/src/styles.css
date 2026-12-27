@@ -1511,12 +1511,6 @@ body.entering main { animation: mi-enter .45s ease-out both; }
 }
 .tr-ms { margin: 0; padding-inline-start: 18px; display: grid; gap: 6px; font-size: var(--fs-sm); }
 .tr-ms small { color: var(--muted); }
-.cx-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-.cx-card { border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; gap: 6px; }
-.cx-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
-.cx-live { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.cx-live li { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); font-size: var(--fs-sm); }
-.cx-live .cx-hint { display: block; margin-top: 4px; line-height: 1.7; }
 
 /* المعالم */
 .ms-bar { height: 6px; border-radius: var(--r-pill); background: var(--st-warn-bg); overflow: hidden; }
@@ -1809,7 +1803,6 @@ body:has(.tour) main{padding-bottom:260px}
 .topbar-back{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:var(--r-md);color:var(--mist);font-weight:600;font-size:var(--fs-sm);text-decoration:none;border:1px solid rgba(var(--rgb-brand-mist), .28);white-space:nowrap}
 .topbar-back:hover{background:rgba(var(--rgb-brand-white), .08)}
 .topbar-logo:focus-visible,.topbar-back:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.cx-team{justify-self:start}
 /* روابط داخل سطر (لوحة الخبير، لوحة الجهة، شاهد كيف تسير رحلتك): مساحة لمس 44 بلا تغيير في ارتفاع السطر */
 .role-note a.link,.signin-expert a.link,.intro-link{display:inline-flex;align-items:center;min-height:44px;margin-block:-12px;min-width:44px}
 
@@ -2129,21 +2122,17 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .cs-sec-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--cs-3); }
 .cs-all { padding: 0; border: 0; background: none; color: var(--gold-text); font: inherit; font-size: var(--fs-sm); cursor: pointer; min-height: 32px; }
 .cs-all:hover { text-decoration: underline; }
-.cs-first { margin: 0; padding: var(--cs-3) var(--cs-4); border-inline-start: 3px solid var(--gold); background: var(--sand); font-size: var(--fs-sm); line-height: 1.9; }
-.cs-start { display: grid; gap: var(--cs-2); justify-items: start; padding: var(--cs-3) var(--cs-4); border: 1px solid var(--line); background: var(--surface); }
+.cs-first { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.9; }
+.cs-start { display: grid; gap: var(--cs-2); justify-items: start; }
 .cs-start p { margin: 0; font-size: var(--fs-sm); line-height: 1.9; }
 .cs-paths, .cs-thread { list-style: none; margin: 0; padding: 0; }
-.cs-paths { display: grid; gap: var(--cs-3); }
+.cs-paths { display: grid; }
 .cs-path {
-  position: relative; width: 100%; min-height: 76px; display: grid; grid-template-columns: 46px 1fr; align-items: center; gap: var(--cs-4); padding: var(--cs-3) var(--cs-4);
-  text-align: start; font: inherit; color: var(--fg); cursor: pointer; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md);
-  box-shadow: 0 1px 2px rgba(var(--rgb-brand-graphite), .05), 0 8px 20px -14px rgba(var(--rgb-brand-graphite), .25);
-  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), translate var(--dur-fast) var(--ease-out);
+  position: relative; width: 100%; min-height: 76px; display: grid; grid-template-columns: 46px 1fr; align-items: center; gap: var(--cs-4); padding: var(--cs-3) 0;
+  text-align: start; font: inherit; color: var(--fg); cursor: pointer; background: none; border: 0; border-bottom: 1px solid var(--line);
 }
-.cs-path:hover { border-color: rgba(var(--rgb-brand-gold), .45); translate: 0 -1px; }
 .cs-path:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-.cs-path.best { border-color: rgba(var(--rgb-brand-gold), .55); box-shadow: 0 0 0 3px rgba(var(--rgb-brand-copper), .12), 0 10px 24px -14px rgba(var(--rgb-brand-graphite), .3); }
-.cs-path[aria-disabled="true"] { cursor: default; opacity: .72; translate: none; }
+.cs-path:hover b { text-decoration: underline; text-underline-offset: 6px; } .cs-path[aria-disabled="true"] { cursor: default; opacity: .72; }
 .cs-pi { width: 46px; height: 46px; display: grid; place-items: center; border-radius: var(--r-md); background: var(--mist); color: var(--graphite); }
 .cs-path.best .cs-pi { background: var(--brand-graphite); color: var(--copper); }
 .cs-pt { display: grid; min-width: 0; }
@@ -2152,18 +2141,15 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .cs-meta { display: flex; align-items: center; gap: var(--cs-2); margin-top: var(--cs-1); font-size: var(--fs-sm); color: var(--muted); }
 .cs-meta i { width: 5px; height: 5px; flex: none; border-radius: var(--r-round); background: var(--copper); }
 /* الوسم في زاوية البطاقة لا في عمود، فيتسع السطر لوصف الطريق */
-.cs-path .cs-tag { position: absolute; top: 14px; inset-inline-end: 14px; }
+.cs-path .cs-tag { position: absolute; top: 14px; inset-inline-end: 0; }
 .cs-pt b { --cs-tagroom: 96px; padding-inline-end: var(--cs-tagroom); }
-.cs-tag { padding: 0 var(--cs-3); border-radius: var(--r-pill); background: var(--sand); color: var(--gold-text); font-size: var(--fs-sm); font-weight: 600; line-height: 1.9; white-space: nowrap; }
-.cs-tag.ok { background: rgba(var(--rgb-st-ok), .12); color: var(--ok); }
-.cs-thread { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.cs-tag { color: var(--gold-text); font-size: var(--fs-sm); font-weight: 600; line-height: 1.9; white-space: nowrap; }
+.cs-tag.ok { color: var(--ok); }
 .cs-thread li + li { border-top: 1px solid var(--line); }
-.cs-item { position: relative; width: 100%; display: grid; grid-template-columns: 36px 1fr auto; align-items: start; gap: var(--cs-3); padding: var(--cs-3) var(--cs-4);
+.cs-item { position: relative; width: 100%; display: grid; grid-template-columns: 36px 1fr auto; align-items: start; gap: var(--cs-3); padding: var(--cs-3) 0;
   text-align: start; font: inherit; color: var(--fg); background: none; border: 0; cursor: pointer; transition: background var(--dur-fast) var(--ease-out); }
 .cs-item:hover { background: rgba(var(--rgb-brand-graphite), .03); }
 .cs-item:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
-.cs-item.fresh { background: linear-gradient(to left, color-mix(in srgb, var(--brand-sand) 70%, transparent), transparent); }
-.cs-item.fresh::before { content: ""; position: absolute; inset-inline-start: 0; top: var(--cs-3); bottom: var(--cs-3); width: 3px; background: var(--gold); }
 .cs-av { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r-round); font-size: var(--fs-sm); font-weight: 700; background: var(--mist); color: var(--slate); }
 .cs-av.expert { background: var(--brand-graphite); color: var(--copper); }
 .cs-av.peer { background: var(--sand); color: var(--gold-text); }
@@ -2177,8 +2163,6 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .cs-none { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 .cs-fail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cs-2); padding: var(--cs-3) var(--cs-4); border: 1px solid rgba(var(--rgb-st-bad), .3); background: rgba(var(--rgb-st-bad), .05); font-size: var(--fs-sm); }
 .cs-inner { display: grid; gap: var(--cs-4); }
-.cs-need { display: grid; gap: var(--cs-2); }
-.cs-need p { margin: 0; }
 /* المداخل في الشاشات (م2): زر «استشارة» وسطر الإحالة في «رحلتي» وسطر المتابعة، بالرموز وحدها */
 .cs-entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cs-3); }
 .cs-entry p { margin: 0; flex: 1 1 16em; }
@@ -2218,7 +2202,7 @@ main p.small, main p.muted { max-inline-size: 62ch; }
   .cs-handle::after { content: ""; position: absolute; inset: -16px -40px; }
   .cs-title { font-size: var(--fs-h2); margin-bottom: var(--cs-3); }
   .cs-body { gap: var(--cs-5); padding: var(--cs-4); }
-  .cs-path { grid-template-columns: 44px 1fr; gap: var(--cs-3); padding: var(--cs-3) var(--cs-4); }
+  .cs-path { grid-template-columns: 44px 1fr; gap: var(--cs-3); }
   .cs-pi { width: 44px; height: 44px; }
   .cs-thread li:not(:first-child) { display: none; }
   .cs-foot { padding: var(--cs-3) var(--cs-4) max(var(--cs-5), env(safe-area-inset-bottom)); }
@@ -2228,13 +2212,11 @@ main p.small, main p.muted { max-inline-size: 62ch; }
   .cs-drawer[open]::backdrop { animation: mi-backdrop-in var(--dur-fast) var(--ease-soft) backwards; }
 }
 @media (prefers-reduced-motion: no-preference) and (max-width: 759px) { .cs-drawer[open] { animation-name: cs-in-sheet; } }
-@media (prefers-reduced-motion: reduce) { .cs-tab, .cs-fab, .cs-fab-label, .cs-path, .cs-item { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .cs-tab, .cs-fab, .cs-fab-label, .cs-item { transition: none; } }
 @keyframes cs-in-side { from { opacity: 0; transform: translateX(-28px); } }
 @keyframes cs-in-sheet { from { opacity: .6; transform: translateY(40px); } }
 /* المدخل لا يظهر في البوابات ذات المظهر الداكن، وإن ظهر يومًا فسطوحه من الرموز الدلالية ويبقى مقروءًا */
 :root[data-theme="dark"] .cs-pi, :root[data-theme="dark"] .cs-st, :root[data-theme="dark"] .cs-av { background: rgba(var(--rgb-brand-mist), .08); color: var(--fg); }
-:root[data-theme="dark"] .cs-first, :root[data-theme="dark"] .cs-tag { background: rgba(var(--rgb-brand-copper), .14); color: var(--fg); }
-:root[data-theme="dark"] .cs-item.fresh { background: rgba(var(--rgb-brand-copper), .1); }
 
 /* خدمات متاحة لك (T2): رف منفصل عن تسلسل المراحل، بإطار منقط */
 .svc-shelf { border: 2px dotted rgba(var(--rgb-brand-gold-mid), .45); }
@@ -2322,11 +2304,6 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .final-result p + p { margin-top: 6px; }
 
 /* بطاقة الخبير المرشح: الاسم، ثم المسمى، ثم النبذة، ثم الزر، كل في سطره (كان الاسم ملتصقًا بالمسمى والزر وسط السطر) */
-.cx-card { display: flex; flex-direction: column; align-items: flex-start; }
-.cx-card.stack > * + * { margin-top: 0; }
-.cx-card > b { font-size: var(--fs-md); }
-.cx-card > p { margin: 0; }
-.cx-card > .btn { margin-top: auto; align-self: stretch; }
 
 /* نجوم الاستبانة وتقييم الخبير: هدف لمس 44 (كان 34)، وخمسها تسع عمود البند على 390 */
 .rx-stars button { width: 44px; height: 44px; font-size: var(--fs-h2); }
@@ -2411,14 +2388,6 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 }
 
 /* بطاقة الخبير (2026-11-22): صورة رمزية بالحرفين، ووسوم، ونبذة بثلاثة أسطر، ووعد الرد، والأنسب مميز */
-.cx-card.best { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
-.cx-who { display: flex; align-items: center; gap: 10px; }
-.cx-who .stack-tight { display: flex; flex-direction: column; gap: 2px; }
-.cx-avatar { flex: none; width: 40px; height: 40px; border-radius: var(--r-round); display: grid; place-items: center; font-weight: 700; font-size: var(--fs-sm); background: var(--ink); color: var(--surface); letter-spacing: 1px; }
-.cx-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.cx-tags:empty { display: none; }
-.cx-bio { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.cx-sla { font-size: var(--fs-sm); }
 
 /* مركز الرسائل: زر الترويسة بعدّاد غير المقروء (على كل الشاشات، فلا يزدحم شريط الهاتف السفلي) والقائمة والتفضيلات */
 .msgs-btn { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border-radius: var(--r-md); background: none; border: 0; color: inherit; font: inherit; font-size: var(--fs-sm); cursor: pointer; opacity: .85; }
@@ -2436,10 +2405,6 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .msgs-item:not(.unread) .msgs-head b, .msgs-item:not(.unread) summary b { font-weight: 500; }
 .msgs-item + .msgs-item { border-top: 1px solid rgba(var(--rgb-000000), .06); }
 .msgs-pref { gap: 12px; padding: 8px 4px; border-radius: var(--r-md); }
-.msgs-waiting { border-inline-start: 3px solid var(--copper); }
-.msgs-waiting ul { list-style: none; margin: 0; padding: 0; }
-.msgs-wait-item { gap: 12px; padding: 6px 4px; flex-wrap: wrap; }
-.msgs-wait-item .bad { color: var(--bad); font-weight: 600; }
 .xp-msgs-count { margin-inline-start: 6px; }
 .msgs-pref.focus { background: rgba(var(--rgb-brand-copper), .12); }
 .msgs-pref input[type="checkbox"] { width: 22px; height: 22px; flex: none; }

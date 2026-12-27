@@ -15,12 +15,23 @@ const f360 = { success: true, enabled: true, ready: true, settings: SETTINGS, gr
 const rater = { success: true, done: false, participant: 'سارة الأحمد', relation: 'المدير المباشر', rater: null, questions: [
   { id: 'q1', dimension: 'milestone', text: 'يختم الاجتماع بقرار موثق.', options: [...LIKERT, { k: 5, label: 'لا أستطيع الحكم' }] }] };
 
+// المرحلة 4د: «ملفي» والرسائل وطلب الخبير أسطرًا، تُفحص وكل ما فيها مفتوح
+const AT = '2026-12-01T09:00:00Z';
+const letter = (id, x = {}) => ({ id, category: 'journey', title: `رسالة ${id}`, excerpt: 'نص الرسالة', emailed: false, read_at: null, created_at: AT, ref: null, resolved_at: null, ...x });
+const messages = { success: true, unread: 2, muted: ['journey'], categories: [{ key: 'journey', label: 'رحلتك', hint: 'اعتماد مسارك' }, { key: 'essential', label: 'الحساب', hint: 'رموز الدخول', locked: true }],
+  digest: { lines: [{ title: 'اعتُمد بند', count: 2, unread: 1 }], total: 2, fresh: true },
+  items: [letter('n1', { ref: 'capstone:card', action_until: '2099-01-01T09:00:00Z' }), letter('n2'), letter('n3', { read_at: AT, excerpt: '' })] };
+const experts = { success: true, role: 'coach', role_ar: 'موجّه', roles: [{ key: 'coach', title: 'موجّه', hint: 'جلسات' }], contexts: { program: 'خلال البرنامج' }, dimensions: { milestone: 'إدارة المشروعات' },
+  requests: [{ id: 'r1', role: 'advisor', role_ar: 'مستشار', status: 'offered', status_ar: 'معروض على خبير', hint: 'عُرض على خبير ليقبل.' }], recent: [],
+  candidates: [{ id: 'e1', full_name: 'خالد المطيري', title: 'مدرب', years: 20, sectors: [], languages: [] }, { id: 'e2', full_name: 'نورة السالم', title: null, years: null, sectors: [], languages: [] }] };
+const openAll = (page, root) => page.locator(`${root} details`).evaluateAll((els) => els.forEach((d) => { /** @type {HTMLDetailsElement} */ (d).open = true; }));
+
 async function mount(page, state, session = true) {
   const srv = createMockServer();
   Object.assign(srv.s, state);
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
-    const extra = { 'f360.mine': f360, 'rater.get': rater }[b.action];
+    const extra = { 'f360.mine': f360, 'rater.get': rater, 'me.messages': messages, 'experts.suggest': experts }[b.action];
     await route.fulfill({ json: extra ?? srv.reply(b) });
   });
   await page.addInitScript((s) => {
@@ -56,9 +67,28 @@ const SCREENS = [
   ['360', async (page) => {
     await mount(page, READY); await page.goto(APP);
     await page.locator('[data-tour="nav-profile"]').filter({ visible: true }).first().click();
-    await page.getByRole('region', { name: 'تقييم 360 للتطوير' }).getByRole('button', { name: 'افتح تقييم 360' }).click();
+    await page.getByTestId('f360-entry').click();
     await page.getByRole('button', { name: 'ابدأ تقديرك لنفسك' }).click();
     await expect(page.getByRole('radiogroup', { name: /ما المطلوب في المرحلة القادمة/ })).toBeVisible();
+  }],
+  ['ملفي', async (page) => {
+    await mount(page, READY); await page.goto(`${APP}?tab=profile`);
+    await expect(page.locator('details[data-row="my-data"]')).toBeVisible();
+    await openAll(page, '.prof');
+  }],
+  ['الرسائل', async (page) => {
+    await mount(page, READY); await page.goto(`${APP}?tab=messages`);
+    await expect(page.getByTestId('msg-wait')).toBeVisible();
+    await openAll(page, '.msgs');
+  }],
+  ['طلب خبير', async (page) => {
+    await mount(page, READY); await page.goto(APP);
+    await page.locator('[data-consult-entry="journey"]').click();
+    await page.locator('[data-path="expert"]').click();
+    await expect(page.getByTestId('cx-to')).toBeVisible();
+    await page.getByLabel(/ما الذي تحتاجه/).fill('مراجعة سجل المخاطر');
+    await expect(page.getByTestId('cx-send')).toHaveCSS('opacity', '1');
+    await openAll(page, '.cx');
   }],
 ];
 
@@ -68,7 +98,9 @@ async function axe(page) {
   return page.evaluate(async () => {
     const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } });
     if (!r.passes.length) return ['axe: لم يفحص شيئًا'];
-    return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    // زر الحساب: الحرف والعدد زينة مخفيتان عن قارئ الشاشة، والعدد نفسه في اسم الزر («قائمة الحساب: 3 رسائل غير مقروءة»)
+    const decor = (v) => v.id === 'label-content-name-mismatch' && v.nodes.every((n) => n.target.join() === '.pm-btn');
+    return r.violations.filter((v) => (v.impact === 'serious' || v.impact === 'critical') && !decor(v))
       .map((v) => `${v.id} (${v.impact}): ${v.nodes.slice(0, 4).map((n) => n.target.join(' ')).join(' | ')}`);
   });
 }
@@ -83,6 +115,15 @@ for (const width of [390, 1280]) {
       expect(found).toEqual([]);
     });
   }
+}
+
+for (const [name, open] of SCREENS.slice(-3)) {
+  test(`axe على «${name}» في الوضع الداكن: لا مخالفة serious أو critical`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    expect(await axe(page)).toEqual([]);
+  });
 }
 
 test('color-scheme فاتح وtheme-color لون الهوية كما كان', async ({ page }) => {
