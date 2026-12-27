@@ -138,7 +138,7 @@ Deno.test('استرداد كامل: الدفعة مستردة، والحق مس�
       const log = t.audit_log.find((a) => a.action === 'payment.refunded');
       assertEquals(log?.after, { refund_cents: 9900, total_refunded_cents: 9900, paid_cents: 9900 });
       assertEquals(t.audit_log.some((a) => a.action === 'payment.partially-refunded'), false);
-      assertEquals(mails.map((m) => m.subject).sort(), ['استُردّت دفعتك', 'دفعة مستردة'].sort());
+      assertEquals(mails.map((m) => m.subject).sort(), ['استُردّت دفعتك', 'دفعة مالية مستردة'].sort());
       const toClient = mails.find((m) => m.to[0] === 'sara@example.com')!;
       assert(toClient.html.includes('99.00 USD'));
       assert(toClient.html.includes('أُقفل ما فتحه'));
@@ -262,7 +262,7 @@ Deno.test('دفع زائد: يُمنح الحق، والمطلوب محفوظ ف
       const alerts = () => t.audit_log.filter((a) => a.action === 'system.alert' && a.entity_id === `payment_mismatch:${id}`);
       assertEquals(alerts().length, 1);
       assert(String(alerts()[0].after.issues[0]).includes('أعلى من 100'));
-      const owner = mails.find((m) => m.subject === 'دفعة أعلى من المطلوب');
+      const owner = mails.find((m) => m.subject === 'دفعة مالية أعلى من المطلوب');
       assert(owner, 'إشعار المالك بعنوان الدفع الزائد');
       for (const s of ['1.00 USD', '1.99 USD', '0.30 USD', '2.29 USD', 'مُنح الحق']) assert(owner!.html.includes(s), s);
       const n = mails.length;

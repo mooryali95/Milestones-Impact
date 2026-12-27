@@ -80,7 +80,7 @@ describe('إعدادات الحكم بالتغير (130)', () => {
     const onSaved = vi.fn();
     await show(<Settings model={model} canWrite onSaved={onSaved} />);
     expect(document.getElementById('im-d-min_behavior_items')).not.toBeNull();
-    await edit('عدد الدفعة الكافي');
+    await edit('العدد الكافي من المشاركين');
     await type(field('impact_min_n'), '40');
     await click('احفظ الإعدادات');
     expect(sent('admin.save')).toEqual([{ entity: 'placement_model', row: { id: 1, impact_min_n: 40 } }]);

@@ -75,11 +75,6 @@ export function MailHead({ d, verdict, canWrite, tab, onView }) {
   );
 }
 
-/** صفحة فرعية من البريد: مشهد قصير يرجع إليه */
-export const MailSub = ({ say, sub, id }) => (
-  <Stage title="البريد" low className="ml" id={id} say={say} sub={sub} back={{ label: 'البريد', onClick: () => navigate({ ctx: 'leaders', tab: 'mailcenter' }) }} />
-);
-
 /**
  * رأس «قواعد التنبيهات»: الحال جملة، والحفظ يظهر مع أول تعديل مكان «لا تعديل بعد»، فلا يتحرك ما تحته.
  * save: زر الحفظ (الاسم وtype وonClick)، وundo، وwhy: ما يمنع الحفظ لمن لا يحفظ.

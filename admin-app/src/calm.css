@@ -128,11 +128,11 @@
 .dash-body.calm .la-lvl.advanced { color: var(--brand-ink-text); }
 
 /* ما يُختار بالنقر: نص، والمختار بخط نحاسي تحته */
-.dash-body.calm :is(.flt-preset, .cps-board-step, .cps-board-card, .cs-opt, .pf-tl-chip, .status-btn, .nr-preset, .mj-seg button, .ag-seg button, .ex-kpis span, .hb-seg button, .cv-seg button, .jt-act, .fb-acts button) {
+.dash-body.calm :is(.flt-preset, .cps-board-step, .cps-board-card, .cs-opt, .pf-tl-chip, .status-btn, .mj-seg button, .ag-seg button, .ex-kpis span, .hb-seg button, .cv-seg button, .jt-act, .fb-acts button) {
   min-height: var(--c-tap); padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
-.dash-body.calm :is(.flt-preset, .cps-board-step, .cs-opt, .pf-tl-chip, .status-btn, .nr-preset, .mj-seg button, .ag-seg button, .hb-seg button, .cv-seg button):is(.on, .active, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) { border-bottom-color: var(--brand-copper); color: var(--brand-ink-text); font-weight: 600; }
+.dash-body.calm :is(.flt-preset, .cps-board-step, .cs-opt, .pf-tl-chip, .status-btn, .mj-seg button, .ag-seg button, .hb-seg button, .cv-seg button):is(.on, .active, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) { border-bottom-color: var(--brand-copper); color: var(--brand-ink-text); font-weight: 600; }
 .dash-body.calm .flt-preset b { min-width: 0; padding: 0; border-radius: 0; background: none; color: inherit; font-size: inherit; font-weight: inherit; }
-.dash-body.calm :is(.flt-presets, .cps-board ol, .cs-opts, .status-changer, .nr-presets, .flt-row:has(> .cps-flag), .mj-seg, .ag-seg, .hb-seg, .cv-seg, .pf-tl-chips) { display: flex; flex-wrap: wrap; gap: 0 var(--c5); padding: 0; border: 0; border-radius: 0; background: none; }
+.dash-body.calm :is(.flt-presets, .cps-board ol, .cs-opts, .status-changer, .flt-row:has(> .cps-flag), .mj-seg, .ag-seg, .hb-seg, .cv-seg, .pf-tl-chips) { display: flex; flex-wrap: wrap; gap: 0 var(--c5); padding: 0; border: 0; border-radius: 0; background: none; }
 
 /* خيارات القرار: سطر واضح لكل خيار */
 .dash-body.calm :is(.dz-choice, .wiz-choice, .ct-opt, .la-choice-opt, .gss-choice, .dz-levels button) { padding: var(--c3) 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }

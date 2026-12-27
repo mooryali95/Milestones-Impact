@@ -496,14 +496,14 @@ Deno.test('الخصوصية: لا بريد غير مقنّع ولا رمز من 
       await E.portalProfileSave(tables.experts[0], { full_name: 'هند الحربي', title: 'خبيرة 551234', roles: ['advisor'], dimensions: ['leadership'],
         bio: 'خبرة خمسة عشر عامًا في قيادة محافظ المشاريع الحكومية وتحويلها إلى أثر قابل للقياس، وتدريب القادة في الجهات.' });
       // سطر مكتوب بخطأ يحمل بريدًا ورمزًا: noticeLine تطمسهما قبل النشر
-      await N.ownerNotice('payment_new', { line: '💳 دفعة جديدة · sara.harbi@corp.sa · 123456', mail: null });
+      await N.ownerNotice('payment_new', { line: '💳 دفعة مالية جديدة · sara.harbi@corp.sa · 123456', mail: null });
       await N.noticesIdle();
       seeded(tables, at(9) - 864e5);
       await DG.dailyDigest(at(9));
       await S.slackIdle();
       const texts = slackTexts(calls);
       assert(texts.length >= 5, `حمولات Slack: ${texts.length}`);
-      for (const k of ['طلب رعاية جديد', 'طلب انضمام خبير جديد', 'خبير مدعو استكمل ملفه', 'دفعة جديدة']) assert(texts.some((t) => t.includes(k)), k);
+      for (const k of ['طلب رعاية جديد', 'طلب انضمام خبير جديد', 'خبير مدعو استكمل ملفه', 'دفعة مالية جديدة']) assert(texts.some((t) => t.includes(k)), k);
       const found = texts.flatMap((t) => leaks(t).map((x) => `${x} في: ${t.slice(0, 80)}`));
       assertEquals(found, []);
       // البريد (و«كل شيء» يرسله للمهم أيضًا) يحمل الاسم في متنه: هو قناة المالك، لا Slack

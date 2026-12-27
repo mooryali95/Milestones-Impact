@@ -284,7 +284,7 @@ test('رفع قناة عن حدث معدّل: خط متقطع وعدد «بدل�
   await s.locator('[data-event="payment_new"]').getByRole('checkbox', { name: /بريد$/ }).uncheck();
   await expect(s.locator('[data-line="important-email"]')).toHaveClass('is-less');
   await expect(s.locator('[data-was="email"]')).toHaveText('بدل 9');
-  await expect(s.getByText('يُرفع البريد عن «دفعة جديدة»')).toBeVisible();
+  await expect(s.getByText('يُرفع البريد عن «دفعة مالية جديدة»')).toBeVisible();
 });
 
 test('بعد الحفظ لا يُسأل عن المغادرة وإن تأخرت القراءة، والقراءة المتأخرة لا تمحو تعديلًا بعدها', async ({ page }) => {
