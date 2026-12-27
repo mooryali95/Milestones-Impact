@@ -5,7 +5,7 @@
 // • خطة الدفعة (مدد مراحلها وتواريخها) في تبويب «الرحلة» بملف الدفعة (CohortJourney.jsx)، كاتبها الوحيد بعد إزالة نافذة «الجدول» (R2a)
 // • ParticipantMilestones: موقع مشارك من المعالم، مع اعتماد الإنجاز والتمديد له وحده
 import { rubricVerdict } from '../../../supabase/functions/leaders-api/continuous.js';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { date, dateOnly as day, L } from '../leaders.js';
 import Form from '../Form.jsx';
 import { LoadError, useUI } from '../ui.jsx';
@@ -43,14 +43,16 @@ export function ProgramMilestones({ pid, stages, canWrite, onList, onSaved }) {
   const [form, setForm] = useState(null);
   const [all, setAll] = useState(false);
   const [adding, setAdding] = useState(false);
-  const load = useCallback(async () => { const r = await L('admin.milestones', { program_id: pid }); setData(r); if (r.success && onList) onList(r.milestones || []); }, [pid, onList]);
+  // رد قراءة سابقة يصل متأخرًا لا يكتب فوق ما بعدها
+  const asked = useRef(0);
+  const load = useCallback(async () => { const at = ++asked.current; const r = await L('admin.milestones', { program_id: pid }); if (at !== asked.current) return; setData(r); if (r.success && onList) onList(r.milestones || []); }, [pid, onList]);
   useEffect(() => { load(); }, [load]);
   const saved = () => { load(); onSaved?.(); };
   const ok = !!data?.success;
   const list = ok ? data.milestones || [] : [];
   const live = stages.filter((s) => s.active !== false);
   const edit = (m = { anchor: 'stage_end', complete: 'stage', offset_days: 0, active: true }) => setForm({
-    title: m.id ? `مَعلم: ${m.title_ar}` : 'مَعلم جديد', fields: fields(live), values: m,
+    title: m.id ? `مَعلم: ${m.title_ar}` : 'مَعلم جديد', fields: fields(live), values: m, lead: VERSION_FLOW_AR.marks,
     onSave: (v) => L('admin.milestone-save', { program_id: pid, row: { ...v, id: m.id } }),
     onDelete: m.id ? () => L('admin.milestone-delete', { id: m.id }) : undefined,
   });
@@ -98,7 +100,7 @@ export function ProgramMilestones({ pid, stages, canWrite, onList, onSaved }) {
       {canWrite && ok && (
         <section aria-labelledby="jp-ms-add-h">
           <h2 id="jp-ms-add-h">أضف مَعلمًا</h2>
-          <p className="stg-m">نقطة يُقاس عندها من وصل ومن تأخر، وموعدها من جدول كل دفعة. {VERSION_FLOW_AR.marks}</p>
+          <p className="stg-m">نقطة يُقاس عندها من وصل ومن تأخر، وموعدها من جدول كل دفعة.</p>
           <div className="stg-line-acts"><button type="button" className="stg-act" onClick={() => edit()}>مَعلم جديد</button>
             <button type="button" className="stg-act quiet" disabled={adding} onClick={seed}>مَعلم لنهاية كل مرحلة</button></div>
         </section>

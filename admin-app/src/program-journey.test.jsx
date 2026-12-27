@@ -3,7 +3,9 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { journeyCoherence } from '../../supabase/functions/leaders-api/journey.js';
 import { journeyTimeline } from '../../supabase/functions/leaders-api/journey-timeline.js';
+import { VERSION_FLOW_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { activityLineAr, axisCols, axisDays, inStagesAr, issueShortAr, issuesByOwner, journeyLeadAr, journeyRule, milestoneWhenAr } from './program-journey.js';
 
 let reply = {};
@@ -12,6 +14,7 @@ const toasts = [];
 vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: vi.fn((action, body) => { calls.push([action, body]); const r = reply[action]; return Promise.resolve(typeof r === 'function' ? r(body) : r ?? { success: true }); }) }));
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: (m, tone) => toasts.push([m, tone]), confirm: () => Promise.resolve(true) }) }));
 const { Journey } = await import('./screens/Methodology.jsx');
+const { ProgramMilestones } = await import('./screens/Milestones.jsx');
 const { UIProvider } = await import('./ui.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -36,7 +39,7 @@ describe('دوال العرض', () => {
   it('العدد بعد «في»، وجملة المدة', () => {
     expect([1, 2, 5, 10, 14].map(inStagesAr)).toEqual(['مرحلة واحدة', 'مرحلتين', 'خمس مراحل', 'عشر مراحل', '14 مرحلة']);
     expect(journeyLeadAr({ total_days: 102, counts: { stages: 5 } })).toBe('102 يومًا في خمس مراحل');
-    expect(journeyLeadAr({ total_days: 0, counts: { stages: 2 } })).toBe('مرحلتين بلا مدد بعد');
+    expect(journeyLeadAr({ total_days: 0, counts: { stages: 2 } })).toBe('مرحلتان بلا مدد بعد');
     expect(journeyLeadAr({ empty: true })).toBe('لا مرحلة ظاهرة في الرحلة');
   });
   it('journeyRule: القاعدة العامة مرة واحدة، والمخالف وحده بقاعدته، ورحلة أكثرها مخالف لكل مرحلة قاعدتها', () => {
@@ -55,6 +58,9 @@ describe('دوال العرض', () => {
   });
   it('الملاحظات عند صاحبها بلا تكرار اسمه', () => {
     expect(issueShortAr('«أكمل»: نشاط إلزامي بلا شاشة؛ اجعله اختياريًا')).toBe('نشاط إلزامي بلا شاشة');
+    expect(issueShortAr('«القياس»: في النص قيمة لم تُضبط (مدة القياس غير محددة)، ويراه المشارك «تُحدد لاحقًا»')).toBe('في النص قيمة لم تُضبط');
+    const gate = journeyCoherence([{ key: 'profile', title_ar: 'الملف', sort: 1, active: true }], [{ id: 'x', code: 'P-XTRA', stage_key: 'profile', kind: 'upload', required: true, title_ar: 'هويتك', sort: 1, active: true }], { readyMin: 80, assessmentMinutes: 20 });
+    expect(gate.map((x) => issueShortAr(x.msg))).toEqual(['قد يمنع اكتمال المرحلة']);
     const m = issuesByOwner([{ req: 'X-1', stage: 'a', msg: '1' }, { req: 'X-1', stage: 'a', msg: '1' }, { stage: 'b', msg: '2' }, { msg: '3' }]);
     expect([m.reqs.get('X-1').length, m.stages.get('b').length, m.stages.size]).toEqual([1, 1, 1]);
   });
@@ -93,6 +99,23 @@ describe('المعالم', () => {
     expect(rows[1]).toContain('غير فعّال');
     expect(host.textContent).not.toMatch(/undefined|null|NaN|·/);
   });
+  it('نافذة المَعلم تقول متى يصل تعديله الدفعات', async () => {
+    window.history.replaceState(null, '', '#/leaders/journey?mode=build');
+    reply = { 'admin.programs': programs, 'admin.milestones': { success: true, milestones: ms } };
+    await mount(<Journey catalog={catalog} reload={() => {}} canWrite />);
+    await act(async () => { host.querySelector('.jp-ms dt button').click(); });
+    expect(document.querySelector('.j-panel-lead').textContent).toBe(VERSION_FLOW_AR.marks);
+  });
+  it('رد قراءة سابقة يصل متأخرًا لا يكتب فوق معالم البرنامج المعروض', async () => {
+    let late;
+    reply = { 'admin.milestones': ({ program_id }) => (program_id === 'p1' ? new Promise((r) => { late = r; }) : { success: true, milestones: [{ ...ms[0], id: 'n', title_ar: 'مَعلم الثاني' }] }) };
+    const el = (pid) => <ProgramMilestones pid={pid} stages={stages} canWrite />;
+    await mount(el('p1'));
+    await mount(el('p2'));
+    await act(async () => { late({ success: true, milestones: [{ ...ms[0], id: 'o', title_ar: 'مَعلم الأول' }] }); });
+    expect(host.textContent).toContain('مَعلم الثاني');
+    expect(host.textContent).not.toContain('مَعلم الأول');
+  });
   it('تعذّر القراءة يُقال ويُعاد، ولا يظهر كأن البرنامج بلا معالم', async () => {
     reply = { 'admin.programs': programs, 'admin.milestones': { success: false, message: 'انقطع' } };
     await mount(<Journey catalog={catalog} reload={() => {}} canWrite />);
@@ -118,6 +141,49 @@ describe('المعالم', () => {
 });
 
 describe('الصفحة', () => {
+  const alt = (row) => act(async () => { row.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true })); });
+  it('Alt مع السهم ينقل في التحرير وحده: بعد «أنهِ التحرير» لا يُرسل نقل', async () => {
+    reply = { 'admin.programs': programs };
+    await mount(<Journey catalog={catalog} reload={() => {}} canWrite />);
+    const mode = (m) => act(async () => { host.querySelector(`[data-mode="${m}"]`).click(); });
+    const sent = () => calls.filter(([a]) => a === 'admin.reorder').length;
+    const row = host.querySelector('[data-mt-row="a"]');
+    await alt(row);
+    expect(sent()).toBe(0);
+    await mode('build'); await alt(row);
+    expect(sent()).toBe(1);
+    await mode('view'); await alt(row);
+    expect(host.querySelector('[data-mt-row="a"]')).toBe(row);
+    expect(sent()).toBe(1);
+  });
+  it('تعذّرت قراءة من يصله التعديل: الفعل الذهبي إعادة القراءة، والتحرير بجانبها', async () => {
+    reply = { 'admin.programs': { success: false, message: 'انقطع' } };
+    await mount(<Journey catalog={catalog} reload={() => {}} canWrite />);
+    expect([...host.querySelectorAll('.stg-go')].map((b) => b.textContent)).toEqual(['أعد القراءة']);
+    expect(host.querySelector('.stg-go2').textContent).toBe('حرّر الرحلة');
+    const go = host.querySelector('.stg-go');
+    go.focus();
+    reply = { 'admin.programs': programs };
+    await act(async () => { go.click(); });
+    await act(async () => { await new Promise((r) => { setTimeout(r, 10); }); });
+    expect(document.activeElement.textContent).toBe('حرّر الرحلة');
+  });
+  it('القارئ لا يُخاطب بـ«تعديلك» ولا يرى رابط التثبيت ولا زر النشر', async () => {
+    reply = { 'admin.programs': { ...programs, cohorts: [{ id: 'c1', name: 'المفتوحة', program_id: 'p1', status: 'open', members: 9 }] } };
+    await mount(<Journey catalog={catalog} reload={() => {}} canWrite={false} />);
+    expect(host.querySelector('.stg-line').textContent).toBe('أي تعديل يصل فورًا إلى 9 مشاركين');
+    expect(host.querySelector('.stg-sub a')).toBeNull();
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'إلى النشر')).toBe(false);
+  });
+  it('مرحلة بلا محور معروف: قسم وحدها تحت المحاور بتنبيهها، وتُحرَّر كغيرها', async () => {
+    window.history.replaceState(null, '', '#/leaders/journey?mode=build');
+    reply = { 'admin.programs': programs };
+    await mount(<Journey catalog={{ ...catalog, journey_stages: [...stages, { key: 'z', title_ar: 'قديمة', phase: 'legacy', sort: 4, active: true }] }} reload={() => {}} canWrite />);
+    const sec = host.querySelector('[aria-labelledby="j-axis-other"], [data-mt-row="z"]').closest('.jp-service');
+    expect(sec.textContent).toContain('محور هذه المراحل غير معروف');
+    expect(host.querySelector('.jp-cols').textContent).not.toContain('قديمة');
+    expect(sec.querySelector('.pf-more-btn').getAttribute('aria-label')).toBe('إجراءات المرحلة «قديمة»');
+  });
   it('اختيار البرنامج قائمة باسمها، بلا المؤرشف، وتُبلّغ بالمختار، وبرنامج واحد نص', async () => {
     const pick = vi.fn();
     reply = { 'admin.programs': programs };

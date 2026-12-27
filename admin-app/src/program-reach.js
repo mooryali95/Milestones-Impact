@@ -55,12 +55,13 @@ export function audienceRowAr(r, latest) {
 
 /**
  * جملة رأس الرحلة: من يصله التعديل الآن. لا تقول «فورًا» إلا لدفعة غير مثبتة فيها أعضاء.
- * state من versionState، وbuild وضع التحرير، وpin الدفعات التي ينقصها التثبيت.
+ * state من versionState، وbuild وضع التحرير، وmine لمن يملك التعديل (والقارئ لا يُخاطب به)، وpin الدفعات التي ينقصها التثبيت.
  * @param {{ immediate: any[], pinned: any[] }} a
- * @param {{ state?: string, build?: boolean }} [o]
+ * @param {{ state?: string, build?: boolean, mine?: boolean }} [o]
  * @returns {{ say: string, sub: string, pin: any[] }}
  */
-export function journeySceneAr(a, { state = 'saved', build = false } = {}) {
+export function journeySceneAr(a, { state = 'saved', build = false, mine = true } = {}) {
+  const edit = mine ? 'تعديلك' : 'أي تعديل';
   const now = membersSum(a.immediate), later = membersSum(a.pinned);
   const draft = state === 'draft';
   if (build && draft) {
@@ -68,11 +69,11 @@ export function journeySceneAr(a, { state = 'saved', build = false } = {}) {
       : a.pinned.length ? 'لا تتغير رحلة أحد حتى تنشر نسخة.' : 'تأخذ الدفعة الجديدة آخر نسخة منشورة، فانشرها قبل أن تنشئ الدفعة.';
     return { say: 'تعديلاتك محفوظة ولم تُنشر بعد', sub, pin: [] };
   }
-  if (now) return { say: `تعديلك يصل فورًا إلى ${peopleGenAr(now)}`, sub: `لأن ${whoseAr(a.immediate, `${countAr(a.immediate.length, 'دفعة', 'دفعتين', 'دفعات', 'دفعة')} فيه`)} غير ${a.immediate.length === 2 ? 'مثبتتين' : 'مثبتة'} على نسخة.`, pin: a.immediate };
-  if (a.immediate.length) return { say: 'تعديلك لا يصل أحدًا الآن', sub: `من يلتحق ${a.immediate.length === 1 ? `بـ«${a.immediate[0].name}»` : 'بالدفعات غير المثبتة'} يصله كل تعديل فورًا.`, pin: a.immediate };
+  if (now) return { say: `${edit} يصل فورًا إلى ${peopleGenAr(now)}`, sub: `لأن ${whoseAr(a.immediate, `${countAr(a.immediate.length, 'دفعة', 'دفعتين', 'دفعات', 'دفعة')} فيه`)} غير ${a.immediate.length === 2 ? 'مثبتتين' : 'مثبتة'} على نسخة.`, pin: a.immediate };
+  if (a.immediate.length) return { say: `${edit} لا يصل أحدًا الآن`, sub: `من يلتحق ${a.immediate.length === 1 ? `بـ«${a.immediate[0].name}»` : 'بالدفعات غير المثبتة'} يصله كل تعديل فورًا.`, pin: a.immediate };
   if (a.pinned.length) {
-    return { say: draft ? 'تعديلات محفوظة تنتظر النشر' : 'تعديلك لا يصل أحدًا حتى تنشره', pin: [],
+    return { say: draft ? 'تعديلات محفوظة تنتظر النشر' : mine ? 'تعديلك لا يصل أحدًا حتى تنشره' : 'لا يصل أي تعديل أحدًا حتى يُنشر', pin: [],
       sub: later ? `${peopleAr(later)} في ${cohortsInAr(a.pinned.filter((r) => r.members).length)} على نسخة منشورة، ولا يتغير شيء قبل ذلك.` : 'الدفعات القائمة على نسخة منشورة، وبلا أعضاء بعد.' };
   }
-  return { say: 'لا دفعة على هذا البرنامج بعد', sub: 'تأخذ الدفعة الجديدة آخر نسخة منشورة منه، فانشر نسخة بعد التعديل.', pin: [] };
+  return { say: 'لا دفعة على هذا البرنامج بعد', sub: `تأخذ الدفعة الجديدة آخر نسخة منشورة منه${mine ? '، فانشر نسخة بعد التعديل' : ''}.`, pin: [] };
 }

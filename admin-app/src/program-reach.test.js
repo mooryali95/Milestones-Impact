@@ -47,6 +47,7 @@ describe('محرر الرحلة يسمي الدفعات التي يصلها ال
     const s = journeySceneAr(journeyAudience('pa', programs, cohorts.slice(1)));
     expect(s).toEqual({ say: 'تعديلك لا يصل أحدًا حتى تنشره', sub: '12 مشاركًا في دفعة واحدة على نسخة منشورة، ولا يتغير شيء قبل ذلك.', pin: [] });
     expect(JSON.stringify(s)).not.toContain('فورًا');
+    expect(journeySceneAr(journeyAudience('pa', programs, cohorts.slice(1)), { mine: false }).say).toBe('لا يصل أي تعديل أحدًا حتى يُنشر');
   });
   it('بلا دفعة: الجملة تقول إن الدفعة الجديدة تأخذ آخر نسخة منشورة', () => {
     const s = journeySceneAr(journeyAudience('pb', programs, cohorts));
@@ -72,7 +73,7 @@ describe('محرر الرحلة يسمي الدفعات التي يصلها ال
   it('الجملة القديمة «التي تتبع آخر تعديل» لا تعود إلى الشاشة، والرأس من الدالة الواحدة', () => {
     const page = read('admin-app/src/screens/ProgramJourney.jsx');
     expect(page).not.toContain('تتبع آخر تعديل');
-    expect(page).toContain('journeySceneAr(audience, { state: pub?.state, build })');
+    expect(page).toContain('journeySceneAr(audience, { state: pub?.state, build, mine: canWrite })');
   });
 });
 

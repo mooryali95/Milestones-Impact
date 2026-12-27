@@ -13,7 +13,7 @@ import {
   newStageFields, NO_AXIS_NOTE_AR, reorderIds, reqFields, reqPanelFields, reqPanelGroups, reqToForm, stageFields, stagePanelFields, stagePanelGroups, stageToForm, suggestCode,
   SYSTEM_CODE_AR, withMode,
 } from '../methodology.js';
-import { axisDays, activityLineAr, axisCols, dayUnitAr, issueShortAr, issuesAr, issuesByOwner, journeyLeadAr, journeyRule, ruleAr, stageDaysAr } from '../program-journey.js';
+import { axisDays, activityLineAr, axisCols, dayUnitAr, issueShortAr, issuesAr, issuesByOwner, joinAr, journeyLeadAr, journeyRule, ruleAr, stageDaysAr } from '../program-journey.js';
 import { audienceRowAr, journeyAudience, journeySceneAr } from '../program-reach.js';
 import { publishLine } from '../program-state.js';
 import { peopleAr } from '../team.js';
@@ -63,7 +63,7 @@ function JourneyDays({ model, onStage }) {
   if (model.empty) return null;
   const by = new Map(model.stages.map((s) => [s.key, s]));
   const bar = (s, style) => (
-    <button key={s.key} type="button" className={s.optional ? 'is-opt' : ''} style={style} title={`${s.title}، ${s.label}`} aria-label={`${s.title}، ${s.label}`} onClick={() => onStage(s.key)} />
+    <button key={s.key} type="button" className={s.optional ? 'is-opt' : ''} style={style} title={joinAr([s.title, s.label, s.optional && 'لا تُشترط'])} aria-label={joinAr([s.title, s.label, s.optional && 'لا تُشترط'])} onClick={() => onStage(s.key)} />
   );
   return (
     <>
@@ -82,7 +82,7 @@ function JourneyDays({ model, onStage }) {
         ))}
       </ol>
       {model.tracks?.length > 0 && (
-        <p className="jp-beside">ويسير بجانبها <Parts of={model.tracks.map((t) => <button key={t.key} type="button" onClick={() => onStage(t.key)}>{t.title} {t.label}</button>)} /></p>
+        <p className="jp-beside">وبجانبها <Parts of={model.tracks.map((t) => <button key={t.key} type="button" onClick={() => onStage(t.key)}>{t.title} {t.days >= model.total_days ? 'طوال الرحلة' : t.label}</button>)} /></p>
       )}
     </>
   );
@@ -120,7 +120,7 @@ function Guide() {
   const words = [
     [k.required, 'لا تكتمل المرحلة بدونه. وهو الأصل، فلا يُكتب عند النشاط'], [k.optional, 'لا يمنع اكتمال المرحلة'], [k.auto, 'يحسمه النظام من حال المشارك'],
     ['يُكمل يدويًا', 'يؤكده المشارك أو من يراجعه. وما لا يُكتب عنده شيء يكتمل من مكانه بدليله'], [k.review, 'ينتظر مراجعة بعد أن يسلّمه المشارك'],
-    [TRACK_ONLY_AR, 'مرحلة تسير بجانب غيرها ولا تؤخر ما بعدها'],
+    [TRACK_ONLY_AR, 'مرحلة تسير بجانب غيرها ولا تؤخر ما بعدها'], ['الشريط الفاتح أعلى الصفحة', 'مرحلة لا تُشترط لإكمال الرحلة'],
   ];
   return (
     <>
@@ -177,7 +177,12 @@ export function Journey({ catalog, reload, canWrite, onProgram, onPatch }) {
     if (n === asked.current) setPdata((was) => (r.success || !was?.success ? r : was));
   }, []);
   useEffect(() => { loadPrograms(); }, [loadPrograms, catalog]);
-  const retry = () => { setPdata(null); loadPrograms(); };
+  // زر الإعادة يزول بعد القراءة، فينتقل التركيز إلى الفعل الذي حل محله
+  const retry = async () => {
+    setPdata(null);
+    await loadPrograms();
+    setTimeout(() => { if (typeof document !== 'undefined' && document.activeElement === document.body) document.querySelector('.jp-scene .stg-acts :is(button, a)')?.focus({ preventScroll: true }); }, 0);
+  };
   // تحصين (نقطة التحقق 2026-11-27): رد ناجح بلا journey_stages أو stage_requirements يُعرض رحلة فارغة بدل الانهيار
   const stagesIn = Array.isArray(catalog.journey_stages) ? catalog.journey_stages : NONE;
   // برنامج بالسبرنتات تُبنى رحلته من لوحتها
@@ -358,11 +363,11 @@ export function Journey({ catalog, reload, canWrite, onProgram, onPatch }) {
   ];
 
   // ── الرسم ──
-  const flags = (list) => (list || []).map((x) => <small key={x.msg} className={x.level === 'error' ? 'stg-late' : 'jp-warn'}>{issueShortAr(x.msg)}</small>);
+  const flags = (list) => (list || []).map((x) => <small key={x.msg} title={x.msg} className={x.level === 'error' ? 'stg-late' : 'jp-warn'}>{issueShortAr(x.msg)}</small>);
   // في التحرير اسم النشاط يفتح لوحته، وفي العرض نص. الرمز التقني في title ولوحة التحرير وحدهما
   const activity = (r, i, n) => (
     <KeyRow key={r.id} rowId={r.id} id={`jreq-${r.id}`} tabIndex={-1} title={r.code} className={r.active ? '' : 'is-off'}>{(keys) => {
-      if (build) keys.current = (dir) => moveReq(r, dir);
+      keys.current = build ? (dir) => moveReq(r, dir) : null;   // الصف يبقى بعد «أنهِ التحرير»، فلا يبقى معه النقل
       const Tag = build ? 'button' : 'div';
       return (
         <>
@@ -387,14 +392,14 @@ export function Journey({ catalog, reload, canWrite, onProgram, onPatch }) {
     const flip = () => setOpen((o) => { const n = new Set(o); if (!n.delete(s.key)) n.add(s.key); return n; });
     return (
       <KeyRow as="section" key={s.key} rowId={s.key} tabIndex={-1} aria-labelledby={`j-st-${s.key}`} className={`jp-item${s.sort > 9 ? ' is-two' : ''}${s.active ? '' : ' is-off'}`}>{(keys) => {
-        if (build) keys.current = (dir) => moveStage(s, dir);
+        keys.current = build ? (dir) => moveStage(s, dir) : null;
         return (
           <>
             <div className="jp-head">
               <b>{s.sort}</b>
               <div>
                 <h3 id={`j-st-${s.key}`}>{build ? <button type="button" onClick={() => editStage(s)}>{name}</button>
-                  : more ? <button type="button" aria-expanded={isOpen} onClick={flip}>{name}</button> : name}</h3>
+                  : more ? <button type="button" aria-expanded={isOpen} onClick={flip}>{name}<Icon name="chevron" /></button> : name}</h3>
                 <small><Parts of={[s.duration_label ? shown(s.duration_label, s) : stageDaysAr(s.duration_days), s.mode && MODE[s.mode], !s.active && 'مخفية', stageRules(s).lane === 'track' && TRACK_ONLY_AR, msOdd.has(s.key) && 'مَعلم مخصص']} /></small>
               </div>
               {build && <MoreMenu label={`إجراءات المرحلة «${plain(s.title_ar, s)}»`} items={stageMenu(s)} />}
@@ -417,13 +422,16 @@ export function Journey({ catalog, reload, canWrite, onProgram, onPatch }) {
   const pub = prog ? publishLine(prog, pdata.cohorts, fmtDate) : null;
   const audience = pdata?.success ? journeyAudience(pid, pdata.programs, pdata.cohorts) : null;
   const scene = !stages.length ? { say: 'الرحلة بلا مراحل بعد', sub: canWrite ? 'ابدأ بأول مرحلة، ثم أضف أنشطتها.' : '', pin: [] }
-    : fail ? { say: 'تعذّرت قراءة من يصله التعديل', sub: 'المراحل أدناه كما هي، وأعد القراءة قبل أن تعدّل.', pin: [] }
-      : audience ? journeySceneAr(audience, { state: pub?.state, build }) : { say: 'نقرأ من يصله التعديل', sub: '', pin: [] };
+    : fail ? { say: 'تعذّرت قراءة من يصله التعديل', sub: canWrite ? 'المراحل أدناه كما هي، وأعد القراءة قبل أن تعدّل.' : 'المراحل أدناه كما هي.', pin: [] }
+      : audience ? journeySceneAr(audience, { state: pub?.state, build, mine: canWrite }) : { say: 'نقرأ من يصله التعديل', sub: '', pin: [] };
   const pin = canWrite && scene.pin.length > 0;
-  const phases = board.phases.filter((p) => p.stages.length || (build && !p.orphan));
+  const phases = board.phases.filter((p) => !p.orphan && (p.stages.length || build));
+  const orphan = board.phases.find((p) => p.orphan && p.stages.length);
   const go = (m, label, gold) => <button type="button" className={gold ? 'stg-go' : 'stg-go2'} data-mode={m} onClick={() => { setMode(m); setSaid(m === 'build' ? 'بدأ التحرير' : 'انتهى التحرير'); }}>{label}</button>;
   const publishNow = build && pub?.state === 'draft';
   const head = !canWrite ? [] : !stages.length && !build ? [<button key="a" type="button" className="stg-go" onClick={firstStage}>أضف أول مرحلة</button>]
+    // من يصله التعديل مجهول: إعادة القراءة قبل التحرير
+    : fail ? [<button key="r" type="button" className="stg-go" onClick={retry}>أعد القراءة</button>, build ? go('view', 'أنهِ التحرير') : go('build', 'حرّر الرحلة')]
     : !build ? [go('build', 'حرّر الرحلة', true)]
       : publishNow ? [<button key="p" type="button" className="stg-go" aria-label={`إلى النشر: «${prog.name}» في «البرامج والدفعات»`} onClick={toPublish}>إلى النشر</button>, go('view', 'أنهِ التحرير')]
         : [go('view', 'أنهِ التحرير', true)];
@@ -436,7 +444,7 @@ export function Journey({ catalog, reload, canWrite, onProgram, onPatch }) {
           <ProgramPicker current={pid} onProgram={onProgram} programs={pdata?.success ? pdata.programs : null} /></div>}
         links={<>{(build || fail) && board_}{!timeline.empty && link('time', 'الأنشطة على الزمن')}{link('who', 'من يصله التعديل')}{link('key', 'دليل الرموز')}</>}
         sub={(scene.sub || pin) && <>{scene.sub}{pin && <> <a href={scene.pin.length === 1 ? `#/leaders/programs/${encodeURIComponent(scene.pin[0].id)}?view=setup` : '#/leaders/programs'}>{scene.pin.length === 2 ? 'ثبّتهما أولًا' : 'ثبّتها أولًا'}</a></>}</>}
-        act={head[0]} act2={<>{head[1]}{fail ? <button type="button" className="stg-go2" onClick={retry}>أعد القراءة</button> : !build && board_}</>}
+        act={head[0]} act2={<>{head[1]}{fail && !head.length ? <button type="button" className="stg-go2" onClick={retry}>أعد القراءة</button> : !build && !fail && board_}</>}
         fig={timeline.empty ? null : <JourneyDays model={timeline} onStage={toStage} />} />
       <p className="sr-only" aria-live="polite" data-testid="j-said">{said}</p>
       <StagePage className={`jp-pg${build ? ' is-build' : ''}`}>
@@ -461,16 +469,22 @@ export function Journey({ catalog, reload, canWrite, onProgram, onPatch }) {
           </Panel>
         )}
         {phases.length > 0 && (
-          <div className={`jp-cols${phases.length > 3 ? ' is-four' : ''}`} style={{ '--cols': axisCols(phases) }}>
-            {phases.map(({ key: ph, title: phl, stages: list, orphan }) => (
+          <div className="jp-cols" style={{ '--cols': axisCols(phases) }}>
+            {phases.map(({ key: ph, title: phl, stages: list }) => (
               <section key={ph} className="jp-axis" aria-labelledby={`j-axis-${ph}`}>
                 <h2 id={`j-axis-${ph}`}>{phl}</h2>
-                {orphan && <p className="jp-warn" role="note">{NO_AXIS_NOTE_AR}</p>}
                 <div className="jp-list">{list.map(stageItem)}</div>
-                {build && !orphan && <button type="button" className="stg-act quiet" data-add-stage={ph} aria-label={`أضف مرحلة إلى محور ${phl}`} onClick={() => newStage(ph)}>أضف مرحلة</button>}
+                {build && <button type="button" className="stg-act quiet" data-add-stage={ph} aria-label={`أضف مرحلة إلى محور ${phl}`} onClick={() => newStage(ph)}>أضف مرحلة</button>}
               </section>
             ))}
           </div>
+        )}
+        {orphan && (
+          <section className="jp-service" aria-labelledby={`j-axis-${orphan.key}`}>
+            <h2 id={`j-axis-${orphan.key}`}>{orphan.title}</h2>
+            <p className="jp-warn" role="note">{NO_AXIS_NOTE_AR}</p>
+            <div className="jp-list">{orphan.stages.map(stageItem)}</div>
+          </section>
         )}
         {board.services.length > 0 && (
           <section className="jp-service" aria-labelledby="j-service-h">

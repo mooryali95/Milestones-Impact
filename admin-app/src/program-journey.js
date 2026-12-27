@@ -14,7 +14,7 @@ export const issuesAr = (n) => countAr(n, 'ملاحظة واحدة على الر
 export function journeyLeadAr(model) {
   if (!model || model.empty) return 'لا مرحلة ظاهرة في الرحلة';
   const n = model.counts.stages;
-  if (!(model.total_days > 0)) return `${inStagesAr(n)} بلا مدد بعد`;
+  if (!(model.total_days > 0)) return `${n === 2 ? 'مرحلتان' : inStagesAr(n)} بلا مدد بعد`;
   return `${daysCountAr(model.total_days)} في ${inStagesAr(n)}`;
 }
 
@@ -47,8 +47,9 @@ export function activityLineAr(r) {
   return joinAr([r.kind !== 'auto' && (ACTIVITY_KIND_AR[r.kind] || 'نشاط'), by === 'auto' ? COMPLETION_AR.auto : by === 'manual' ? 'يُكمل يدويًا' : '', !r.required && JOURNEY_KEY_AR.optional]);
 }
 
-/** ملاحظة الاتساق عند مرحلتها أو نشاطها: بلا الاسم الذي فوقها، وأول جملتها وحدها. النص كاملًا في قائمة الملاحظات */
-export const issueShortAr = (msg) => String(msg || '').replace(/^«[^»]*»: /, '').split('؛')[0].trim();
+/** ملاحظة الاتساق عند مرحلتها أو نشاطها: أثرها إن ذُكر، وإلا أول جملتها بلا الاسم الذي فوقها ولا ما بين القوسين. النص كاملًا في قائمة الملاحظات */
+export const issueShortAr = (msg) => (/إن كان يمنع اكتمال المرحلة/.test(msg || '') ? 'قد يمنع اكتمال المرحلة'
+  : String(msg || '').replace(/^«[^»]*»: /, '').split(/؛|، ويراه المشارك/)[0].replace(/\s*\([^)]*\)/g, '').trim());
 /** الملاحظات مفهرسة بصاحبها: رمز النشاط، أو مفتاح المرحلة لما لا نشاط له */
 export function issuesByOwner(issues = []) {
   const reqs = new Map(), stages = new Map();

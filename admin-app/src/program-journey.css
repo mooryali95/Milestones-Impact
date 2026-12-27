@@ -1,10 +1,10 @@
 /* رحلة البرنامج (ProgramJourney.jsx، اعتماد المالك 2026-12-26): جملة من يصله التعديل وتحتها أيام كل محور، ثم أعمدة المحاور
    بمراحلها المرقمة. المقاسات والخطوط من stage.css، والتحرير هو الصفحة نفسها بأفعالها */
-.stg.jp-scene, .stg-pg.jp-pg { --jp-big: 40px; --jp-days: 64px; --jp-bar: 10px; --jp-in: 42px; --jp-gap: 3px; }
+.stg.jp-scene, .stg-pg.jp-pg { --jp-big: 44px; --jp-days: 64px; --jp-bar: 10px; --jp-in: 42px; --jp-gap: 3px; }
 
 /* ── المشهد ── */
 .jp-nav { min-width: 0; }
-.jp-prog { position: relative; display: inline-flex; align-items: center; gap: var(--s2); max-width: 100%; min-height: var(--s-tap); margin-top: var(--s2); color: var(--brand-copper); font-size: var(--fs-lead); font-weight: 600; line-height: 1.4; }
+.jp-prog { position: relative; display: inline-flex; align-items: center; gap: var(--s2); max-width: 100%; min-height: var(--s-tap); margin-top: var(--p14); color: var(--brand-copper); font-size: var(--fs-lead); font-weight: 600; line-height: 1.4; }
 .jp-prog > span { overflow-wrap: anywhere; }
 .jp-prog svg { flex: none; width: 20px; height: 20px; }
 /* القائمة الأصلية شفافة فوق الاسم كله */
@@ -13,11 +13,11 @@
 .jp-prog:focus-within { outline: 2px solid var(--brand-white); outline-offset: 2px; }
 .jp-scene .stg-top { align-items: flex-start; }
 .jp-scene .stg-links-in { min-height: 36px; }
-.jp-scene .stg-hero, .jp-scene .stg-hero.has-fig { display: block; min-height: 0; padding: var(--s2) 0 var(--p40); }
+.jp-scene .stg-hero, .jp-scene .stg-hero.has-fig { display: block; min-height: 0; padding: var(--s2) 0 var(--p30); }
 .jp-scene .stg-say { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s4) var(--p40); }
 .jp-scene .stg-acts { flex: none; flex-direction: row-reverse; margin: 0; }
 .jp-scene .stg-fig { margin-top: var(--p36); }
-.jp-scene .stg-sub a { white-space: nowrap; }
+.jp-scene .stg-sub a { color: var(--ui-on-fill); white-space: nowrap; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 
 .jp-fig { display: flex; gap: var(--s4); }
 .jp-fig > li { flex: var(--w) 1 0; min-width: 96px; }
@@ -40,7 +40,7 @@
 .stg-pg .jp-warn { color: var(--brand-gold-deep); }
 .stg-pg.jp-pg small.stg-late { color: var(--st-bad); }
 .jp-lead { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s6); align-items: center; }
-.jp-lead h2 { font-size: var(--f-lead); font-weight: 400; }
+.jp-lead h2 { font-size: var(--f-line); font-weight: 300; line-height: 1.4; }
 .jp-lead > p { grid-column: 1; font-size: var(--fs-body); }
 .jp-lead > button { grid-column: 2; grid-row: 1 / span 2; }
 .jp-lead > button.is-bad { color: var(--st-bad); }
@@ -48,12 +48,13 @@
 .jp-lead + .jp-panel { margin: var(--s5) 0 0; padding: var(--s4) 0 0; border-top: 1px solid var(--s-rule); border-bottom: 0; }
 .jp-panel > .stg-m { max-width: 80ch; }
 .jp-panel h3 { margin: var(--s5) 0 var(--s2); font-size: var(--fs-body); font-weight: 600; color: var(--ui-text-graphite); }
-.jp-panel h2:focus-visible { outline: 0; }
+.jp-panel .jt-open { margin-inline-end: var(--s4); }
 .jp-panel .stg-dl dt { flex: 0 0 240px; color: var(--ui-text-graphite); }
 .jp-panel .stg-dl > div { justify-content: flex-start; }
 .jp-panel .stg-dl dd { font-weight: 400; color: var(--brand-muted); text-align: start; }
 .jp-who > li { grid-template-columns: minmax(0, 1fr) auto; min-height: 60px; }
 .jp-kinds { display: flex; flex-wrap: wrap; gap: var(--s2) var(--p26); margin-bottom: var(--s3); }
+.jp-kinds + .stg-m { margin-top: var(--s4); }
 .jp-kinds li { display: inline-flex; align-items: center; gap: var(--s2); }
 .jp-kinds svg { width: 20px; height: 20px; color: var(--brand-gold-deep); }
 .jp-issues li { display: flex; align-items: baseline; gap: var(--s3); padding: var(--s1) 0; }
@@ -72,16 +73,20 @@
 .jp-item { min-width: 0; scroll-margin-top: var(--s8); }
 .jp-item:focus-visible { outline-offset: 6px; }
 .jp-head { display: flex; align-items: flex-start; gap: var(--s4); }
-.jp-item.is-two { --jp-in: 62px; }
-.jp-head > b { flex: none; min-width: calc(var(--jp-in) - var(--s4)); font-size: var(--jp-big); font-weight: 200; line-height: 1.2; color: var(--brand-gold-deep); }
+.jp-item.is-two { --jp-in: 66px; }
+.jp-head small:empty { display: none; }
+.jp-head > b { flex: none; min-width: calc(var(--jp-in) - var(--s4)); font-size: var(--jp-big); font-weight: 200; line-height: 1.2; color: var(--brand-gold-deep); margin-bottom: calc(var(--s3) * -1); }
 .jp-head > div { flex: 1; min-width: 0; }
 .jp-head h3 { font-size: var(--fs-title); font-weight: 600; line-height: 1.5; color: var(--ui-text-graphite); overflow-wrap: anywhere; }
+.jp-head h3 svg { width: 14px; height: 14px; margin-inline-start: var(--s2); vertical-align: middle; color: var(--brand-muted); transition: transform var(--dur-fast) var(--ease-soft); }
+.jp-head h3 [aria-expanded="true"] svg { transform: rotate(180deg); }
 .jp-head h3 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
 .jp-head h3 button:hover, .jp-pg button.jp-act:hover b, .jp-ms dt button:hover { color: var(--brand-gold-deep); }
 .jp-item small, .jp-foot small { display: block; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; line-height: 1.6; }
 .jp-pg small.jp-warn { color: var(--brand-gold-deep); }
 .jp-body { padding-inline-start: var(--jp-in); }
 .jp-body > .stg-m { padding: var(--s1) 0; }
+.jp-body > .stg-act { font-weight: 400; }
 .jp-body ul { margin-top: var(--s2); }
 .jp-body li { display: flex; align-items: center; gap: var(--s2); min-height: 62px; border-top: 1px solid var(--s-hair); scroll-margin-top: var(--s8); }
 .jp-act { flex: 1; min-width: 0; padding: var(--s2) 0; border: 0; background: none; color: var(--ui-text-graphite); text-align: start; }
@@ -94,34 +99,30 @@
 .jp-service .jp-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
 .jp-service { margin-top: var(--p36); padding-top: var(--s6); border-top: 1px solid var(--s-rule); }
 
-.jp-foot { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: var(--p40); padding-top: var(--p32); border-top: 1px solid var(--s-rule); }
+.jp-foot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: var(--p40); padding-top: var(--p32); border-top: 1px solid var(--s-rule); }
 .jp-pg .stg-main > :is(.jp-cols, .jp-foot):first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .jp-foot > section { min-width: 0; padding-inline: var(--p30); border-inline-start: 1px solid var(--s-hair); }
 .jp-foot > section:first-child { padding-inline-start: 0; border: 0; }
-.jp-foot > section:last-of-type { padding-inline-end: 0; }
+.jp-foot > section:nth-child(3) { padding-inline-end: 0; }
 .jp-foot h2 { margin-bottom: var(--s2); }
 .jp-foot h2 small { display: inline; }
-.jp-val { font-size: var(--f-unit); font-weight: 400; color: var(--ui-text-graphite); }
-.jp-ms > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: baseline; gap: 0 var(--s5); }
+.jp-val { font-size: var(--f-unit); font-weight: 300; color: var(--ui-text-graphite); }
+.jp-ms > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 0 var(--s5); }
+.jp-ms :is(dt, dd), .jp-head h3, .jp-act b { text-wrap: balance; }
 .jp-ms dt { color: var(--ui-text-graphite); overflow-wrap: anywhere; }
 .jp-ms dt button { min-height: var(--p26); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
-.jp-ms dd { font-weight: 400; color: var(--brand-muted); }
-.jp-ms .jp-ms-d { grid-column: 1 / -1; text-align: start; }
+.jp-ms dd { color: var(--ui-text-graphite); }
+.jp-ms .jp-ms-d { grid-column: 1 / -1; padding-top: var(--s2); color: var(--brand-muted); font-weight: 400; text-align: start; text-wrap: wrap; }
+.jp-ms .is-off dd { color: var(--brand-muted); }
 
-/* أربعة محاور بجانب القائمة أضيق من أن تُقرأ، فتتوالى */
-@media (max-width: 1390px) {
-  .jp-cols.is-four { grid-template-columns: minmax(0, 1fr); gap: var(--p32); }
-  .is-four > .jp-axis { padding: 0; border: 0; }
-  .is-four > .jp-axis + .jp-axis { padding-top: var(--s6); border-top: 1px solid var(--s-rule); }
-}
 @media (max-width: 1060px) {
   .jp-cols { grid-template-columns: minmax(0, 1fr); gap: var(--p32); }
-  .jp-foot { grid-auto-flow: row; gap: var(--p32); }
-  .jp-axis, .jp-foot > section { padding: 0; border: 0; }
+  .jp-foot { grid-template-columns: minmax(0, 1fr); gap: var(--p32); }
+  .jp-axis, .jp-foot > section, .jp-foot > section:nth-child(3) { padding: 0; border: 0; }
   .jp-axis + .jp-axis { padding-top: var(--s6); border-top: 1px solid var(--s-rule); }
 }
 @media (max-width: 820px) {
-  .stg.jp-scene, .stg-pg.jp-pg { --jp-days: 40px; --jp-big: 34px; }
+  .stg.jp-scene, .stg-pg.jp-pg { --jp-days: 40px; --jp-big: 38px; }
   .jp-prog { margin-top: 0; }
   .jp-scene .stg-say { display: block; }
   .jp-scene .stg-acts { flex-wrap: wrap; flex-direction: row; margin-top: var(--s4); }
@@ -136,6 +137,7 @@
   .jp-lead { grid-template-columns: minmax(0, 1fr); }
   .jp-lead > button { grid-column: 1; grid-row: auto; justify-self: start; }
   .jp-cols, .jp-foot, .jp-service { margin-top: var(--s6); padding-top: var(--s5); }
+  .jp-head h3 { display: flex; align-items: center; min-height: var(--s-tap); }
   .jp-head h3 button, .jp-ms dt button { min-height: var(--s-tap); }
   .jp-panel .stg-dl > div { display: block; }
 }
