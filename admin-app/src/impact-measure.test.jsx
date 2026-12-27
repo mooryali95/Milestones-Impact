@@ -30,7 +30,7 @@ const full = (list, verdicts, over) => ({ success: true, metrics: { registered: 
 describe('قياس الأثر', () => {
   it('الحكم أولًا وعمود لكل مشارك، والأعداد مكتوبة، وكل المقاييس السابقة في الأرقام الإحصائية', async () => {
     await show(full([p(1, 30, 'confirmed'), p(2, 24, 'confirmed'), p(3, -6, 'decline')], { confirmed: 2, decline: 1 }));
-    expect(host.querySelector('.im-big').textContent).toBe('2 من 3 تغيّرهما مؤكد');
+    expect(host.querySelector('.im-big').textContent).toBe('اثنان من 3 تغيّرهما مؤكد');
     expect([...host.querySelectorAll('.im-who > div')].map((g) => [g.dataset.v, g.querySelectorAll('i').length, g.querySelector('b').textContent])).toEqual([['confirmed', 2, '2'], ['decline', 1, '1']]);
     expect(host.querySelector('.im-pg h2').className).toBe('im-big');
     expect([...host.querySelectorAll('.im-st tbody tr')].map((x) => x.dataset.k)).toEqual(['diff', 'verdicts', 'n', 'dz', 'up', 'down', 'level', 'shift', 'rater', 'alpha']);

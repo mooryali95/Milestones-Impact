@@ -71,7 +71,7 @@
 .im-pg .im-big { font-size: var(--f-line); font-weight: 300; text-wrap: balance; }
 .im-who { display: flex; gap: var(--p24); margin-top: var(--s5); }
 .im-who > div { flex: 0 1 calc(var(--c) * (var(--w-bar) + var(--g-bar))); min-width: var(--w-who); }
-.im-who span { position: relative; display: flex; gap: var(--g-bar); height: var(--h-who); }
+.im-who span { position: relative; display: flex; gap: var(--g-bar); height: calc(var(--tall) * var(--h-who)); }
 .im-who span::before { content: ''; position: absolute; inset-inline: 0; inset-block-start: calc(var(--up) * 100%); height: 1px; background: var(--s-rule); }
 .im-who i { position: relative; flex: 0 1 var(--w-bar); min-width: 1px; }
 .im-who i::before { content: ''; position: absolute; inset-inline: 0; inset-block-end: calc((1 - var(--up)) * 100%); height: max(var(--h-floor), var(--h) * 100%); background: var(--hv); }
@@ -94,7 +94,8 @@
 .im-st :is(th, td) { padding: var(--p10) 0; padding-inline-end: var(--s4); text-align: start; vertical-align: top; border-bottom: 1px solid var(--s-hair); color: var(--ui-text-graphite); font-size: var(--fs-md); font-weight: 400; overflow-wrap: anywhere; }
 .im-st thead :is(th, td) { vertical-align: bottom; color: var(--brand-muted); }
 .im-st thead td { width: 30%; }
-:is(.im-st td, .im-det3 p) > bdi:not(:first-child) { margin-inline-start: var(--s2); color: var(--brand-muted); }
+.im-df { margin-inline-start: var(--s2); color: var(--brand-muted); }
+.im-st .im-df { display: block; width: max-content; margin: 0; }
 .im-st small { display: block; font-weight: 400; color: var(--brand-muted); }
 .im-st td[data-none] { color: var(--brand-muted); }
 .im-pg .ft-hidden-badge { display: block; width: max-content; max-width: 100%; margin: var(--s1) 0 0; padding: 0; border: 0; background: none; color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; white-space: normal; }
@@ -260,7 +261,7 @@
   .im .stg-hero.has-fig { grid-template-columns: minmax(0, 1fr); }
   .im-slope { display: none; }
   .im-ends { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
-  .im-ends li { display: grid; grid-template-columns: minmax(0, 1fr) 44px 60px 44px; align-items: center; gap: var(--s3); min-height: var(--s-tap); color: var(--brand-mist-dark); }
+  .im-ends li { display: grid; grid-template-columns: minmax(0, 1fr) 50px 48px 50px; align-items: center; gap: var(--s3); min-height: var(--s-tap); color: var(--brand-mist-dark); }
   .im-ends b { font-weight: 300; font-size: var(--p24); color: var(--ui-on-fill); }
   .im-ends b:last-child { text-align: end; }
   .im-ends i { height: var(--p2); background: linear-gradient(90deg, var(--brand-copper), var(--brand-muted-ghost)); }
@@ -275,6 +276,7 @@
   .im-inis .stg-n, .im-inis .im-hl { grid-column: 1 / -1; }
   .stg-rows.im-said.has-dist > li { grid-template-columns: var(--w-num) minmax(0, 1fr); }
   .im-dist { grid-column: 2; width: var(--w-dist); }
+  .im-pg.has-side:has(> .stg-after) > .stg-main { padding-bottom: var(--s6); }
   .im-pg .stg-after { padding: var(--s6) var(--s-pad) var(--s-tap); }
   .im-pg .stg-after > .stg-sec:first-child { margin-top: 0; }
   /* العمود الرفيع لا يحمل اسم حكمه: الأسماء بأعدادها قائمة تحته */
@@ -287,13 +289,6 @@
   .im-key b { margin-inline-start: auto; font-size: var(--p22); font-weight: 300; color: var(--ui-text-graphite); }
   .stg-rows.im-fr > li { grid-template-columns: var(--w-d) minmax(0, 1fr); padding: var(--s4) 0; }
   .im-fv { grid-column: 1 / -1; margin-top: var(--s2); }
-  /* كل مقياس اسمه سطر، وتحته أعمدته */
-  .im-st, .im-st tbody { display: block; }
-  .im-st thead, .im-st td[data-none] { display: none; }
-  .im-st tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2) var(--s4); padding: var(--s4) 0; border-bottom: 1px solid var(--s-hair); }
-  .im-st :is(th, td) { padding: 0; border: 0; }
-  .im-st tbody th { grid-column: 1 / -1; font-weight: 600; }
-  .im-st td::before { content: attr(data-label); display: block; color: var(--brand-muted); }
   .im-det3 { grid-template-columns: minmax(0, 1fr); }
   .stg-rows.im-pp > li { grid-template-columns: minmax(0, 1fr) var(--s-tap); }
   .im-pp > li > .im-v { grid-column: 1 / -1; grid-row: 2; }
@@ -311,4 +306,13 @@
   .im-pg .im-levels { gap: var(--s4); }
   .im-levels p { display: block; }
   .im-levels small { display: block; font-size: var(--fs-sm); }
+}
+/* الأرقام الإحصائية على الهاتف: كل مقياس اسمه سطر، وتحته أعمدته */
+@media (max-width: 640px) {
+  .im-st, .im-st tbody { display: block; }
+  .im-st thead, .im-st td[data-none] { display: none; }
+  .im-st tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2) var(--s4); padding: var(--s4) 0; border-bottom: 1px solid var(--s-hair); }
+  .im-st :is(th, td) { padding: 0; border: 0; }
+  .im-st tbody th { grid-column: 1 / -1; font-weight: 600; }
+  .im-st td::before { content: attr(data-label); display: block; color: var(--brand-muted); }
 }

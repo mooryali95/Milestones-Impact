@@ -33,7 +33,7 @@ export function Verdict({ r }) {
       {v && <p className="stg-m">{barsSay(v)}</p>}
       {rest > 0 && <p className="stg-m">{countAr(rest, 'مشارك واحد أكمل القياسين بلا مؤشر كلي', 'مشاركان أكملا القياسين بلا مؤشر كلي', 'مشاركين أكملوا القياسين بلا مؤشر كلي', 'مشاركًا أكملوا القياسين بلا مؤشر كلي')}</p>}
       {v ? <>
-        <div className="im-who" style={{ '--up': v.up / v.span }}>{v.groups.map((g) => (
+        <div className="im-who" style={{ '--up': v.up / v.span, '--tall': v.tall }}>{v.groups.map((g) => (
           <div key={g.key} data-v={g.key} style={{ '--c': g.bars.length }}>
             <span aria-hidden="true">{g.bars.map((b, i) => <i key={i} data-down={b.v < 0 || undefined} title={b.name ? `${b.name} ${sign(b.v)}` : undefined} style={{ '--h': Math.abs(b.v) / v.span }} />)}</span>
             <p><b>{g.n}</b>{VERDICT[g.key][0]}</p>
@@ -64,7 +64,7 @@ function Stats({ r, order, raterOff }) {
       <TableWrap><table className="im-st" tabIndex={0} aria-label="قبل وبعد لكل إطار">
         <thead><tr><td />{cols.map(([d, name]) => <th key={d} scope="col">{name}</th>)}</tr></thead>
         <tbody>
-          {row('diff', 'المتوسط قبل البرنامج وبعده', 'والفرق', (c) => <>{dash(c.pre, '·')} ← {dash(c.post, '·')} <LTR>{sign(c.diff)}</LTR></>)}
+          {row('diff', 'المتوسط قبل البرنامج وبعده', 'والفرق', (c) => <>{dash(c.pre, '·')} ← {dash(c.post, '·')} <LTR className="im-df">{sign(c.diff)}</LTR></>)}
           {row('verdicts', 'توزيع الأحكام', null, (c) => <Verdicts v={c.verdicts} />)}
           {row('n', 'من قيسوا قبل وبعد', 'العدد', (c) => dash(c.n, 0))}
           {row('dz', 'حجم التغير مقارنة بتفاوتهم', 'حجم الأثر dz', (c) => (c.dz == null ? null : <><LTR>{c.dz}</LTR> {c.effect}</>))}
@@ -132,7 +132,7 @@ function Detail({ p, id, raterOff }) {
         const [l, tone] = verdictOf(x?.verdict?.key);
         return (
           <div key={d} data-d={d}><b>{DIM[d]}</b>{x ? <>
-            <p>{dash(x.composite_pre, '·')} ← {dash(x.composite_post, '·')} <LTR>{sign(x.change)}</LTR></p>
+            <p>{dash(x.composite_pre, '·')} ← {dash(x.composite_post, '·')} <LTR className="im-df">{sign(x.change)}</LTR></p>
             <p className="im-v" data-tone={tone || undefined}>{l}</p>
             {x.pre?.level && x.post?.level && x.pre.level !== x.post.level && <p>{LVL[x.pre.level]} ← {LVL[x.post.level]}</p>}
             <small>{evidence(x)}</small>
@@ -146,13 +146,13 @@ function Detail({ p, id, raterOff }) {
 
 const hasMore = (p) => !!(p.post_at || p.overall || p.dimensions?.length || p.forms?.[0] || p.raters_invited);
 
-function Person({ p, at, open, onOpen, onPerson, raterOff }) {
+function Person({ p, at, named, open, onOpen, onPerson, raterOff }) {
   const o = p.overall, both = o && isNum(o.composite_pre) && isNum(o.composite_post);
   const [vl, tone] = verdictOf(o?.verdict?.key), id = `im-p-${p.id}`;
   const a = both ? Number(o.composite_pre) : 0, b = both ? Number(o.composite_post) : 0, lo = Math.min(a, b), hi = Math.max(a, b);
   return (
     <li data-open={open || undefined}>
-      <p className="stg-n im-name"><button type="button" className="stg-open" onClick={() => onPerson(p.id)}>{p.full_name}</button>{p.organization && <small>{p.organization}</small>}</p>
+      <p className="stg-n im-name"><button type="button" className="stg-open" onClick={() => onPerson(p.id)}>{p.full_name}</button>{(p.organization || named) && <small>{p.organization || 'بدون جهة'}</small>}</p>
       {p.comparable === false ? <p className="im-no">غير قابل للمقارنة{p.reason && <small>{p.reason}</small>}</p>
         : !p.post_at && !o ? <p className="im-no">لم يُجرِ البعدي</p>
           : !o ? <p className="im-no">لا مؤشر كلي</p> : <>
@@ -175,12 +175,12 @@ export function People({ list, onPerson, raterOff, paired }) {
   // من له القياسان أولًا، فالمقارنة هي المطلوبة هنا
   const rows = (list || []).filter((p) => p.baseline_at).sort((a, b) => Number(!!b.post_at) - Number(!!a.post_at));
   if (!rows.length) return null;
-  const shown = all ? rows : rows.slice(0, PAGE), at = changeScale(rows);
+  const shown = all ? rows : rows.slice(0, PAGE), at = changeScale(rows), named = rows.some((p) => p.organization);
   const toggle = (id) => setFlip((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
   return (
     <section className={paired ? 'stg-sec' : undefined}>
       <div className="stg-h"><h2>كل مشارك</h2>{paired && <button type="button" className="stg-act" aria-pressed={why} onClick={() => { setWhy(!why); setFlip(new Set()); }}>{why ? 'أخفِ أدلة الحكم' : 'اعرض أدلة الحكم'}</button>}</div>
-      <ul className="stg-rows im-pp" role="list" aria-label="أثر كل مشارك">{shown.map((p) => <Person key={p.id} p={p} at={at} open={why !== flip.has(p.id)} onOpen={() => toggle(p.id)} onPerson={onPerson} raterOff={raterOff} />)}</ul>
+      <ul className="stg-rows im-pp" role="list" aria-label="أثر كل مشارك">{shown.map((p) => <Person key={p.id} p={p} at={at} named={named} open={why !== flip.has(p.id)} onOpen={() => toggle(p.id)} onPerson={onPerson} raterOff={raterOff} />)}</ul>
       {rows.length > shown.length && <button type="button" className="stg-act" onClick={() => setAll(true)}>اعرض الباقين ({rows.length - shown.length})</button>}
       {!paired && <><RuleHow />{raterOff && <p className="stg-note" role="note">{RATER_OFF_AR}</p>}</>}
     </section>

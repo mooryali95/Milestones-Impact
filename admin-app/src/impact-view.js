@@ -15,6 +15,8 @@ export function verdictCounts(verdicts, n) {
   return { by, sum, n: Number(n) || 0, whole: sum > 0 && sum === (Number(n) || 0) };
 }
 
+// الواحد والاثنان كلمة لا رقم، في العدد وفي المجموع
+const some = (n) => ({ 1: 'واحد', 2: 'اثنان' }[n] || n), outOf = (n) => (n === 2 ? 'اثنين' : n);
 const among = (n) => countAr(n, 'مشارك واحد', 'مشاركَين', 'مشاركين', 'مشاركًا');
 /** الحكم في جملة. label: اسم حكم المشارك الوحيد. short: سطر الإطار */
 export function verdictSay({ by, n, sum, whole }, label, short = false) {
@@ -23,13 +25,15 @@ export function verdictSay({ by, n, sum, whole }, label, short = false) {
   if (!whole) return c ? `تغيّر مؤكد عند ${among(c)}` : 'لا تغيّر مؤكد بعد';
   if (n === 1) return c ? 'تغيّر المشارك الوحيد مؤكد' : `المشارك الوحيد: ${label}`;
   if (n === 2 && c === 2) return 'تغيّر المشاركَين مؤكد';
-  if (!c) return d ? `لا تغيّر مؤكد، ${d === 1 ? `وواحد من ${n} تراجع` : d === 2 ? `واثنان من ${n} تراجعا` : `و${d} من ${n} تراجعوا`}` : `لا تغيّر مؤكد بين ${among(n)}`;
-  const main = `${c} من ${n} ${c === 1 ? 'تغيّره' : c === 2 ? 'تغيّرهما' : 'تغيّرهم'} مؤكد`;
+  if (!c) return !d ? `لا تغيّر مؤكد بين ${among(n)}` : `لا تغيّر مؤكد، و${n === 2 && d === 2 ? 'كلاهما تراجع' : `${some(d)} من ${outOf(n)} ${d === 1 ? 'تراجع' : d === 2 ? 'تراجعا' : 'تراجعوا'}`}`;
+  const main = `${some(c)} من ${outOf(n)} ${c === 1 ? 'تغيّره' : c === 2 ? 'تغيّرهما' : 'تغيّرهم'} مؤكد`;
   return short && d ? `${main}، و${countAr(d, 'واحد تراجع', 'اثنان تراجعا', 'تراجعوا', 'تراجعوا')}` : main;
 }
 
 // أكثر من هذا العدد من الأعمدة لا يُقرأ على الهاتف، فيمثل العمود عدة مشاركين
 export const MAX_BARS = 40;
+// أقل مدى للرسم بالنقاط، ودونه يقصر الرسم كله (tall): فرق 3 نقاط عند مشارك وحيد لا يُرسم كأنه 38
+export const MIN_SPAN = 20;
 const STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000];
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
@@ -55,16 +59,18 @@ export function verdictBars(overall, participants) {
   });
   const all = groups.flatMap((g) => g.bars.map((b) => b.v));
   const up = Math.max(0, ...all), down = Math.max(0, ...all.map((v) => -v));
-  return { groups, per, up, down, span: up + down || 1 };
+  return { groups, per, up, down, span: up + down || 1, tall: Math.min(1, (up + down) / MIN_SPAN) };
 }
 
 /** ما يمثله العمود، بجملة واحدة */
 export function barsSay({ groups, per, down }) {
   const n = groups.reduce((a, g) => a + g.n, 0);
-  const main = per > 1 ? `كل عمود ${countAr(per, 'مشارك واحد', 'مشاركان أو أقل', 'مشاركين أو أقل', 'مشاركًا أو أقل')}، وطوله متوسط تغيّرهم` : n === 1 ? 'طول العمود مقدار التغيّر' : 'كل عمود مشارك، وطوله مقدار تغيّره';
+  const main = per > 1 ? `كل عمود ${countAr(per, 'مشارك واحد', 'مشاركان أو أقل', 'مشاركين أو أقل', 'مشاركًا أو أقل')}، وطوله متوسط ${per === 2 ? 'تغيّرهما' : 'تغيّرهم'}` : n === 1 ? 'طول العمود مقدار التغيّر' : 'كل عمود مشارك، وطوله مقدار تغيّره';
   // مجموعة التراجع يقولها اسمها، والنازل في غيرها يحتاج قوله
   const odd = down > 0 && groups.some((g) => g.key !== 'decline' && g.bars.some((b) => b.v < 0));
-  return odd ? `${main}، والنازل تحت الخط نقص` : main;
+  // الحكم بمصادره لا بالمؤشر الكلي: تراجع الاختبار أو تقدير المدير وحده يكفي له، فيصعد عمود في مجموعة التراجع
+  const risen = groups.some((g) => g.key === 'decline' && g.bars.some((b) => b.v > 0));
+  return `${main}${odd ? '، والنازل تحت الخط نقص' : ''}${risen ? '. والصاعد عند من تراجع: زاد مجموعه وتراجع في الاختبار أو تقدير المدير' : ''}`;
 }
 
 /** الأطر التي فيها مقارنة، الأكثر تغيرًا أولًا، وما لا مقارنة فيه وحده */
@@ -84,7 +90,7 @@ export function frameSay(c) {
 /** أدنى قيمة وأعلاها بين المعروضين: شريط المشارك يبدأ من الأدنى وينتهي عند الأعلى، لا من 0 إلى 100 */
 export function changeScale(rows) {
   const xs = rows.flatMap((p) => [p.overall?.composite_pre, p.overall?.composite_post]).filter(isNum).map(Number);
-  const lo = Math.min(...xs), span = Math.max(...xs) - lo || 1;
+  const lo = Math.min(...xs), span = Math.max(MIN_SPAN, Math.max(...xs) - lo);
   return (v) => (xs.length ? (Number(v) - lo) / span : 0);
 }
 

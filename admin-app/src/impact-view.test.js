@@ -1,6 +1,6 @@
 // قياس الأثر: الأعداد كما ردها الخادم، والأعمدة تطابقها أو لا تُرسم، والجمل سليمة عند 0 وواحد ومئات
 import { describe, expect, it } from 'vitest';
-import { barsSay, cautionSay, changeScale, frameSay, frames, MAX_BARS, verdictBars, verdictCounts, verdictSay } from './impact-view.js';
+import { barsSay, cautionSay, changeScale, frameSay, frames, MAX_BARS, MIN_SPAN, verdictBars, verdictCounts, verdictSay } from './impact-view.js';
 
 const person = (key, change, i = 0) => ({ full_name: `مشارك ${i}`, overall: { change, verdict: { key } } });
 const many = (spec) => { let i = 0; const list = spec.flatMap(([key, xs]) => xs.map((x) => person(key, x, i++))); return [list, { n: list.length, verdicts: Object.fromEntries(spec.map(([k, xs]) => [k, xs.length])) }]; };
@@ -9,9 +9,10 @@ const say = (verdicts, n, label, short) => verdictSay(verdictCounts(verdicts, n)
 describe('الحكم في جملة', () => {
   it('كم تغيّرهم مؤكد من كم', () => {
     expect(say({ confirmed: 14, emerging: 5, none: 4, decline: 1 }, 24)).toBe('14 من 24 تغيّرهم مؤكد');
-    expect(say({ confirmed: 1, none: 3 }, 4)).toBe('1 من 4 تغيّره مؤكد');
-    expect(say({ confirmed: 2, none: 3 }, 5)).toBe('2 من 5 تغيّرهما مؤكد');
+    expect(say({ confirmed: 1, none: 3 }, 4)).toBe('واحد من 4 تغيّره مؤكد');
+    expect(say({ confirmed: 2, none: 3 }, 5)).toBe('اثنان من 5 تغيّرهما مؤكد');
     expect(say({ confirmed: 2 }, 2)).toBe('تغيّر المشاركَين مؤكد');
+    expect(say({ confirmed: 1, none: 1 }, 2)).toBe('واحد من اثنين تغيّره مؤكد');
   });
   it('سطر الإطار يذكر من تراجع', () => {
     expect(say({ confirmed: 16, none: 7, decline: 1 }, 24, '', true)).toBe('16 من 24 تغيّرهم مؤكد، وواحد تراجع');
@@ -20,7 +21,9 @@ describe('الحكم في جملة', () => {
   it('لا تغيّر مؤكد، ولا أحد، ومشارك وحيد', () => {
     expect(say({ emerging: 3 }, 3)).toBe('لا تغيّر مؤكد بين 3 مشاركين');
     expect(say({ decline: 3 }, 3)).toBe('لا تغيّر مؤكد، و3 من 3 تراجعوا');
-    expect(say({ none: 1, decline: 1 }, 2)).toBe('لا تغيّر مؤكد، وواحد من 2 تراجع');
+    expect(say({ none: 1, decline: 1 }, 2)).toBe('لا تغيّر مؤكد، وواحد من اثنين تراجع');
+    expect(say({ decline: 2 }, 2)).toBe('لا تغيّر مؤكد، وكلاهما تراجع');
+    expect(say({ none: 5, decline: 2 }, 7)).toBe('لا تغيّر مؤكد، واثنان من 7 تراجعا');
     expect(say({}, 0)).toBe('لا حكم بعد');
     expect(say({ confirmed: 1 }, 1, 'تغير مؤكد')).toBe('تغيّر المشارك الوحيد مؤكد');
     expect(say({ none: 1 }, 1, 'لا دليل كافٍ')).toBe('المشارك الوحيد: لا دليل كافٍ');
@@ -39,7 +42,7 @@ describe('الأعمدة', () => {
     const [list, o] = many([['none', [3, 1]], ['confirmed', [20, 38]], ['decline', [-6]]]);
     const b = verdictBars(o, list);
     expect(b.groups.map((g) => [g.key, g.bars.map((x) => x.v)])).toEqual([['confirmed', [38, 20]], ['none', [3, 1]], ['decline', [-6]]]);
-    expect(b).toMatchObject({ per: 1, up: 38, down: 6, span: 44 });
+    expect(b).toMatchObject({ per: 1, up: 38, down: 6, span: 44, tall: 1 });
     expect(barsSay(b)).toBe('كل عمود مشارك، وطوله مقدار تغيّره');
   });
   it('قائمة لا تطابق أعداد الخادم لا تُرسم', () => {
@@ -62,7 +65,19 @@ describe('الأعمدة', () => {
     expect(none.filter((v) => v < 0).length).toBeGreaterThan(0);
     expect(none).toEqual([...none].sort((x, y) => y - x));
   });
-  it('الكل بلا تغير: لا قسمة على صفر', () => { const [list, o] = many([['none', [0, 0]]]); expect(verdictBars(o, list)).toMatchObject({ up: 0, down: 0, span: 1 }); });
+  it('حكم تراجع ومجموعه زاد: يُقال سببه، فلا يُقرأ العمود الصاعد زيادة بلا تنبيه', () => {
+    const [list, o] = many([['confirmed', [20]], ['decline', [4, -6]]]);
+    expect(barsSay(verdictBars(o, list))).toBe('كل عمود مشارك، وطوله مقدار تغيّره. والصاعد عند من تراجع: زاد مجموعه وتراجع في الاختبار أو تقدير المدير');
+  });
+  it('الكل بلا تغير: لا قسمة على صفر، والفرق الصغير لا يُكبَّر، زيادة كان أو نقصًا', () => {
+    const at = (...xs) => { const [list, o] = many([['none', xs]]); return verdictBars(o, list); };
+    expect(at(0, 0)).toMatchObject({ up: 0, down: 0, span: 1, tall: 0 });
+    expect(at(3)).toMatchObject({ up: 3, down: 0, tall: 3 / MIN_SPAN });
+    expect(at(-3)).toMatchObject({ up: 0, down: 3, tall: 3 / MIN_SPAN });
+    expect(at(4, -2)).toMatchObject({ up: 4, down: 2, span: 6, tall: 6 / MIN_SPAN });
+    const one = changeScale([{ overall: { composite_pre: 38, composite_post: 41 } }]);
+    expect([one(38), one(41)]).toEqual([0, 0.15]);
+  });
 });
 
 describe('الأطر والمشاركون والتنبيه', () => {
