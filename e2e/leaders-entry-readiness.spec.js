@@ -63,7 +63,7 @@ test('p-entry-4: إجابة لم تُحفظ تبقى حتى تُحفظ، ولا 
   // إجابة سؤال آخر لا تمحو ما لم يُحفظ، والعدّاد لا يعدّه
   await page.getByRole('radio', { name: /الخيار الثاني/ }).click();
   await expect(page.getByRole('heading', { name: 'لم تُحفظ إجابة واحدة بعد' })).toBeVisible();
-  await expect(page.locator('.quiz-count')).toHaveText('أجبت 2 من 3');
+  await expect(page.getByRole('progressbar', { name: /تقدمك في القياس/ })).toHaveAttribute('aria-valuetext', 'أجبت 2 من 3');
   await expect(page.getByRole('button', { name: 'أرسل واعرض نتيجتي' })).toHaveCount(0);
   // أُعيدت المحاولة وحدها بعد حفظ ناجح وعند بلوغ المراجعة
   expect(srv.answers('q2')).toBeGreaterThanOrEqual(2);
@@ -71,7 +71,7 @@ test('p-entry-4: إجابة لم تُحفظ تبقى حتى تُحفظ، ولا 
   srv.down.clear();
   await page.getByRole('button', { name: 'أعد حفظها' }).click();
   await expect(page.getByRole('heading', { name: 'أنهيت الأسئلة كلها' })).toBeVisible();
-  await expect(page.locator('.quiz-count')).toHaveText('أجبت 3 من 3');
+  await expect(page.getByRole('progressbar', { name: /تقدمك في القياس/ })).toHaveAttribute('aria-valuetext', 'أجبت 3 من 3');
   await page.getByRole('button', { name: 'أرسل واعرض نتيجتي' }).click();
   await expect.poll(() => srv.submits).toBe(1);
 });
@@ -88,7 +88,7 @@ test('p-entry-4: رد «incomplete» من الخادم يزامن الإجابا
   await page.getByRole('button', { name: 'أرسل واعرض نتيجتي' }).click();
   await expect(page.getByText(QUESTIONS[1].text)).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'بقي 1 من الأسئلة دون إجابة' })).toBeVisible();
-  await expect(page.locator('.quiz-count')).toHaveText('أجبت 2 من 3');
+  await expect(page.getByRole('progressbar', { name: /تقدمك في القياس/ })).toHaveAttribute('aria-valuetext', 'أجبت 2 من 3');
   await expect(page.getByRole('radio', { name: /الخيار الأول/ })).toHaveAttribute('aria-checked', 'false');
 });
 

@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PHONE_UI } from '../labels.js';
 import Ico from '../Ico.jsx';
 import { call } from '../api.js';
+import { StepHead } from '../step.jsx';
 import { ADD_TO_CALENDAR_AR, downloadIcs, ICS_ROUTE, icsFileName } from '../ics.js';
 import { icsDescriptionAr } from '../../../supabase/functions/leaders-api/labels.js';
 
@@ -475,25 +476,29 @@ export function CheckIn({ token, receipt, onDone }) {
     call('workshop.checkin', receipt ? { r: receipt } : { t: token }).then((r) => setState(r.success ? { ok: r } : { error: r.message, retry: RETRYABLE.has(r.code) }));
   }, [token, receipt, attempt]);
   return (
-    <div className="page narrow">
-      <section className="card checkin">
-        {state.busy && <div className="spinner" aria-label="جارٍ التسجيل" />}
+    <div className="page stp checkin-page">
+      <section>
+        {state.busy && <div className="center-load"><div className="spinner" aria-label="جارٍ التسجيل" /></div>}
         {state.ok && <>
-          <span className="checkin-mark ok" aria-hidden="true">✓</span>
-          <h1>{state.ok.already ? 'حضورك مسجل مسبقًا' : 'سُجل حضورك'}</h1>
-          <p className="muted">{state.ok.session.title}{state.ok.session.location ? ` · ${state.ok.session.location}` : ''}</p>
-          <p className="small muted">{fmtTime(state.ok.at)}</p>
+          <StepHead main title={state.ok.already ? 'حضورك مسجل مسبقًا' : 'سُجل حضورك'}>
+            <p>{state.ok.session.title}{state.ok.session.location ? ` · ${state.ok.session.location}` : ''}</p>
+            <p className="small muted">{fmtTime(state.ok.at)}</p>
+          </StepHead>
           {!state.ok.simulated && <CommitmentAsk sessionId={state.ok.session.id} />}
         </>}
-        {state.error && <>
-          <span className="checkin-mark bad" aria-hidden="true">!</span>
-          <h1>لم يُسجل الحضور</h1>
-          {state.retry
-            ? <p className="muted">{sentence(state.error)}{receipt ? ' مسحك محفوظ في جهازك، فأعد المحاولة دون مسح جديد.' : ''}</p>
-            : <p className="muted">{sentence(state.error)} ويمكنك أن تطلب من المدرب تسجيل حضورك.</p>}
-          {state.retry && <button className="btn" onClick={() => setAttempt((n) => n + 1)}>أعد المحاولة</button>}
-        </>}
-        {!state.busy && <button className={state.retry ? 'btn ghost' : 'btn'} onClick={() => onDone({ keep: !!(state.retry && receipt) })}>→ رحلتي</button>}
+        {state.error && (
+          <StepHead main title="لم يُسجل الحضور">
+            {state.retry
+              ? <p>{sentence(state.error)}{receipt ? ' مسحك محفوظ في جهازك، فأعد المحاولة دون مسح جديد.' : ''}</p>
+              : <p>{sentence(state.error)} ويمكنك أن تطلب من المدرب تسجيل حضورك.</p>}
+          </StepHead>
+        )}
+        {!state.busy && (
+          <div className="e-acts">
+            {state.retry && <button className="btn gold" onClick={() => setAttempt((n) => n + 1)}>أعد المحاولة</button>}
+            <button className={state.retry ? 'btn ghost' : 'btn gold'} onClick={() => onDone({ keep: !!(state.retry && receipt) })}>→ رحلتي</button>
+          </div>
+        )}
       </section>
     </div>
   );

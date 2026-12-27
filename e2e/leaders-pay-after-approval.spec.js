@@ -1,6 +1,7 @@
 // D04: رسم البرنامج بعد اعتماد المسار. قبله حالة انتظار مؤرخة بلا بوابة دفع، وبعده صفحة الدفع بالمسار
 // المعتمد من مصدره، بلا وعد بما لم يُفعَّل (كاتون). الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const meOf = (approved) => ({
@@ -31,6 +32,7 @@ async function mock(page, approved, patch = {}) {
 }
 
 test('قبل الاعتماد: حالة انتظار بموعد يومي عمل، ولا بوابة دفع ولا طلب دفع', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-06T09:00:00Z'));   // اليوم التالي لإنهاء القياس: الموعد لم يفت
   const sent = await mock(page, false);
   await signedIn(page);
   await page.goto(APP);
@@ -45,7 +47,8 @@ test('بعد الاعتماد: الدفع بالمسار المعتمد من م�
   await signedIn(page);
   await page.goto(APP);
   await expect(page.getByRole('heading', { name: 'أكمل رحلتك في البرنامج' })).toBeVisible();
-  await expect(page.getByText('مسارك المعتمد')).toBeVisible();
+  await expect(page.getByText('ما في مسارك المعتمد')).toBeVisible();
+  await openRow(page, 'path');
   await expect(page.getByText('3 مراحل: الملف الشخصي، تحديد المستوى، التأهيل')).toBeVisible();
   await expect(page.getByText('2 من النماذج التطبيقية يراجعها مستشارك')).toBeVisible();
   await expect(page.getByText('نحو 6 أسابيع من بداية دفعتك')).toBeVisible();

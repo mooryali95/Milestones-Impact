@@ -71,7 +71,7 @@ test('مشارك جديد: ترحيب بالفيديو ثم رأس الخطوا�
   await page.goto(APP);
 
   // الخطوة 1: الترحيب والفيديو المضمّن
-  await expect(page.getByRole('heading', { name: 'أهلًا سارة، لنبدأ' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'أهلًا سارة', exact: true })).toBeVisible();
   await expect(page.locator('.onb-welcome video')).toBeVisible();
   const rail = page.getByRole('navigation', { name: 'خطوات البداية' });
   await expect(rail.getByText('الخطوة 1 من 4')).toBeVisible();

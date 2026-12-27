@@ -15,6 +15,8 @@ import { leftToDo } from './journey-copy.js';
 import { APPROVAL_SLA_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { afterApprovalAr, flagsOf } from './features.js';
 import IntroVideo, { IntroPlayer } from './IntroVideo.jsx';
+import { StepHead } from './step.jsx';
+import './entry.css';
 
 // العدّاد الواحد لخطوات البداية: منه رأس الخطوات وحده، ولا تكتب الشاشات عدّادًا خاصًا بها.
 // المدد من مصادرها: الفيديو من scenes.js، والقياس من مرحلته في الرحلة (يملؤها الخادم من est_minutes للأداة الفعالة)
@@ -24,7 +26,6 @@ export const ONBOARDING_STEPS = [
   { key: 'assessment', title: 'نقطة انطلاقك', minutes: null },
   { key: 'next', title: 'ما بعد ذلك', minutes: 'دقيقة' },
 ];
-export const stepTitle = (key) => ONBOARDING_STEPS.find((s) => s.key === key)?.title;
 
 // مدة القياس كما تعرضها الرحلة؛ رمز لم يُملأ أو غياب المرحلة لا يُظهر رقمًا مخترعًا
 export function assessmentMinutes(me) {
@@ -52,52 +53,50 @@ function step(me, key, over) {
   return { ...steps[index], ...(over?.title && { title: over.title }), index, n: index + 1, total: steps.length, steps };
 }
 
-// رأس الخطوات فوق شاشة الخطوة الحالية
+// موضعه في البداية فوق شاشة الخطوة: سطر واحد وخط رفيع. أسماء الخطوات ومددها في القائمة نفسها لقارئ الشاشة
 export function OnboardingRail({ step }) {
   if (!step) return null;
   return (
     <nav className="onb" aria-label="خطوات البداية">
-      <ol>
+      <p className="onb-count">الخطوة {step.n} من {step.total}</p>
+      <div className="onb-bar" aria-hidden="true"><i style={{ width: `${(step.n / step.total) * 100}%` }} /></div>
+      <ol className="sr">
         {(step.steps || ONBOARDING_STEPS).map((s, i) => (
-          <li key={s.key} className={i < step.index ? 'done' : i === step.index ? 'on' : ''} aria-current={i === step.index ? 'step' : undefined}>
-            <span className="onb-dot" aria-hidden="true">{i < step.index ? '✓' : i + 1}</span>
-            <span className="onb-title">{i === step.index ? step.title : s.title}</span>
-            {s.minutes && <span className="onb-min small muted">{s.minutes}</span>}
+          <li key={s.key} aria-current={i === step.index ? 'step' : undefined}>
+            {i === step.index ? step.title : s.title}{s.minutes ? `، ${s.minutes}` : ''}
           </li>
         ))}
       </ol>
-      <p className="small muted onb-count">الخطوة {step.n} من {step.total}</p>
     </nav>
   );
 }
 
-// الخطوة 1: الترحيب والفيديو وما سيحدث
+// الخطوة 1: الترحيب والفيديو وما سيحدث. العدد في السطر فوقه وحده، فالخطوات هنا بأسمائها بلا أرقام
 export function OnboardingWelcome({ me, step, onStart }) {
   const first = me.participant.full_name.split(' ')[0];
   const minutes = assessmentMinutes(me);
+  const provisional = opensProvisional(me);
   // D04: رسم البرنامج بعد الاعتماد؛ من لم يُفتح له البرنامج بعد (لا دفع ولا رعاية ولا إعفاء) يُخبَر بخطوة إكمال التسجيل
   const programOpen = hasAccess(me, 'program');
   return (
-    <div className="page narrow">
+    <>
       <OnboardingRail step={step} />
-      <div className="card stack onb-welcome">
-        <div>
-          <p className="eyebrow">معالج البداية</p>
-          <h1>أهلًا {first}، لنبدأ</h1>
-          <p className="muted">{opensProvisional(me) ? 'ثلاث خطوات قصيرة تضعك في رحلتك.' : `${VIDEO.in_ar} ترى كيف تسير رحلتك، ثم ثلاث خطوات قصيرة تضعك فيها.`}</p>
-        </div>
+      <div className="page stp onb-welcome">
         {/* الفيديو يعد باعتماد المسار قبل البدء، فلا يُعرض لمن تُفتح رحلته بمستوى مبدئي حتى يُعاد تسجيله */}
-        {!opensProvisional(me) && <IntroPlayer />}
+        <StepHead main title={`أهلًا ${first}`}>
+          <p className="stp-line">{provisional ? 'هكذا تبدأ رحلتك.' : `${VIDEO.in_ar} ترى كيف تسير رحلتك.`}</p>
+          {!provisional && <IntroPlayer />}
+        </StepHead>
         <ol className="onb-list">
           <li><b>عرّفنا بك</b> في دقيقتين، ليفهم المستشار سياقك.</li>
           <li><b>قياس مبدئي</b>{minutes ? ` في نحو ${minutes}` : ''} يحدد نقطة انطلاقك في كل إطار.</li>
-          {opensProvisional(me)
+          {provisional
             ? <li><b>تُفتح رحلتك</b> فور إرسال القياس بمستوى مبدئي{programOpen ? '' : '، بعد إكمال التسجيل برسم البرنامج إن لم ترعك جهة'}، ويثبت مستواك من عملك.</li>
             : <li><b>اعتماد مسارك</b> خلال {approvalWait(me)}، ثم {programOpen ? 'تُفتح رحلتك كاملة' : 'إكمال التسجيل برسم البرنامج إن لم ترعك جهة، فتُفتح رحلتك كاملة'}.</li>}
         </ol>
-        <button type="button" className="btn block" onClick={onStart}>لنبدأ</button>
+        <div className="stp-do"><button type="button" className="btn gold" onClick={onStart}>لنبدأ</button></div>
       </div>
-    </div>
+    </>
   );
 }
 

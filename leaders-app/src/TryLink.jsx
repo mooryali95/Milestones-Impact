@@ -5,6 +5,7 @@
 // المفتوح demo.link-open. الرابط المنتهي أو الملغى أو الخاطئ يعرض رسالته الواضحة لا شاشة خطأ. وجلسة الرابط تحمل
 // شارة «حساب تجريبي» الثابتة نفسها بسطر «وقد يراه غيرك» (DemoBar.jsx).
 import React from 'react';
+import { StepHead } from './step.jsx';
 
 const HASH = /^#try=([A-Za-z0-9_-]{20,200})$/;
 
@@ -28,13 +29,12 @@ const ASK_AR = 'اطلب رابطًا جديدًا ممن أرسله لك.';
 export function TryLinkGone({ gone, hasSession, onContinue, onRetry }) {
   const known = TITLE[gone.code];
   return (
-    <div className="page narrow stack try-gone" role="status" data-testid="try-gone">
-      <div className="card stack">
-        <h1>{known || 'تعذّر فتح رابط التجربة'}</h1>
-        <p>{known ? ASK_AR : (gone.message || 'حاول بعد قليل.')}</p>
-        <div className="row">
-          {!known && onRetry && <button className="btn" onClick={onRetry}>حاول مرة أخرى</button>}
-          <button className={known ? 'btn' : 'btn ghost'} onClick={onContinue}>{hasSession ? 'تابع إلى حسابك' : 'افتح صفحة الدخول'}</button>
+    <div className="page stp try-gone" role="status" data-testid="try-gone">
+      <div>
+        <StepHead main title={known || 'تعذّر فتح رابط التجربة'}><p>{known ? ASK_AR : (gone.message || 'حاول بعد قليل.')}</p></StepHead>
+        <div className="e-acts">
+          {!known && onRetry && <button className="btn gold" onClick={onRetry}>حاول مرة أخرى</button>}
+          <button className={known || !onRetry ? 'btn gold' : 'btn ghost'} onClick={onContinue}>{hasSession ? 'تابع إلى حسابك' : 'افتح صفحة الدخول'}</button>
         </div>
       </div>
     </div>
@@ -44,12 +44,11 @@ export function TryLinkGone({ gone, hasSession, onContinue, onRetry }) {
 /** على الجهاز جلسة قائمة: الرابط لا يستبدلها بصمت. من أُرسل له رابط وهو داخل بحسابه يختار، فلا يخرجه رابط من حسابه دون علمه */
 export function TryLinkAsk({ onOpen, onStay }) {
   return (
-    <div className="page narrow stack try-gone" role="status" data-testid="try-ask">
-      <div className="card stack">
-        <h1>رابط تجربة</h1>
-        <p>على هذا الجهاز جلسة قائمة. فتح الرابط يخرجك منها ويدخلك حسابًا تجريبيًا مشتركًا.</p>
-        <div className="row">
-          <button className="btn" onClick={onOpen}>افتح الحساب التجريبي</button>
+    <div className="page stp try-gone" role="status" data-testid="try-ask">
+      <div>
+        <StepHead main title="رابط تجربة"><p>على هذا الجهاز جلسة قائمة. فتح الرابط يخرجك منها ويدخلك حسابًا تجريبيًا مشتركًا.</p></StepHead>
+        <div className="e-acts">
+          <button className="btn gold" onClick={onOpen}>افتح الحساب التجريبي</button>
           <button className="btn ghost" onClick={onStay}>ابقَ في حسابي</button>
         </div>
       </div>

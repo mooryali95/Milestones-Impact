@@ -10,11 +10,12 @@
 // (الآن وقبل البرنامج) وقسم أخير عن انتقال التعلم.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PACE_CALM_HIDE, PACE_TEXT, PACE_TITLE, paceTracker } from '../../../supabase/functions/leaders-api/pace.js';
-import Ico from '../Ico.jsx';
 import { call } from '../api.js';
 import { useUnsavedFlag } from '../../../shared/ui/unsaved-registry.js';
 import { ErrorBox } from '../ui.jsx';
-import { DIMENSIONS, dimOf, SECTION_SHORT_AR, TIERS } from '../labels.js';
+import { CalmFacade } from '../calm.jsx';
+import { StepHead } from '../step.jsx';
+import { DIMENSIONS, dimOf, SECTION_SHORT_AR } from '../labels.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { BEHAVIOR_NA_MESSAGE, BEHAVIOR_NA_RULE, behaviorNaCounts, behaviorNaExcess, isBehaviorNa, MAX_BEHAVIOR_NA } from '../../../supabase/functions/leaders-api/logic.js';
 import { quizPosition } from '../participant-next.js';
@@ -36,7 +37,8 @@ const secOf = (q) => (q?.tier === 'transfer' ? 'transfer' : q?.dimension);
 const secTitle = (k) => (k === 'transfer' ? TRANSFER.title : dimOf(k).title);
 
 // invite: دعوة المدير بعد القياس البعدي ظاهرة (مفتاح 360). تُذكر في نص الإرسال حين تظهر وحدها
-export default function Assessment({ kind = 'baseline', me = null, invite = false, onSubmitted, onBack }) {
+// lead: ما يُقال فوق المقدمة وحدها (موضعه في البداية، والرعاية)، فلا يتكرر فوق كل سؤال
+export default function Assessment({ kind = 'baseline', me = null, invite = false, lead = null, onSubmitted, onBack }) {
   const post = kind === 'post';
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -56,7 +58,7 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const timer = useRef(null);
-  // التركيز ينتقل إلى نص السؤال الجديد (أو عنوان الفاصل والمراجعة)، فلا يضيع إلى أول الصفحة حين تُستبدل البطاقة
+  // التركيز ينتقل إلى نص السؤال الجديد (أو عنوان الفاصل والمراجعة)، فلا يضيع إلى أول الصفحة حين تُستبدل الشاشة
   const focusRef = useRef(null);
   // حد «لا ينطبق» في الممارسة يفرضه الخادم على المبدئي وحده (assessmentSubmit)، فتعرضه الشاشة قبل الإرسال لا بعده:
   // naBlock سؤال رُدّ فيه اختيار زائد، وreturnTo وجهة التقدم بعد تصحيح: المراجعة إن جاء منها، أو السؤال الذي أرسله إلى العبارة الأخرى
@@ -227,15 +229,14 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
   // فشل التحميل: إعادة المحاولة من الشاشة نفسها، فالتطبيق المثبت على الهاتف بلا زر تحديث (فحص الجاهزية p-entry-5)
   if (error && !data) {
     return (
-      <div className="page narrow stack">
+      <>{lead}<div className="page narrow stack">
         <ErrorBox message={error} onRetry={() => { setError(''); setAttempt((n) => n + 1); }} />
         {onBack && <div className="row"><button className="btn ghost" onClick={onBack}>→ رحلتي</button></div>}
-      </div>
+      </div></>
     );
   }
-  if (!data) return <div className="center-load"><div className="spinner" /></div>;
+  if (!data) return <>{lead}<div className="center-load"><div className="spinner" /></div></>;
 
-  const pct = 20 + Math.round((answered / qs.length) * 80);
   const SECTIONS = qs.some((x) => x.tier === 'transfer') ? [...DIMENSIONS, TRANSFER] : DIMENSIONS;
   const secIndex = q ? SECTIONS.findIndex((d) => d.key === secOf(q)) : SECTIONS.length - 1;
   const sectionState = (i) => {
@@ -251,45 +252,46 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
   // عداد «سؤال x من N» والوقت الباقي تقديرًا (المرحلة 1 من تصور سهولة الاستخدام)
   const pos = quizPosition(idx, qs.length, data.assessment.est_minutes);
   const unsavedAr = countAr(unsaved.length, 'إجابة واحدة', 'إجابتان', 'إجابات', 'إجابة');
+  const DONE = SECTIONS.filter((_, i) => sectionState(i) === 'done').length;
+  // مؤشر تقدم واحد: شريط الأقسام يمتلئ بنسبة ما أُجيب في كل قسم، والموضع والوقت الباقي فوقه في سطر. الخروج هنا، فلا شريط تنقل أثناء الأسئلة
   const header = (
     <>
-      <div className="quiz-head">
-        <span className="small muted">{post ? 'القياس البعدي' : 'القياس المبدئي'}</span>
-        {mode === 'q' && <span className="small quiz-pos" data-testid="quiz-pos"><b>{pos.pos}</b>{pos.left ? ` · ${pos.left}` : ''}</span>}
-        <span className="small quiz-count">أجبت <b>{answered}</b> من {qs.length}</span>
-        {elapsed > 0 && <span className="small muted" aria-label="الوقت المنقضي في هذه الجلسة">· {elapsed} د</span>}
-      </div>
-      {/* مؤشر تقدم واحد: شريط الأقسام نفسه يمتلئ بنسبة ما أُجيب في كل قسم، فلا شريط ثانٍ فوقه */}
-      <div className="sections" role="progressbar" aria-label="تقدمك في القياس" aria-valuemin={0} aria-valuemax={qs.length} aria-valuenow={answered} aria-valuetext={`أجبت ${answered} من ${qs.length}`}>
+      {(mode === 'q' || onBack) && (
+        <div className="quiz-head small">
+          {mode === 'q' ? <span className="quiz-pos" data-testid="quiz-pos"><b>{pos.pos}</b>{pos.left ? ` · ${pos.left}` : ''}</span> : <span />}
+          {onBack && <button type="button" className="link" onClick={onBack}>اخرج</button>}
+        </div>
+      )}
+      <div className="sections" role="progressbar" aria-label={mode === 'q' ? `تقدمك في القياس، قسم ${secTitle(secOf(q))}` : 'تقدمك في القياس'} aria-valuemin={0} aria-valuemax={qs.length} aria-valuenow={answered} aria-valuetext={`أجبت ${answered} من ${qs.length}`}>
         {SECTIONS.map((d, i) => <div key={d.key} className={sectionState(i)}><i style={{ width: `${sectionPct(i)}%` }} /><span>{SECTION_SHORT_AR[d.key] || d.title}</span></div>)}
       </div>
     </>
   );
 
   if (mode === 'intro') {
+    const title = resumed ? 'نكمل من حيث توقفت' : post ? 'لنرَ ما تغيّر فعلًا' : 'لنحدد نقطة انطلاقك';
     return (
-      <div className="page quiz">
-        {/* طلب إعادة من الإدارة (retake.js): النص نفسه الذي في البريد، ويبقى حتى يُسلَّم القياس الجديد */}
-        {data.retake && (
-          <div className="card retake-card" role="alert">
-            <h2>{data.retake.title}</h2>
-            <p>{data.retake.text}</p>
+      <>
+        {lead}
+        <div className="page stp quiz" data-tour="assessment">
+          {/* طلب إعادة من الإدارة (retake.js): النص نفسه الذي في البريد، ويبقى حتى يُسلَّم القياس الجديد. وهو عنوان الصفحة حينها */}
+          {data.retake && (
+            <div className="retake-card" role="alert">
+              <h1 className="stp-title">{data.retake.title}</h1>
+              <p>{data.retake.text}</p>
+            </div>
+          )}
+          {data.retake ? null : <StepHead main title={title} />}
+          <div className="stp-now">
+            <p>{data.assessment.intro || 'أسئلة قصيرة في الأطر الثلاثة. نتيجتها تحدد مسارك في كل إطار على حدة، فتبدأ من حيث أنت فعلًا.'}</p>
+            {naLimit && qs.some((x) => x.tier === 'behavior' && x.options.some((o) => o.na)) && <p>في عبارات الممارسة، {BEHAVIOR_NA_MESSAGE}، وأجب عن البقية بأقرب تكرار لما تفعله.</p>}
+            {/* الزمن تقدير متوسط لا وعد: لا حد زمني */}
+            <p className="quiz-time muted">{data.assessment.est_minutes ? `نحو ${data.assessment.est_minutes} دقيقة في المتوسط بلا حد زمني، ` : ''}{countAr(qs.length, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا')}. تُحفظ إجاباتك أولًا بأول، وإن خرجت تعود إلى أول سؤال لم تُجب عنه.</p>
           </div>
-        )}
-        <div className="card stack" data-tour="assessment">
-          <p className="eyebrow">{post ? 'القياس البعدي' : 'تحديد المستوى'}</p>
-          <h1 style={{ fontSize: 'var(--fs-h2)' }}>{resumed ? 'نكمل من حيث توقفت' : post ? 'لنرَ ما تغيّر فعلًا' : 'لنحدد نقطة انطلاقك'}</h1>
-          <p>{data.assessment.intro || 'أسئلة قصيرة في الأطر الثلاثة. نتيجتها تحدد مسارك في كل إطار على حدة، فتبدأ من حيث أنت فعلًا.'}</p>
-          {naLimit && qs.some((x) => x.tier === 'behavior' && x.options.some((o) => o.na)) && <p className="small">في عبارات الممارسة، {BEHAVIOR_NA_MESSAGE}، وأجب عن البقية بأقرب تكرار لما تفعله.</p>}
-          {/* الزمن تقدير متوسط لا وعد: لا حد زمني، ويظهر الوقت المنقضي في الرأس أثناء الإجابة */}
-          <div className="alert info small"><Ico name="clock" /> {data.assessment.est_minutes ? `نحو ${data.assessment.est_minutes} دقيقة في المتوسط بلا حد زمني، ` : ''}{countAr(qs.length, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا')}. تُحفظ إجاباتك أولًا بأول، وإن خرجت تعود إلى أول سؤال لم تُجب عنه.</div>
-          {resumed && <div className="bar"><i style={{ width: `${pct}%` }} /></div>}
-          <div className="row">
-            <button className="btn gold" onClick={() => setMode('q')}>{resumed ? `تابع (${answered} من ${qs.length})` : 'ابدأ'}</button>
-            {onBack && <button className="btn ghost" onClick={onBack}>لاحقًا</button>}
-          </div>
+          <div className="stp-do"><button type="button" className="btn gold" onClick={() => setMode('q')}>{resumed ? `تابع (${answered} من ${qs.length})` : 'ابدأ'}</button></div>
+          {onBack && <div className="e-side"><button type="button" className="link" onClick={onBack}>لاحقًا</button></div>}
         </div>
-      </div>
+      </>
     );
   }
 
@@ -297,14 +299,14 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
     const prev = secOf(qs[idx - 1]);
     const line = (post ? POST_BREAK_LINES : BREAK_LINES)[prev] || { title: 'أحسنت', next: '' };
     return (
-      <div className="page quiz">
+      <div className="page stp quiz" data-run="break">
         {header}
-        <div className="card milestone-card stack">
-          <div className="badge"><span>✓</span></div>
-          <h2 ref={focusRef} tabIndex={-1}>{line.title}</h2>
-          <p className="muted">أكملت قسم {secTitle(prev)}. {line.next}</p>
-          <button className="btn gold" onClick={() => setMode('q')}>واصل إلى {secTitle(secOf(q))}</button>
+        <div className="stp-pic"><CalmFacade wide n={DONE} next total={SECTIONS.length} /></div>
+        <div className="stp-head">
+          <h1 className="stp-title" ref={focusRef} tabIndex={-1}>{line.title}</h1>
+          <p>أكملت قسم {secTitle(prev)}. {line.next}</p>
         </div>
+        <div className="stp-do"><button type="button" className="btn gold" onClick={() => setMode('q')}>واصل إلى {secTitle(secOf(q))}</button></div>
       </div>
     );
   }
@@ -317,29 +319,29 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
     // ما لم يحفظه الخادم يُسمّى هنا ولا يُرسل القياس قبله: كانت المراجعة تقول «أنهيت» ويرد الخادم «بقي سؤال»
     const unsavedNow = !missing.length && unsaved.length > 0;
     return (
-      <div className="page quiz">
+      <div className="page stp quiz" data-run="review">
         {header}
-        <div className="card milestone-card stack">
-          <div className="badge"><span>★</span></div>
-          <h2 ref={focusRef} tabIndex={-1}>{missing.length ? `بقي ${missing.length} من الأسئلة` : unsavedNow ? `لم تُحفظ ${unsavedAr} بعد` : naOver.length ? 'راجع «لا ينطبق» قبل الإرسال' : 'أنهيت الأسئلة كلها'}</h2>
-          <p className="muted">{missing.length
+        <div className="stp-pic"><CalmFacade wide n={DONE} total={SECTIONS.length} full="أجبت عن الأقسام كلها" /></div>
+        <div className="stp-head">
+          <h1 className="stp-title" ref={focusRef} tabIndex={-1}>{missing.length ? `بقي ${countAr(missing.length, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا')}` : unsavedNow ? `لم تُحفظ ${unsavedAr} بعد` : naOver.length ? 'راجع «لا ينطبق» قبل الإرسال' : 'أنهيت الأسئلة كلها'}</h1>
+          <p>{missing.length
             ? 'أجب عنها لتظهر نتيجتك.'
             : unsavedNow ? 'تعذّر حفظها بسبب الاتصال، وتُعاد المحاولة حين يعود. يُفتح الإرسال بعد حفظها.'
             : naOver.length ? `${BEHAVIOR_NA_MESSAGE}، واخترته في أكثر من عبارة في قسم ${naSecs.join(' وقسم ')}. غيّر ما زاد إلى أقرب تكرار لما تفعله.`
             : post ? `أرسل إجاباتك لترى ما تغيّر بين بداية رحلتك ونهايتها${invite ? '، ثم ادعُ مديرك ليقدّر التغير من موقعه' : ''}.`
               : opensProvisional(me) ? 'أرسل إجاباتك لتظهر نتيجتك المبدئية في الأطر الثلاثة فورًا، ويثبت مستواك بعدها من عملك.'
               : 'أرسل إجاباتك لتظهر نتيجتك المبدئية في الأطر الثلاثة فورًا، ثم يراجعها المستشار ويعتمد مسارك.'}</p>
-          {error && <div className="alert err" role="alert">{error}</div>}
-          {saving > 0 && <p className="saving">جارٍ حفظ آخر إجابة…</p>}
-          <div className="row" style={{ justifyContent: 'center' }}>
-            {missing.length
-              ? <button className="btn gold" onClick={() => { setIdx(qs.indexOf(missing[0])); setMode('q'); }}>أكمل الناقص</button>
-              : unsavedNow ? <button className="btn gold" disabled={saving > 0} onClick={retryAll}>{saving > 0 ? 'جارٍ الحفظ…' : 'أعد حفظها'}</button>
-              : naOver.length ? <button className="btn gold" onClick={() => { setIdx(qs.findIndex((x) => x.id === naOver[0])); setReturnTo('review'); setMode('q'); }}>اذهب إلى العبارة</button>
-              : <button className="btn gold" disabled={busy || saving > 0} onClick={submit}>{busy ? 'جارٍ الإرسال…' : post ? 'أرسل واعرض ما تغيّر' : 'أرسل واعرض نتيجتي'}</button>}
-            <button className="btn ghost" onClick={() => { setIdx(qs.length - 1); setMode('q'); }}>راجع إجاباتي</button>
-          </div>
+          {elapsed > 0 && <p className="small muted">مضى في هذه الجلسة نحو {countAr(elapsed, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة')}.</p>}
         </div>
+        {error && <div className="alert err" role="alert">{error}</div>}
+        <div className="stp-do">
+          {missing.length
+            ? <button type="button" className="btn gold" onClick={() => { setIdx(qs.indexOf(missing[0])); setMode('q'); }}>أكمل الناقص</button>
+            : unsavedNow ? <button type="button" className="btn gold" disabled={saving > 0} onClick={retryAll}>{saving > 0 ? 'جارٍ الحفظ…' : 'أعد حفظها'}</button>
+            : naOver.length ? <button type="button" className="btn gold" onClick={() => { setIdx(qs.findIndex((x) => x.id === naOver[0])); setReturnTo('review'); setMode('q'); }}>اذهب إلى العبارة</button>
+            : <button type="button" className="btn gold" disabled={busy || saving > 0} onClick={submit}>{busy ? 'جارٍ الإرسال…' : saving > 0 ? 'جارٍ حفظ آخر إجابة…' : post ? 'أرسل واعرض ما تغيّر' : 'أرسل واعرض نتيجتي'}</button>}
+        </div>
+        <div className="e-side"><button type="button" className="link" onClick={() => { setIdx(qs.length - 1); setMode('q'); }}>راجع إجاباتي</button></div>
       </div>
     );
   }
@@ -350,20 +352,15 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
   const naNote = naLimit && q.tier === 'behavior' && (naBlock === q.id || (isBehaviorNa(q, answers[q.id]) && behaviorNaCounts(qs, answers)[q.dimension] > MAX_BEHAVIOR_NA));
   const naOther = naNote ? qs.findIndex((x) => x.id !== q.id && x.dimension === q.dimension && isBehaviorNa(x, answers[x.id])) : -1;
   return (
-    <div className="page quiz">
+    <div className="page stp quiz" data-run="q">
       {header}
-      <div className="card" key={q.id}>
-        <div className="row small">
-          <span className="chip dark">{secTitle(secOf(q))}</span>
-          {q.tier !== 'transfer' && <span className="chip gold">{TIERS[q.tier] || ''}</span>}
-        </div>
-        <p className="q-text" ref={focusRef} tabIndex={-1}>{q.text}</p>
+      <div key={q.id}>
+        <h1 className="q-text" ref={focusRef} tabIndex={-1}>{q.text}</h1>
         {q.help && <p className="q-help">{q.help}</p>}
-        {!q.help && <div style={{ height: 12 }} />}
         {q.tier === 'behavior' && qs[idx - 1]?.tier !== 'behavior' && <p className="q-help">لا إجابة صحيحة هنا: اختر ما تفعله فعلًا{naLimit ? `، و${BEHAVIOR_NA_RULE}` : ''}.</p>}
         {/* فوق الخيارات لا تحتها (H5): يُرى قبل الإجابة التالية، ويُخفى بعد إجابتين بزمن طبيعي */}
         {paceNote && (
-          <div className="alert info pace-note" role="status" style={{ marginBottom: 12 }}>
+          <div className="alert info pace-note" role="status">
             <b>{PACE_TITLE}.</b> {PACE_TEXT}{' '}
             <button className="link" onClick={() => setPaceNote(false)}>فهمت</button>
           </div>
@@ -396,14 +393,14 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
           </>
         )}
         {naNote && (
-          <div className="alert info" role="alert" style={{ marginTop: 14 }}>
+          <div className="alert info" role="alert">
             {BEHAVIOR_NA_RULE}، وفي هذا القسم عبارة أخرى اخترته فيها. اختر هنا أقرب تكرار لما تفعله، أو غيّر إجابتك هناك.
             {naOther >= 0 && <> <button className="link" onClick={() => { setReturnTo((r) => (r === 'review' ? r : idx)); setIdx(naOther); }}>اذهب إليها</button></>}
           </div>
         )}
-        {error && <div className="alert err" role="alert" style={{ marginTop: 14 }}>{error}</div>}
+        {error && <div className="alert err" role="alert">{error}</div>}
         {unsaved.length > 0 && (
-          <div className="alert err" role="alert" style={{ marginTop: 14 }}>
+          <div className="alert err" role="alert">
             لم تُحفظ {unsavedAr} بعد. {unsaved[unsaved.length - 1].message}{' '}
             <button className="link" disabled={saving > 0} onClick={retryAll}>أعد المحاولة</button>
           </div>
