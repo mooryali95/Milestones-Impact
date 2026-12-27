@@ -17,9 +17,9 @@ const Overview = lazyRetry(() => import('./Overview.jsx'));
 const Waiting = lazyRetry(() => import('./Waiting.jsx'));
 const StuckScreen = lazyRetry(() => import('./OverviewBoard.jsx'));
 const Tracks = lazyRetry(() => import('./Tracks.jsx'));
-const Assessment = named(() => import('./Methodology.jsx'), 'Assessment');
-const Journey = named(() => import('./Methodology.jsx'), 'Journey');
-const Levels = named(() => import('./Methodology.jsx'), 'Levels');
+const Assessment = named(() => import('./Questions.jsx'), 'Assessment');
+const Journey = named(() => import('./ProgramJourney.jsx'), 'Journey');
+const Levels = named(() => import('./Levels.jsx'), 'Levels');
 const Handbook = lazyRetry(() => import('./Handbook.jsx'));
 const Lab = lazyRetry(() => import('./Lab.jsx'));
 const Activities = lazyRetry(() => import('./Activities.jsx'));
@@ -62,7 +62,7 @@ export { TABS };
 // لغة الصفحات الداخلية (calm.css): كل قسم إلا ما له تصميمه: الرئيسية وما بابه منها، وقائمة المشاركين، ولوحة السبرنتات
 const FILE_TABS = new Set(['participants', 'orgs', 'capstones', 'experts', 'payments', 'programs', 'tracks']);
 // ما صُمِّم رأسه مشهدًا (Stage.jsx) يأخذ عرض الشاشة كله
-const STAGE_TABS = new Set(['overview', 'journey', 'payments', 'experts', 'orgs', 'activities', 'certs', 'impact', 'analytics', 'insight', 'progress', 'mailcenter', 'mail', 'health', 'settings', WAITING_TAB, STUCK_TAB]);
+const STAGE_TABS = new Set(['overview', 'journey', 'payments', 'experts', 'orgs', 'activities', 'certs', 'impact', 'analytics', 'insight', 'progress', 'mailcenter', 'mail', 'health', 'settings', 'tracks', 'content', 'assessment', 'levels', WAITING_TAB, STUCK_TAB]);
 // قائمة المبادرات وحدها بالمشهد، والمبادرة المفتوحة بتخطيطها
 const calmBody = (tab, person, board) => !board && !['overview', 'payments', WAITING_TAB, STUCK_TAB].includes(tab) && (tab !== 'participants' || !!person);
 // تحتاج كتالوج المنهجية (admin.catalog)، فيُحمَّل عند أول فتح لأحدها

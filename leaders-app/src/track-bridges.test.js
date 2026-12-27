@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { filterHandbookMd, trackLevels } from '../../supabase/functions/leaders-api/logic.js';
 import { bridgesFor, CARDS, SLICES, trackManifest, withBridges } from '../../supabase/functions/leaders-api/track-manifest.js';
-import { ALL_TRACKS, cardRow } from '../../admin-app/src/screens/Tracks.jsx';
+import { ALL_TRACKS } from '../../admin-app/src/tracks-view.js';
+import { cardRow } from '../../admin-app/src/screens/TrackCards.jsx';
 import { chapters as MODULES } from '../../scripts/tracks/matrix.mjs';
 
 const ROOT = join(__dirname, '../..');
@@ -65,8 +66,8 @@ describe('صفحة الإدارة: بطاقات المسارات الـ27', () =
     }
   });
   it('لا تحسب الصفحة شيئًا من المستويات بنفسها', () => {
-    const src = readFileSync(join(ROOT, 'admin-app/src/screens/Tracks.jsx'), 'utf8');
-    const part = src.slice(src.indexOf('export function cardRow'), src.indexOf('export default function Tracks'));
+    const src = readFileSync(join(ROOT, 'admin-app/src/screens/TrackCards.jsx'), 'utf8');
+    const part = src.slice(src.indexOf('export function cardRow'));
     expect(part).toMatch(/trackManifest\(k\)/);
     expect(part).not.toMatch(/priorityFor|profileKey|overallLevel|requirementApplies|labVisible/);
   });

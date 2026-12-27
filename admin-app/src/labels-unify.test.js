@@ -74,7 +74,7 @@ describe('أداة القياس', () => {
     expect(tierGroups([{ id: 4, tier: 'transfer' }]).map((x) => x.title)).toEqual(['انتقال التعلم (بعدي، بلا درجة)']);
   });
   it('الأطر بأسمائها العربية في التبويبات والخلايا والمتطلبات', () => {
-    const m = read('admin-app/src/screens/Methodology.jsx');
+    const m = read('admin-app/src/screens/Questions.jsx');
     expect(m).not.toMatch(/DIM_EN/);
     expect(m).toMatch(/onClick=\{\(\) => setDim\(d\)\}>\{DIM\[d\]\}/);
     expect(DIM_AR.milestone).toBe('إدارة المشروعات');

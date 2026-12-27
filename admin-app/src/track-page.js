@@ -2,7 +2,7 @@
 // صفحة المسار (المرحلة 23، تصور الرحلة والمسار 4.7): دوال خالصة تقرأ ما هو قائم ولا تنشئ مصدرًا جديدًا
 // ════════════════════════════════════════════════════════════════
 // رحلة المسار من trackManifest(k).card.journey (البطاقة نفسها التي تقرؤها الرحلة والكتاب والوثيقة)، وكل بند يُربط
-// بمرحلته من journey_stages في رد admin.catalog، ويُعرض بعارض البطاقة نفسه (cardRow في Tracks.jsx).
+// بمرحلته من journey_stages في رد admin.catalog، ويُعرض بعارض البطاقة نفسه (cardRow في TrackCards.jsx).
 import { DIMENSIONS, requirementApplies, trackLevels } from '../../supabase/functions/leaders-api/logic.js';
 import { journeyHref } from './attendance-groups.js';
 
@@ -14,7 +14,7 @@ export function trackRequirements(catalog, k) {
 }
 
 /**
- * أطر بطاقة المسار (trackManifest(k).card) كما يعرضها عارض البطاقة في Tracks.jsx (cardRow): صف لكل إطار بمستواه،
+ * أطر بطاقة المسار (trackManifest(k).card) كما يعرضها عارض البطاقة في TrackCards.jsx (cardRow): صف لكل إطار بمستواه،
  * وبنوده بأسمائها ومرحلتها من journey_stages ورابط إلى الرحلة مفتوحة على تلك المرحلة، ومختبراته، وأبوابه في الكتاب،
  * وجسوره، ونجمة الإطار المعمّق. البند الذي ليس في البرنامج يبقى برمزه بلا مرحلة ولا رابط، فلا يُخترع له موضع.
  */
@@ -46,7 +46,6 @@ export const EDIT_WHERE = {
   profile: { label: 'ملف المحتوى', file: 'supabase/content/tracks/v2/profiles.json' },
   journey: { label: 'ملف المحتوى', file: 'supabase/content/tracks/v2/cards.json وslices.json' },
   stages: { label: 'الرحلة والمتطلبات', tab: 'journey' },
-  project: { label: 'النماذج في «تحرير الكتاب والاختبارات»', tab: 'handbook' },
   handbook: { label: 'تحرير الكتاب والاختبارات', tab: 'handbook' },
 };
 

@@ -66,8 +66,10 @@ test('الرئيسية: عدد ما ينتظر القرار وأسطره، وا�
   await expect(page.locator('[data-metric="in_program"] .im-say')).toContainText('مشارك واحد في البرنامج الآن');
   await page.getByRole('group', { name: 'أقسام الأثر والتحليل' }).getByRole('button', { name: 'المستويات' }).click();
   await page.getByRole('button', { name: /M1I1L2/ }).click();
-  await expect(page.getByRole('heading', { name: 'مسار البداية' })).toBeVisible();
-  await expect(page.locator('.la-md b')).toHaveText('مهم');
+  await expect(page.getByRole('heading', { name: 'البداية', exact: true })).toBeVisible();
+  // متن الباب بتنسيقه في تبويب «الكتاب»
+  await page.getByRole('tab', { name: /^الكتاب/ }).click();
+  await expect(page.locator('.trk-md b')).toHaveText('مهم');
 });
 
 test('التحليل في «الأثر والتحليل»: المستوى العام والجهات والقياس والكتاب وقياس الأثر، والصندوق في القائمة الكاملة', async ({ page }) => {
@@ -117,9 +119,11 @@ test('التحليل في «الأثر والتحليل»: المستوى الع
 test('المسارات: اللوحة وتحرير هوية المسار', async ({ page }) => {
   const calls = await setup(page);
   await tab(page, 'المسارات الـ27');
-  await expect(page.locator('.tx-cell')).toHaveCount(27);
-  await page.locator('.tx-cell', { hasText: 'M1I1L2' }).click();
-  await page.getByRole('button', { name: 'تحرير هوية المسار' }).click();
+  // الفهرس يصل بالأسماء كلها، والرمز في التلميح وحده
+  const index = page.getByRole('tabpanel', { name: 'الأسماء' }).getByRole('listitem');
+  await expect(index).toHaveCount(27);
+  await index.locator('button[title*="(M1I1L2)"]').click();
+  await page.getByRole('button', { name: 'حرّر هوية المسار' }).click();
   await page.getByLabel('اسم المسار').fill('مسار البداية الجديد');
   await page.getByRole('button', { name: 'حفظ' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.save')).toMatchObject({ entity: 'tracks', row: { key: 'M1I1L2', title_ar: 'مسار البداية الجديد' } });
