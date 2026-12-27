@@ -83,7 +83,6 @@
 .dash-body.calm .co-in .cj-day-add { min-height: var(--s-tap); padding: 0; border: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
 .dash-body.calm .co-in .cj-day-acts .btn-sm { padding-inline: 0; }
 /* خريطة الرحلة لوحها داكن: تنبيهها بالذهبي الفاتح لا بذهبي الورقة، وأرقامها بلا إطار */
-.dash-body.calm .co-in .jm-alert { color: var(--brand-gold-light); }
 .co-in .cj-day-acts { gap: 0 var(--p22); }
 .dash-body.calm .co-in :is(.cj, .cr) .la-link { text-decoration: none; font-weight: 600; }
 .dash-body.calm .co-in :is(.cj, .cr) .la-link:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }

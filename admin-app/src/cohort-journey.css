@@ -390,3 +390,71 @@
   .cj-gen-grid { grid-template-columns: minmax(0, 1fr); }
   .cj-gen-preview { padding: var(--y5) 0 0; border: 0; border-top: 1px solid var(--y-rule); }
 }
+
+/* ── خريطة الرحلة مفتوحة: المكوّن المشترك نفسه بلا سطح داكن ولا إطارات، أرقام وخطوط رفيعة على الورقة ──
+   بوابة الجهة تبقى بشكلها (shared/css/journey-map.css)، وهذه القواعد لتبويب «الرحلة» وحده */
+.dash-body .jx-map .jm { --mist: var(--ui-text-graphite); --brand-mist-dark: var(--brand-muted); --copper: var(--brand-gold-deep); margin-top: var(--s5); padding: 0; border-radius: 0; background: none; box-shadow: none; color: var(--brand-ink-text); }
+.jx-map .jm::before, .jx-map .jm-phase ol::before, .jx-map .jm-mark { display: none; }
+.jx-map .jm-head { align-items: flex-start; }
+.jx-map .jm-sub, .dash-body .jx-map .jm-alert { font-size: var(--fs-md); }
+.jx-map .jm-totals { display: flex; flex-wrap: wrap; gap: var(--s4) var(--p40); border: 0; border-radius: 0; overflow: visible; }
+.jx-map .jm-totals div { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 0; border: 0; text-align: start; }
+.jx-map .jm-totals dt { font-size: var(--fs-md); }
+.jx-map .jm-totals dd { margin: 0; color: var(--ui-text-graphite); font-size: var(--num); font-weight: 300; line-height: 1.3; }
+.jx-map .jm-totals .is-late dd { color: var(--st-bad); }
+.dash-body.calm .jx-map .jm-alert { margin: var(--s4) 0 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-ink-text); }
+.jx-map .jm-alert-mark { display: none; }
+.jx-map .jm-node:focus-visible { outline-offset: -2px; }
+.jx-map .jm-alert b { color: var(--ui-text-graphite); }
+.jx-map .jm-path { gap: var(--s6); margin-top: var(--p32); }
+.jx-map .jm-phase-head { flex-wrap: wrap; justify-content: flex-start; gap: 0 var(--s3); min-height: var(--p40); margin: 0; padding: 0 0 var(--s2); border-bottom-color: var(--s-rule); }
+.jx-map .jm-phase-head b { color: var(--ui-text-graphite); font-size: var(--fs-md); }
+.jx-map .jm-phase-head small { font-size: var(--fs-md); }
+.dash-body .jx-map .jm-node { align-items: flex-start; gap: var(--s1); height: 100%; padding: var(--s4) 0 var(--s3); border: 0; border-radius: 0; box-shadow: none; text-align: start; }
+.jx-map :is(.jm-node:hover, .jm-stage.on .jm-node) { background: none; }
+.jx-map .jm-node:hover .jm-title, .jx-map .jm-stage.on .jm-title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+.jx-map .jm-stage ~ .jm-stage .jm-node { padding-inline-start: var(--s3); }
+.jx-map .jm-here { color: var(--brand-muted); font-size: var(--num); font-weight: 300; line-height: 1.2; }
+.jx-map .jm-stage.has .jm-here { color: var(--ui-text-graphite); }
+.jx-map .jm-here.jm-within { font-size: var(--fs-md); line-height: 2.9; }
+.jx-map .jm-title { display: block; min-height: 0; font-size: var(--fs-body); line-height: 1.6; }
+.jx-map :is(.jm-dur, .jm-lane, .jm-off) { font-size: var(--fs-md); }
+.jx-map .jm-today { position: static; order: 5; transform: none; padding: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
+.jx-map .jm-late, .jx-map .jm-tag { padding: 0; border: 0; border-radius: 0; background: none; color: var(--st-bad); font-size: var(--fs-md); }
+.jx-map .jm-late { order: 6; }
+.jx-map .jm-bar { width: 88%; height: var(--s2); margin-top: auto; border-radius: 0; background: var(--s-rule); }
+.jx-map :is(.jm-bar, .jm-legend) .d { background: var(--ui-text-graphite); }
+.jx-map :is(.jm-bar, .jm-legend) .h { background: var(--brand-copper); }
+.jx-map .jm-legend i { height: var(--s2); border-radius: 0; }
+.jx-map .jm-legend .a { outline: 0; background: var(--s-rule); }
+.dash-body .jx-map .jm-stage.off .jm-node { opacity: 1; color: var(--brand-muted); }
+.jx-map .jm-stage.off .jm-title { color: var(--brand-muted); text-decoration-color: currentcolor; }
+.jx-map .jm-panel { margin-top: var(--p32); padding: var(--s5) 0 0; border: 0; border-top: 1px solid var(--s-rule); border-radius: 0; background: none; }
+.jx-map .jm-panel h3 { font-size: var(--fs-title); font-weight: 600; }
+.jx-map .jm-panel .eyebrow { display: none; }
+.jx-map .jm-panel-stats { display: flex; flex-wrap: wrap; gap: var(--s4) var(--p40); }
+.jx-map .jm-panel-stats div { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 0; border-radius: 0; background: none; text-align: start; }
+.jx-map .jm-panel-stats dt { font-size: var(--fs-md); }
+.jx-map .jm-panel-stats dd { font-size: var(--mid); font-weight: 300; }
+.jx-map .jm-panel-stats .is-late dd { color: var(--st-bad); }
+.jx-map .jm-people tr.is-late td:first-child { box-shadow: none; }
+.jx-map .jm-people th { font-size: var(--fs-md); font-weight: 400; }
+.jx-map .jm button.link { min-height: var(--s-tap); color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; text-decoration: none; }
+.jx-map :is(.jm-ms, .jm-svc) { margin-top: var(--p32); padding-top: var(--s5); border-top: 1px solid var(--s-rule); }
+.jx-map :is(.jm-ms, .jm-svc) h3 { color: var(--ui-text-graphite); font-size: var(--fs-body); font-weight: 600; }
+.jx-map :is(.jm-ms ol, .jm-svc ul) { gap: var(--s5) var(--s6); }
+.jx-map :is(.jm-m, .jm-svc-row) { padding: 0; border: 0; border-radius: 0; background: none; }
+.jx-map :is(.jm-m, .jm-svc-row) b { color: var(--ui-text-graphite); font-size: var(--fs-md); }
+.jx-map :is(.jm-m, .jm-svc-row) small { font-size: var(--fs-md); }
+.jx-map .jm-m-bar { height: var(--s2); border-radius: 0; background: var(--s-rule); }
+.jx-map .jm-m-bar i { background: var(--ui-text-graphite); }
+@media (max-width: 760px) {
+  .jx-map .jm-path { gap: var(--s5); }
+  .dash-body .jx-map .jm-node { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title here" "dur here" "lane lane" "bar bar" "today late"; height: auto; gap: var(--s1) var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--s-hair); }
+  .jx-map .jm-stage ~ .jm-stage .jm-node { padding-inline-start: 0; }
+  .jx-map .jm-bar { width: 100%; margin-top: var(--s2); }
+  .jx-map .jm-here { justify-self: end; }
+  .jx-map .jm-today { grid-area: today; justify-self: start; }
+  .jx-map .jm-late { justify-self: end; margin: 0; }
+  .jx-map .jm-ms ol { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; overflow: visible; }
+}

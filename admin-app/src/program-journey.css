@@ -142,3 +142,42 @@
   .jp-head h3 button, .jp-ms dt button { min-height: var(--s-tap); }
   .jp-panel .stg-dl > div { display: block; }
 }
+
+/* ── الأنشطة على الزمن: المكوّن المشترك نفسه (shared/ui/JourneyTimeline.jsx) بلا بطاقات ولا ألوان محاور،
+   خط فوق كل مرحلة وأسماء أنشطتها تحتها. ما للهاتف يبقى من المكوّن، وحوافه وحدها تستقيم ── */
+.dash-body .jp-panel .jt { --jt-ok: var(--jt-primary); --jt-surface: var(--brand-cream-faint); --jt-soft: transparent; --jt-line: var(--s-rule); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.jp-panel .jt .ph-qualification { --jt-ph: var(--brand-copper); }
+.jp-panel :is(.jt-eyebrow, .jt-head h3) { display: none; }
+.jp-panel .jt-cards { gap: var(--s2) var(--p32); }
+.jp-panel .jt-cards div { min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.jp-panel .jt :is(.jt-cards dt, .jt-cards dd, .jt-phase b, .jt-phase small, .jt-stage-head b, .jt-stage-head small, .jt-none, .jt-together, .jt-legend, .jt-mode, .jt-table, .jt-tile-name, .jt-ruler span, .jt-row-label, .jt-tbd, .jt-status, .jt-m-phase-head small, .jt-m-stage small, .jt-m-cards b, .jt-chips, .jt-chip, .jt-open, .jt-m-track small, .jt-m-svc small) { font-size: var(--fs-md); }
+.jp-panel .jt-scroll { border-radius: 0; }
+.jp-panel .jt-phase { justify-content: flex-start; gap: var(--s2); padding: var(--s1) 0; border: 0; background: var(--jt-surface); }
+.jp-panel .jt-phase + .jt-phase { border: 0; }
+.jp-panel .jt-slot { padding: 0; padding-inline-end: var(--s4); }
+.jp-panel .jt-slot.together { padding-block: 0; border: 0; border-radius: 0; background: var(--jt-surface); }
+.jp-panel .jt-together span { padding: 0; border: 0; }
+.jp-panel .jt :is(.jt-stage, .jt-trackbar, .jt-svc) { padding: var(--s3) 0 0; border: 0; border-top: 4px solid var(--jt-ph); border-radius: 0; background: none; box-shadow: none; }
+.jp-panel .jt .jt-stage.nonreq { border-top-style: dashed; }
+.jp-panel .jt :is(.jt-mode, .jt-status, .jt-chip, .jt-none) { padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-muted); }
+.jp-panel .jt-acts { flex-direction: column; align-items: flex-start; gap: 0; }
+.jp-panel .jt .jt-tile { flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--s2); width: 100%; min-height: var(--s-tap); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ui-text-graphite); text-align: start; }
+.jp-panel .jt .jt-tile.opt { color: var(--brand-muted); }
+.jp-panel .jt .jt-tile:hover { transform: none; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+.jp-panel .jt .jt-tile.on { transform: none; }
+.jp-panel .jt-tile-name { min-width: 0; font-weight: 400; white-space: normal; overflow: visible; }
+.jp-panel .jt-tile-ico { flex: none; min-width: var(--s5); }
+.jp-panel .jt-tile:has(.jt-badge) .jt-tile-ico { margin-inline-end: var(--s2); }
+.jp-panel .jt .jt-badge { width: auto; height: auto; border: 0; background: var(--jt-surface); }
+.jp-panel .jt :is(.jt-pop, .jt-m-cards li, .jt-m-icons i, .jt-m-cards i, .jt-m-track, .jt-m-svc, .jt-open, .jt-nudge) { border-radius: 0; }
+.jp-panel .jt-m-cards li { padding: var(--s3) 0; border: 0; border-bottom: 1px solid var(--s-hair); background: none; }
+.jp-panel .jt-legend .sq { border-radius: 0; }
+.jp-panel .jt .jt-table summary { min-height: var(--s-tap); line-height: var(--s-tap); }
+.jp-panel .jt :is(.jt-m-icons, .jt-m-cards) i { border: 0; background: none; color: var(--jt-primary); }
+.jp-panel .jt :is(.jt-m-icons, .jt-m-cards) i.opt { color: var(--brand-muted); }
+.jp-panel .jt .jt-m-phase-head { padding: var(--s3) 0 var(--s1); border: 0; border-radius: 0; background: none; }
+.jp-panel .jt .jt-m-bar { border-radius: 0; }
+.jp-panel .jt .jt-cards { margin-bottom: var(--s3); }
+/* الاختياري وحده له علامة: إطار منقط حول أيقونته، وما بلا علامة إلزامي */
+.jp-panel .jt .jt-tile.opt .jt-tile-ico, .jp-panel .jt :is(.jt-m-icons, .jt-m-cards) i.opt { outline: 1px dashed currentcolor; outline-offset: 2px; }
+.jp-panel .jt-legend li:has(.sq.req) { display: none; }
