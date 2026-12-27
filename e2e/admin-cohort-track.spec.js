@@ -151,7 +151,7 @@ test('نهاية المسار لهذه الدفعة: «يمتد حتى» في ب
   await expect(until).toHaveValue('journey_end');
   await until.selectOption('stage:support');
   await expect(card.locator('h3')).toContainText('6 نوفمبر إلى 17 يناير');
-  await expect(card.getByRole('button', { name: /^ارجع لنهاية البرنامج/ })).toBeVisible();
+  await expect(card.getByRole('button', { name: /^ارجع لقاعدة البرنامج/ })).toBeVisible();
   // الدعم كما هو
   await expect(rowOf(panel, 'الدعم والتمكين').locator('h3')).toContainText('19 نوفمبر إلى 17 يناير');
   await expect(panel.getByRole('region', { name: 'حفظ الخطة' })).toContainText('تعديل واحد غير محفوظ');

@@ -104,6 +104,15 @@ async function admin(page, width, state, { readOnly = false } = {}) {
   await expect(page.getByTestId('cj-axis')).toBeVisible();
   return calls;
 }
+// يوم الورشة في مرحلته على المحور. فعله المنتظر في سطره، وبقية أفعاله في قائمة «أفعال أخرى» في السطر نفسه
+const daysOf = (page, stage = 'training') => page.locator(`#cj-days-in-${stage}`);
+const dayAct = async (row, name) => {
+  const b = row.getByRole('button', { name });
+  await expect(row).toBeVisible();
+  if (!(await b.count())) await row.getByRole('button', { name: /^أفعال أخرى/ }).click();
+  await expect(b).toBeVisible();
+  return b;
+};
 const shot = async (page, name, target, block = 'start') => {
   if (!SHOTS) return;
   if (target) await target.evaluate((el, b) => el.scrollIntoView({ block: b }), block);
@@ -113,11 +122,11 @@ const noOverflow = (page) => page.evaluate(() => document.documentElement.scroll
 const saves = (calls) => calls.filter((c) => c.action === 'admin.workshop-save');
 // نقطة على صف مرحلة في المحور عند يوم بعينه (رقمه من بداية الدفعة): وسط يومه على المحور الخطي، مع اتجاه RTL
 async function axisPoint(page, key, day) {
-  const lane = page.locator(`.ja [data-add-lane="${key}"]`);
+  const lane = page.locator(`[data-add-lane="${key}"]`);
   await lane.scrollIntoViewIfNeeded();
   return lane.evaluate((el, d) => {
-    const plot = el.closest('.ja-plot').getBoundingClientRect();
-    const total = Number(el.closest('.ja').dataset.days);
+    const plot = el.closest('.jx-ax').getBoundingClientRect();
+    const total = Number(el.closest('.jx').dataset.days);
     const box = el.getBoundingClientRect();
     return { x: plot.right - ((d + 0.5) / total) * plot.width - box.left, y: box.height / 2 };
   }, day);
@@ -128,13 +137,13 @@ for (const width of [1440, 390]) {
     const state = { sessions: [{ ...firstDay }] };
     const calls = await admin(page, width, state);
     const axis = page.getByTestId('cj-axis');
-    const toggle = axis.getByTestId('ja-add');
-    await expect(toggle).toHaveText('+ ورشة على الخط');
+    const toggle = page.getByTestId('ja-add');
+    await expect(toggle).toHaveText('أضف ورشة');
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await expect(axis.locator('[data-add-lane]')).toHaveCount(0);
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    await expect(axis.getByTestId('ja-add-hint')).toContainText('ولا يُحفظ شيء قبل تأكيدك');
+    await expect(page.getByTestId('ja-add-hint')).toContainText('ولا يُحفظ شيء قبل تأكيدك');
     // صف لكل مرحلة، والمرحلة بلا نشاط حضور باهتة
     await expect(axis.locator('[data-add-lane]')).toHaveCount(4);
     await expect(axis.locator('[data-add-lane="final"]')).toHaveClass(/off/);
@@ -201,18 +210,18 @@ for (const width of [1440, 390]) {
     await expect(page.locator('.toast, [role="status"]').filter({ hasText: 'أُضيفت الورشة' }).first()).toContainText('وأُرسلت الدعوة إلى 22 مشاركًا');
 
     // في بطاقة المرحلة باسم مدربها ودعوتها مرسلة، وعلى المحور نقطة ليومها
-    const added = page.locator('#cj-days-training .cj-day', { hasText: 'ورشة التفاوض' });
+    const added = daysOf(page).locator('[data-day]', { hasText: 'ورشة التفاوض' });
     await expect(added).toContainText('الرياض، قاعة الملك فهد');
     await expect(added).toContainText('مع د. منى القحطاني');
-    await expect(added.getByRole('button', { name: 'أُرسلت الدعوة' })).toBeVisible();
-    await expect(page.locator('#cj-days-training .cj-days-count')).toHaveText('2 من 4 محددة');
-    await expect(axis.locator('[data-axis="training"] .ja-dot')).toHaveCount(2);
+    await expect(await dayAct(added, 'أُرسلت الدعوة')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(daysOf(page).locator('h4 > span')).toHaveText('، 2 من 4 محددة');
+    await expect(axis.locator('[data-row="training"] .jx-ax > u')).toHaveCount(2);
     await shot(page, 'saved-on-timeline', axis);
-    if (width > 500) await expect(page.locator('.jt-dates .jt-dot')).toHaveCount(2);
-    await shot(page, 'saved-in-stage-card', page.locator('#cj-days-training'));
+    await shot(page, 'saved-in-stage-card', daysOf(page));
 
     // ورقة الحضور للورشة الجديدة
-    await added.getByRole('button', { name: 'قائمة الحضور' }).click();
+    await (await dayAct(added, 'قائمة الحضور')).click();
     const sheet = page.getByRole('dialog', { name: 'الحضور' });
     await expect(sheet).toContainText('سارة الأحمد');
     expect(calls.filter((c) => c.action === 'admin.workshop-attendance').at(-1)).toMatchObject({ id: 'w2', cohort_id: 'c1' });
@@ -232,7 +241,7 @@ test('من المحور بلوحة المفاتيح: الزر، ثم صف الم
   const state = { sessions: [{ ...firstDay }] };
   const calls = await admin(page, 1440, state);
   const axis = page.getByTestId('cj-axis');
-  const toggle = axis.getByTestId('ja-add');
+  const toggle = page.getByTestId('ja-add');
   await toggle.focus();
   await page.keyboard.press('Enter');
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
@@ -270,31 +279,33 @@ test('من المحور بلوحة المفاتيح: الزر، ثم صف الم
   const save = saves(calls)[0];
   expect(save.row).toMatchObject({ requirement_id: R, cohort_id: 'c1', starts_at: '2026-11-24T06:00:00.000Z' });
   expect(save.invite).toBeUndefined();
-  const added = page.locator('#cj-days-training .cj-day', { hasText: 'اليوم 2' });
+  const added = daysOf(page).locator('[data-day]', { hasText: 'اليوم 2' });
   await expect(added.getByRole('note')).toContainText('خارج نافذة المرحلة');
-  await expect(added.getByRole('button', { name: 'أرسل الدعوة' })).toBeVisible();
+  await expect(await dayAct(added, 'أرسل الدعوة')).toBeVisible();
 });
 
-test('من اللوحة: بالمؤشر على شريط المرحلة، وبلوحة المفاتيح، بالنموذج نفسه والحفظ نفسه', async ({ page }) => {
+test('من شريط المرحلة نفسه: بالمؤشر، وبلوحة المفاتيح، بالنموذج نفسه والحفظ نفسه', async ({ page }) => {
   const state = { sessions: [{ ...firstDay }] };
   const calls = await admin(page, 1440, state);
-  const board = page.locator('section.jt');
-  const toggle = board.getByTestId('jt-add');
-  await expect(toggle).toHaveText('+ ورشة على الخط');
+  const axis = page.getByTestId('cj-axis');
+  const toggle = page.getByTestId('ja-add');
+  await expect(toggle).toHaveText('أضف ورشة');
   await toggle.click();
-  // الوضع واحد للمحور واللوحة
-  await expect(page.getByTestId('ja-add')).toHaveAttribute('aria-pressed', 'true');
-  const lane = board.locator('[data-add-lane="training"]');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle).toHaveText('أنهِ الإضافة');
+  const lane = axis.locator('[data-add-lane="training"]');
   await expect(lane).toBeVisible();
-  await expect(board.locator('[data-add-lane="final"]')).toHaveClass(/off/);
+  await expect(axis.locator('[data-add-lane="final"]')).toHaveClass(/off/);
   await toggle.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 130));
-  const box = await lane.boundingBox();
-  await lane.hover({ position: { x: box.width / 2, y: box.height / 2 } });
-  const mark = board.getByTestId('jt-add-mark');
+  // قرب وسط شريط التدريب نفسه (وسطه بالضبط حد بين يومين)، لا وسط سطره
+  const box = await lane.boundingBox(), bar = await axis.locator('[data-row="training"] .jx-bar').boundingBox();
+  const at = { x: bar.x + bar.width * 0.46 - box.x, y: box.height / 2 };
+  await lane.hover({ position: at });
+  const mark = axis.getByTestId('ja-add-mark');
   await expect(mark).toContainText('نوفمبر');
   const label = (await mark.textContent()).replace('+', '').trim();
   await shot(page, 'board-add-affordance', null);
-  await lane.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  await lane.click({ position: at });
   const form = page.getByRole('dialog', { name: `ورشة في «التدريب»، ${label}` });
   await expect(form).toBeVisible();
   // وسم الورشة بلا قيمة مسبقة: لا اختيار معلَّم حين يُفتح النموذج (قرار المالك 2026-11-21)
@@ -313,10 +324,16 @@ test('من اللوحة: بالمؤشر على شريط المرحلة، وبل�
   await expect(mark).toContainText('16 نوفمبر');
   await page.keyboard.press('ArrowLeft');
   await expect(mark).toContainText('17 نوفمبر');
-  // آخر أيام المرحلة حد الأسهم على شريطها
+  // آخر أيام المحور حد الأسهم: ما بعده لا يُختار
   await page.keyboard.press('End');
-  await expect(mark).toContainText('18 نوفمبر');
+  const last = await mark.textContent();
   await page.keyboard.press('ArrowLeft');
+  await expect(mark).toHaveText(last);
+  await page.keyboard.press('Home');
+  await expect(mark).toContainText('2 نوفمبر');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
+  for (let i = 0; i < 2; i += 1) await page.keyboard.press('ArrowLeft');
   await expect(mark).toContainText('18 نوفمبر');
   await page.keyboard.press('Enter');
   const kbd = page.getByRole('dialog', { name: /^ورشة في «التدريب»، الأربعاء/ });
@@ -329,33 +346,36 @@ test('من اللوحة: بالمؤشر على شريط المرحلة، وبل�
   await expect(kbd).toBeHidden();
   expect(saves(calls)).toHaveLength(1);
   expect(saves(calls)[0].row).toMatchObject({ requirement_id: R, cohort_id: 'c1', starts_at: '2026-11-18T06:00:00.000Z' });
-  await expect(page.locator('.jt-dates .jt-dot')).toHaveCount(2);
+  await expect(axis.locator('[data-row="training"] .jx-ax > u')).toHaveCount(2);
 });
 
-test('خارج وضع الإضافة: نقرة الشريط تفتح بطاقته وحدها، ولا نموذج ولا حفظ. وفي وضع تحرير الخطة لا وضع إضافة والسحب كما هو', async ({ page }) => {
+test('خارج وضع الإضافة: نقرة الشريط لا تفتح نموذجًا، واسم المرحلة يفتح تفاصيلها، ولا نموذج ولا حفظ. وفي وضع تحرير الخطة لا وضع إضافة والسحب كما هو', async ({ page }) => {
   const state = { sessions: [{ ...firstDay }] };
   const calls = await admin(page, 1440, state);
   const axis = page.getByTestId('cj-axis');
-  await axis.locator('[data-axis="training"] button.ja-bar').click();
-  await expect(page.locator('#cj-stage-training')).toBeFocused();
+  await axis.locator('[data-row="training"] .jx-bar').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  // واسم المرحلة في اللوحة كذلك
-  await page.locator('section.jt .jt-stage[data-stage="final"] .jt-stage-link').click();
-  await expect(page.locator('#cj-stage-final')).toBeFocused();
+  // واسم المرحلة يفتح تفاصيلها ويغلقها
+  const name = page.locator('#cj-st-final');
+  await expect(name).toHaveAttribute('aria-expanded', 'false');
+  await name.click();
+  await expect(name).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#cj-in-final')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(saves(calls)).toEqual([]);
-  // في وضع الإضافة الشريط ليس زرًا (الممر فوقه)، وبعد إنهائه يعود زرًا يفتح البطاقة
-  await axis.getByTestId('ja-add').click();
-  await expect(axis.locator('button.ja-bar')).toHaveCount(0);
-  await axis.getByTestId('ja-add').click();
-  await expect(axis.locator('button.ja-bar')).toHaveCount(4);
+  // في وضع الإضافة الممر فوق كل شريط، وبعد إنهائه يزول
+  await page.getByTestId('ja-add').click();
+  await expect(axis.locator('[data-add-lane]')).toHaveCount(4);
+  await page.getByTestId('ja-add').click();
+  await expect(axis.locator('[data-add-lane]')).toHaveCount(0);
   // وضع تحرير الخطة: لا زر إضافة في المحور ولا اللوحة، ومقابض السحب حاضرة
   await page.getByRole('button', { name: 'عدّل المدد' }).click();
   await expect(page.getByTestId('ja-add')).toHaveCount(0);
-  await expect(page.getByTestId('jt-add')).toHaveCount(0);
-  await expect(page.locator('section.jt [data-grip="training"]')).toBeVisible();
+  await expect(axis.locator('[data-add-lane]')).toHaveCount(0);
+  await expect(axis.locator('[data-grip="training"]')).toBeVisible();
+  await page.locator('#cj-st-training').evaluate((b) => { if (b.getAttribute('aria-expanded') !== 'true') b.click(); });
   await expect(page.locator('#cj-dates-training-from')).toBeVisible();
-  await page.getByRole('region', { name: 'حفظ الخطة' }).getByRole('button', { name: 'ألغِ' }).click();
+  await page.getByRole('region', { name: 'حفظ الخطة' }).getByRole('button', { name: 'ألغِ التعديل' }).click();
   await expect(page.getByTestId('ja-add')).toBeVisible();
   expect(saves(calls)).toEqual([]);
 });
@@ -367,6 +387,7 @@ test('مرحلة بلا نشاط حضور: الزر يعمل بجملته، وا
   const state = { sessions: [{ ...firstDay }] };
   const calls = await admin(page, 1440, state);
   // في بطاقة المرحلة
+  await page.locator('#cj-st-final').click();
   const none = page.getByTestId('cj-noattend-final');
   await expect(none).toContainText('هذه المرحلة ليس في برنامجها نشاط حضور.');
   await expect(none).toContainText('وبأول ورشة يُنشأ لها نشاط «ورش إضافية» في برنامج الدفعة');
@@ -374,20 +395,20 @@ test('مرحلة بلا نشاط حضور: الزر يعمل بجملته، وا
   await expect(none.getByRole('button', { name: 'ورشة في التقرير النهائي' })).not.toHaveAttribute('aria-disabled', 'true');
   // من الخط: 20 نوفمبر (اليوم 18) في صف التقرير النهائي
   const axis = page.getByTestId('cj-axis');
-  await axis.getByTestId('ja-add').click();
+  await page.getByTestId('ja-add').click();
   const lane = axis.locator('[data-add-lane="final"]');
   await expect(lane).toHaveAttribute('aria-label', /لا نشاط حضور في «التقرير النهائي»/);
   await lane.click({ position: await axisPoint(page, 'final', 18) });
   const dlg = page.getByTestId('cj-noattend-dialog');
   await expect(dlg).toContainText('هذه المرحلة ليس في برنامجها نشاط حضور.');
-  await expect(dlg).toContainText('أضفها في هذه المرحلة');
+  await expect(dlg).toContainText('تُضاف إليها ورشة إلزامية أو اختيارية');
   await expect(dlg.getByTestId('cj-na-here')).toHaveText(/^أضف ورشة في «التقرير النهائي»، الجمعة/);
   await expect(dlg.getByRole('button', { name: 'افتح رحلة البرنامج' })).toHaveCount(0);
   await shot(page, 'no-attendance-stage', null);
   expect(saves(calls)).toEqual([]);
   // «أضفها في مرحلة أخرى»: المراحل التي فيها نشاط حضور وحدها، باليوم نفسه
-  await expect(dlg.locator('.cj-na-list button')).toHaveText([/^التدريب، الجمعة/]);
-  await dlg.locator('.cj-na-list button').click();
+  await expect(dlg.locator('ul button')).toHaveText([/^التدريب، الجمعة/]);
+  await dlg.locator('ul button').click();
   const form = page.getByRole('dialog', { name: /^ورشة في «التدريب»، الجمعة/ });
   await expect(form.getByLabel('تبدأ')).toHaveValue('2026-11-20T06:00');
   await expect(form.getByTestId('form-notes')).toContainText('خارج نافذة المرحلة');
@@ -398,8 +419,8 @@ test('مرحلة بلا نشاط حضور: الزر يعمل بجملته، وا
 test('تحرير جلسة دُعي أعضاؤها: تغيير الموعد يُظهر «أبلغ المدعوين بالتغيير»، والتأكيد يسأل، والحفظ يحمل الاختيار. وبلا تغيير لا سؤال', async ({ page }) => {
   const state = { sessions: [{ ...firstDay, starts_at: '2026-11-17T06:00:00Z', ends_at: '2026-11-17T12:00:00Z' }] };
   const calls = await admin(page, 1440, state);
-  const day = page.locator('#cj-days-training .cj-day', { hasText: 'اليوم 1' });
-  await day.getByRole('button', { name: 'حرّر: اليوم 1' }).click();
+  const day = daysOf(page).locator('[data-day]', { hasText: 'اليوم 1' });
+  await (await dayAct(day, 'حرّر: اليوم 1')).click();
   const edit = page.getByRole('dialog', { name: 'تحرير «اليوم 1»' });
   // دُعيت ولم يتغير شيء: لا اختيار بريد
   await expect(edit.getByLabel('أبلغ المدعوين بالتغيير')).toHaveCount(0);
@@ -410,8 +431,8 @@ test('تحرير جلسة دُعي أعضاؤها: تغيير الموعد يُ�
   await expect(edit).toBeHidden();
   expect([saves(calls).length, saves(calls)[0].notify_change, saves(calls)[0].invite]).toEqual([1, undefined, undefined]);
 
-  const again = page.locator('#cj-days-training .cj-day', { hasText: 'اليوم الأول' });
-  await again.getByRole('button', { name: 'حرّر: اليوم الأول' }).click();
+  const again = daysOf(page).locator('[data-day]', { hasText: 'اليوم الأول' });
+  await (await dayAct(again, 'حرّر: اليوم الأول')).click();
   const edit2 = page.getByRole('dialog', { name: 'تحرير «اليوم الأول»' });
   await edit2.getByLabel('تبدأ').fill('2026-11-18T06:00');
   await edit2.getByLabel('تنتهي').fill('2026-11-18T12:00');
@@ -434,7 +455,10 @@ test('القراءة فقط: بلا زر إضافة على الخط ولا في 
   const ro = await ctx.newPage();
   await admin(ro, 1440, { sessions: [{ ...firstDay }] }, { readOnly: true });
   await expect(ro.getByTestId('ja-add')).toHaveCount(0);
-  await expect(ro.getByTestId('jt-add')).toHaveCount(0);
+  await expect(ro.locator('[data-add-lane]')).toHaveCount(0);
+  await ro.locator('#cj-st-final').click();
+  await expect(ro.locator('#cj-in-final')).toBeVisible();
+  await expect(ro.getByRole('button', { name: /^أضف (يومًا|ورشة)/ })).toHaveCount(0);
   await expect(ro.locator('[data-testid^="cj-noattend-"]')).toHaveCount(0);
   await ctx.close();
 });
@@ -444,7 +468,7 @@ for (const width of [1440, 390]) {
     const state = { sessions: [{ ...firstDay }] };
     await admin(page, 1440, state);
     const axis = page.getByTestId('cj-axis');
-    await axis.getByTestId('ja-add').click();
+    await page.getByTestId('ja-add').click();
     await axis.locator('[data-add-lane="training"]').click({ position: await axisPoint(page, 'training', 15) });
     const form = page.getByRole('dialog', { name: /^ورشة في «التدريب»/ });
     // وسم الورشة اختيار صريح بلا قيمة مسبقة (قرار المالك 2026-11-21): النموذج لا يُحفظ قبله

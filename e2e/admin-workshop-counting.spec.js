@@ -106,6 +106,15 @@ async function admin(page, width, state) {
   await expect(page.getByTestId('cj-axis')).toBeVisible();
   return calls;
 }
+// يوم الورشة في مرحلته على المحور. فعله المنتظر في سطره، وبقية أفعاله في قائمة «أفعال أخرى» في السطر نفسه
+const daysOf = (page, stage = 'training') => page.locator(`#cj-days-in-${stage}`);
+const dayAct = async (row, name) => {
+  const b = row.getByRole('button', { name });
+  await expect(row).toBeVisible();
+  if (!(await b.count())) await row.getByRole('button', { name: /^أفعال أخرى/ }).click();
+  await expect(b).toBeVisible();
+  return b;
+};
 const shot = async (page, name, target = null, block = 'center') => {
   if (!SHOTS) return;
   if (target) await target.evaluate((el, b) => el.scrollIntoView({ block: b }), block);
@@ -120,11 +129,11 @@ for (const width of [1440, 390]) {
   test(`الوسم اختيار صريح بلا قيمة مسبقة: لا يُحفظ قبله، والاختيارية بشارتها خارج عدّاد المرحلة (${width})`, async ({ page }) => {
     const state = world();
     const calls = await admin(page, width, state);
-    const days = page.locator('#cj-days-training');
-    await expect(days.locator('.cj-days-count')).toHaveText('1 من 4 محددة');
-    await expect(days.locator('.cj-day', { hasText: 'اليوم 1' }).getByTestId('day-counting')).toHaveText('إلزامية');
+    const days = daysOf(page);
+    await expect(days.locator('h4 > span')).toHaveText('، 1 من 4 محددة');
+    await expect(days.locator('[data-day]', { hasText: 'اليوم 1' }).getByTestId('day-counting')).toHaveText('إلزامية');
 
-    await days.getByRole('button', { name: 'يوم أو ورشة في التدريب' }).click();
+    await days.getByRole('button', { name: 'أضف يومًا أو ورشة في التدريب' }).click();
     const form = page.getByRole('dialog', { name: 'يوم أو ورشة في «التدريب»' });
     const choice = form.getByTestId('choice-counting');
     await expect(choice.getByText('هل تُحسب هذه الورشة؟')).toBeVisible();
@@ -158,9 +167,9 @@ for (const width of [1440, 390]) {
     expect(saves(calls).map((c) => [c.row.counting, c.preview, c.row.requirement_id])).toEqual([['optional', undefined, R]]);
 
     // الشارة على الصف، والعدّاد بلا الاختيارية
-    const row = days.locator('.cj-day', { hasText: 'لقاء مع خبير زائر' });
+    const row = days.locator('[data-day]', { hasText: 'لقاء مع خبير زائر' });
     await expect(row.getByTestId('day-counting')).toHaveText('اختيارية');
-    await expect(days.locator('.cj-days-count')).toHaveText('1 من 4 محددة، وورشة اختيارية خارج العد');
+    await expect(days.locator('h4 > span')).toHaveText('، 1 من 4 محددة، وورشة اختيارية خارج العد');
     expect(await noOverflow(page)).toBe(true);
     await shot(page, 'admin-chip', days, 'start');
   });
@@ -168,8 +177,8 @@ for (const width of [1440, 390]) {
   test(`تغيير الوسم لاحقًا: معاينة الأثر بالأرقام قبل الحفظ، والإلغاء لا يحفظ، والتأكيد يحفظ بوسمه (${width})`, async ({ page }) => {
     const state = world();
     const calls = await admin(page, width, state);
-    const day = page.locator('#cj-days-training .cj-day', { hasText: 'اليوم 1' });
-    await day.getByRole('button', { name: 'حرّر: اليوم 1' }).click();
+    const day = daysOf(page).locator('[data-day]', { hasText: 'اليوم 1' });
+    await (await dayAct(day, 'حرّر: اليوم 1')).click();
     const edit = page.getByRole('dialog', { name: 'تحرير «اليوم 1»' });
     // الوسم القائم معلَّم، وحفظ بلا تغييره لا يسأل
     await expect(edit.getByRole('radio', { name: /^إلزامية/ })).toBeChecked();
@@ -196,7 +205,7 @@ for (const width of [1440, 390]) {
     const last = saves(calls).at(-1);
     expect([last.preview, last.counting_confirm, last.row.counting, last.row.id, 'counting_confirm' in last.row]).toEqual([undefined, true, 'optional', 'w1', false]);
     await expect(day.getByTestId('day-counting')).toHaveText('اختيارية');
-    await expect(page.locator('#cj-days-training .cj-days-count')).toHaveText('0 من 4 محددة، وورشة اختيارية خارج العد');
+    await expect(daysOf(page).locator('h4 > span')).toHaveText('، 0 من 4 محددة، وورشة اختيارية خارج العد');
     await expect(page.locator('.toast, [role="status"]').filter({ hasText: 'حُفظ اليوم بوسمه الجديد' }).first()).toBeVisible();
     expect(await noOverflow(page)).toBe(true);
   });
@@ -204,6 +213,7 @@ for (const width of [1440, 390]) {
   test(`المسار الموجّه: ورشة إلزامية في مرحلة بلا نشاط حضور، بمعاينة أثرها، فيصير للمرحلة نشاط «ورش إضافية» (${width})`, async ({ page }) => {
     const state = world();
     const calls = await admin(page, width, state);
+    await page.locator('#cj-st-final').click();
     const none = page.getByTestId('cj-noattend-final');
     await expect(none).toContainText('هذه المرحلة ليس في برنامجها نشاط حضور.');
     await none.getByRole('button', { name: 'ورشة في التقرير النهائي' }).click();
@@ -236,32 +246,33 @@ for (const width of [1440, 390]) {
     expect([sv.preview, sv.row.stage_key, sv.row.counting, sv.counting_confirm]).toEqual([undefined, 'final', 'mandatory', true]);
 
     // المرحلة صار فيها نشاطها: قسم الورش بعدّاده وصف الورشة بشارتها، ولا جملة «ليس في برنامجها»
-    const days = page.locator('#cj-days-final');
+    const days = daysOf(page, 'final');
     await expect(days.getByRole('heading', { name: 'ورش التقرير النهائي' })).toBeVisible();
-    await expect(days.locator('.cj-days-count')).toHaveText('ورشة إلزامية');
-    await expect(days.locator('.cj-day', { hasText: 'ورشة عرض التقارير' }).getByTestId('day-counting')).toHaveText('إلزامية');
+    await expect(days.locator('h4 > span')).toHaveText('، ورشة إلزامية');
+    await expect(days.locator('[data-day]', { hasText: 'ورشة عرض التقارير' }).getByTestId('day-counting')).toHaveText('إلزامية');
     await expect(page.getByTestId('cj-noattend-final')).toHaveCount(0);
     expect(await noOverflow(page)).toBe(true);
     await shot(page, 'guided-after-save', days, 'start');
 
     // ورشة ثانية من زر المرحلة نفسه: إلزامية تمر بالمعاينة (ترفع المطلوب)، واختيارية بلا معاينة
-    await days.getByRole('button', { name: 'يوم أو ورشة في التقرير النهائي' }).click();
+    await days.getByRole('button', { name: 'أضف يومًا أو ورشة في التقرير النهائي' }).click();
     const more = page.getByRole('dialog', { name: 'يوم أو ورشة في «التقرير النهائي»' });
     await more.getByRole('radio', { name: /^اختيارية/ }).check();
     const before = saves(calls).length;
     await more.getByRole('button', { name: 'حفظ' }).click();
     await expect(more).toBeHidden();
     expect(saves(calls).slice(before).map((c) => [c.preview, c.row.counting, c.row.requirement_id])).toEqual([[undefined, 'optional', EXTRA]]);
-    await expect(days.locator('.cj-days-count')).toHaveText('ورشة إلزامية، وورشة اختيارية خارج العد');
+    await expect(days.locator('h4 > span')).toHaveText('، ورشة إلزامية، وورشة اختيارية خارج العد');
   });
 }
 
 test('المسار الموجّه بورشة اختيارية: بلا معاينة ولا سؤال أثر، وتُحفظ بوسمها', async ({ page }) => {
   const state = world();
   const calls = await admin(page, 1440, state);
+  await page.locator('#cj-st-final').click();
   await page.getByTestId('cj-noattend-final').getByRole('button', { name: 'ما الذي يمكن فعله؟' }).click();
   const dlg = page.getByTestId('cj-noattend-dialog');
-  await expect(dlg).toContainText('أضفها في هذه المرحلة');
+  await expect(dlg).toContainText('تُضاف إليها ورشة إلزامية أو اختيارية');
   await dlg.getByTestId('cj-na-here').click();
   const form = page.getByRole('dialog', { name: 'ورشة في «التقرير النهائي»' });
   await form.getByRole('radio', { name: /^اختيارية/ }).check();
@@ -273,13 +284,13 @@ test('المسار الموجّه بورشة اختيارية: بلا معاين
   await ask.getByRole('button', { name: 'أضف الورشة' }).click();
   await expect(form).toBeHidden();
   expect(saves(calls).map((c) => [c.preview, c.row.counting, c.row.stage_key])).toEqual([[undefined, 'optional', 'final']]);
-  await expect(page.locator('#cj-days-final .cj-days-count')).toHaveText('لا ورشة إلزامية، وورشة اختيارية خارج العد');
+  await expect(daysOf(page, 'final').locator('h4 > span')).toHaveText('، لا ورشة إلزامية، وورشة اختيارية خارج العد');
 });
 
 test('قبل ترحيل العمود: «اختيارية» معطلة بجملة «غير مفعّلة بعد»، و«إلزامية» تُحفظ', async ({ page }) => {
   const state = world({ ready: false });
   const calls = await admin(page, 1440, state);
-  await page.locator('#cj-days-training').getByRole('button', { name: 'يوم أو ورشة في التدريب' }).click();
+  await daysOf(page).getByRole('button', { name: 'أضف يومًا أو ورشة في التدريب' }).click();
   const form = page.getByRole('dialog', { name: 'يوم أو ورشة في «التدريب»' });
   const optional = form.getByRole('radio', { name: /^اختيارية/ });
   await expect(optional).toBeDisabled();
