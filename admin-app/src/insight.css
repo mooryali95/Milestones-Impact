@@ -88,7 +88,11 @@
 .ins-tools .flt-near { display: flex; flex-wrap: wrap; gap: 0 var(--p26); min-width: 0; }
 .ins-tools .flt-near .filter-select { field-sizing: content; inline-size: auto; max-inline-size: 200px; min-block-size: var(--s-tap); padding-inline: 0 var(--s5); border: 0; background-position-x: left; font-size: var(--fs-md); }
 .ins-tools .flt-calm :is(.flt-link, .flt-chip-clear) { min-height: var(--s-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); text-decoration: none; }
+.ins-tools .flt-calm .flt-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s5); }
 .ins-tools .flt-calm :is(.flt-status, .flt-status > .la-muted, .flt-chip) { font-size: var(--fs-md); }
+.ins-tools .flt-calm .flt-chip:not(.flt-chip-clear) { padding: 0; background: none; color: var(--ui-text-graphite); }
+.ins-tools .flt-calm .flt-chip button { inline-size: var(--s-tap); block-size: var(--s-tap); margin-inline-start: calc(var(--p14) * -1); }
+.ins-pg .act-err, .ins-pg .act-err .btn-sm { font-size: var(--fs-md); }
 
 /* ── حِمل الخبراء: خط الطاقة عند مكانه في كل سطر، والشريط يبلغه أو يتجاوزه ── */
 .ins-axis, .stg-rows.ins-load > li { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.5fr) 150px; gap: 0 var(--s6); }
@@ -122,6 +126,7 @@
 
 @media (max-width: 1240px) {
   .ins-stage, .ins-pg { --i-first: 19%; --i-col: 7.7%; --i-p1: 9%; --i-p2: 10.4%; --i-src: 34px; }
+  .ins-outs .ins-pct, .ins-mx tr > :nth-last-child(-n+2) { padding-inline-start: var(--s2); }
   .ins-how dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* أضيق من أعمدة المجرى (وبجوار القائمة الجانبية أوسع قليلًا): المجرى ينزل والمحطات أسطر، والجدول أسطر بأسماء محطاته */
@@ -138,6 +143,7 @@
   .ins-outs li.is-zero { display: none; }
   .ins-outs li b { min-width: 36px; line-height: 1; }
   .ins-outs li:nth-child(n):nth-child(n) span { max-width: none; }
+  .ins-outs .ins-pct, .ins-mx tr > :nth-last-child(-n+2) { padding-inline-start: 0; }
   .ins-outs .ins-pct :is(a, p) { min-height: 34px; }
   .ins-outs li:not(.ins-pct) + .ins-pct { margin-top: var(--s2); }
 
