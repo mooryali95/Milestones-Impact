@@ -1,63 +1,111 @@
 // ════════════════════════════════════════════════════════════════
-// قوالب البريد: كل رسالة كما تصل، مجمّعة بعائلاتها، مع «أرسل نسخة لي»
+// قوالب البريد: الرسالة هي الصفحة كما تصل، والعائلات تبويبات، والقائمة لعائلة واحدة، مع «أرسل نسخة لي»
 // ════════════════════════════════════════════════════════════════
 // المعاينة من الخادم بالدوال نفسها التي تُرسل (MAIL_GALLERY في core.ts)، فلا نسخة ثانية للقالب هنا.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { LoadError, Spinner, useUI } from '../ui.jsx';
-import { readQuery, writeQuery } from '../route.js';
-import { StagePage } from '../Stage.jsx';
-import { MailSub, msgs } from './MailStage.jsx';
+import { navigate, readQuery, writeQuery } from '../route.js';
+import { Stage, StagePage } from '../Stage.jsx';
+import { Icon } from '../nav-icons.jsx';
+import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { familiesOf, galleryLine, nextMail, searchMails } from '../mail-gallery.js';
+import { letterHeight } from '../letter-height.js';
+import '../mail-gallery.css';
 
-const FAMILY_AR = { access: 'الدخول والأمان', journey: 'الرحلة', capstone: 'وثيقة المبادرة', sessions: 'الجلسات', organization: 'الجهات', experts: 'شبكة الخبراء', admin: 'تقارير الإدارة', general: 'عامة' };
+const keyInUrl = () => new URLSearchParams(readQuery()).get('key');
+const Head = (p) => <Stage title="البريد" low className="mg" id="mg-h" back={{ label: 'البريد', onClick: () => navigate({ ctx: 'leaders', tab: 'mailcenter' }) }} {...p} />;
 
 export default function MailGallery({ canWrite }) {
   const { toast } = useUI();
   const [d, setD] = useState(null);
-  // القالب المختار في العنوان: يبقى بعد التحديث ويُرسل رابطه
-  const [pick, setKey] = useState(() => new URLSearchParams(readQuery()).get('key'));
-  const setPick = (key) => { setKey(key); const q = new URLSearchParams(readQuery()); q.set('key', key); writeQuery(q.toString()); };
+  // القالب المختار في العنوان: يبقى بعد التحديث ويُرسل رابطه، ورابط يُلصق والصفحة مفتوحة يفتح رسالته
+  const [pick, setPick] = useState(keyInUrl);
+  const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
-  const load = () => { setD(null); L('admin.mail-gallery').then((r) => { setD(r); if (r.success) setKey((k) => (r.mails.some((x) => x.key === k) ? k : r.mails[0]?.key)); }); };
+  const list = useRef(null), letter = useRef(null), subject = useRef(null), find = useRef(null);
+  const load = () => { setD(null); L('admin.mail-gallery').then((r) => setD(r?.success && !Array.isArray(r.mails) ? { success: false, message: 'لم تصل قائمة الرسائل' } : r || { success: false })); };
   useEffect(load, []);
-  const groups = useMemo(() => {
-    const g = {};
-    for (const m of d?.mails || []) (g[m.family] ||= []).push(m);
-    return Object.entries(g);
-  }, [d]);
-  if (!d?.success) return <><MailSub id="mg-h" say="قوالب البريد" /><StagePage className="ml-pg">{d ? <LoadError message={d.message} onRetry={load} /> : <Spinner />}</StagePage></>;
-  const m = d.mails.find((x) => x.key === pick);
+  useEffect(() => {
+    const on = () => { const k = keyInUrl(); if (k) setPick(k); };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  const families = useMemo(() => familiesOf(d?.success ? d.mails : []), [d]);
+  const fam = families.find((f) => f.list.some((x) => x.key === pick)) || families[0];
+  const m = fam?.list.find((x) => x.key === pick) || fam?.list[0];
+  // على عرضي العمود: الحاسوب، والهاتف الضيق (‎--h‎ و‎--h-narrow‎ في mail-gallery.css)
+  const tall = useMemo(() => (m?.html ? { '--h': `${letterHeight(m.html, 520)}px`, '--h-narrow': `${letterHeight(m.html, 360)}px` } : null), [m?.html]);
+  // رسالة من الرابط أو من «التالية» قد تكون أسفل قائمة طويلة: تُظهرها القائمة بتمريرها وحدها
+  useEffect(() => {
+    const box = list.current, on = box?.querySelector('[aria-pressed="true"]');
+    if (!on || box.scrollHeight <= box.clientHeight) return;
+    const b = box.getBoundingClientRect(), r = on.getBoundingClientRect();
+    if (r.top < b.top + r.height * 2 || r.bottom > b.bottom) box.scrollTop += r.top - b.top - b.height / 2;
+  }, [m?.key]);
+
+  if (!d) return <><Head busy say="لحظة، تُقرأ الرسائل" /><StagePage><Spinner /></StagePage></>;
+  if (!d.success) return <><Head say={<>قوالب البريد</>} /><StagePage><LoadError message={d.message} onRetry={load} /></StagePage></>;
+  const total = families.reduce((n, f) => n + f.list.length, 0);
+  if (!m) return <><Head say={<>{galleryLine(0)}</>} /><StagePage><button type="button" className="stg-act" onClick={load}>حاول مرة أخرى</button></StagePage></>;
+
+  const open = (key) => {
+    setPick(key);
+    const u = new URLSearchParams(readQuery()); u.set('key', key); writeQuery(u.toString());
+    // من آخر رسالة طويلة إلى أول التي بعدها
+    if (letter.current?.getBoundingClientRect().top < 0) letter.current.scrollIntoView();
+  };
   const send = async () => {
     setBusy(true);
     const r = await L('admin.mail-send-test', { key: m.key });
     setBusy(false);
-    toast(r.success ? `أُرسلت نسخة تجريبية إلى ${r.to}` : r.message, !r.success && 'error');
+    toast(r.success ? `أُرسلت نسخة تجريبية إلى ${r.to || 'بريدك'}` : r.message || 'لم تُرسل النسخة، حاول مرة أخرى', !r.success && 'error');
   };
+  const searching = !!q.trim();
+  const hits = searchMails(families, q);
+  const shown = searching ? hits : fam.list;
+  const next = nextMail(families, hits, m.key);
   return (
     <>
-      <MailSub id="mg-h" say="قوالب البريد" sub={`${msgs(d.mails.length)}، كل رسالة كما تصل`} />
-      <StagePage className="ml-pg ml-gal">
-        <nav aria-label="القوالب">
-          <select aria-label="اختر رسالة" value={pick || ''} onChange={(e) => setPick(e.target.value)}>
-            {groups.map(([fam, list]) => <optgroup key={fam} label={FAMILY_AR[fam] || fam}>{list.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</optgroup>)}
-          </select>
-          {groups.map(([fam, list]) => (
-            <div key={fam}><h2>{FAMILY_AR[fam] || fam}</h2>
-              {list.map((x) => <button key={x.key} type="button" aria-pressed={x.key === pick} onClick={() => setPick(x.key)}>{x.label}</button>)}
+      {/* عنصر لا نص: الجملة حال الصفحة، واسمها «قوالب البريد» يبقى عنوانها الأول */}
+      <Head say={<>{galleryLine(total)}</>} aria="mg"
+        act={canWrite && <button type="button" className="stg-go" disabled={busy} onClick={send}>{busy ? 'لحظة…' : 'أرسل نسخة لي'}</button>}
+        tabs={families.map((f) => ({ key: f.key, label: f.label, n: f.list.length }))} on={fam.key} tabsLabel="عائلات الرسائل"
+        onTab={(k) => { setQ(''); if (k !== fam.key) open(families.find((f) => f.key === k).list[0].key); }} />
+      <div className="stg-pg has-side mg-pg">
+        <div className="stg-main" ref={list}>
+          <div className="mg-find">
+            <Icon name="search" />
+            <input ref={find} type="search" aria-label="ابحث في كل الرسائل" placeholder="ابحث في كل الرسائل" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQ(''); }} />
+          </div>
+          <div id={`mg-panel-${fam.key}`} role="tabpanel" aria-labelledby={`mg-tab-${fam.key}`}>
+            <div className="mg-pick">
+              <select aria-label="اختر رسالة" value={m.key} onChange={(e) => open(e.target.value)}>
+                {fam.list.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+              </select>
+              <span><bdi>{fam.list.indexOf(m) + 1}</bdi> من <bdi>{fam.list.length}</bdi></span>
             </div>
-          ))}
-        </nav>
-        {m && (
-          <section aria-label={`معاينة: ${m.label}`}>
-            <div className="stg-h">
-              <p><span className="stg-m">العنوان في صندوق الوارد</span><b>{m.subject}</b></p>
-              {canWrite && <button type="button" className="stg-do" disabled={busy} onClick={send}>{busy ? 'لحظة…' : 'أرسل نسخة لي'}</button>}
+            <div className="mg-count">
+              <p role="status">{searching && (hits.length ? countAr(hits.length, 'رسالة واحدة', 'رسالتان', 'رسائل', 'رسالة') : 'لا رسالة بهذا الاسم أو العنوان')}</p>
+              {searching && <button type="button" className="stg-act" onClick={() => { setQ(''); find.current?.focus(); }}>امسح البحث</button>}
             </div>
-            <iframe className="ml-frame" title={`معاينة: ${m.label}`} srcDoc={m.html} sandbox="" />
-            <p className="stg-note">بيانات تجريبية. الرسالة الحقيقية تُبنى بالدالة نفسها ببيانات المستلم، ومعها نسخة نصية لبرامج البريد التي لا تعرض HTML.</p>
-          </section>
-        )}
-      </StagePage>
+            <ul className="mg-list" role="list" aria-label={searching ? 'نتائج البحث' : fam.label}>
+              {shown.map((x) => <li key={x.key}><button type="button" aria-pressed={x.key === m.key} onClick={() => open(x.key)}>{x.label}{searching && <small>{x.familyAr}</small>}</button></li>)}
+            </ul>
+          </div>
+        </div>
+        <section className="stg-side" aria-label={`معاينة: ${m.label}`} ref={letter}>
+          <div className="mg-subj">
+            <p className="stg-m">العنوان في صندوق الوارد</p>
+            <h2 ref={subject} tabIndex={-1}>{m.subject || 'لم يصل عنوان هذه الرسالة'}</h2>
+          </div>
+          {m.html ? <iframe key={m.key} className="mg-frame" style={tall} title={`معاينة: ${m.label}`} srcDoc={m.html} sandbox="" /> : <p className="mg-subj mg-none">لم يصل نص هذه الرسالة</p>}
+          <div className="mg-after">
+            <p>الأسماء والمواعيد هنا للتجربة، ومع كل رسالة نسخة نصية لبرامج البريد التي لا تعرض التنسيق</p>
+            {next && <button type="button" className="stg-act" onClick={() => { open(next.key); subject.current?.focus({ preventScroll: true }); }}>التالية: {next.label}</button>}
+          </div>
+        </section>
+      </div>
     </>
   );
 }
