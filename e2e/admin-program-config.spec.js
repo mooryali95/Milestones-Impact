@@ -120,7 +120,7 @@ test.describe('معيار التسكين أثناء دفعة جارية (admin-p
     const calls = await open(page, '#/leaders/levels', { 'admin.catalog': catalog, 'admin.save': save }, { name: 'مدير', email: 'a@x', role_id: 'super_admin' });
     await expect(page.getByRole('note').filter({ hasText: 'دفعة «دفعة نوفمبر» جارية، فمعيار التسكين وإعدادات الحكم بالتغير مقفلة أثناءها' })).toBeVisible();
     await page.getByLabel('المؤشر للمتوسط من 100').fill('60');
-    await page.getByRole('button', { name: 'حفظ المعيار' }).click();
+    await page.getByRole('button', { name: 'احفظ المعيار' }).click();
     const ask = page.getByRole('dialog').filter({ hasText: 'بصفتك المدير العام اكتب تعليل التعديل' });
     await ask.getByRole('textbox').fill('خفض الحد بعد مراجعة لجنة القياس');
     await ask.getByRole('button', { name: 'احفظ بالتعليل' }).click();
@@ -142,10 +142,25 @@ test.describe('معيار التسكين أثناء دفعة جارية (admin-p
     await expect.poll(() => calls.filter((c) => c.action === 'admin.save').map((c) => [c.row, c.reason ?? null])).toEqual([[{ id: 1, rci_sd: 12 }, null], [{ id: 1, rci_sd: 12 }, 'خفض الانحراف بعد مراجعة لجنة القياس']]);
     await expect(page.getByRole('button', { name: 'احفظ الإعدادات' })).toHaveCount(0);
   });
+  test('بعد الحفظ يصل المعيار الجديد: الصدر يتبعه، والتركيز يبقى في سطر الحفظ، والتجربة ذهبية من جديد', async ({ page }) => {
+    let model = { ...catalog.placement_model[0], updated_at: '2026-12-01T00:00:00Z' };
+    await open(page, '#/leaders/levels', {
+      'admin.catalog': () => ({ ...catalog, running_cohort: null, placement_model: [model] }),
+      'admin.save': (b) => { model = { ...model, ...b.row, updated_at: '2026-12-02T00:00:00Z' }; return { success: true }; },
+    });
+    await page.getByLabel('المؤشر للمتوسط من 100').fill('62');
+    await expect(page.getByRole('heading', { name: 'المتوسط من 55، والاحترافي من 80' })).toBeVisible();
+    await expect(page.getByText('بالأرقام المكتوبة الآن، قبل حفظها')).toBeVisible();
+    await page.getByRole('button', { name: 'احفظ المعيار' }).click();
+    await expect(page.getByRole('heading', { name: 'المتوسط من 62، والاحترافي من 80' })).toBeVisible();
+    await expect(page.getByLabel('المؤشر للمتوسط من 100')).toHaveValue('62');
+    await expect(page.locator('.lv-save > div')).toBeFocused();
+    await expect(page.locator('.stg-go')).toHaveText(['احسب']);
+  });
   test('مدير النظام يرى رسالة الخادم ولا يُسأل عن تعليل لا يُقبل منه', async ({ page }) => {
     const calls = await open(page, '#/leaders/levels', { 'admin.catalog': catalog, 'admin.save': save });
     await page.getByLabel('المؤشر للمتوسط من 100').fill('60');
-    await page.getByRole('button', { name: 'حفظ المعيار' }).click();
+    await page.getByRole('button', { name: 'احفظ المعيار' }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'مقفل أثناءها إلا للمدير الأعلى' })).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect.poll(() => calls.filter((c) => c.action === 'admin.save').length).toBe(1);
@@ -166,8 +181,9 @@ test.describe('ما يُحرَّر على أنه للمشارك يقول من ي
   };
   test('خلايا المصفوفة لا تَعِد بأنها للمشارك', async ({ page }) => {
     await open(page, '#/leaders/levels', { 'admin.catalog': catalog });
-    await expect(page.getByRole('heading', { name: 'خلايا المصفوفة: مرجع الفريق لكل مستوى في كل إطار' })).toBeVisible();
-    await expect(page.getByText('لا تظهر للمشارك: يرى مستواه العام وملف تعريف مساره.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'ماذا يعني كل مستوى' })).toBeVisible();
+    await expect(page.getByText('للفريق والخبير، ولا يراه المشارك')).toBeVisible();
+    await expect(page.getByText('ويرى المشارك مستواه العام وملف تعريف مساره.')).toBeVisible();
     await expect(page.getByText('ما يقرؤه المشارك عن مستواه ومساره')).toHaveCount(0);
   });
   test('صفحة المسار تسمي ما يحل ملف التعريف محله، ونموذج الهوية يوسم الحقول الداخلية', async ({ page }) => {
