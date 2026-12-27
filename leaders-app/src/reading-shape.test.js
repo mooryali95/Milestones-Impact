@@ -48,6 +48,6 @@ describe('الكتاب والوثائق', () => {
   });
   it('معينات القراءة في ملف مستقل: Legal.jsx تُحسب عليه بصمة الموافقة', () => {
     expect(readFileSync(join(ROOT, 'leaders-app/src/screens/Legal.jsx'), 'utf8')).not.toMatch(/LegalGuide|في هذه الصفحة/);
-    expect(readFileSync(join(ROOT, 'leaders-app/src/App.jsx'), 'utf8')).toMatch(/<Legal \/><Suspense fallback=\{null\}><LegalGuide \/><\/Suspense>/);
+    expect(readFileSync(join(ROOT, 'leaders-app/src/App.jsx'), 'utf8')).toMatch(/<Legal \/><LegalGuide \/>/);
   });
 });

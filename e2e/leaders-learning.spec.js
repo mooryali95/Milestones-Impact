@@ -177,6 +177,19 @@ test('هاتف بالعرض: القسم المختار هو الحالي، وا�
   await expect(page.locator('.br-now')).toContainText('القسم 9');
 });
 
+test('شاشة طويلة وقسم قصير: القسم المختار هو المسمى لا الذي يليه', async ({ page }) => {
+  await openHandbook(page, (b, srv) => { const x = srv.reply(b); return { ...x, chapter: { ...x.chapter, md: `${LONG_MD}\n\n## قسم قصير\nسطر واحد.\n\n## القسم التالي\n${'المعلم نقطة قرار تنقل الإدارة من متابعة الزمن إلى قيادة القيمة. '.repeat(90)}` } }; });
+  await page.setViewportSize({ width: 1024, height: 1366 });
+  await page.getByRole('button', { name: 'ابدأ القراءة' }).click();
+  await page.locator('.br-now').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'قسم قصير', exact: true }).click();
+  await expect(page.locator('.br-now')).toContainText('قسم قصير');
+  await page.waitForTimeout(900);   // حتى يهدأ التمرير السلس فيُقرأ الموضع الأخير
+  await expect(page.locator('.br-now')).toContainText('قسم قصير');
+  await page.mouse.wheel(0, 500);
+  await expect(page.locator('.br-now')).toContainText('القسم التالي');
+});
+
 test('باب الكتاب على الجوال: القسم الحالي في الشريط، ولوحته تنقل بين الأقسام وتضع العلامة', async ({ page }) => {
   await openHandbook(page, () => undefined);
   await page.getByRole('button', { name: 'ابدأ القراءة' }).click();
@@ -264,7 +277,34 @@ test('الكتاب المفتوح: قلب الصفحات والعلامة وال
     await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
     await expect.poll(() => inside(name)).toBe(true);
     await expect(page.locator('.br-now')).toContainText(name);
+    await expect(page.locator('[data-seek-mark]')).toHaveText(name);
   }
+});
+
+test('الكتاب المفتوح: ما أُرسل في الختام يبقى بعد العودة إلى الصفحات، وما عُدّل ولم يُرسل لا يُعرض محفوظًا', async ({ page }) => {
+  const calls = await signedIn(page, (b, srv) => (b.action === 'handbook.chapter' ? { ...srv.reply(b), reflection: 'أي قرار ستغيّره؟', quiz: [{ q: 'السؤال الأول؟', options: ['أ1', 'ب1'] }] } : srv.reply(b)));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(APP);
+  await page.locator('[data-tour="nav-handbook"]').locator('visible=true').first().click();
+  await page.getByRole('button', { name: 'ابدأ القراءة' }).click();
+  await expect(page.locator('.br-pg')).toBeVisible();
+  const toEnd = async () => { for (let i = 0; i < 30 && !(await page.getByRole('heading', { name: 'ختام الباب' }).count()); i++) await page.keyboard.press('ArrowLeft'); };
+  await toEnd();
+  await page.getByRole('button', { name: 'ب1' }).click();
+  await page.getByRole('button', { name: 'إلى التأمل' }).click();
+  await page.getByRole('textbox', { name: /سؤال للتأمل/ }).fill('سأوقف المشروع المتعثر.');
+  await page.getByRole('button', { name: 'أتممت الباب' }).click();
+  await expect(page.locator('.rv-kept')).toContainText('سأوقف المشروع المتعثر.');
+  await page.getByRole('button', { name: 'عد إلى صفحات الباب' }).click();
+  await toEnd();
+  await expect(page.locator('.rv-kept')).toContainText('سأوقف المشروع المتعثر.');
+  await page.getByRole('button', { name: 'ب1' }).click();
+  await page.getByRole('button', { name: 'إلى التأمل' }).click();
+  await expect(page.getByRole('textbox', { name: /سؤال للتأمل/ })).toHaveValue('سأوقف المشروع المتعثر.');
+  await page.getByRole('textbox', { name: /سؤال للتأمل/ }).fill('نص لم يُرسل');
+  await page.getByRole('button', { name: 'السابق', exact: true }).first().click();
+  await expect(page.locator('.rv-kept')).toHaveText(/سأوقف المشروع المتعثر\./);
+  await expect.poll(() => calls.filter((c) => c.action === 'handbook.complete').length).toBe(1);
 });
 
 // ── نسخته ملفًا (2026-12-24): الملف ينزل بضغطة، والتعذّر لا يستهلك نسخة ──

@@ -124,7 +124,8 @@ function Review({ data, point, onDone }) {
     setBusy(false);
     if (!r.success) return setError(r.message);
     setResult(r);
-    onDone(r);
+    // المحاولة الأولى هي التي تُحتسب، والتأمل آخر ما أُرسل
+    onDone(r, { ...(data.done || { score: r.score, total: r.total }), reflection, apply });
   };
 
   return (
@@ -192,11 +193,11 @@ function Review({ data, point, onDone }) {
           {step > 0 && <button type="button" className="br-lk" onClick={() => to(step - 1)}>السابق</button>}
         </div>
       )}
-      {/* ما كتبه يبقى مقروءًا بلا إعادة الاختبار: في باب أتمه، وبعد الإرسال */}
-      {(result || (data.done && !thinking)) && (reflection.trim() || apply.trim()) && (
+      {/* ما حُفظ يبقى مقروءًا بلا إعادة الاختبار: في باب أتمه، وبعد الإرسال. وما عدّله ولم يرسله لا يظهر هنا */}
+      {(result || !thinking) && (data.done?.reflection || data.done?.apply) && (
         <div className="rv-kept">
-          {reflection.trim() && <p><b>تأملك</b>{reflection}</p>}
-          {apply.trim() && <p><b>أين ستطبقه</b>{apply}</p>}
+          {data.done.reflection && <p><b>تأملك</b>{data.done.reflection}</p>}
+          {data.done.apply && <p><b>أين ستطبقه</b>{data.done.apply}</p>}
         </div>
       )}
       </div>
@@ -604,7 +605,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
             <button type="button" className="br-toc-go" onClick={() => setCurrent(COVER)}>→ المحتويات</button>
             <button type="button" className="br-x" onClick={() => setPanel('find')}><Ic d="M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM16 16l5 5" />ابحث</button>
             <h1 className="sr-only">{list[idx]?.title}</h1>
-            <button type="button" className="br-now" aria-haspopup="dialog" disabled={!here} onClick={() => setPanel('here')}><span>{sectionLabel(spot) || list[idx]?.title}</span></button>
+            <button type="button" className="br-now" aria-haspopup="dialog" aria-disabled={!here} onClick={() => here && setPanel('here')}><span>{sectionLabel(spot) || list[idx]?.title}</span></button>
             <button type="button" className="br-x" aria-pressed={marked} disabled={!here} onClick={markHere}><Ic d="M7 4h10v16l-5-4-5 4z" />{marked ? 'أزل العلامة' : 'ضع علامة'}</button>
             <button type="button" onClick={() => setPanel('text')} aria-label="شكل النص"><span className="br-aa" aria-hidden="true"><small>أ</small>أ</span></button>
             {notesBtn && notesBtn(true)}
@@ -635,7 +636,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
           {data && !loading && (!spread || ended) && (
             <div className="br-bk br-end">
               {spread && <button type="button" className="br-lk br-ink br-back" onClick={() => setEnded(false)}>→ عد إلى صفحات الباب</button>}
-              <Review key={data.chapter.id} data={data} point={body.key} onDone={onPoints} />
+              <Review key={data.chapter.id} data={data} point={body.key} onDone={(r, done) => { setData((d) => (d?.chapter.id === data.chapter.id ? { ...d, done } : d)); onPoints(r); }} />
               {chapterLab?.length > 0 && <details className="br-more"><summary>جرّب في المختبر<small>{countAr(chapterLab.length, 'أداة', 'أداتان', 'أدوات', 'أداة')}</small></summary><ChapterLab items={chapterLab} onOpen={onLab} /></details>}
               {terms > 0 && <details className="br-more"><summary>مصطلحات هذا الباب<small>{countAr(terms, 'مصطلح', 'مصطلحان', 'مصطلحات', 'مصطلحًا')}</small></summary><TermsBlock card={toc.card} dimension={data.chapter.dimension} /></details>}
             </div>
