@@ -293,13 +293,13 @@ const PAY_FREE = new Set(['me', 'me.calendar-link', 'me.calendar-link-set', 'org
   'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'me.erase-request', 'upload.url', 'cv.attach', 'passkey.register-options', 'passkey.register-verify', 'passkey.list', 'passkey.remove', 'passkey.dismiss', 'pay.access', 'pay.checkout', 'sponsor.request', 'sponsor.cancel', 'me.switch',
   'sus.state', 'sus.submit', 'eco.state', 'eco.plan.state', 'eco.join', 'eco.leave', 'eco.ticket', 'eco.from.me', 'public.state', 'public.set', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'demo.set-level', 'ratings.pending', 'consent.accept', 'org.share-consent',
   // الحضور في القاعة لا تمنعه بوابة الدفع (W1): من حضر حضر، وحقه في البرنامج يُسوّى في مكانه. وworkshop.scan مفتوح أصلًا
-  'workshop.checkin']);
+  'workshop.checkin', 'workshop.ask']);
 // حساب العرض لا يُرسل بريدًا لأحد ولا يشغل خبيرًا حقيقيًا ولا يفتح دفعًا: هذه الإجراءات له مغلقة
 // ورابطه يُعرض على شاشة: لا يدخل القاعة الحية الحقيقية، ولا يرفع ملفات، ولا يسجّل مفتاح مرور، ولا يبدّل إلى دور آخر (M5)
 // ورابط الجلسة عن بعد يُعرض على شاشة الورشة، ورمز الجهة يربطه بجهة حقيقية، وتقييم 360 يفتح دورة ترشيح (P1-04)
 const DEMO_BLOCKED = new Set(['me.calendar-link-set', 'proof.save', 'proof.submit', 'proof.offer', 'proof.object', 'sprint.pulse-save', 'guide.ask', 'experts.choose', 'rater.invite', 'f360.nominate', 'f360.submit', 'coaching.instant', 'sponsor.request', 'pay.checkout',
   'hall.join', 'hall.hand', 'hall.pick', 'upload.url', 'cv.attach', 'passkey.register-options', 'passkey.register-verify', 'passkey.remove', 'me.switch', 'me.erase-request',
-  'workshop.join', 'me.sponsor-code', 'f360.start', 'capstone.share-create', 'public.set', 'eco.join', 'eco.leave', 'eco.ticket', 'agreement.invite']);
+  'workshop.join', 'workshop.ask', 'me.sponsor-code', 'f360.start', 'capstone.share-create', 'public.set', 'eco.join', 'eco.leave', 'eco.ticket', 'agreement.invite']);
 // وما سواه مفتوح لحساب العرض بقرار لا بسهو: كل فعل في DEMO_BLOCKED أو هنا (program_gate_test.ts)
 const DEMO_OPEN = new Set([
   // الكتاب التفاعلي: يجرّبه حساب العرض كاملًا، وسؤاله لا يصل خبيرًا (book-notes.ts)
@@ -331,7 +331,7 @@ const GATE_ACCOUNT = new Set(['me', 'me.calendar-link', 'me.calendar-link-set', 
 // الأدمن (sessionOpen في activities.ts)
 const GATE_PRE = new Set(['me.sponsor-code', 'pay.checkout', 'sponsor.request', 'upload.url', 'cv.attach', 'assessment.get', 'assessment.answer', 'assessment.submit',
   'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'demo.set-level', 'requirement.update', 'impact.mine', 'impact.no-manager', 'rater.invite', 'rater.revoke', 'lab.list', 'lab.start', 'lab.answer', 'lab.draft',
-  'lab.hint', 'lab.check', 'workshop.checkin', 'video.ping', 'ratings.pending', 'ratings.submit', 'workshop.join', 'coaching.instant',
+  'lab.hint', 'lab.check', 'workshop.checkin', 'workshop.ask', 'video.ping', 'ratings.pending', 'ratings.submit', 'workshop.join', 'coaching.instant',
   // الالتزام بعد الورشة يتبع الحضور (commitments.ts)
   'commitment.mine', 'commitment.save', 'commitment.review',
   // الفصل الأول قراءة فقط أثناء انتظار الاعتماد (تصور المرحلة 2، 2.5)
@@ -424,6 +424,8 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'me.privacy': (p) => PV.state(p),
   'me.notice-ack': (p, b) => OB.ack(p, b),
   'me.nudge-seen': (p, b) => NB.seen(p, b),
+  // «حضرتُ، راجعوا التسجيل»: طلب مراجعة لا تسجيل حضور (attendance-care.ts)
+  'workshop.ask': (p, b) => import('./attendance-care.ts').then((m) => m.ask(p, b)),
   // مركز الرسائل (messages.ts): ما فات المشارك وتفضيلات بريده لكل فئة من MAIL_CATEGORIES
   'me.messages': (p, b) => MS.list(p, b),
   'me.messages-read': (p, b) => MS.markRead(p, b),

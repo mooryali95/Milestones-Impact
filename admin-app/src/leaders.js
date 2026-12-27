@@ -29,6 +29,8 @@ export const CHANGES_PENDING = new Set([
   'admin.coaching-mark', 'admin.coaching-add',
   // تأكيد حضور الجلسة الجماعية وإلغاؤها يغيّران بند «جلسة جماعية تنتظر تأكيد الحضور»
   'admin.coaching-group-mark', 'admin.coaching-group-cancel', 'admin.coaching-group-remove',
+  // تسجيل الحضور من الورقة يخرج صاحبه من «حضور لم يُسجَّل»، وتجاوز المرحلة كذلك
+  'admin.workshop-mark', 'admin.workshop-mark-bulk',
   // تأكيد المقيّم أو رفضه يغيّر بند «مقيّم ينتظر التأكيد»
   'admin.rater-confirm',
   // لجنة التحكيم: قبول المتطوع والإسناد والإعادة والإغلاق تغيّر بنودها في الصندوق (المعاينة dry_run لا تغيّر)

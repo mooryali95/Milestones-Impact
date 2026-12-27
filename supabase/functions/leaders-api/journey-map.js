@@ -8,7 +8,7 @@
 import { addDays, daysBetween, MILESTONE_GRACE_DAYS } from './milestones.js';
 import { renderJourneyText } from './journey.js';
 import { cohortPlan, participantWindows, personalCohort, planService, planTrack, stageWindows, todayStage, todayStages, withGroups } from './stage-windows.js';
-import { inProgram, instantAvailable, orgCohorts } from './logic.js';
+import { inProgram, instantAvailable, orgCohorts, surveyQuestions } from './logic.js';
 import { ownerOf } from './journey-timeline.js';
 import { stageRules } from './journey.js';
 import { isSprint } from './sprint.js';
@@ -48,6 +48,9 @@ export function itemState(item, now = new Date()) {
   if (item.status === 'done') return 'done';
   if (item.status === 'returned' || item.activity?.status === 'returned') return 'todo';
   if (item.status === 'submitted' || (item.activity?.type === 'model' && item.activity.status === 'submitted')) return 'review';
+  if (item.kind === 'capstone' && item.activity?.status === 'submitted' && !item.activity.sections) return 'review';
+  // بند ينتظر غيره (استبانة قبل الحضور، gateSurveys): يعرض سبب انتظاره بلا فعل
+  if (item.waits) return 'wait';
   const a = item.activity;
   if (a?.type === 'workshop') {
     const list = (a.sessions || []).filter((s) => !s.attended && !s.optional);
@@ -79,6 +82,65 @@ export function handedIn(stage, now = new Date()) {
 const AUTO_TURN = Object.freeze({ 'P-INFO': 'participant', 'P-CV': 'participant', 'A-DONE': 'participant', 'E-POST': 'participant', 'P-PROJECT': 'participant', 'AP-OK': 'admin' });
 /** بيد المشارك الآن: ما يعمله هو، ومنه بند آلي لا يكتمل إلا منه (ملفه وقياسه). handedIn لا يقرأ هذا: موضعه ونسبته كما كانا */
 export const inHand = (item, now = new Date()) => { const s = itemState(item, now); return s === 'todo' || (s === 'wait' && !!item.auto && !item.activity?.locked && AUTO_TURN[item.code] === 'participant'); };
+
+// ── الخطوة التالية: قاعدة واحدة يقرؤها زر الرئيسية والتذكير والمساعد ──
+// لا يُعرض على المشارك إلا ما له فعل يفعله الآن. الحضور يسجّله فريق البرنامج أو رمز القاعة وقت الجلسة، فليس خطوة في زر ولا بريد
+/** له فعل مفتوح الآن في صفحة البند نفسه @param {any} item */
+export const canDo = (item, now = new Date()) => {
+  const a = item?.activity;
+  if (!item || !inHand(item, now) || a?.type === 'workshop' || a?.locked || a?.na || a?.unavailable) return false;
+  return !(item.kind === 'survey' && item.config && item.status !== 'returned' && !surveyQuestions(item.config).length);
+};
+const activeRequired = (journey) => (journey || []).filter((s) => s.status === 'active' && (s.stage_mode || 'required') === 'required');
+/** ما يُطلب من المشارك في مرحلته: ما يُعد فيها، ومرحلة بنودها كلها اختيارية بنودها كلها */
+const askedItems = (stage) => { const c = countedItems(stage.items); return c.length ? c : stage.items || []; };
+/** خطوته التالية: ما أُعيد إليه أولًا، ثم أول ما يستطيعه مما يُعد. الاختياري لا يسبق مطلوبًا ولا يحل محل انتظار
+ * @param {any[]} journey @returns {{ stage: any, item: any } | null} */
+export function nextStep(journey, now = new Date()) {
+  const active = activeRequired(journey);
+  for (const stage of active) { const item = (stage.items || []).find((i) => i.status === 'returned'); if (item) return { stage, item }; }
+  for (const stage of active) { const item = askedItems(stage).find((i) => !i.auto && i.kind !== 'meeting' && canDo(i, now)); if (item) return { stage, item }; }
+  return null;
+}
+/** بند يكتمل آليًا ولا يكمله إلا المشارك (inHand)، كالقياس البعدي: خطوته حين لا يبقى غيره @param {any[]} journey */
+export const ownStep = (journey, now = new Date()) => activeRequired(journey)
+  .flatMap((stage) => countedItems(stage.items).filter((i) => i.status === 'pending' && i.auto && inHand(i, now)).map((item) => ({ stage, item })))[0] || null;
+
+// ── حضور لم يُسجَّل: من أنجز ما عليه ولا يوم قادم له ──
+const dayEnd = (s) => (s.undated || !s.ends_at ? NaN : new Date(s.ends_at).getTime());
+/** أيام بند حضور ناقص لا يوم قادم له فيها، ولماذا نقص. null: مكتمل، أو له يوم قادم أو جارٍ
+ * unrecorded يوم مضى بلا حضور مسجل، undated يوم بلا موعد، short حضر كل ما أُقيم والمطلوب أكثر، none لا يوم في دفعته
+ * @param {any} item @returns {{ kind: 'unrecorded'|'undated'|'short'|'none', days: any[], count: number, total: number } | null} */
+export function attendanceGap(item, now = new Date()) {
+  const a = item?.activity;
+  if (!a || (a.type !== 'workshop' && item.kind !== 'workshop') || item.status === 'done' || a.done) return null;
+  const at = new Date(now).getTime();
+  const all = countedSessions(a.sessions);
+  // دفعة أيامها بمجموعات: يوم حضره مع مجموعة أخرى محضور، فلا يُسأل عن نظيره
+  const seen = new Set(all.filter((s) => s.attended && s.day_key).map((s) => s.day_key));
+  const left = all.filter((s) => !s.attended && !(s.day_key && seen.has(s.day_key)));
+  if (left.some((s) => s.open || dayEnd(s) + 1800e3 > at)) return null;
+  const past = left.filter((s) => Number.isFinite(dayEnd(s)));
+  const kind = past.length ? 'unrecorded' : left.length ? 'undated' : all.length ? 'short' : 'none';
+  return { kind, days: kind === 'undated' ? left : past, count: a.count || 0, total: a.total || 0 };
+}
+/** ما يوقف مشاركًا لا خطوة بيده: حضور ينتظر تسجيل فريق البرنامج. رحلة السبرنتات لها جملتها (sprint-view.js)
+ * only: لم يبق في المرحلة غيره. clear: أنجز فيها ما عليه @param {any[]} journey */
+export function attendanceHold(journey, now = new Date()) {
+  if ((journey || []).some((s) => s.sprint) || nextStep(journey, now) || ownStep(journey, now)) return null;
+  for (const stage of activeRequired(journey)) {
+    for (const item of countedItems(stage.items)) {
+      const gap = attendanceGap(item, now);
+      if (!gap) continue;
+      const rest = countedItems(stage.items).filter((i) => i !== item);
+      const open = rest.filter((i) => i.status !== 'done');
+      return { stage, item, ...gap, only: !open.length, waits: open.length > 0 && open.every((i) => i.waits), clear: rest.length > open.length && !open.some((i) => i.asks) };
+    }
+  }
+  return null;
+}
+/** سبب الحضور الناقص كما تقرؤه الإدارة */
+export const GAP_AR = Object.freeze({ unrecorded: 'حضوره لم يُسجَّل ولا يوم قادم له', undated: 'أيام تدريبه بلا موعد', short: 'المطلوب أكثر من الأيام المقامة', none: 'لا أيام تدريب في دفعته' });
 
 /** لا شيء بيده الآن في رحلة السبرنتات: كل ما فُتح له سُلّم أو ينتظر موعدًا أو مراجعًا. لغيرها false (تبقى قاعدة المعالم) @param {any[]} journey */
 export function nothingAtHand(journey, now = new Date()) {
@@ -217,8 +279,9 @@ const timeOf = (d) => (d ? new Date(d).getTime() : NaN);
 function itemTurn(it, stage, now) {
   // استبانة تنتظر أول حضور (gateSurveys): دورها دور بند الحضور في مرحلتها
   if (it.waits) {
-    const attend = (stage.items || []).find((x) => x.kind === 'workshop' && x !== it && countsItem(x));
-    return attend ? itemTurn(attend, stage, now) : turn('none');
+    const attend = (stage.items || []).filter((x) => x.kind === 'workshop' && x !== it && countsItem(x));
+    const open = attend.find((x) => x.status !== 'done') || attend[0];
+    return open ? itemTurn(open, stage, now) : turn('none');
   }
   const act = it.activity || null;
   // محتوى يُفتح بعد اعتماد المسار (منهج، نموذج، فصول الوثيقة): لا يُعرف من البند أسلّم القياس أم لا
@@ -227,8 +290,8 @@ function itemTurn(it, stage, now) {
   if (owner === 'system') return AUTO_TURN[it.code] ? turn(AUTO_TURN[it.code], AUTO_TURN[it.code] === 'admin' ? 'اعتماد المسار' : null) : turn('none');
   if (it.kind === 'workshop') {
     if (!act) return turn('none');
-    const ahead = countedSessions(act.sessions).some((x) => !x.attended && !x.undated && timeOf(x.ends_at) + 1800e3 > now);
-    return ahead ? turn('schedule', 'جلسة قادمة') : turn('admin', 'لا جلسة قادمة له');
+    const gap = attendanceGap(it, new Date(now));
+    return gap ? turn('admin', GAP_AR[gap.kind]) : turn('schedule', 'جلسة قادمة');
   }
   if (it.kind === 'coaching') {
     if (!act) return turn('none');

@@ -503,10 +503,10 @@ export function completionSource(r) {
 export const SURVEY_WAITS_AR = 'تُفتح بعد حضورك أول يوم تدريبي، فرأيك يكون فيما حضرته';
 export function gateSurveys(items) {
   // الورشة الاختيارية لا تحبس الاستبانة: البوابة على بند حضور يُعد وحده (optional.js)
-  const attend = items.find((i) => i.kind === 'workshop' && countsItem(i));
-  if (!attend) return items;
-  const attended = attend.activity ? Number(attend.activity.count || 0) > 0 : attend.status === 'done';
-  if (attended) return items;
+  const attend = items.filter((i) => i.kind === 'workshop' && countsItem(i));
+  if (!attend.length) return items;
+  // ما اعتمده فريق البرنامج مكتملًا حضور، ولو لم تُسجَّل أيامه
+  if (attend.some((i) => i.status === 'done' || Number(i.activity?.count || 0) > 0)) return items;
   // optional-exempt: البوابة حُسمت أعلاه ببند حضور يُعد (countsItem)، وهذا وسم الاستبانات غير المرسلة
   return items.map((i) => (i.kind === 'survey' && i.status !== 'done' ? { ...i, waits: SURVEY_WAITS_AR } : i));
 }
@@ -532,7 +532,7 @@ export function buildJourney({ stages, requirements, progress, levels, state, ac
         // الاختياري خارج العد (optional.js): يُختم هنا مرة، ومنه يقرأ كل عدّاد ونسبة وشرط بعده required وحده
         // الملف المرفوع (بند الرفع): اسمه كما سمّاه صاحبه ووقت رفعه، لصف «ملفك المرفوع» في رحلته (uploadedFile في upload-file.js)
         const file = r.kind === 'upload' ? uploadedFile(p) : null;
-        return { ...r, required: !itemOptional(r, act, p.status === 'done'), auto: !!auto, ...(keep ? { override_ok: true, auto_note: autoNote } : autoNote ? { auto_note: autoNote } : {}), status, note: p.note || null, evidence_path: p.evidence_path || null, completed_at: p.completed_at || null, ...(r.kind === 'survey' && p.answers ? { answers: p.answers } : {}), ...(file ? { file } : {}), ...(act ? { activity: act } : {}) };
+        return { ...r, required: !itemOptional(r, act, p.status === 'done'), auto: !!auto, ...(status !== 'done' && state?.asks?.[r.code] ? { asks: true } : {}), ...(keep ? { override_ok: true, auto_note: autoNote } : autoNote ? { auto_note: autoNote } : {}), status, note: p.note || null, evidence_path: p.evidence_path || null, completed_at: p.completed_at || null, ...(r.kind === 'survey' && p.answers ? { answers: p.answers } : {}), ...(file ? { file } : {}), ...(act ? { activity: act } : {}) };
       });
     // المنجز والمطلوب من البنود التي تُعد وحدها: الاختياري لا ينقص نسبة من يقف في المرحلة ولا يزيدها
     // ما لا يخص مستوى المشارك لا يظهر له في سبرنته (sprint.js)

@@ -64,7 +64,7 @@ describe('السبرنتات: تحديد الفريق موعد الجلسة لا
     expect(html).not.toContain('لا شيء مطلوب منك الآن');
     for (const k of ['بلا موعد', 'بموعد', 'تنتظر التأكيد']) expect(completionMoment(two(PHASES[k]), { now: NOW }).title, k).toBe('سلّمت ما عليك في «س1»');
     expect(completionMoment(two(PHASES['منعقدة']), { now: NOW }).title).toBe('أتممت «س1»');
-    expect(remind(j)).toEqual({ ok: false, why: 'nothing' });
+    expect(remind(j)).toMatchObject({ ok: false, why: 'nothing' });
   });
   it('الخريطة تقول ما بقي من سبرنت سلّمه، لا «مكتمل»', () => {
     const at = (c) => sprintMap(two(c), { now: NOW })[0];
@@ -102,7 +102,7 @@ describe('المراحل: الخطوة التالية والتذكير من قا
     expect(remind(j).step).toBe('خطة');
     // وحدها: لا خطوة ولا تذكير بما ليس بيده
     expect(nextStep(st([PHASES[k]]))).toBeNull();
-    expect(remind(st([PHASES[k]]))).toEqual({ ok: false, why: 'nothing' });
+    expect(remind(st([PHASES[k]]))).toMatchObject({ ok: false, why: 'nothing' });
   });
   it('القياس البعدي يكتمل آليًا وبيد المشارك وحده: خطوته حين لا يبقى غيره، وما ينتظر غيره ليس خطوة', () => {
     const auto = (code, x = {}) => ({ id: code, code, title_ar: code, kind: 'auto', auto: true, required: true, status: 'pending', ...x });

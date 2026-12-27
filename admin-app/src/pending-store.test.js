@@ -112,6 +112,7 @@ describe('أوامر القرار تحدّث العدّادات: لكل نوع �
     sponsor: ['admin.sponsor-decide'],
     payment_held: ['admin.payment-held', 'admin.payment-reconcile'],
     erasure: ['admin.erasure-execute', 'admin.erasure-decline', 'admin.erasure-withdrawn'],
+    attendance_check: ['admin.workshop-mark', 'admin.workshop-mark-bulk'],
     coaching_confirm: ['admin.coaching-mark'],
     coaching_group_confirm: ['admin.coaching-group-mark', 'admin.coaching-group-cancel'],
     rater_confirm: ['admin.rater-confirm'],

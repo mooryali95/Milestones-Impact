@@ -38,6 +38,7 @@ export const ITEM_KIND_AR = Object.freeze({
   payment_held: Object.freeze({ name: 'دفعة معلّقة', pending: 'دفعة وصلت ولم يُفتح بها شيء' }),
   erasure: Object.freeze({ name: 'طلب حذف بيانات' }),
   level_proof: Object.freeze({ name: 'إثبات مستوى' }),
+  attendance_check: Object.freeze({ name: 'حضور لم يُسجَّل' }),
   coaching_confirm: Object.freeze({ name: 'جلسة تنتظر التأكيد' }),
   coaching_group_confirm: Object.freeze({ name: 'جلسة جماعية تنتظر تأكيد الحضور' }),
   rater_confirm: Object.freeze({ name: 'مقيّم ينتظر التأكيد' }),
@@ -56,7 +57,7 @@ export const QUEUE_KIND_AR = Object.freeze({
   approval: 'قبول المشاركين', requirement: 'متطلبات الرحلة', model: 'نماذج للقراءة', model_gate: 'بطاقات المبادرات', capstone: 'وثائق المبادرات',
   final: 'التقييمات الختامية', core_update: 'تعديل وثائق معتمدة', card_reopen: 'تعديل بطاقات معتمدة', f360: 'قوائم مقيّمي 360',
   expert_application: 'انضمام خبراء', expert_unmatched: 'طلبات خبير بلا مطابق', expert_unoffered: 'طلبات خبير لم تُعرض على أحد',
-  sponsor: 'طلبات الرعاية', payment_held: 'دفعات معلّقة', erasure: 'طلبات حذف البيانات', level_proof: 'إثبات المستوى', coaching_confirm: 'جلسات تنتظر التأكيد', coaching_group_confirm: 'حضور الجلسات الجماعية',
+  sponsor: 'طلبات الرعاية', payment_held: 'دفعات معلّقة', erasure: 'طلبات حذف البيانات', level_proof: 'إثبات المستوى', attendance_check: 'حضور لم يُسجَّل', coaching_confirm: 'جلسات تنتظر التأكيد', coaching_group_confirm: 'حضور الجلسات الجماعية',
   rater_confirm: 'مقيّمون ينتظرون التأكيد', panel_volunteers_pending: 'متطوعون للجنة التحكيم', panel_overdue: 'تحكيم تأخر عن موعده',
   panel_stuck: 'نتائج لجنة تنتظر القرار', panel_below_quorum: 'نتائج لجنة دون المطلوب', panel_no_summary: 'نتائج لجنة بلا ملخص',
 });

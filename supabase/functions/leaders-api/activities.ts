@@ -1251,7 +1251,7 @@ export async function workshopQr(b: Body) {
 }
 
 // من يُتوقع حضوره (من ينطبق عليهم المتطلب بعد فتح رحلتهم): المصدر الواحد لقائمة الحضور وشاشة الرمز وأيام بطاقة المرحلة
-async function attendanceWorld(withCohorts: boolean) {
+export async function attendanceWorld(withCohorts: boolean) {
   const none = Promise.resolve({ data: [] as any[] });
   const [{ data: pl }, { data: enr }, { data: cohorts }] = await Promise.all([
     // حساب العرض معتمد آليًا وفي الدفعة المفتوحة، فكان يظهر في متوقعي الجلسات العامة: خارج المتوقعين والحاضرين (listed)
@@ -1275,9 +1275,9 @@ async function attendanceWorld(withCohorts: boolean) {
 }
 // من لا يتلقى سبرنت الجلسة خارج متوقعيها (sprintAbsent)، ومن حضرها منهم يبقى ظاهرًا
 const NOBODY: Set<string> = new Set();
-const absentees = async (r: any, w: { people: any[] }, cohortId: string | null) => await sprintAbsent(r?.id, cohortId ? (await db.from('cohorts').select('*').eq('id', cohortId).maybeSingle()).data : null, w.people.map((e: any) => e.id));
+export const absentees = async (r: any, w: { people: any[] }, cohortId: string | null) => await sprintAbsent(r?.id, cohortId ? (await db.from('cohorts').select('*').eq('id', cohortId).maybeSingle()).data : null, w.people.map((e: any) => e.id));
 // cohortId: جلسة دفعة بعينها، فالمتوقع مشاركو تلك الدفعة فقط. strict: الحاضر يُعد أيضًا من الدفعة وحدها (جلسة عامة في بطاقة دفعة)
-function attendancePeople(r: any, w: Awaited<ReturnType<typeof attendanceWorld>>, cohortId: string | null, att: any[], strict = false, absent: Set<string> = NOBODY) {
+export function attendancePeople(r: any, w: Awaited<ReturnType<typeof attendanceWorld>>, cohortId: string | null, att: any[], strict = false, absent: Set<string> = NOBODY) {
   const inCohort = (e: any) => !cohortId || w.cohortOf(e) === cohortId;
   const present = Object.fromEntries((att || []).map((a: any) => [a.participant_id, a]));
   return w.people
@@ -1376,7 +1376,7 @@ async function markBatch(by: Marker, sid: string, input: { present: string[]; ab
   const { present, absent, reason, unmarkReason } = input;
   if (present.length + absent.length > MARK_BULK_MAX) throw new Fail(`الحد ${MARK_BULK_MAX} مشارك في الحفظ الواحد`, 400, 'too_many');
   if (present.some((id) => absent.includes(id))) throw new Fail('مشارك واحد لا يُسجَّل ويُلغى في الطلب نفسه', 400, 'conflict');
-  const s = must(await db.from('workshop_sessions').select('id, requirement_id, cohort_id, active').eq('id', sid).maybeSingle()) as any;
+  const s = must(await db.from('workshop_sessions').select('id, requirement_id, cohort_id, active, title_ar, starts_at, ends_at').eq('id', sid).maybeSingle()) as any;
   if (!s) throw new Fail('الجلسة غير موجودة', 404);
   const prior = new Map<string, any>((await attendanceRows(sid)).map((x) => [x.participant_id, x]));
   const out: MarkRow[] = [];
@@ -1448,6 +1448,7 @@ async function markBatch(by: Marker, sid: string, input: { present: string[]; ab
       after: { session_id: sid, ...(unmarkReason ? { reason: unmarkReason } : {}), ...tag } });
   }
   await auditMany(logs);
+  await import('./attendance-care.ts').then((m) => m.tellRecorded(s, out.filter((x) => x.result === 'marked').map((x) => x.id), out.filter((x) => x.result === 'unmarked').map((x) => x.id)));
   return out;
 }
 

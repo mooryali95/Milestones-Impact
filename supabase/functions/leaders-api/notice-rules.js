@@ -51,6 +51,24 @@ export const cohortMoved = (cohort) => ({
   body: `دفعتك الآن «${cohort || 'المنصة العامة'}»، ورحلتك ومواعيدك فيها هنا.`,
 });
 
+// ── حضور لم يُسجَّل (attendance-care.ts) ──
+/** ما يطلبه المشارك من فريق البرنامج: حضر ولم يُسجَّل، أو فاته يوم */
+export const CLAIM_KINDS = Object.freeze(['attended', 'missed']);
+/** سُجّل حضور يوم انقضى: خبر في رحلته وحدها بلا بريد @param {{ title_ar?: string, starts_at?: string|null }} s */
+export const attendanceRecorded = (s) => ({
+  kind: 'note', visible: true, mail: false, title: 'سُجّل حضورك',
+  body: `سجّل فريق البرنامج حضورك في «${s?.title_ar || 'يوم التدريب'}»${s?.starts_at ? `، ${dayAr(s.starts_at)}` : ''}. تجد خطوتك التالية في رحلتك.`,
+});
+const gapWhy = (g) => (g.kind === 'undated' ? 'أيام تدريبه بلا موعد' : g.kind === 'none' ? 'لا أيام تدريب في دفعته'
+  : g.kind === 'short' ? `حضر ${g.count} من ${g.total} ولم تُقم أيام أكثر` : g.total > 1 ? `سُجّل له ${g.count} من ${g.total} ولا يوم قادم له` : 'حضوره لم يُسجَّل ولا يوم قادم له');
+/** سبب البند في «ينتظرني» @param {any} g ناتج attendanceGap @param {string|null} claim */
+export const gapReasonAr = (g, claim = null) => (claim === 'missed' ? `فاته يوم ويسأل عن البديل. ${gapWhy(g)}` : claim ? `يقول إنه حضر. ${gapWhy(g)}` : gapWhy(g));
+/** نص الطلب في ملف المشارك للإدارة @param {string} kind @param {any} hold ناتج attendanceHold */
+export const claimNote = (kind, hold) => ({
+  title: kind === 'missed' ? 'فاته يوم تدريب ويسأل عن البديل' : 'يقول إنه حضر ويطلب مراجعة التسجيل',
+  body: `في «${hold.stage.title_ar}»: ${gapWhy(hold)}.${hold.days.length ? ` الأيام: ${hold.days.map((d) => [d.title, d.starts_at ? dayAr(d.starts_at) : ''].filter(Boolean).join('، ')).join('؛ ')}.` : ''}`.slice(0, 1900),
+});
+
 /** هل بلغ عدد الأبواب المنخفضة حد التنبيه بهذه الإجابة بالذات؟ rows: { quiz_score, quiz_total } */
 export function quizLowCount(rows) {
   return (rows || []).filter((r) => Number(r.quiz_total) > 0 && Number(r.quiz_score) / Number(r.quiz_total) < QUIZ_LOW_SHARE).length;

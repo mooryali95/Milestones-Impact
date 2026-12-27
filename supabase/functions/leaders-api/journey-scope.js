@@ -95,3 +95,8 @@ export function scopeJourney(journey, audience, ctx = {}) {
     return next;
   });
 }
+
+/** رحلة بلا إجابات استبانات الرأي: حالتها تبقى، وما كتبه صاحبها لا يخرج باسمه إلى من يراجعه أو يتابعه @param {any[]} journey */
+export const withoutAnswers = (journey) => (journey || []).map((s) => ({
+  ...s, items: (s.items || []).map((i) => (i?.kind === 'survey' && i.answers ? { ...i, answers: undefined } : i)),
+}));

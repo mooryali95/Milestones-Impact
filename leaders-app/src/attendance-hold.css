@@ -1,0 +1,10 @@
+/* حضور ينتظر التسجيل (AttendanceHold.jsx): أيام في أسطر بلا إطار، وفعل واحد تحتها */
+.att-hold { --ah-gap: 12px; --ah-line: 4px; --ah-touch: 44px; display: grid; gap: var(--ah-gap); }
+.att-hold > ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.att-hold > ul > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ah-line) var(--ah-gap); padding-block: var(--ah-gap); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.att-hold small { color: var(--muted); font-size: var(--fs-md); }
+.att-hold li b { display: block; font-weight: 500; }
+.att-hold li.done > small { color: var(--fg); }
+.att-hold-ask { justify-self: start; min-height: var(--ah-touch); padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--gold-text); cursor: pointer; }
+.att-hold-ask:focus-visible { outline: 2px solid var(--gold-text); outline-offset: 2px; }
+.att-hold-ask:disabled { opacity: .6; cursor: default; }

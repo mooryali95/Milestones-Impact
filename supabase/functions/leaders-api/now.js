@@ -5,7 +5,7 @@
 // المرحلة من currentStages (ما يراه المشارك في رحلته)، والانتظار من حالات التسليم في جداولها، وآخر نشاط من
 // last_active_at، والتالي من أقرب جلسة توجيه محجوزة وإلا أقرب معلم مستحق. لا يُخزَّن شيء.
 import { effectiveDue } from './due-extensions.js';
-import { currentStages, handedIn, STAGE_GRACE_DAYS } from './journey-map.js';
+import { attendanceHold, currentStages, GAP_AR, handedIn, STAGE_GRACE_DAYS } from './journey-map.js';
 import { countAr } from './labels.js';
 
 const DAY = 864e5;
@@ -93,7 +93,9 @@ export function whereNow({ participant: p = {}, journey = [], cohort = null, wai
     : null;
   const live = !['withdrawn', 'suspended', 'completed', 'graduated', 'pending_approval', ...BEFORE_APPROVAL].includes(p.status);
   const ip = !waiting_on0 && live ? initiativePending(initiative) : null;
-  const waiting_on = waiting_on0 || (ip ? { who: 'participant', n: 1, text: ip.text, tab: ip.tab, since: ip.since || null } : { who: null, n: 0, text: 'لا شيء معلق', tab: null });
+  // لا شيء بيده وحضوره لم يُسجَّل: هو عند الإدارة، لا «لا شيء معلق»
+  const hold = !waiting_on0 && live ? attendanceHold(journey, new Date(now)) : null;
+  const waiting_on = waiting_on0 || (hold ? { who: 'admin', n: 1, text: `قرارك: ${GAP_AR[hold.kind]}`, tab: 'journey' } : null) || (ip ? { who: 'participant', n: 1, text: ip.text, tab: ip.tab, since: ip.since || null } : { who: null, n: 0, text: 'لا شيء معلق', tab: null });
 
   // آخر نشاط
   const at = p.last_active_at || p.last_login_at || null;
