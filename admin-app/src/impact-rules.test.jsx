@@ -193,6 +193,8 @@ describe('صفحة إعدادات الحكم', () => {
     await show(full());
     expect(host.querySelector('.stg-tabs')).toBeNull();
     expect(host.querySelectorAll('.metrics-glossary')).toHaveLength(1);
+    // ومدخلها واحد أسفل الصفحة، فلا يتكرر رابطها في الرأس
+    expect(host.textContent.split('تعريفات الأرقام')).toHaveLength(2);
     await click('الأثر والتحليل');
     expect(window.location.hash).toBe('#/leaders/impact');
     await act(async () => root.render(null));
