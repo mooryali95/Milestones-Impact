@@ -2,10 +2,10 @@
 // سجل رعاية الجهة في الواجهة: نصوص البطاقة والصفحة وتبويب «سجل الرعاية» (منطق خالص بلا واجهة)
 // ════════════════════════════════════════════════════════════════
 // الأرقام كلها من ملخص الخادم الواحد (org-sponsor.js، يرسله admin.orgs وadmin.org في الحقل sponsor)، فلا عدّ هنا.
-import { date } from './dates.js';
+import { date, dayOnly, riyadhDay } from './dates.js';
 
-import { CATEGORY_AR, EXCEPTION_AR } from '../../supabase/functions/leaders-api/org-sponsor.js';
-import { ORG_SEATS_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { CATEGORY_AR, contractEnding, contractState, EXCEPTION_AR, localDay } from '../../supabase/functions/leaders-api/org-sponsor.js';
+import { countAr, ORG_SEATS_AR } from '../../supabase/functions/leaders-api/labels.js';
 
 export { CATEGORY_AR, EXCEPTION_AR };
 export { breakdownAddsUp } from '../../supabase/functions/leaders-api/org-sponsor.js';
@@ -103,21 +103,9 @@ export function decideRequestsLink(o) {
   return n ? { label: ORG_SEATS_AR.decideRequests(n), href: requestsHref(o.id) } : null;
 }
 
-/** ملخص تبويب «سجل الرعاية»: أرقامه من الملخص نفسه، فيطابق البطاقة */
-export function registerChips(s) {
-  if (!s) return [];
-  const ex = s.seat_exception || {};
-  const out = [['after', 'بعد النهاية'], ['before', 'قبل البدء']].filter(([k]) => ex[k]).map(([k, l]) => `${l} ${ex[k]}`).join('، ');
-  return [
-    { key: 'inside', label: `داخل المدة ${s.seat_inside}` },
-    { key: 'outside', label: `خارج المدة ${(ex.after || 0) + (ex.before || 0)}${out ? ` (${out})` : ''}` },
-    { key: 'over_seats', label: `فوق المقاعد ${ex.over_seats || 0}` },
-    { key: 'pending', label: `معلّقة ${s.pending_sponsorship}` },
-    { key: 'covered', label: `مغطّون بغير الجهة ${s.covered_elsewhere}` },
-    { key: 'rejected', label: `مرفوضة/مسحوبة ${s.rejected_or_revoked}` },
-    ...(s.other ? [{ key: 'other', label: `غير مصنّف ${s.other}` }] : []),
-  ];
-}
+/** كم استثناءً من كل نوع، لا يُذكر إلا ما وقع: «2 بعد نهاية العقد، 1 فوق المقاعد» */
+export const exceptionKindsText = (s) => Object.entries(EXCEPTION_AR).map(([k, l]) => [s?.seat_exception?.[k] || 0, l])
+  .filter(([n]) => n).map(([n, l]) => `${n} ${l}`).join('، ');
 
 /** حالة صف السجل نصًا */
 export const rowStatusAr = (r) => (r.category === 'exception' ? 'بمقعد استثناءً'
@@ -125,3 +113,107 @@ export const rowStatusAr = (r) => (r.category === 'exception' ? 'بمقعد اس
     : CATEGORY_AR[r.category] || r.category);
 /** نوع الاستثناء نصًا، وعلامة «محسوب» لما ثُبّت قبل وسم الاستثناء */
 export const exceptionAr = (r) => (r.exception_kind ? `${EXCEPTION_AR[r.exception_kind] || r.exception_kind}${r.derived ? ' (محسوب)' : ''}` : '');
+
+// ── تبويب الرعاية: المقاعد ومدة العقد في المشهد، والقائمة الواحدة تحته ──
+/** صيغة الكلمة بعد رقم مكتوب وحده: [مفرد، مثنى، جمع من 3 إلى 10، ما فوقها] */
+const wordOf = (n, [one, two, few, many]) => { const r = n % 100; return n === 1 ? one : n === 2 ? two : r >= 3 && r <= 10 ? few : many; };
+const SEAT_WORDS = {
+  fixed: ['مثبت', 'مثبتان', 'مثبتة', 'مثبتًا'], held: ['مشغول', 'مشغولان', 'مشغولة', 'مشغولًا'],
+  wait: ['ينتظر قرارك', 'ينتظران قرارك', 'ينتظرون قرارك', 'ينتظرون قرارك'],
+  free: ['متاح', 'متاحان', 'متاحة', 'متاحًا'], shut: ['لا يُمنح الآن', 'لا يُمنحان الآن', 'لا تُمنح الآن', 'لا يُمنح الآن'],
+};
+
+export const SEAT_CELLS = 60;
+const STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
+/** يوزع الخانات على الفئات بنسبتها، ولا تختفي فئة فيها أحد */
+function shareCells(counts, cells) {
+  const total = counts.reduce((a, n) => a + n, 0);
+  if (!total) return counts.map(() => 0);
+  const raw = counts.map((n) => (n / total) * cells);
+  const out = raw.map((x, i) => (counts[i] ? Math.max(1, Math.floor(x)) : 0));
+  const sum = () => out.reduce((a, n) => a + n, 0);
+  while (sum() < cells) { let k = 0; raw.forEach((x, i) => { if (counts[i] && x - out[i] > raw[k] - out[k]) k = i; }); out[k] += 1; }
+  while (sum() > cells) out[out.indexOf(Math.max(...out))] -= 1;
+  return out;
+}
+
+/**
+ * مقاعد الجهة خانات: من ثبت مقعده، ثم من ينتظر القرار، ثم المتاح. من يشغل مقعدًا ورعايته معلقة يُعدّ منتظرًا لا مثبتًا.
+ * per: كم مقعدًا في الخانة حين يكثر العدد. edge: أول خانة بعد آخر مقعد في العقد (ما بعدها فوق المقاعد).
+ * null حين لم يصل عدد المقاعد المشغولة: لا يُرسم ما لا يُعرف.
+ */
+export function seatPlan({ seats = null, used = null, summary = null }) {
+  if (used == null) return null;
+  const waiting = summary?.pending?.sponsorship || 0;
+  const holding = Math.min(used, waiting, summary?.pending_holding_seat || 0);
+  const confirmed = used - holding;
+  const claimed = confirmed + waiting;
+  const free = seats == null ? 0 : Math.max(0, seats - claimed);
+  const total = Math.max(seats || 0, claimed);
+  const per = STEPS.find((x) => Math.ceil(total / x) <= SEAT_CELLS) || Math.ceil(total / SEAT_CELLS);
+  const [a, b, c] = shareCells([confirmed, waiting, free], Math.ceil(total / per));
+  // «مثبت» لمن له رعاية قائمة. ومن شغل مقعدًا بإلحاقه في دفعة وحده فالجملة «مشغول»
+  const fixed = summary ? summary.seat_inside + (summary.seat_exception?.total || 0) === confirmed : false;
+  const shut = seatsClosed(summary);
+  return {
+    seats, used, confirmed, waiting, free, per, over: seats == null ? 0 : Math.max(0, used - seats),
+    left: seats == null ? null : Math.max(0, seats - used), shut,
+    cells: [...Array(a).fill('in'), ...Array(b).fill('wait'), ...Array(c).fill('free')],
+    edge: seats != null && claimed > seats ? Math.max(1, Math.round(seats / per)) : null,
+    words: { confirmed: wordOf(confirmed, fixed ? SEAT_WORDS.fixed : SEAT_WORDS.held), waiting: wordOf(waiting, SEAT_WORDS.wait), free: wordOf(free, shut ? SEAT_WORDS.shut : SEAT_WORDS.free) },
+  };
+}
+
+/** مدة العقد وموضع اليوم منها. pct: ما مضى منها، وnull حين ينقص أحد طرفيها */
+export function termPlan(o, summary, today = localDay()) {
+  const c = summary?.contract?.state ? summary.contract : { ...contractState(o, today), ending: contractEnding(o, today) };
+  const starts = c.starts || null, ends = c.ends || null;
+  const span = starts && ends ? Date.parse(ends) - Date.parse(starts) : 0;
+  const pct = c.state === 'before' ? 0 : c.state === 'ended' ? 100 : span > 0 ? Math.min(100, Math.max(0, ((Date.parse(today) - Date.parse(starts)) / span) * 100)) : null;
+  return { state: starts || ends ? c.state : 'none', starts, ends, pct: starts && ends && Number.isFinite(pct) ? Math.round(pct * 10) / 10 : null, note: contractNote({ contract: c }) };
+}
+
+/** زر المعلقين في تبويب الرعاية بعددهم: «ثبّت المعلّقتين» */
+export const settleText = (n) => `ثبّت ${wordOf(n, ['المعلّقة', 'المعلّقتين', 'المعلّقات', 'المعلّقات'])}`;
+
+/** القائمة الواحدة: سجل الرعاية وقيمة كل مشارك برقمه، ومن وُجد في أحدهما وحده يبقى.
+ * @param {any[] | null | undefined} register @param {any[] | null | undefined} finance */
+export function mergeSponsor(register, finance) {
+  const byId = new Map((register || []).map((r) => [r.id, { id: r.id, full_name: r.full_name, reg: r, fin: null }]));
+  for (const f of finance || []) {
+    const x = byId.get(f.id);
+    if (x) { x.fin = f; x.full_name = x.full_name || f.full_name; } else byId.set(f.id, { id: f.id, full_name: f.full_name, reg: null, fin: f });
+  }
+  return [...byId.values()];
+}
+
+// عوامل التصفية بترتيب ما يحتاج نظرك
+export const REGISTER_VIEWS = [['pending', 'معلّقة'], ['exception', 'استثناء'], ['inside', 'بمقعد'], ['covered', 'مغطّى بغير الجهة'], ['rejected', 'مرفوضة أو مسحوبة'], ['other', 'غير مصنّف']]
+  .map(([key, label]) => ({ key, label, main: true, test: (x) => x.reg?.category === key }));
+const RANK = Object.fromEntries(REGISTER_VIEWS.map((v, i) => [v.key, i]));
+const joinedOf = (x) => x.reg?.created_at || x.fin?.joined || '';
+/** المعلّق أولًا، ثم الاستثناء، ثم الأحدث تسجيلًا */
+export const pendingFirst = (rows) => [...rows].sort((a, b) => (RANK[a.reg?.category] ?? 9) - (RANK[b.reg?.category] ?? 9) || String(joinedOf(b)).localeCompare(String(joinedOf(a))));
+
+// اليوم مختصرًا في السطر، وسنته تُكتب حين تبتعد. والتاريخ كاملًا في التفصيل
+export const shortDay = (d) => (d ? dayOnly(riyadhDay(d)) : '');
+const VIA_ROW = { link: 'برابط الجهة', domain: 'بنطاق الجهة', admin: 'بنقل يدوي' };
+/** سطر الشخص: متى سُجّل وكيف رُبط، ثم حال رعايته وما يشرحها. من اعتمد يُعرض في التفصيل وحده (يصل عنوان بريد لا اسمًا) */
+export function personLine(x) {
+  const { reg: r, fin: f } = x;
+  const at = shortDay(joinedOf(x));
+  const sub = [at && `التسجيل ${at}`, VIA_ROW[f?.via]].filter(Boolean).join('، ');
+  const more = [f?.certified && 'صدرت الشهادة', f?.over_seats && r?.exception_kind !== 'over_seats' && 'فوق المقاعد'].filter(Boolean);
+  if (!r) return { sub, status: 'لم تصل حال الرعاية', note: more.join('، '), late: false };
+  if (r.category === 'pending') return { sub, status: CATEGORY_AR.pending, note: [r.holds_seat ? 'المقعد مشغول، والقرار عندك' : 'تنتظر قرارك', ...more].join('، '), late: true };
+  const decided = [shortDay(r.decided_at), r.reason].filter(Boolean).join(': ');
+  if (r.category === 'exception') return { sub, status: `استثناء، ${EXCEPTION_AR[r.exception_kind] || 'بلا نوع'}`, note: [decided, ...more].filter(Boolean).join('، '), late: false };
+  return { sub, status: r.category === 'inside' ? 'بمقعد' : CATEGORY_AR[r.category] || CATEGORY_AR.other, note: [r.category === 'rejected' && decided, ...more].filter(Boolean).join('، '), late: false };
+}
+
+/** ما استُعمل من الرمز: «6 من 20»، و«لم يُستعمل»، وبلا حد «استُعمل 6 مرات» */
+export function codeUse(c) {
+  const used = Number(c?.used || 0);
+  if (c?.max_uses != null) return { text: used ? `${used} من ${c.max_uses}` : `لم يُستعمل، حده ${c.max_uses}`, pct: Math.min(100, (used / Math.max(1, Number(c.max_uses))) * 100) };
+  return { text: used ? `استُعمل ${countAr(used, 'مرة واحدة', 'مرتين', 'مرات', 'مرة')}` : 'لم يُستعمل', pct: null };
+}

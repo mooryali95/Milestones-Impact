@@ -433,16 +433,36 @@ describe('رموز الرعاية', () => {
     reply = { 'admin.sponsor-codes': () => ({ success: true, codes: [{ id: 'k1', code: 'safra-1', active, state: active ? 'active' : 'stopped', users: [] }] }), 'admin.org-intake': { success: false },
       'admin.sponsor-code-update': (b) => { active = b.active; return { success: true }; } };
     await render(<SponsorCodes org={org} canWrite />);
-    await click(btn('إيقاف'));
-    expect(host.querySelector('td [role="status"]').textContent).toBe('أوقفته الآن، لن يقبله أحد بعد الآن');
+    await click(btn('أوقفه'));
+    expect(host.querySelector('.os-codes [role="status"]').textContent).toBe('أوقفته الآن، لن يقبله أحد بعد الآن');
     await click(btn('أعد تفعيله'));
     expect(active).toBe(true);
-    expect(host.querySelector('td [role="status"]')).toBeNull();
+    expect(host.querySelector('.os-codes [role="status"]')).toBeNull();
   });
   it('لكل حقل في نموذج الرمز عنوان ظاهر', async () => {
     reply = { 'admin.sponsor-codes': { success: true, codes: [] }, 'admin.org-intake': { success: true, ready: true, cohorts: [], waiting: [], intake: null } };
     await render(<SponsorCodes org={org} canWrite />);
-    expect([...host.querySelectorAll('.sc-form .of-label')].map((x) => x.textContent)).toEqual(['الرمز', 'عدد المستخدمين', 'ينتهي في', 'الدفعة', 'ملاحظة']);
+    await click(btn('رمز جديد'));
+    expect([...host.querySelectorAll('.os-form .dy-field > span')].map((x) => x.textContent)).toEqual(['الرمز', 'الدفعة', 'عدد المستخدمين', 'ينتهي في', 'ملاحظة']);
     expect(field('ينتهي في').type).toBe('date');
+  });
+  it('رفض الإنشاء يُقال في النافذة وما كُتب باقٍ بعد إغلاقها، والنجاح يرسل الحقول كلها ويفرغها', async () => {
+    reply = { 'admin.sponsor-codes': { success: true, codes: [] }, 'admin.org-intake': { success: true, ready: true, cohorts: [{ id: 'c1', name: 'الأولى' }, { id: 'ci', name: 'استقبال', is_intake: true }], waiting: [], intake: null },
+      'admin.sponsor-code-create': { success: false, message: 'هذا الرمز مستعمل' } };
+    await render(<SponsorCodes org={org} canWrite />);
+    await click(btn('رمز جديد'));
+    await type(field('الرمز'), 'abcd-1234'); await type(field('الدفعة'), 'c1'); await type(field('عدد المستخدمين'), '5'); await type(field('ينتهي في'), '2027-02-01'); await type(field('ملاحظة'), 'تجربة');
+    const dlg = () => host.querySelector('.os-new');
+    await click(btn('أنشئ الرمز', dlg()));
+    expect(dlg().querySelector('[role="alert"]').textContent).toBe('لم يُنشأ الرمز: هذا الرمز مستعمل');
+    await click(btn('إلغاء', dlg()));
+    await click(btn('رمز جديد'));
+    expect(field('الرمز').value).toBe('abcd-1234');
+    reply['admin.sponsor-code-create'] = { success: true, code: { code: 'abcd-1234' } };
+    await click(btn('أنشئ الرمز', dlg()));
+    expect(of('admin.sponsor-code-create').at(-1).body ?? of('admin.sponsor-code-create').at(-1)).toMatchObject({ org_id: org.id, code: 'abcd-1234', cohort_id: 'c1', max_uses: '5', expires_at: '2027-02-01', note: 'تجربة' });
+    expect(dlg()).toBeNull();
+    await click(btn('رمز جديد'));
+    expect(field('الرمز').value).toBe('');
   });
 });

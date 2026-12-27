@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UIProvider } from './ui.jsx';
 import Orgs, { orgStartTab, OrgAlert, RegisterLine, REGISTER_COLS, SponsorRegister, ORG_TABS } from './screens/Orgs.jsx';
 import { reqStatus } from './screens/Payments.jsx';
-import { breakdownAddsUp, contractNote, orgAlert, pendingReqText, registerChips, registerParts, seatsClosed, waitingOf } from './org-sponsor-view.js';
+import { breakdownAddsUp, codeUse, contractNote, exceptionKindsText, mergeSponsor, orgAlert, pendingFirst, pendingReqText, personLine, registerParts, SEAT_CELLS, seatPlan, seatsClosed, settleText, termPlan, waitingOf } from './org-sponsor-view.js';
 import { orgSponsorBreakdown } from '../../supabase/functions/leaders-api/org-sponsor.js';
 import { inactiveOrgName, payStart, reqOrgOf } from './screens/Payments.jsx';
 
@@ -84,10 +84,13 @@ describe('صفحة الجهة', () => {
     ]);
     const reqs = [{ participant_id: 'c', organization_id: 'o1', status: 'pending', kind: 'contract', created_at: '2026-12-05' }];
     const d = orgSponsorBreakdown({ org: o, members, ents, reqs, seatsUsed: 2, today: '2026-12-09' });
-    expect(registerChips(d.summary).map((c) => c.label)).toEqual(['داخل المدة 1', 'خارج المدة 1 (بعد النهاية 1)', 'فوق المقاعد 0', 'معلّقة 1', 'مغطّون بغير الجهة 0', 'مرفوضة/مسحوبة 0']);
+    expect(exceptionKindsText(d.summary)).toBe('1 بعد نهاية العقد');
     render(<SponsorRegister o={{ id: 'o1', name: 'سفراء' }} d={d} onPerson={() => {}} />);
-    expect(host.querySelectorAll('tbody tr').length).toBe(3);
-    expect(host.textContent).toContain('محسوب');
+    expect(host.querySelectorAll('.os-ppl > li').length).toBe(3);
+    // الفئات بأعدادها عوامل تصفية، ولا يظهر منها ما لا أحد فيه
+    expect([...host.querySelectorAll('.flt-preset')].map((x) => x.textContent)).toEqual(['الكل3', 'معلّقة1', 'استثناء1', 'بمقعد1']);
+    act(() => host.querySelector('[aria-label="تفاصيل رعاية بدر"]').click());
+    expect(host.querySelector('.os-more').textContent).toContain('محسوب');
     const b = d.rows.find((r) => r.id === 'b');
     expect(REGISTER_COLS.map((c) => c.get(b))[2]).toBe('بمقعد استثناءً');
     expect(REGISTER_COLS.find((c) => c.key === 'kind').get(b)).toBe('بعد نهاية العقد (محسوب)');
@@ -95,8 +98,8 @@ describe('صفحة الجهة', () => {
     root = createRoot(host);
     window.location.hash = '#/leaders/orgs/o1?tab=sponsor&cat=pending';
     render(<SponsorRegister o={{ id: 'o1', name: 'سفراء' }} d={d} onPerson={() => {}} />);
-    expect(host.querySelectorAll('tbody tr').length).toBe(1);
-    expect(host.querySelector('tbody').textContent).toContain('جود');
+    expect(host.querySelectorAll('.os-ppl > li').length).toBe(1);
+    expect(host.querySelector('.os-ppl').textContent).toContain('جود');
   });
 });
 
@@ -112,7 +115,9 @@ describe('سطر «سجّل» في رأس ملف الجهة', () => {
   afterEach(() => { delete Element.prototype.scrollIntoView; delete reply['admin.org']; });
   const part = (cat) => host.querySelector(`.og-register a[href$="cat=${cat}"]`);
   const click = (el, init) => act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init })); });
-  const names = () => [...host.querySelectorAll('#org-sponsor-register tbody tr')].map((r) => r.querySelector('b')?.textContent);
+  const names = () => [...host.querySelectorAll('#org-sponsor-register .os-ppl > li')].map((r) => r.querySelector('.os-who button')?.textContent);
+  // في تبويب الرعاية نفسه حلّت عوامل التصفية بأعدادها محل سطر «سجّل»
+  const view = (label) => [...host.querySelectorAll('#org-sponsor-register .flt-preset')].find((b) => b.textContent.startsWith(label));
   const open = async () => {
     window.location.hash = '#/leaders/orgs/o1';
     await act(async () => { root.render(<UIProvider><Orgs data={{ orgs: [org] }} orgId="o1" onOpen={() => {}} onPerson={() => {}} reload={() => {}} /></UIProvider>); });
@@ -125,7 +130,7 @@ describe('سطر «سجّل» في رأس ملف الجهة', () => {
     expect(window.location.hash).toBe('#/leaders/orgs/o1?tab=sponsor&cat=covered');
     expect(names()).toEqual(['بدر']);
     expect(seen).toContain('org-sponsor-register');
-    await click(part('pending'));
+    await click(view('معلّقة'));
     expect(names()).toEqual(['جود']);
   });
   it('الجزء نفسه بعد مسح التصفية باليد يعيدها', async () => {
@@ -133,6 +138,7 @@ describe('سطر «سجّل» في رأس ملف الجهة', () => {
     await click(part('covered'));
     await click(host.querySelector('#org-sponsor-register .flt-chip-clear'));
     expect(names()).toHaveLength(3);
+    await click(host.querySelector('#org-tab-team'));
     await click(part('covered'));
     expect(names()).toEqual(['بدر']);
   });
@@ -190,5 +196,107 @@ describe('مقاعد الجهة حين انتهى العقد، والمقعد ب
     expect(decideRequestsLink({ id: 'o1', sponsor: { pending: { sponsorship: 0 } } })).toBe(null);
     expect(rowStatusAr({ category: 'pending', holds_seat: true })).toContain('يشغل مقعدًا بإلحاقه في دفعة الجهة');
     expect(rowStatusAr({ category: 'pending' })).toContain('بانتظار قرار الرعاية');
+  });
+});
+
+describe('مقاعد العقد ومدته في مشهد تبويب الرعاية', () => {
+  const sum = (inside, wait, state = 'in_term', more = {}) => ({ seat_inside: inside, seat_exception: { total: 0 }, pending_holding_seat: 0, pending: { sponsorship: wait, approvals: 0 }, contract: { state, seats_used: inside }, ...more });
+  const count = (p, k) => p.cells.filter((c) => c === k).length;
+  it('مقعد لكل خانة، والصيغة تتبع العدد', () => {
+    const p = seatPlan({ seats: 30, used: 22, summary: sum(22, 2) });
+    expect([count(p, 'in'), count(p, 'wait'), count(p, 'free'), p.per, p.edge]).toEqual([22, 2, 6, 1, null]);
+    expect([p.words.confirmed, p.words.waiting, p.words.free]).toEqual(['مثبتًا', 'ينتظران قرارك', 'متاحة']);
+    expect(seatPlan({ seats: 3, used: 1, summary: sum(1, 1) }).words).toEqual({ confirmed: 'مثبت', waiting: 'ينتظر قرارك', free: 'متاح' });
+  });
+  it('العدد الكبير يُجمع في خانات بعدد يُقال، ولا تختفي فئة فيها أحد', () => {
+    for (const [seats, used, wait] of [[1200, 638, 2], [61, 1, 1], [9000, 8999, 1], [250000, 3, 0]]) {
+      const p = seatPlan({ seats, used, summary: sum(used, wait) });
+      expect(p.per).toBeGreaterThan(1);
+      expect(p.cells.length).toBeLessThanOrEqual(SEAT_CELLS);
+      expect(count(p, 'in')).toBeGreaterThan(0);
+      expect(count(p, 'wait') > 0).toBe(wait > 0);
+    }
+  });
+  it('من يشغل مقعدًا ورعايته معلقة منتظر لا مثبت، ومن زاد يُعد فوق المقاعد', () => {
+    const p = seatPlan({ seats: 10, used: 5, summary: sum(4, 1, 'in_term', { pending_holding_seat: 1 }) });
+    expect([p.confirmed, p.waiting, p.free]).toEqual([4, 1, 5]);
+    const over = seatPlan({ seats: 20, used: 22, summary: sum(22, 2) });
+    expect([over.over, over.free, over.edge, over.cells.length]).toEqual([2, 0, 20, 24]);
+  });
+  it('بلا حد مقاعد، وبلا أحد، وبعدد لم يصل: لا رقم مخترع', () => {
+    expect(seatPlan({ seats: null, used: 3, summary: sum(3, 0) })).toMatchObject({ free: 0, over: 0, left: null, edge: null });
+    expect(seatPlan({ seats: null, used: 0, summary: null }).cells).toEqual([]);
+    expect(seatPlan({ seats: 30, used: null, summary: null })).toBeNull();
+    // بلا ملخص لا يُقال «مثبت» لمن شغل مقعدًا
+    expect(seatPlan({ seats: 30, used: 4, summary: null }).words.confirmed).toBe('مشغولة');
+    expect(seatPlan({ seats: 30, used: 4, summary: sum(4, 0, 'ended') }).words.free).toBe('لا يُمنح الآن');
+  });
+  it('مدة العقد: سارية، ولم تبدأ، وانتهت، وناقصة الطرف، وبلا مدة', () => {
+    const t = (starts, ends) => termPlan({ contract_starts: starts, contract_ends: ends }, null, '2026-12-26');
+    expect(t('2026-10-01', '2027-09-30')).toMatchObject({ state: 'in_term', pct: 23.6, note: null });
+    expect(t('2027-01-15', '2027-09-30')).toMatchObject({ state: 'before', pct: 0 });
+    expect(t('2026-01-01', '2026-11-30')).toMatchObject({ state: 'ended', pct: 100 });
+    expect(t('2026-10-01', null)).toMatchObject({ pct: null, starts: '2026-10-01' });
+    expect(t(null, null)).toMatchObject({ state: 'none', pct: null });
+    expect(t('2026-12-26', '2026-12-26').pct).toBeNull();
+    expect(t('2026-10-01', '2027-01-04').note).toMatch(/^العقد ينتهي بعد 9 أيام/);
+  });
+  it('زر المعلقين بعددهم', () => { expect([1, 2, 3, 12].map(settleText)).toEqual(['ثبّت المعلّقة', 'ثبّت المعلّقتين', 'ثبّت المعلّقات', 'ثبّت المعلّقات']); });
+});
+
+describe('القائمة الواحدة: سجل الرعاية وقيمة كل مشارك', () => {
+  const reg = [{ id: 'a', full_name: 'أحمد', category: 'inside', created_at: '2026-02-01' }, { id: 'c', full_name: 'جود', category: 'pending', created_at: '2026-01-01' }];
+  const fin = [{ id: 'a', full_name: 'أحمد', value_cents: 7500, via: 'link' }, { id: 'z', full_name: 'ريم', value_cents: 7500, via: 'admin', joined: '2026-03-01' }];
+  it('من وُجد في أحد الردين دون الآخر يبقى، ولا يتكرر من فيهما', () => {
+    const all = mergeSponsor(reg, fin);
+    expect(all.map((x) => [x.id, !!x.reg, !!x.fin])).toEqual([['a', true, true], ['c', true, false], ['z', false, true]]);
+    expect(mergeSponsor(reg, null)).toHaveLength(2);
+    expect(mergeSponsor(undefined, fin)).toHaveLength(2);
+    expect(pendingFirst(all).map((x) => x.id)).toEqual(['c', 'a', 'z']);
+  });
+  it('من اعتمد الاستثناء (عنوان بريد) لا يُعرض في السطر', () => {
+    const l = personLine({ reg: { category: 'exception', exception_kind: 'before', approved_by: 'admin@example.org', reason: 'طلب من الجهة', decided_at: '2026-09-24T09:00:00Z' }, fin: null });
+    expect(l.status).toBe('استثناء، قبل بدء العقد');
+    expect(l.note).toContain('طلب من الجهة');
+    expect(Object.values(l).join(' ')).not.toContain('@');
+  });
+  it('تعذّر أحد الردين يُقال، والقائمة بما وصل', () => {
+    const o = { id: 'o1', name: 'سفراء' };
+    render(<SponsorRegister o={o} d={{ summary, rows: reg }} fin={{ success: false }} />);
+    expect(host.querySelectorAll('.os-ppl > li')).toHaveLength(2);
+    expect(host.querySelector('[role="status"].stg-late').textContent).toContain('لم تصل القيمة');
+    act(() => root.unmount()); root = createRoot(host);
+    render(<SponsorRegister o={o} d={undefined} fin={{ success: true, currency: 'USD', rows: fin }} />);
+    expect(host.querySelectorAll('.os-ppl > li')).toHaveLength(2);
+    expect(host.textContent).toContain('تعذّر قراءة سجل الرعاية الآن، فالقائمة بالقيمة وحدها');
+    expect(host.textContent).toContain('75 USD');
+  });
+  it('الباقون خلف زر بعددهم، ويصلهم التركيز', async () => {
+    const rows = Array.from({ length: 24 }, (_, i) => ({ id: `p${i}`, full_name: `مشارك ${i}`, category: 'inside', created_at: '2026-02-01' }));
+    render(<SponsorRegister o={{ id: 'o1', name: 'سفراء' }} d={{ summary, rows }} />);
+    expect(host.querySelectorAll('.os-ppl > li')).toHaveLength(8);
+    await act(async () => { [...host.querySelectorAll('button')].find((b) => b.textContent === 'اعرض الباقين (16)').click(); });
+    await act(async () => { await new Promise((r) => { setTimeout(r, 40); }); });
+    expect(host.querySelectorAll('.os-ppl > li')).toHaveLength(24);
+    expect(document.activeElement.textContent).toBe('مشارك 8');
+  });
+  it('الردود بلا بيانات (success وحدها) لا تُسقط التبويب ولا تكتب رقمًا', async () => {
+    for (const a of ['admin.org-finance', 'admin.sponsor-codes', 'admin.org-intake']) reply[a] = { success: true };
+    reply['admin.org'] = { success: true, org: { id: 'o1', name: 'سفراء' } };
+    window.location.hash = '#/leaders/orgs/o1?tab=sponsor';
+    await act(async () => { root.render(<UIProvider><Orgs data={{ orgs: [{ id: 'o1', name: 'سفراء' }] }} orgId="o1" onOpen={() => {}} onPerson={() => {}} reload={() => {}} /></UIProvider>); });
+    const t = host.querySelector('#org-pane-sponsor, [role="tabpanel"]')?.textContent || host.textContent;
+    expect(t).toContain('لم تصل أرقام القيمة');
+    expect(t).toContain('تعذّر قراءة سجل الرعاية الآن');
+    expect(host.textContent).toContain('لم تصل قائمة الرموز');
+    expect(host.textContent).toContain('لم يصل عدد المقاعد');
+    expect(host.textContent).not.toMatch(/NaN|undefined|null|0 USD/);
+    for (const a of ['admin.org', 'admin.org-finance', 'admin.sponsor-codes', 'admin.org-intake']) delete reply[a];
+  });
+  it('استعمال الرمز بجملته', () => {
+    expect(codeUse({ used: 6, max_uses: 20 })).toEqual({ text: '6 من 20', pct: 30 });
+    expect(codeUse({ used: 0, max_uses: 20 }).text).toBe('لم يُستعمل، حده 20');
+    expect(codeUse({ used: 2 })).toEqual({ text: 'استُعمل مرتين', pct: null });
+    expect(codeUse({}).text).toBe('لم يُستعمل');
   });
 });
