@@ -1,7 +1,9 @@
 /* الأثر والتحليل (اعتماد المالك 2026-12-24، وتبويب «قياس الأثر» 2026-12-27): خطوط قبل البرنامج وبعده في المشهد، والحكم أولًا
    بعمود لكل مشارك، ومن التسجيل إلى التخرج أعمدةً، والأرقام بلا بطاقات */
 .im, .im-pg { --h-fig: 216px; --f-end: 27px; --f-diff: 40px; --f-count: 38px; --h-step: 190px; --h-bar: 6px; --h-thin: 3px; --w-dist: 150px; --h-dist: 44px; --w-hl: 220px; --w-pc: 128px; --w-num: 120px; --f-level: 52px; --h-cell: 64px; --w-form: 460px; --h-line: 1.5;
-  --h-who: 176px; --w-bar: 16px; --g-bar: 6px; --w-who: 92px; --h-floor: 2px; --f-who: 30px; --h-db: 24px; --w-end: 40px; --w-vd: 196px; --w-d: 100px; --h-frame: 92px; --w-dt: 120px; --h-say: 68px; }
+  --h-who: 176px; --w-bar: 16px; --g-bar: 6px; --w-who: 92px; --h-floor: 2px; --f-who: 30px; --h-db: 24px; --w-end: 40px; --w-vd: 196px; --w-d: 100px; --h-frame: 92px; --w-dt: 120px; --h-say: 68px;
+  /* درجات الأعمدة من لون واحد يتبدل مع الوضع الداكن، فلا تغرق في خلفيته */
+  --c-bar: color-mix(in srgb, var(--ui-bar) 88%, var(--brand-white)); }
 
 /* ── المشهد: من يمين (قبل) إلى يسار (بعد) ── */
 .im .stg-hero { min-height: 250px; }
@@ -164,9 +166,9 @@
 .im-steps li { display: grid; grid-template-rows: 1fr auto auto; align-self: stretch; align-content: end; }
 .im-steps b { align-self: end; font-size: var(--f-row); font-weight: 200; line-height: 1.3; color: var(--ui-text-graphite); }
 .im-steps i { height: max(var(--h-thin), calc(var(--h) * var(--h-step))); background: var(--ui-bar); }
-.im-steps li:nth-child(2) i { background: var(--brand-teal); }
-.im-steps li:nth-child(3) i { background: color-mix(in srgb, var(--brand-teal) 78%, var(--brand-white)); }
-.im-steps li:nth-child(4) i { background: color-mix(in srgb, var(--brand-teal) 58%, var(--brand-white)); }
+.im-steps li:nth-child(2) i { background: var(--c-bar); }
+.im-steps li:nth-child(3) i { background: color-mix(in srgb, var(--ui-bar) 70%, var(--brand-white)); }
+.im-steps li:nth-child(4) i { background: color-mix(in srgb, var(--ui-bar) 52%, var(--brand-white)); }
 .im-steps li:nth-child(5) i { background: var(--brand-gold); }
 .im-steps p { min-height: 56px; padding-top: var(--s2); font-weight: 600; color: var(--ui-text-graphite); }
 .im-steps small { display: block; color: var(--brand-muted); font-weight: 400; }
@@ -189,13 +191,13 @@
 .im-pg .im-lines { margin-top: var(--s3); }
 .im-lines li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 56px; align-items: center; gap: var(--s4); min-height: 40px; }
 .im-lines i { height: var(--h-bar); background: var(--s-hair); }
-.im-lines u { display: block; height: 100%; background: var(--brand-teal); }
+.im-lines u { display: block; height: 100%; background: var(--c-bar); }
 .im-lines b { font-weight: 600; text-align: end; color: var(--ui-text-graphite); }
 
 /* نتائج الدفعات والاتجاه: الجدولان القائمان بلغة الصفحة */
 .im-pg .sc-board { margin-top: var(--s8); }
 .im-pg .sc-board .today-sec { margin: 0 0 var(--s2); font-size: var(--fs-title); color: var(--ui-text-graphite); }
-.im-pg :is(.table-wrap, .la-tscroll), :root[data-mobile-ui="on"] .dash-body .im-pg .la-tscroll { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.im-pg :is(.table-wrap, .la-tscroll), :root[data-mobile-ui="on"] .dash-body .im-pg :is(.table-wrap, .la-tscroll) { border: 0; border-radius: 0; background: none; box-shadow: none; }
 .im-pg :is(.sc-table, .tr-table) :is(th, td) { padding: var(--s3) 0; padding-inline-end: var(--s4); border-bottom: 1px solid var(--s-hair); background: none; font-size: var(--fs-md); }
 .im-pg :is(.sc-table, .tr-table) thead th { color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
 .im-pg .sc-table :is(td, th) :is(a, b, small, span, bdi) { font-size: inherit; }
@@ -211,7 +213,7 @@
   .im-pg .sc-table th[scope="row"] { display: block; padding: 0; border: 0; text-align: start; }
   .im-pg .sc-table td { position: relative; align-items: center; min-height: var(--s-tap); padding: 0; border: 0; }
   .im-pg .sc-table td::before { margin-inline-end: auto; color: var(--brand-muted); font-size: var(--fs-sm); }
-  .im-pg .sc-table td .la-link { display: inline; }
+  .im-pg .sc-table td .la-link { display: block; min-height: 0; }
   .im-pg .sc-table td .la-link::after { content: ''; position: absolute; inset: 0; }
 }
 .im-trend .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s6); margin-block: var(--s4) var(--s5); }
@@ -221,7 +223,7 @@
 .im-trend .pt-delta { align-items: baseline; gap: var(--s1); }
 .im-trend .pt-delta bdi { font-size: inherit; }
 .im-trend .tr-track { border-radius: 0; }
-.im-trend .tr-track .tr-bar { border-radius: 0; background: var(--brand-teal); }
+.im-trend .tr-track .tr-bar { border-radius: 0; background: var(--c-bar); }
 .im-trend .tr-partial { padding: 0; border: 0; background: none; font-size: var(--fs-sm); }
 .im-trend .tr-more { min-height: var(--s-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
 .im-trend .tr-note { font-size: var(--fs-sm); }
