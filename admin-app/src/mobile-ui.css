@@ -36,14 +36,6 @@
   :root[data-mobile-ui="on"] .modal-close,
   :root[data-mobile-ui="on"] .drawer-close,
   :root[data-mobile-ui="on"] .dash-settings-btn { min-width: var(--adm-tap); min-height: var(--adm-tap); }
-  /* خط الحقول 16 يوسّع القوائم بنصها، فتنكمش بطاقات الرحلة والقائمة داخل عرضها بدل أن تفيض جانبًا */
-  :root[data-mobile-ui="on"] .cj-step,
-  :root[data-mobile-ui="on"] .cj-card,
-  :root[data-mobile-ui="on"] .cj-plan,
-  :root[data-mobile-ui="on"] .cj-par-with { max-inline-size: 100%; min-inline-size: 0; }
-  :root[data-mobile-ui="on"] .cj-par-with select { inline-size: 100%; }
-  :root[data-mobile-ui="on"] .cj-step select,
-  :root[data-mobile-ui="on"] .cj-step input { min-inline-size: 0; flex: 0 1 auto; }
 
   /* نموذج الجهة: الأقسام النادرة مطوية بملخص قيمتها، والبرنامج والدفعة للقراءة */
   :root[data-mobile-ui="on"] .of-fold > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--adm-gap-xs) var(--adm-gap-m); min-height: var(--adm-tap); }
@@ -60,8 +52,7 @@
   :root[data-mobile-ui="on"] body { --adm-nav-h: calc(64px + env(safe-area-inset-bottom)); --lb-sticky-bottom: var(--adm-nav-h); }
   :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) { padding-bottom: calc(var(--adm-nav-h) + var(--adm-pad-2xl)); }
   :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .hall-person { bottom: calc(var(--adm-nav-h) + var(--adm-gap-m)); }
-  /* شريط الحفظ يقف فوق الشريط السفلي، ولوحة تفاصيل النشاط تعلوه */
-  :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .cj-savebar { inset-block-end: calc(var(--adm-nav-h) + var(--adm-gap-m)); }
+  /* لوحة تفاصيل النشاط تعلو الشريط السفلي */
   :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .dy-dock { inset-block-end: var(--adm-nav-h); }
   :root[data-mobile-ui="on"] .jt-popmode .jt-pop { z-index: 29; }
   :root[data-mobile-ui="on"] .adm-side > .dash-header { border-bottom: 1px solid rgba(var(--rgb-brand-gold-pale), .16); }
