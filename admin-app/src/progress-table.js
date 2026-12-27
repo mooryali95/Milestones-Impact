@@ -5,8 +5,7 @@
 // (key وlabel وwidth وget بنمط rosterExportCols) يُرسم منه الجدول ويُبنى منه ملف التنزيل، فلا يختلفان. أسماء الحالات من
 // مصادرها: STATE_AR من cohort-roster.js، وCARD_STATE_AR من labels.js، وحالة الوثيقة بوسمها من initiativeTracks على الخادم.
 import { STATE_AR } from './cohort-roster.js';
-import { CARD_STATE_AR, PROGRESS_TABLE_AR as T } from '../../supabase/functions/leaders-api/labels.js';
-import { daysAr } from '../../supabase/functions/leaders-api/journey.js';
+import { CARD_STATE_AR, countAr, daysAr, DOC_STATE_AR, PROGRESS_TABLE_AR as T } from '../../supabase/functions/leaders-api/labels.js';
 import { PROGRESS_KEYS, PROGRESS_PRESETS } from '../../supabase/functions/leaders-api/progress-table.js';
 
 export { PROGRESS_KEYS, STATE_AR };
@@ -19,7 +18,6 @@ export function readyAr(r) {
   if (r.ready === false) return `${T.ready.no} ${r.readiness}%`;
   return r.readiness_shown ? `${r.readiness}% ${T.ready.after}` : '';
 }
-export const stayAr = (r) => (r.days == null ? '' : r.days === 0 ? 'اليوم' : daysAr(r.days));
 
 /** @param {{ date: (d: any) => string }} fmt */
 export function progressCols({ date }) {
@@ -45,26 +43,76 @@ export function progressCols({ date }) {
 /** أعمدة الشاشة: أعمدة التنزيل نفسها بلا التواصل ولا السبب (خلية الجاهزية تفتح الفحوص، والسبب يبقى في التنزيل كما هو) */
 export const screenCols = (fmt) => progressCols(fmt).filter((c) => !c.contact && c.key !== 'reason');
 
-// ── تصميم الجدول (اعتمده المالك 2026-12-13) ──
-// لون الشريحة لكل حالة: عرض وحده، والقيم وأسماؤها من مصادرها كما هي
+// ── شكل الصفحة (اعتمده المالك 2026-12-26): أعمدة ستة تجمع حقول الصف، والتنزيل يبقى بحقوله كاملة ──
+// parts: مفاتيح screenCols نفسها، فمن أخفى حقلًا من «الأعمدة» يغيب من خليته، والعمود يغيب حين تغيب حقوله كلها
+export const LAYOUT = Object.freeze([
+  { key: 'name', label: 'المشارك', parts: ['name', 'org', 'track'] },
+  { key: 'journey', label: 'التقدم في الرحلة', parts: ['progress', 'state', 'late', 'days'] },
+  { key: 'card', label: 'البطاقة', parts: ['card'] },
+  { key: 'doc', label: 'الوثيقة', parts: ['doc', 'completeness'] },
+  { key: 'ready', label: T.cols.ready, parts: ['ready'] },
+  { key: 'seen', label: T.cols.seen, parts: ['seen'] },
+]);
+/** @param {string[]} hidden مفاتيح الحقول المخفية */
+export const layoutOf = (hidden = []) => LAYOUT.map((c) => ({ ...c, parts: c.parts.filter((k) => !hidden.includes(k)) })).filter((c) => c.parts.length);
+
+// لون كلمة الحالة: عرض وحده، والقيم وأسماؤها من مصادرها كما هي
 const TONE = Object.freeze({
-  state: { ontime: 'ok', late: 'bad', onboarding: 'warn', finished: 'ok', out: '' },
-  card: { approved: 'ok', waiting: 'info', returned: 'bad', draft: '' },
-  doc: { approved: 'ok', rated: 'info', submitted: 'info', returned: 'bad', resubmitting: 'warn', draft: '' },
+  card: { approved: 'ok', waiting: 'wait', returned: 'bad', draft: '' },
+  doc: { approved: 'ok', rated: 'wait', submitted: 'wait', returned: 'bad', resubmitting: 'wait', draft: '' },
 });
-/** لون شريحة الحالة في عمود الرحلة أو البطاقة أو الوثيقة، و'' للمحايدة @param {'state'|'card'|'doc'} col */
+/** 'ok' أو 'wait' أو 'bad' أو '' للمسودة أو 'none' لمن لم يبدأ @param {'card'|'doc'} col */
 export function toneOf(col, r) {
-  const v = col === 'state' ? r.state : col === 'card' ? r.card_state : r.doc_state;
-  return (v && TONE[col][v]) || '';
+  const v = col === 'card' ? r.card_state : r.doc_state;
+  return v ? TONE[col][v] || '' : 'none';
 }
-/** نسبة لشريط الخلية الصغير، أو null حين لا رقم */
-export function pctOf(key, r) {
-  if (key === 'progress') return r.progress == null ? null : Math.max(0, Math.min(100, Number(r.progress)));
-  if (key === 'completeness') return r.completeness?.total ? Math.round((100 * r.completeness.done) / r.completeness.total) : null;
-  return null;
+/** نسبة شريط الرحلة، أو null حين لا رقم */
+export const pctOf = (r) => (r.progress == null ? null : Math.max(0, Math.min(100, Number(r.progress))));
+/** «8 من 18 فصلًا»: وحدة الاكتمال الفصول، المطلوبة ومعها الختاميان متى فُتحا (docCompleteness في doc-summary.js) */
+export const chaptersAr = (c) => (c?.total ? `${c.done} من ${countAr(c.total, 'فصل واحد', 'فصلين', 'فصول', 'فصلًا')}` : '');
+/** سطر ما تحت شريط الرحلة. «على الموعد» يُسمع ولا يُكتب: غياب «متأخر» يقوله */
+export function stayAr(r, parts) {
+  const on = (k) => parts.includes(k);
+  const late = (on('late') && !!r.late) || (on('state') && r.state === 'late');
+  const state = on('state') && r.state !== 'late' ? STATE_AR[r.state] || '' : '';
+  const days = !on('days') || r.days == null ? '' : r.days === 0 ? 'المرحلة بدأت اليوم' : `${daysAr(r.days)} في المرحلة`;
+  return { late, state, quiet: r.state === 'ontime', days };
 }
-export const CHIP_COLS = ['state', 'card', 'doc'];
-export const NUM_COLS = ['progress', 'days', 'completeness'];
+
+// ── المشهد ──
+/** جملة الدفعة من عدد «متأخر» عند الخادم وعدد أعضائها. العدد غائب: لا حكم */
+export function headAr(members, late) {
+  if (!members) return T.empty;
+  if (late == null) return `${countAr(members, 'عضو واحد', 'عضوان', 'أعضاء', 'عضوًا')} في الدفعة`;
+  if (!late) return 'لا أحد متأخر عن موعده';
+  if (late === members) return members === 1 ? 'عضوها الوحيد متأخر عن موعده' : members === 2 ? 'العضوان متأخران عن موعدهما' : 'كل أعضائها متأخرون عن موعدهم';
+  return late === 1 ? `عضو واحد من ${members} متأخر عن موعده` : late === 2 ? `عضوان من ${members} متأخران عن موعدهما` : `${late} من ${members} متأخرون عن موعدهم`;
+}
+/**
+ * الأعضاء بما اعتُمد لهم، كل عضو في مجموعة واحدة: وثيقة معتمدة، وبطاقة معتمدة دون الوثيقة، ومن بقي. العددان الأولان من الخادم
+ * كما هما، والباقي منهما. orphan: وثيقة معتمدة بلا بطاقة معتمدة، فلا يصح أن يُقال عن الباقي «لم تُعتمد بطاقتهم» وحده (label).
+ * الأعداد الغائبة أو التي لا يجمعها عدد الأعضاء: null، فلا يُرسم شيء
+ */
+export function approvedSplit(counts, members) {
+  const n = [members, counts?.card_ok, counts?.doc_ok, counts?.card_ok_doc_not];
+  if (!n.every((x) => Number.isInteger(x) && x >= 0) || !members) return null;
+  const [all, cardOk, doc, card] = n;
+  const none = all - card - doc;
+  const orphan = all - cardOk - none;
+  if (none < 0 || orphan < 0) return null;
+  return [
+    { key: 'none', n: none, label: orphan ? 'لم يُعتمد لهم شيء بعد' : 'لم تُعتمد بطاقتهم' },
+    { key: 'card', n: card, label: 'اعتُمدت بطاقتهم وحدها' },
+    { key: 'doc', n: doc, label: 'اعتُمدت وثيقتهم' },
+  ];
+}
+const UNITS = [1, 5, 10, 20, 25, 50, 100];
+/** كم عضوًا في كل عمود حتى تتسع الأعمدة: عمود لكل عضو في الدفعة المعتادة، ولعدة أعضاء في الكبيرة @param {{ n: number }[]} groups */
+export const tickUnit = (groups, max = 30) => UNITS.find((u) => groups.reduce((s, g) => s + Math.ceil(g.n / u), 0) <= max) || Math.ceil(groups.reduce((s, g) => s + g.n, 0) / max);
+/** أعمدة المجموعة: 1 للكامل، وكسر للأخير بقدر من فيه @returns {number[]} */
+export const ticksOf = (n, unit) => Array.from({ length: Math.ceil(n / unit) }, (_, i) => Math.min(1, (n - i * unit) / unit));
+export const unitAr = (unit) => (unit > 1 ? `كل عمود حتى ${countAr(unit, 'عضو', 'عضوين', 'أعضاء', 'عضوًا')}` : '');
+
 /** الأعمدة التي تُخفى: كل أعمدة الشاشة إلا الاسم */
 export const hideableCols = (fmt) => screenCols(fmt).filter((c) => c.key !== 'name');
 
@@ -81,13 +129,26 @@ export function readPrefs(store = globalThis.localStorage) {
 export function writePrefs(v, store = globalThis.localStorage) {
   try { store?.setItem(PREFS_KEY, JSON.stringify({ hidden: v.hidden || [], density: v.density === 'comfy' ? 'comfy' : 'compact' })); } catch { /* محجوب: للجلسة وحدها */ }
 }
-/** شريط الملخص: عروض الخادم الجاهزة نفسها بأعدادها (res.counts)، والنقر يطبق العرض */
-export const summaryOf = (counts = {}) => PROGRESS_PRESETS.map((p) => ({ key: p.key, label: T.summary[p.key] || T.presets[p.key], title: T.presets[p.key], count: counts?.[p.key] ?? null }));
+// أسماء العروض في صف التبويبات، وما لم يُذكر باسمه في PROGRESS_TABLE_AR.summary. والاسم الكامل في title
+const TAB_AR = { card_ok_doc_not: 'البطاقة دون الوثيقة', ready_unsent: 'جاهز ولم يُرسل', complete_waiting: 'ينتظر الاعتماد' };
+const TAB_ORDER = ['late', 'card_ok', 'card_ok_doc_not', 'doc_ok', 'ready_unsent', 'complete_waiting', 'idle'];
+/** عروض الخادم الجاهزة نفسها بأعدادها (res.counts)، والنقر يطبق العرض. count غائب: لم يُحسب بعد */
+export const summaryOf = (counts = {}) => [...PROGRESS_PRESETS].sort((a, b) => TAB_ORDER.indexOf(a.key) - TAB_ORDER.indexOf(b.key))
+  .map((p) => ({ key: p.key, label: TAB_AR[p.key] || T.summary[p.key] || T.presets[p.key], title: T.presets[p.key], count: counts?.[p.key] ?? null }));
 
-/** خيارات التصفية الحرة: ما لا يتغير من المصادر، والجهات وحالات الوثيقة من الصفوف الظاهرة */
-export function filterFields(rows = []) {
-  const orgs = [...new Set(rows.map((r) => r.organization).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+/** جهة الأعضاء الواحدة تُكتب مرة في المشهد لا في كل سطر. '' حين تتعدد أو حين لم يصل الأعضاء كلهم فلا يُعرف */
+export function soleOrg(rows, members) {
+  if (!rows.length || rows.length < members) return '';
+  const org = rows[0].organization || '';
+  return rows.every((r) => (r.organization || '') === org) ? org : '';
+}
+
+/** خيارات التصفية الحرة: ما لا يتغير من المصادر، والجهات وحالات الوثيقة من الصفوف، ومعها المختار (state) ولو غاب أصحابه */
+export function filterFields(rows = [], state = {}) {
+  const orgs = [...new Set([...rows.map((r) => r.organization), state.org].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
   const docs = new Map(rows.filter((r) => r.doc_state).map((r) => [r.doc_state, r.doc_label]));
+  const want = state.doc === 'rated' ? 'accepted' : state.doc;
+  if (state.doc && !docs.has(state.doc) && DOC_STATE_AR[want]) docs.set(state.doc, DOC_STATE_AR[want]);
   const yn = [['1', T.yes], ['0', T.no]];
   const c = T.cols;
   return [
