@@ -164,5 +164,5 @@ test('بنك المحتوى: من له العرض وحده يفتح ولا يح�
   await page.getByRole('main').getByRole('button', { name: 'المزيد', exact: true }).click();
   await page.getByRole('button', { name: 'كيف يعمل؟' }).click();
   await expect(page.getByText('اعرضها في الرحلة')).toBeInViewport();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });

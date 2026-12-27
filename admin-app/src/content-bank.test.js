@@ -1,6 +1,6 @@
 // الرف وجملة الصدر ولمن المادة: لا فراغ يُدّعى، ولا رمز مسار يظهر، ولا مادة طويلة تسوّي الرف
 import { describe, expect, it } from 'vitest';
-import { audienceParts, bankLine, barsOf, chaptersBy, CUT_AT, kindAr, minutesAr, shelfAr, shelfKey, shelfOf, trackName } from './content-bank.js';
+import { audienceParts, bankLine, barsOf, chaptersBy, CUT_AT, isOpt, kindAr, minutesAr, shelfAr, shelfKey, shelfOf, trackName } from './content-bank.js';
 import { contentApplies, LEVELS, trackKey, trackLevels } from '../../supabase/functions/leaders-api/logic.js';
 
 const c = (dimension, x = {}) => ({ id: `${dimension}${Math.random()}`, dimension, title_ar: 'مادة', kind: 'video', minutes: 10, active: true, required: true, sort: 1, ...x });
@@ -12,6 +12,9 @@ describe('جملة الصدر', () => {
     expect(say(every.slice(0, 3))).toBe('3 مواد، وتمكين القائد بلا مادة واحدة');
     expect(say([c(null), c('impact')])).toBe('مادتان، وإدارة المشروعات وتمكين القائد بلا مادة');
     expect(say([c(null)])).toBe('مادة واحدة للجميع، ولا مادة لأي إطار');
+    // المحصور في مسارات لا يُقال إنه للجميع
+    expect(say([c(null), c(null, { track_keys: ['M1I1L1'] })])).toBe('مادتان، ولا مادة لأي إطار');
+    expect(say([c(null, { exclude_tracks: ['M1I1L1'] })])).toBe('مادة واحدة، ولا مادة لأي إطار');
     expect(bankLine(every)).toEqual({ say: '4 مواد، وفي كل إطار مادة تعمل', sub: null });
     expect(say([])).toBe('لا مواد في البنك بعد');
     expect(say(Array.from({ length: 100 }, () => c('impact')))).toContain('100 مادة، ');
@@ -20,11 +23,15 @@ describe('جملة الصدر', () => {
     const off = [...every.slice(0, 3), c('leadership', { active: false }), c('leadership', { active: false })];
     expect(bankLine(off)).toEqual({ say: '5 مواد، ومواد تمكين القائد كلها موقوفة', sub: 'مادتان موقوفتان' });
     // ومعه إطار فارغ حقًا: كلاهما يُقال
-    expect(bankLine([c(null), c('milestone'), c('impact', { active: false })])).toEqual({ say: '3 مواد، وتمكين القائد بلا مادة واحدة', sub: 'مواد تحويل المشروع إلى أثر كلها موقوفة' });
+    expect(bankLine([c(null), c('milestone'), c('impact', { active: false })])).toEqual({ say: '3 مواد، وتمكين القائد بلا مادة واحدة', sub: 'مادة تحويل المشروع إلى أثر الوحيدة موقوفة' });
     expect(say([c('impact', { active: false })])).toBe('مادة واحدة، وهي موقوفة');
     expect(say([c('impact', { active: false }), c(null, { active: false }), c(null, { active: false })])).toBe('3 مواد، وكلها موقوفة');
   });
   it('حقل active الذي لم يصل لا يُقرأ إيقافًا، كما في contentApplies', () => expect(bankLine([...every, { id: 'x', title_ar: 'م', dimension: null }]).sub).toBeNull());
+  it('وحقل required الذي لم يصل لا يُقرأ اختيارًا، كما في curriculumStatus', () => {
+    expect([{}, { required: true }, { required: null }, { required: false }].map(isOpt)).toEqual([false, false, false, true]);
+    expect(shelfKey([{ id: 'x', minutes: 5 }])).toBe('كل عمود مادة وارتفاعه مدتها');
+  });
 });
 
 describe('الرف', () => {
@@ -64,7 +71,7 @@ describe('المادة بكلمات', () => {
     expect(trackName('M3I1L2', tracks)).toBe('مسار بلا اسم (احترافي، تأسيسي، متوسط)');
     expect(trackName('x', undefined)).toBe('مسار بلا اسم');
     const many = c(null, { track_keys: ['M1I1L1', 'M1I2L1', 'M1I1L2', 'M1I1L3', 'M2I1L1', 'M2I2L2'] });
-    expect(audienceParts(many, tracks, 3)[0]).toMatch(/^لمسارات «التأسيس» و«التأسيس بعين الأثر» و.* و3 مسارات غيرها وحدها$/);
+    expect(audienceParts(many, tracks, 3)[0]).toMatch(/^لمسارات «التأسيس» و«التأسيس بعين الأثر» و.* و3 مسارات غيرها$/);
     expect(audienceParts(many, tracks)[0]).not.toContain('غيرها');
     expect(audienceParts(many, tracks).join()).not.toMatch(/M\dI\dL\d/);
   });

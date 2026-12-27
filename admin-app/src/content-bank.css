@@ -21,7 +21,7 @@
 .bk-shelf span em { display: block; color: var(--brand-ember); }
 .bk-shelf .is-bare p { border-color: var(--brand-ember); }
 .bk-shelf .is-bare p em { color: var(--brand-ember); }
-.bk .bk-key { margin-top: var(--s3); color: var(--brand-mist-dark); font-size: var(--fs-sm); }
+.bk .bk-key { margin-top: var(--s3); text-wrap: pretty; color: var(--brand-mist-dark); font-size: var(--fs-sm); }
 
 /* ── كيف يعمل ── */
 .bk-how { scroll-margin-bottom: var(--k-bottom); padding-bottom: var(--s6); margin-bottom: var(--s6); border-bottom: 1px solid var(--s-rule); }
@@ -32,7 +32,7 @@
 
 /* ── الأقسام ── */
 .bk-sec + .bk-sec { margin-top: var(--s8); }
-.bk-sec .stg-h { align-items: center; margin: 0; border-bottom: 1px solid var(--s-rule); }
+.bk-sec .stg-h { align-items: center; min-height: var(--s-tap); margin: 0; border-bottom: 1px solid var(--s-rule); }
 .bk-sec .stg-rows > li { grid-template-columns: var(--k-v) minmax(0, 1fr) auto; }
 .bk-sec .stg-v { display: flex; align-items: baseline; gap: var(--s2); }
 .bk-sec .stg-v small { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); }

@@ -4,7 +4,9 @@ import { CONTENT_KIND, trackLevels } from './methodology.js';
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 
 export const itemsAr = (n) => countAr(n, 'مادة واحدة', 'مادتان', 'مواد', 'مادة');
+// كما تقرؤهما contentApplies وcurriculumStatus: الحقل الذي لم يصل ليس إيقافًا ولا اختيارًا
 export const isOff = (c) => c.active === false;
+export const isOpt = (c) => c.required === false;
 export const minutesOf = (c) => (Number(c.minutes) > 0 ? Number(c.minutes) : null);
 
 /** الأقسام الأربعة بترتيبها: للجميع ثم الأطر، ومواد كل قسم بترتيب البنك */
@@ -29,7 +31,7 @@ export function barsOf(items) {
 /** مفتاح الرف: يذكر ما فيه وحده */
 export function shelfKey(items) {
   const has = (f) => items.some(f);
-  return ['كل عمود مادة وارتفاعه مدتها', has((c) => !c.required && !isOff(c)) && 'والباهت اختياري', has(isOff) && 'والمفرغ موقوف',
+  return ['كل عمود مادة وارتفاعه مدتها', has((c) => isOpt(c) && !isOff(c)) && 'والباهت اختياري', has(isOff) && 'والمفرغ موقوف',
     has((c) => !minutesOf(c)) && 'والخط الرفيع بلا مدة', has((c) => minutesOf(c) > CUT_AT) && 'والمقطوع أعلاه أطول من ساعة'].filter(Boolean).join('، ');
 }
 const offAr = (n, off) => (!off ? '' : off < n ? `، الموقوف منها ${off}` : n === 1 ? ' موقوفة' : '، كلها موقوفة');
@@ -46,8 +48,10 @@ export function bankLine(items, groups = shelfOf(items)) {
   if (off === n) return { say: n === 1 ? 'مادة واحدة، وهي موقوفة' : n === 2 ? 'مادتان، وكلتاهما موقوفة' : `${head}، وكلها موقوفة`, sub: 'لا يصل المشاركين منها شيء' };
   const dims = groups.filter((g) => g.dim);
   const bare = dims.filter((g) => !g.list.length), still = dims.filter((g) => g.list.length && g.off === g.list.length);
-  const stillAr = still.length ? `مواد ${all(still, ' كلها موقوفة')}` : null;
-  if (bare.length === dims.length) return { say: `${head} للجميع، ولا مادة لأي إطار`, sub: paused };
+  const stillAr = !still.length ? null : still.length === 1 && still[0].off === 1 ? `مادة ${still[0].label} الوحيدة موقوفة` : `مواد ${all(still, ' كلها موقوفة')}`;
+  // ما حُصر في مسارات أو استُثنيت منه مسارات ليس للجميع وإن كان في قسمهم
+  const wide = items.every((c) => !c.track_keys?.length && !c.exclude_tracks?.length);
+  if (bare.length === dims.length) return { say: `${head}${wide ? ' للجميع' : ''}، ولا مادة لأي إطار`, sub: paused };
   if (bare.length) return { say: `${head}، و${all(bare, bare.length === 1 ? ' بلا مادة واحدة' : ' بلا مادة')}`, sub: stillAr || paused };
   if (still.length) return { say: `${head}، و${stillAr}`, sub: paused };
   return { say: `${head}، وفي كل إطار مادة تعمل`, sub: paused };
@@ -78,7 +82,7 @@ const quoted = (keys, tracks, max) => {
 /** لمن المادة داخل قسمها، بترتيب contentApplies: المسارات المسماة تتقدم على الوسم، ثم المستوى، ثم المستثنى. فارغ: لكل أهل قسمها. max: كم اسمًا يُكتب قبل «غيرها» */
 export function audienceParts(c, tracks, max = Infinity) {
   const only = c.track_keys || [], not = c.exclude_tracks || [], out = [];
-  if (only.length) out.push(`${only.length === 1 ? 'لمسار' : 'لمسارات'} ${quoted(only, tracks, max)} ${only.length === 1 ? 'وحده' : 'وحدها'}`);
+  if (only.length) out.push(`${only.length === 1 ? 'لمسار' : 'لمسارات'} ${quoted(only, tracks, max)}${only.length === 1 ? ' وحده' : only.length > max + 1 ? '' : ' وحدها'}`);
   else if (c.dimension && c.only_level) out.push(`لل${LVL[c.only_level]} وحده`);
   else if (c.dimension && c.min_level) out.push(c.min_level === 'advanced' ? `لل${LVL.advanced} وحده` : `من ال${LVL[c.min_level]} فأعلى`);
   if (not.length) out.push(`${not.length === 1 ? 'عدا مسار' : 'عدا مسارات'} ${quoted(not, tracks, max)}`);

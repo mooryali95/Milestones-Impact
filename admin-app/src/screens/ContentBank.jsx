@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { contentFields, contentToForm, reorderIds } from '../methodology.js';
-import { audienceParts, bankLine, barsOf, chaptersBy, isOff, itemsAr, kindAr, minutesAr, minutesParts, shelfAr, shelfKey, shelfOf, trackName } from '../content-bank.js';
+import { audienceParts, bankLine, barsOf, chaptersBy, isOff, isOpt, itemsAr, kindAr, minutesAr, minutesParts, shelfAr, shelfKey, shelfOf, trackName } from '../content-bank.js';
 import { LoadError, moveAnnounce, Spinner, useUI } from '../ui.jsx';
 import { Stage, StagePage } from '../Stage.jsx';
 import { keepSpot } from '../review-queue.js';
@@ -27,8 +27,8 @@ function Shelf({ groups, items }) {
             <div key={g.dim || 'all'} style={{ '--n': Math.max(2, n) }} className={g.dim && items.length && (!n || idle) ? 'is-bare' : undefined}>
               <p>{n ? g.list.map((c) => {
                 const { h, cut } = bar(c);
-                return <i key={c.id} style={{ '--h': `${h}%` }} title={[c.title_ar, minutesAr(c), !c.required && 'اختيارية', isOff(c) && 'موقوفة'].filter(Boolean).join('، ')}
-                  className={[isOff(c) ? 'is-off' : !c.required && 'is-opt', cut && 'is-cut'].filter(Boolean).join(' ') || undefined} />;
+                return <i key={c.id} style={{ '--h': `${h}%` }} title={[c.title_ar, minutesAr(c), isOpt(c) && 'اختيارية', isOff(c) && 'موقوفة'].filter(Boolean).join('، ')}
+                  className={[isOff(c) ? 'is-off' : isOpt(c) && 'is-opt', cut && 'is-cut'].filter(Boolean).join(' ') || undefined} />;
               }) : <em>فارغ</em>}</p>
               <span>{g.label}{n > 0 && <> <b>{n}</b></>}{idle && <em>{n === 1 ? 'موقوفة' : 'كلها موقوفة'}</em>}</span>
             </div>
@@ -65,7 +65,7 @@ function Details({ c, tracks }) {
   const [open, setOpen] = useState(false);
   const short = audienceParts(c, tracks, 3), full = audienceParts(c, tracks), more = short.join() !== full.join();
   const codes = [...(c.track_keys || []), ...(c.exclude_tracks || [])].join(' ');
-  const line = [kindAr(c.kind), ...(open ? full : short), !c.required && 'اختيارية'].filter(Boolean).join('، ');
+  const line = [kindAr(c.kind), ...(open ? full : short), isOpt(c) && 'اختيارية'].filter(Boolean).join('، ');
   return <small title={codes || undefined}>{isOff(c) && <><em>موقوفة</em>، </>}{line}{more && <> <button type="button" className="bk-rest" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'اختصر' : 'كل المسارات'}</button></>}</small>;
 }
 
@@ -119,7 +119,7 @@ function Preview({ tracks, catalog }) {
           {tracks.map((t) => <option key={t.key} value={t.key} title={t.key}>{trackName(t.key, tracks)}</option>)}
         </select>
       </label>
-      {!track && <p className="stg-m bk-hint">{tracks.length ? 'تظهر هنا مواده وأبواب كتابه كما تصله، بلا ما لا يخص مستواه' : 'لم تصل أسماء المسارات'}</p>}
+      {!track && <p className="stg-m bk-hint">{tracks.length ? 'تظهر هنا مواده وأبواب كتابه كما تصله، وما لا يخص مستواه لا يظهر' : 'لم تصل أسماء المسارات'}</p>}
       {track && (!d ? <Spinner /> : !d.success ? <LoadError message={d.message} onRetry={() => { setD(null); read(); }} /> : (
         <>
           {!Array.isArray(d.items) ? <p className="stg-late bk-hint">لم تصل مواد هذا المسار</p> : !d.items.length ? <p className="stg-m bk-hint">لا مواد لهذا المسار بعد</p> : (
