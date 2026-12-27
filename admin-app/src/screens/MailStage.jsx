@@ -2,15 +2,18 @@
 // مشهد «البريد» وأجزاؤه (التصميم الذي اعتمده المالك 2026-12-24)
 // ════════════════════════════════════════════════════════════════
 // يعرض ولا يحكم: الحصة وحالتها من admin.mail-center، والتوقف من حكم صحة البريد نفسه (ops-health.js).
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Stage } from '../Stage.jsx';
 import { navigate } from '../route.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { RULE_TABS } from '../notify-rules.js';
 import '../mail.css';
 
-// لكل تبويب رابطه: #/leaders/mailcenter (الحالة، والرابط القديم كما هو) و/lost و/journey و/send. و«قواعد التنبيهات» (/routing) صفحة بابها رابط الرأس
+// لكل تبويب رابطه: #/leaders/mailcenter (الحالة، والرابط القديم كما هو) و/lost و/journey و/send. و«قواعد التنبيهات» (/routing) صفحة بابها رابط الرأس،
+// ولها ثلاثة تبويبات: /routing (الإدارة، وهو الرابط القديم) و/routing-people و/routing-experts
 export const MAIL_TABS = [['status', 'الحالة'], ['lost', 'لم تصل'], ['journey', 'رحلة كل رسالة'], ['send', 'أرسل تنبيهًا']];
-export const mailTab = (id) => (['lost', 'send', 'routing', 'journey'].includes(id) ? id : 'status');
+export const isRules = (id) => RULE_TABS.some(([k]) => k === id);
+export const mailTab = (id) => (['lost', 'send', 'journey'].includes(id) || isRules(id) ? id : 'status');
 
 export const msgs = (n) => countAr(n, 'رسالة واحدة', 'رسالتان', 'رسائل', 'رسالة');
 const FIX = ['', 'أصلحها', 'أصلح الاثنتين', 'أصلح الثلاث', 'أصلح الأربع', 'أصلح الخمس', 'أصلح الست', 'أصلح السبع', 'أصلح الثماني', 'أصلح التسع', 'أصلح العشر'];
@@ -76,3 +79,26 @@ export function MailHead({ d, verdict, canWrite, tab, onView }) {
 export const MailSub = ({ say, sub, id }) => (
   <Stage title="البريد" low className="ml" id={id} say={say} sub={sub} back={{ label: 'البريد', onClick: () => navigate({ ctx: 'leaders', tab: 'mailcenter' }) }} />
 );
+
+/**
+ * رأس «قواعد التنبيهات»: الحال جملة، والحفظ يظهر مع أول تعديل مكان «لا تعديل بعد»، فلا يتحرك ما تحته.
+ * save: زر الحفظ (الاسم وtype وonClick)، وundo، وwhy: ما يمنع الحفظ لمن لا يحفظ.
+ */
+export function RulesHead({ tab, onTab, say, sub, more, fig, dirty = false, canEdit = false, busy = false, save, undo, why, loading = false }) {
+  // بعد الحفظ أو التراجع يختفي زره، فينتقل تركيزه إلى الحال التي حلت مكانه بدل أن يضيع
+  const rest = useRef(null);
+  const was = useRef(dirty);
+  useEffect(() => {
+    if (was.current && !dirty && document.activeElement === document.body) rest.current?.focus({ preventScroll: true });
+    was.current = dirty;
+  }, [dirty]);
+  return <>
+    {/* جملة الرأس تتبدل مع كل تعديل، فاسم الصفحة هنا ثابت لقارئ الشاشة */}
+    <h2 className="sr-only">قواعد التنبيهات: {RULE_TABS.find(([k]) => k === tab)[1]}</h2>
+    <Stage title="البريد" className="ml nt" id="nt-h" aria="nt" busy={loading} say={<>{say}</>} sub={sub} more={more} fig={fig}
+      back={{ label: 'البريد', onClick: () => navigate({ ctx: 'leaders', tab: 'mailcenter' }) }}
+      act={dirty ? <button className="stg-go" {...save} disabled={busy}>{busy ? 'لحظة…' : save.children}</button> : (why || canEdit) && <p className="nt-rest" ref={rest} tabIndex={-1}>{why || 'لا تعديل بعد'}</p>}
+      act2={dirty && <button type="button" className="stg-go2" disabled={busy} onClick={undo}>تراجع</button>}
+      tabs={RULE_TABS.map(([key, label]) => ({ key, label }))} on={tab} onTab={onTab} tabsLabel="لمن هذه القواعد" />
+  </>;
+}

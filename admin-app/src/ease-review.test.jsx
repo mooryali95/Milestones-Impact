@@ -178,9 +178,14 @@ it('تنبيهات المشارك: كتابة الرقم المحفوظ نفسه
   await show(<ParticipantAlerts alerts={{ values, can_edit: true }} days={30} ready onSaved={() => {}} />);
   const n = host.querySelector('input[type="number"], input[inputmode="numeric"]');
   const was = n.value;
-  await type(n, `${Number(was) + 1}`); expect(btn('احفظ التنبيهات') ?? host.querySelector('button[type="submit"]')).not.toHaveProperty('disabled', true);
+  // الحفظ يظهر مع أول تعديل ويغيب بزواله
+  expect(host.querySelector('button[type="submit"]')).toBeNull();
+  await type(n, `${Number(was) + 1}`);
+  expect(host.querySelector('button[type="submit"]').textContent).toBe('احفظ التنبيهات');
+  expect(host.querySelector('button[type="submit"]').disabled).toBe(false);
   await type(n, was);
-  expect((btn('احفظ التنبيهات') ?? host.querySelector('button[type="submit"]')).disabled).toBe(true);
+  expect(host.querySelector('button[type="submit"]')).toBeNull();
+  expect(host.textContent).toContain('لا تعديل بعد');
 });
 
 it('المختبر: تعديل صف ثان والأول يُحفظ لا يضيع', async () => {

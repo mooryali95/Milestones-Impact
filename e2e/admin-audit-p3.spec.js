@@ -300,20 +300,20 @@ test.describe('المرحلة 3', () => {
     await expect(page.locator('[data-section="routing"]')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'رسالة لم تصل إلى أحد؟' })).toHaveCount(0);
     await expect(page.getByRole('radiogroup', { name: 'الإعداد الجاهز' }).getByRole('radio')).toHaveCount(3);
-    // الطي بالفئة: يخفي صفوفها ويبقي غيرها
+    // الطي بالفئة: مطوية بمجموعها، وفتحها يظهر صفوفها وحدها
     const sec = page.getByRole('button', { name: /الأمان والخصوصية/ });
-    await expect(sec).toHaveAttribute('aria-expanded', 'true');
-    const before = await page.locator('tr[data-event]').count();
-    await sec.click();
     await expect(sec).toHaveAttribute('aria-expanded', 'false');
-    await expect.poll(async () => await page.locator('tr[data-event]').count()).toBeLessThan(before);
+    const before = await page.locator('[data-event]').count();
     await sec.click();
-    await expect(page.locator('tr[data-event]')).toHaveCount(before);
+    await expect(sec).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(async () => await page.locator('[data-event]').count()).toBeGreaterThan(before);
+    await sec.click();
+    await expect(page.locator('[data-event]')).toHaveCount(before);
     // الرابط المباشر، والأسهم بين التبويبين
     await page.goto(`${BASE}#/leaders/mailcenter/routing`);
     await page.reload();
     await expect(page.locator('[data-section="routing"]')).toBeVisible();
-    await expect(page.getByRole('tab')).toHaveCount(0);
+    await expect(page.getByRole('tab')).toHaveText(['الإدارة', 'المشاركون', 'الخبراء']);
     await page.locator('#adm-main').getByRole('button', { name: 'البريد', exact: true }).click();
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/mailcenter');
     await page.getByRole('tab', { name: 'رحلة كل رسالة' }).click();

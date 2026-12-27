@@ -1,45 +1,71 @@
 // ════════════════════════════════════════════════════════════════
-// «تنبيهات المشارك» في «قواعد التوجيه» (تصور التنبيهات، المرحلة أ، اعتمده المالك 2026-12-22)
+// «قواعد التنبيهات»، تبويب «المشاركون» (تصور التنبيهات، المرحلة أ، اعتمده المالك 2026-12-22)
 // ════════════════════════════════════════════════════════════════
 // الفهرس والقنوات المسموحة من participant-alerts.js نفسه الذي يقرر به الخادم عند كل إرسال، والحقول وتحققها من تعريف
-// المجموعة (SETTINGS.participant_alerts)، فلا قائمة ثانية هنا. القراءة مع «التوجيه» (admin.notify-routing: participant_alerts)،
+// المجموعة (SETTINGS.participant_alerts)، فلا قائمة ثانية هنا. القراءة مع القواعد كلها (admin.notify-routing: participant_alerts)،
 // والحفظ عبر admin.settings-save للمدير الأعلى والمالك.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { dateTime, L } from '../leaders.js';
 import { useUI } from '../ui.jsx';
 import { useLeaveGuard } from '../leave-guard.js';
+import { StagePage } from '../Stage.jsx';
+import { RulesHead } from './MailStage.jsx';
+import { Chev, NotReady, Panel, Switch, Ticks, SaveDock, Updated, useFirstError } from './NotifyParts.jsx';
+import { alertSplit, alertsSay, alertsSub, daysAr, pendingAr, writtenAr } from '../notify-rules.js';
+import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { cleanGroup, SETTINGS } from '../../../supabase/functions/leaders-api/settings.js';
 import { addedMail, ALERT_CHANNEL_AR, ALERT_GROUP_AR, alertChannel, ALERTS, compactAlerts } from '../../../supabase/functions/leaders-api/participant-alerts.js';
 import { MAIL_TYPES } from '../../../supabase/functions/leaders-api/mail-catalog.js';
 
 const DEF = SETTINGS.participant_alerts;
-const NUMS = ['gap_days', 'never_max', 'day_max'];
+const F = DEF.fields;
+// الاسم الظاهر جزء من اسم الحقل الكامل، فيقرأ القارئ الاسم كاملًا ويرى غيره المختصر
+const LIMITS = [['gap_days', 'أقل مدة بين تذكيرين', 'بالأيام'], ['never_max', 'لمن لم يدخل قط', 'أقصى تذكير آلي'], ['day_max', 'رسائل بريد للشخص في اليوم', 'على الأكثر']];
+const NUMS = LIMITS.map(([k]) => k);
 // الحقل يعيد «5» والخادم 5، وهما قيمة واحدة
-const text = (v) => JSON.stringify({ ...v, ...Object.fromEntries(NUMS.map((k) => [k, String(v[k] ?? '').trim()])) });
+const num = (v, k) => String(v[k] ?? '').trim();
 // رسائل الخدمة: ما يصل المشارك بالبريد ولا موضوع له يُضبط، من فهرس البريد نفسه
 export const SERVICE_MAIL = MAIL_TYPES.filter((t) => t.audience === 'participant' && t.layer !== 'platform' && !t.topics.length && !t.key.endsWith('-other')).map((t) => t.label);
 
-/** @param {{ alerts: any, days: number, ready: boolean, onSaved: () => void }} props */
-export default function ParticipantAlerts({ alerts, days, ready, onSaved }) {
+function AlertRow({ a, rows, count, canEdit, onSet }) {
+  const now = alertChannel(a.key, rows);
+  return (
+    <li data-alert={a.key} className={now !== a.channel ? 'custom' : ''}>
+      <p>{a.label}{(count > 0 || now !== a.channel) && <small>{now !== a.channel && <em>معدّل</em>}{now !== a.channel && count > 0 && '، '}{writtenAr(count)}</small>}</p>
+      {a.allow.length === 1 ? <span className="nt-sel is-lock">{ALERT_CHANNEL_AR[now]} <small>دائمًا</small></span> : (
+        <span className={`nt-sel is-${now}`}>
+          <select aria-label={`قناة ${a.label}`} value={now} disabled={!canEdit} onChange={(e) => onSet(a.key, e.target.value)}>
+            {a.allow.map((c) => <option key={c} value={c}>{ALERT_CHANNEL_AR[c]}{c === a.channel && c !== now ? ' (الافتراضي)' : ''}</option>)}
+          </select><Chev />
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** @param {{ alerts: any, days?: number, ready: boolean, onSaved: () => void, tab?: string, onTab?: (k: string) => void }} props */
+export default function ParticipantAlerts({ alerts, days, ready, onSaved, tab = 'routing-people', onTab }) {
   const { toast, confirm } = useUI();
-  const [v, setV] = useState(alerts.values);
+  const saved = useMemo(() => ({ ...alerts.values, rows: alerts.values?.rows || {} }), [alerts.values]);
+  const [v, setV] = useState(saved);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
-  // بالمحتوى لا بالكائن: قراءة جديدة بعد حفظ قسم آخر لا تمحو ما عُدّل هنا
-  useEffect(() => { setV(alerts.values); setErrors({}); }, [JSON.stringify(alerts.values)]); // eslint-disable-line
-  const canEdit = alerts.can_edit && ready;
-  const F = DEF.fields;
-  const dirty = text(v) !== text(alerts.values);
+  const form = useFirstError(errors);
+  // بالمحتوى لا بالكائن: قراءة جديدة بالقيم نفسها لا تمحو ما عُدّل هنا
+  useEffect(() => { setV(saved); setErrors({}); }, [JSON.stringify(saved)]); // eslint-disable-line
+  // قيمة لم تصل تُحفظ بافتراضها فتمحو المحفوظ، فلا حفظ إلا بعد وصول الكل
+  const whole = Object.keys(F).every((k) => k in (alerts.values || {}));
+  const canEdit = !!alerts.can_edit && ready && whole;
+  const split = useMemo(() => alertSplit(saved.rows, v.rows), [saved, v]);
+  const edits = split.edits + NUMS.filter((k) => num(v, k) !== num(saved, k)).length + Number(!!v.auto_enabled !== !!saved.auto_enabled);
+  const dirty = edits > 0;
   useLeaveGuard(dirty, confirm, `في «${DEF.title_ar}»`);
   const set = (k, x) => setV((cur) => ({ ...cur, [k]: x }));
-  const setRow = (k, c) => setV((cur) => {
-    const next = compactAlerts({ ...cur.rows, [k]: c });
-    // ترتيب الفهرس، فالعودة إلى المحفوظ لا تبقى «تعديلًا»
-    return { ...cur, rows: Object.fromEntries(Object.keys(alerts.values.rows).concat(ALERTS.map((a) => a.key)).filter((x, i, l) => l.indexOf(x) === i && x in next).map((x) => [x, next[x]])) };
-  });
-  const added = alerts.counts ? addedMail(alerts.counts, alerts.values.rows, v.rows) : null;
+  const setRow = (k, c) => setV((cur) => ({ ...cur, rows: compactAlerts({ ...cur.rows, [k]: c }) }));
+  const added = alerts.counts ? addedMail(alerts.counts, saved.rows, v.rows) : null;
   const save = async (e) => {
     e.preventDefault();
+    if (!dirty || busy || !canEdit) return;
     const c = cleanGroup('participant_alerts', v);
     if (!c.ok) { setErrors(c.errors || {}); return; }
     setBusy(true);
@@ -50,69 +76,54 @@ export default function ParticipantAlerts({ alerts, days, ready, onSaved }) {
     toast('حُفظت تنبيهات المشارك');
     onSaved();
   };
-  const err = (k) => (errors[k] ? <small className="la-err" role="alert">{errors[k]}</small> : null);
+  const err = (k) => (errors[k] ? <p className="la-err" role="alert" id={`nt-e-${k}`}>{errors[k]}</p> : null);
+  const effect = added == null ? `تعذّر عدّ ما كُتب بلا بريد${dirty ? '، فلا يُقدَّر أثر التعديل الآن' : ''}`
+    : !dirty ? '' : added > 0 ? <>يضيف نحو <b>{countAr(added, 'رسالة واحدة', 'رسالتين', 'رسائل', 'رسالة')}</b> بحسب {daysAr(days)}، وما زاد على حصة اليوم ينتظر دوره</> : 'لا يضيف بريدًا على المحفوظ';
+  const act = { type: 'submit', children: 'احفظ التنبيهات' };
+  const side = <>
+    <h2>حدود التذكير</h2>
+    <Switch label="التذكير الآلي الأسبوعي" hint="لمن غاب أسبوعًا" name={F.auto_enabled.label_ar} checked={!!v.auto_enabled} disabled={!canEdit} aria-describedby="nt-h-auto_enabled" onChange={(e) => set('auto_enabled', e.target.checked)}>{err('auto_enabled')}</Switch>
+    {LIMITS.map(([k, label, unit]) => (
+      <div key={k} className="nt-lim">
+        <label><span className="nt-t">{label}<small>{unit}</small></span>
+          <input dir="ltr" inputMode="numeric" className="nt-num" aria-label={F[k].label_ar} value={v[k] ?? ''} disabled={!canEdit} aria-invalid={errors[k] ? 'true' : undefined} aria-describedby={errors[k] ? `nt-e-${k}` : `nt-h-${k}`} onChange={(e) => set(k, e.target.value)} />
+        </label>{err(k)}
+      </div>
+    ))}
+    <div className="stg-sec">
+      <details className="nt-how"><summary>كيف تعمل الحدود؟</summary>
+        <dl>{['auto_enabled', ...NUMS].map((k) => <div key={k}><dt>{F[k].label_ar}</dt><dd id={`nt-h-${k}`}>{F[k].hint_ar}</dd></div>)}</dl>
+      </details>
+      <details className="nt-how"><summary>ما يصل بالبريد دائمًا</summary>
+        <p data-service>{SERVICE_MAIL.join('، ')}. ولا تُضبط هنا، وللمشارك أن يكتم بريد غير الضروري منها من مركز رسائله.</p>
+      </details>
+      <Updated u={alerts.updated} at={dateTime} />
+    </div>
+  </>;
   return (
-    <form className="nr-pa" onSubmit={save} aria-labelledby="nr-pa-title" data-section="participant-alerts">
-      <div className="stg-h">
-        <h2 id="nr-pa-title">{DEF.title_ar}</h2>
-        {alerts.updated && <span className="stg-m">آخر تعديل: <bdi>{alerts.updated.by}</bdi>، {dateTime(alerts.updated.at)}</span>}
-      </div>
-      {!alerts.can_edit && <p className="stg-m" data-super-only>الحفظ للمدير الأعلى والمالك. ترى هنا ما يجري الآن.</p>}
-      <div className="la-table-wrap">
-        <table className="la-table nr-alerts">
-          <thead><tr><th scope="col">التنبيه</th><th scope="col">القناة</th><th scope="col">بلا بريد في {days} أيام</th></tr></thead>
+    <form ref={form} onSubmit={save} aria-labelledby="nt-h" data-section="participant-alerts" data-rules noValidate>
+      <RulesHead tab={tab} onTab={onTab} dirty={dirty} canEdit={canEdit} busy={busy} undo={() => { setV(saved); setErrors({}); }}
+        why={!alerts.can_edit ? <span data-super-only>الحفظ للمدير الأعلى والمالك. ترى هنا ما يجري الآن.</span> : null}
+        say={dirty ? pendingAr(edits) : alertsSay(split)} sub={dirty ? (split.email === split.was ? null : `${alertsSay(split)} بعد الحفظ`) : alertsSub(split)}
+        more={<p className="stg-sub" role="status" aria-live="polite" data-added>{effect}</p>}
+        save={act} fig={<Ticks s={split} />} />
+      <Panel tab={tab}>
+        <StagePage className="nt-pg" side={side} sideLabel="حدود التذكير">
+          <NotReady ready={ready} whole={whole} />
+          {err('_')}{err('rows')}
           {Object.entries(ALERT_GROUP_AR).map(([g, label]) => (
-            <tbody key={g}>
-              <tr className="nr-cat"><th colSpan={3} scope="colgroup">{label}</th></tr>
-              {ALERTS.filter((a) => a.group === g).map((a) => {
-                const now = alertChannel(a.key, v.rows);
-                const locked = a.allow.length === 1;
-                return (
-                  <tr key={a.key} data-alert={a.key} className={now !== a.channel ? 'custom' : ''}>
-                    <th scope="row">{a.label}<small>{a.when}</small></th>
-                    <td>
-                      {locked ? <span>{ALERT_CHANNEL_AR[now]} <span className="nr-lock">لا يمكن إيقافه</span></span> : (
-                        <select aria-label={`قناة ${a.label}`} value={now} disabled={!canEdit} onChange={(e) => setRow(a.key, e.target.value)}>
-                          {a.allow.map((c) => <option key={c} value={c}>{ALERT_CHANNEL_AR[c]}{c === a.channel ? ' (الافتراضي)' : ''}</option>)}
-                        </select>
-                      )}
-                    </td>
-                    <td>{alerts.counts ? alerts.counts[a.key] || 0 : <span className="stg-m">·</span>}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
+            <section key={g} className="nt-ag" aria-labelledby={`nt-ag-${g}`}>
+              <h2 id={`nt-ag-${g}`}>{label}</h2>
+              <ul>{ALERTS.filter((a) => a.group === g).map((a) => <AlertRow key={a.key} a={a} rows={v.rows} count={alerts.counts?.[a.key] || 0} canEdit={canEdit} onSet={setRow} />)}</ul>
+            </section>
           ))}
-        </table>
-      </div>
-      {err('rows')}
-      <p role="status" aria-live="polite" data-added>
-        {added == null ? <span className="stg-m">تعذّر عدّ ما كُتب بلا بريد، فلا يُقدَّر أثر التعديل الآن.</span>
-          : added > 0 ? <>بحسب آخر {days} أيام يضيف هذا التعديل نحو <b>{added}</b> من الرسائل. ما زاد على حصة اليوم ينتظر في الطابور ولا يزاحم رموز الدخول.</>
-            : <span className="stg-m">لا يضيف هذا الإعداد بريدًا على المحفوظ.</span>}
-      </p>
-      <p className="stg-m" data-service>تصل بالبريد دائمًا ولا تُضبط هنا: {SERVICE_MAIL.join('، ')}. وللمشارك أن يكتم بريد غير الضروري منها من مركز رسائله.</p>
-
-      <h3>حدود التذكير</h3>
-      <div className="of-grid">
-        <div className="of-field">
-          <label className="row"><input type="checkbox" checked={!!v.auto_enabled} disabled={!canEdit} onChange={(e) => set('auto_enabled', e.target.checked)} aria-describedby="nr-pa-auto-h" /> <span className="of-label">{F.auto_enabled.label_ar}</span></label>
-          <small className="stg-m" id="nr-pa-auto-h">{F.auto_enabled.hint_ar}</small>{err('auto_enabled')}
-        </div>
-        {NUMS.map((k) => (
-          <label key={k} className="of-field"><span className="of-label">{F[k].label_ar}</span>
-            <input dir="ltr" inputMode="numeric" value={v[k] ?? ''} disabled={!canEdit} aria-invalid={errors[k] ? 'true' : undefined} onChange={(e) => set(k, e.target.value)} />
-            <small className="stg-m">{F[k].hint_ar}</small>{err(k)}
-          </label>
-        ))}
-      </div>
-      {errors._ && <p className="la-err" role="alert">{errors._}</p>}
-      {canEdit && (
-        <div className="stg-line-acts nr-save">
-          <button className="stg-do" disabled={busy || !dirty}>{busy ? 'لحظة…' : 'احفظ التنبيهات'}</button>
-          <button type="button" className="stg-act quiet" disabled={busy || !dirty} onClick={() => { setV(alerts.values); setErrors({}); }}>تراجع</button>
-        </div>
-      )}
+          <details className="nt-how nt-when"><summary>متى يصل كل تنبيه؟</summary>
+            <dl>{ALERTS.map((a) => <div key={a.key}><dt>{a.label}</dt><dd>{a.when}</dd></div>)}</dl>
+            {alerts.counts && <p>العدد بجوار الاسم ما كُتب للمشاركين بلا بريد في {daysAr(days)}.</p>}
+          </details>
+          {dirty && <SaveDock say={pendingAr(edits)} save={act} busy={busy} />}
+        </StagePage>
+      </Panel>
     </form>
   );
 }
