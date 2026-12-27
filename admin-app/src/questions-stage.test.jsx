@@ -98,6 +98,10 @@ describe('أسئلة القياس', () => {
     expect(host.querySelector('.stg-line').textContent).toBe('لا أدوات قياس');
     act(() => root.render(null));
     await show({ instruments: CAT.instruments });
+    expect(host.querySelector('.stg-line').textContent).toBe('لم تصل أسئلة الأداة');
+    expect(host.querySelector('[role="alert"] button')).toBeTruthy();
+    act(() => root.render(null));
+    await show({ instruments: CAT.instruments, questions: [] });
     expect(host.querySelector('.stg-line').textContent).toBe('لا أسئلة في هذه الأداة بعد');
   });
 });
@@ -120,9 +124,34 @@ describe('جودة الأسئلة', () => {
   it('كل رقم ومعنى يبقى مقروءًا: العلامات الخمس والثبات والخطأ والهامشان والدقة والمخالفات والمسارات والعدالة والصيغتان', async () => {
     await quality(FULL);
     const t = host.textContent;
-    for (const x of ['سؤال واحد من 2 يحتاج مراجعة', 'والأرقام أولية حتى 30', 'سهل جدًا', 'صعب جدًا', 'تمييز ضعيف', 'خيار مهمل', 'يُعرف بطوله', '95%', '0.05', '0.55', 'ضعيف، و24 أجابوا كل أسئلته', '0.72', 'متداخلان، وبعد تصحيح الثبات 0.9', '0.67', '8.2', '70%', 'دون الهدف 80%', '43%', '6 من 60', '(10%)، رفع 4 وخفض 2', '6 من 27', '90%', 'وعددهم 20', 'تُحسب من 100 قياس، والآن 24', 'من 50 قياسًا لكل صيغة', 'استشارية ولا تدخل أي درجة', 'التمييز ارتباط', '0.2', '0.7']) expect(t, x).toContain(x);
+    for (const x of ['سؤال واحد من 2 يحتاج مراجعة', 'والأرقام أولية حتى 30', 'سهل جدًا', 'صعب جدًا', 'تمييز ضعيف', 'خيار مهمل', 'يُعرف بطوله', '95%', '0.05', '0.55', 'ضعيف، و24 أجابوا كل أسئلته', '0.72', 'متداخلان، وبعد تصحيح الثبات 0.9', '0.67', '8.2', '70%', 'دون الهدف 80%', '43%', '6 من 60', '(10%)، رفع 4 وخفض 2', 'دقة التصنيف المتوقعة', 'الدقة المتوقعة للمسار كله', 'فلا تفرّق المسارات بينهما فعلًا', '6 من 27', '90%', 'وعددهم 20', 'تُحسب من 100 قياس، والآن 24', 'من 50 قياسًا لكل صيغة', 'استشارية ولا تدخل أي درجة', 'التمييز ارتباط', '0.2', '0.7']) expect(t, x).toContain(x);
     expect(t).not.toMatch(/NaN|undefined|I-K1/);
     expect(host.querySelector('.msr-dots').getAttribute('aria-label')).toContain('سؤالان');
+    expect(t.match(/أولي/g)).toHaveLength(1);
+    const how = btn('كيف يُحسب؟'), rules = document.getElementById(how.getAttribute('aria-controls'));
+    expect(rules.hidden).toBe(true);
+    await click(how);
+    expect([rules.hidden, how.getAttribute('aria-expanded')]).toEqual([false, 'true']);
+  });
+  it('الذهبي لأعلى درجة وحدها والجزئية تُكتب، وبلا إجابات لا نسب صفرية', async () => {
+    const opts = [4, 1, 0].map((score, k) => ({ k, label: `خيار ${k}`, score, share: 0 }));
+    await quality({ ...FULL, respondents: 0, items: [{ ...ITEMS[0], n: 0, p: null, discrimination: null, options: opts }] });
+    await click('كل الأسئلة');
+    await click('سؤال سليم');
+    const box = host.querySelector('.msr-o');
+    expect(box.textContent).not.toContain('%');
+    expect(box.textContent).toContain('بلا إجابات بعد');
+    expect(box.textContent).toContain('درجته 1');
+    expect([...box.querySelectorAll('.is-good')].map((l) => l.textContent)).toEqual(['خيار 0 درجته 4']);
+  });
+  it('أسئلة العدالة الكثيرة: أوائلها ثم الباقي بزر، بنصها وفرقها', async () => {
+    const rows = Array.from({ length: 7 }, (_, i) => ({ id: i ? `f${i}` : 'a', code: `F-${i}`, dimension: 'impact', cls: 'B', delta: -1.2 }));
+    await quality({ ...FULL, evidence: { ...FULL.evidence, fairness: { ...FULL.evidence.fairness, ready: true, items: rows } } });
+    const seen = () => [...host.querySelectorAll('.msr-fair li')];
+    expect(seen()).toHaveLength(5);
+    expect(seen()[0].textContent).toBe('سؤال سليمفرق متوسط، دلتا \u2066-1.2\u2069');
+    await click('اعرض الباقي 2');
+    expect(seen()).toHaveLength(7);
   });
   it('«ابدأ بأولها» يفتح الأول ونسب خياراته ويضع التركيز عليه، و«كل الأسئلة» تعرض السليم', async () => {
     await quality(FULL);

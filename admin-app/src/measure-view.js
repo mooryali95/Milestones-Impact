@@ -13,11 +13,12 @@ const fromAr = (n) => countAr(n, 'قياس مرسل واحد', 'قياسين م�
 const answersAr = (n) => countAr(n, 'إجابة واحدة', 'إجابتان', 'إجابات', 'إجابة');
 
 // ── الأداة ──
-/** اسم الأداة بلا مفتاحها: الإصدارات تحمل العنوان نفسه، فرقم الإصدار أولًا ليبقى مقروءًا في القائمة المغلقة، والتي تعمل تقول ذلك */
+/** اسم الأداة بلا مفتاحها: الإصدارات تحمل العنوان نفسه، وهو طويل يُقص في القائمة المغلقة، فحالها ورقم إصدارها أولًا */
 export const toolAr = (i, all = []) => {
   const name = i.title_ar || (i.kind === 'post' ? 'القياس البعدي' : 'القياس القبلي');
   const twin = i.active && all.some((x) => x !== i && x.active && x.title_ar === i.title_ar);
-  return `${(!i.active || twin) && i.version != null ? `الإصدار ${i.version}: ` : ''}${name}${i.active ? '، يعمل الآن' : ''}`;
+  const lead = [i.active && 'يعمل الآن', (!i.active || twin) && i.version != null && `الإصدار ${i.version}`].filter(Boolean).join('، ');
+  return lead ? `${lead}: ${name}` : name;
 };
 
 /**
@@ -33,7 +34,7 @@ export function servedCount(kind, active) {
 
 export function toolSay(inst, qs) {
   const active = qs.filter((q) => q.active), n = active.length;
-  if (!n) return 'لا أسئلة في هذه الأداة بعد';
+  if (!n) return qs.length ? 'أسئلة هذه الأداة كلها موقوفة' : 'لا أسئلة في هذه الأداة بعد';
   const served = servedCount(inst.kind, active), all = questionsAr(n);
   if (served == null || (served === n && !inst.active)) return `${all} في هذه الأداة`;
   if (served === n) return `${all}، ${n === 1 ? 'يجيبه المشارك' : n === 2 ? 'يجيبهما المشارك' : 'يجيبها المشارك كلها'}`;
@@ -92,6 +93,8 @@ export const LIMIT = { discrimination: 0.2, alpha: 0.7, overlap: 0.7, corrected:
 
 export const pct = (x) => (num(x) == null ? null : `${Math.round(x * 100)}%`);
 export const val = (x) => (num(x) == null ? null : String(x));
+// السالب داخل جملة عربية تنقلب علامته إلى آخره، فيُعزل باتجاهه
+const signed = (x) => (x < 0 ? `\u2066${x}\u2069` : String(x));
 
 export function qualitySay(d) {
   const items = d.items, k = items.filter((x) => flagsOf(x).length).length, n = items.length, r = num(d.respondents);
@@ -103,7 +106,7 @@ export function qualitySay(d) {
   const sub = r == null ? 'لم يصل عدد القياسات'
     : !r ? (k ? 'لا قياس مرسلًا بعد، فالعلامات من نص الخيارات وحده' : 'لا قياس مرسلًا بعد')
       : `من ${fromAr(r)}${r < need ? `، والأرقام أولية حتى ${need}` : ''}`;
-  return { say, sub, k, n, early: r && early ? `أسئلة لم تبلغ ${LIMIT.answers} إجابات بعد: ${early}` : '' };
+  return { say, sub, k, n, first: r != null && r < need, early: r && early ? `أسئلة لم تبلغ ${LIMIT.answers} إجابات بعد: ${early}` : '' };
 }
 
 /** نقطة لكل سؤال حُسب متوسطه وتمييزه: x من يخطئه الجميع إلى يجيبه الجميع، وy التمييز. نسب داخل الرسم */
@@ -117,7 +120,7 @@ export function scatter(items) {
   const weak = ds.filter((v) => v < LIMIT.discrimination).length, flagged = pts.filter((q) => flagsOf(q).length).length, out = items.length - pts.length;
   return {
     line: y(LIMIT.discrimination), out,
-    points: pts.map((q) => ({ id: q.id, x: x(q.p), y: y(q.discrimination), flag: !!flagsOf(q).length, title: `${q.text}\nمتوسط الدرجة ${pct(q.p)}، والتمييز ${q.discrimination}` })).sort((a, b) => a.flag - b.flag),
+    points: pts.map((q) => ({ id: q.id, x: x(q.p), y: y(q.discrimination), flag: !!flagsOf(q).length, title: `${q.text}\nمتوسط الدرجة ${pct(q.p)}، والتمييز ${signed(q.discrimination)}` })).sort((a, b) => a.flag - b.flag),
     alt: `رسم نقاط، نقطة لكل سؤال بمتوسط درجته وتمييزه. في الرسم ${questionsAr(pts.length)}، ومتوسط الدرجة من ${pct(Math.min(...pts.map((q) => q.p)))} إلى ${pct(Math.max(...pts.map((q) => q.p)))}. عددها دون حد التمييز ${LIMIT.discrimination}: ${weak}، وعدد ما يحتاج مراجعة: ${flagged}.${out ? ` خارج الرسم لنقص إجاباته: ${out}.` : ''} أرقام كل سؤال في تبويب «كل الأسئلة».`,
   };
 }
@@ -128,8 +131,8 @@ export const completeAr = (n) => (num(n) == null ? 'ولم يصل عدد من أ
 
 /** الفصل بين إطارين: «متداخلان» كما حكم الخادم، و«منفصلان» حين يكفي العدد وحده */
 export function pairNote(c) {
-  const more = `${num(c.corrected) == null ? '' : `، وبعد تصحيح الثبات ${c.corrected}`}${num(c.n) == null ? '' : `، من ${countAr(c.n, 'مشارك واحد', 'مشاركين', 'مشاركين', 'مشاركًا')}`}`;
-  if (c.overlap) return { text: `متداخلان${more}`, why: 'يقيسان قدرة متقاربة، فلا تفرّق المسارات بينهما فعلًا', tone: 'warn' };
+  const more = `${num(c.corrected) == null ? '' : `، وبعد تصحيح الثبات ${signed(c.corrected)}`}${num(c.n) == null ? '' : `، من ${countAr(c.n, 'مشارك واحد', 'مشاركين', 'مشاركين', 'مشاركًا')}`}`;
+  if (c.overlap) return { text: `متداخلان${more}`, tone: 'warn' };
   if (num(c.r) == null) return { text: 'لم يُحسب', tone: '' };
   return { text: `${(num(c.n) ?? 0) < LIMIT.answers ? 'العدد لا يكفي للحكم' : 'منفصلان'}${more}`, tone: '' };
 }
@@ -144,7 +147,7 @@ export function fairnessSay(f, items = []) {
     return { say: ref + focal < f.need ? `عدالة الأسئلة${who} تُحسب من ${f.need} قياس، والآن ${ref + focal}.` : `عدالة الأسئلة${who} تلزمها ${f.need / 2} قياسًا من كل فئة، والآن ${focal} و${ref}.`, rows: [] };
   }
   const by = new Map(items.map((x) => [x.id, x.text]));
-  const rows = list(f.items).map((x) => ({ id: x.id || x.code, code: x.code, text: by.get(x.id) || DIM[x.dimension] || 'سؤال', note: [CLASS_AR[x.cls], num(x.delta) != null && `دلتا ${x.delta}`].filter(Boolean).join('، ') }));
+  const rows = list(f.items).map((x) => ({ id: x.id || x.code, code: x.code, text: by.get(x.id) || DIM[x.dimension] || 'سؤال', note: [CLASS_AR[x.cls], num(x.delta) != null && `دلتا ${signed(x.delta)}`].filter(Boolean).join('، ') }));
   return { say: rows.length ? `عدالة الأسئلة${who}: ما يُراجع منها.` : `عدالة الأسئلة${who}: لا سؤال يميل لفئة.`, rows };
 }
 export const formsSay = (gates) => (num(gates?.forms?.need) == null ? '' : `مقارنة الصيغتين يُحكم عليها من ${gates.forms.need} قياسًا لكل صيغة.`);

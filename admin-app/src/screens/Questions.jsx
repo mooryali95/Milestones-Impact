@@ -124,7 +124,7 @@ export function Assessment({ catalog, reload, canWrite }) {
   const count = (d) => own.filter((q) => q.dimension === d && q.active).length;
   const pick = (i) => { setInstId(i); setTier(null); setPicked(null); };
   const tool = (
-    <select className="filter-select msr-tool" value={inst.id} title={inst.key} onChange={(e) => pick(e.target.value)} aria-label="أداة القياس">
+    <select className="filter-select msr-tool" value={inst.id} title={`${toolAr(inst, insts)}\n${inst.key}`} onChange={(e) => pick(e.target.value)} aria-label="أداة القياس">
       {insts.map((i) => <option key={i.id} value={i.id}>{toolAr(i, insts)}</option>)}
     </select>
   );
@@ -132,8 +132,9 @@ export function Assessment({ catalog, reload, canWrite }) {
 
   const help = (q) => { setPicked(q.id); edit({ title: 'تلميح السؤال', fields: Q_SAFE, values: q, onSave: save('questions', { id: q.id }), onDelete: null }); };
   // النقل من سؤال غير مفتوح يفتحه أولًا، فيُرى ما نُقل ويُعلن موضعه من مكانه
-  const rowKeys = (q) => moveKeys((dir) => { if (open?.id !== q.id) flushSync(() => setPicked(q.id)); keys.current?.(dir); });
+  const rowKeys = (q) => moveKeys((dir) => { if (!canWrite) return; if (open?.id !== q.id) flushSync(() => setPicked(q.id)); keys.current?.(dir); });
   const detail = (titled) => <Detail key={open.id} q={open} id={detailId} titled={titled} catalog={catalog} reload={reload} canWrite={canWrite} keys={keys} onHelp={() => help(open)} onMoved={() => setPicked(open.id)} />;
+  if (!catalog.questions) return <><Stage title="أسئلة القياس" low say="لم تصل أسئلة الأداة" more={tool} /><StagePage><LoadError message="الرد وصل بلا أسئلة" onRetry={reload} /></StagePage></>;
   const lock = <p className="msr-lock" role="note">{QUESTIONS_LOCK_AR}{locked ? ' ولهذا الإصدار نتائج سابقة.' : ''}</p>;
   const note = postNote(inst, own), groups = group ? byCompetency(group.qs) : [], plain = groups.length === 1 && !groups[0].title;
   return (

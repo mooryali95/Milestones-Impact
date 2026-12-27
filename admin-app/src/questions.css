@@ -33,7 +33,7 @@
 .msr-l.is-plain > li > ul > li + li { border-top: 1px solid var(--s-hair); }
 .msr-pg h3 { margin: 0; padding-top: var(--m11); color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; line-height: 1.6; }
 .msr-q { position: relative; display: block; width: 100%; min-height: var(--s-tap); padding: var(--p9) 0; border: 0; background: none; color: var(--ui-text-graphite); font-size: var(--f-name); line-height: 1.65; text-align: start; text-wrap: pretty; overflow-wrap: anywhere; }
-.msr-q:hover { color: var(--brand-gold-deep); }
+li:not(.is-on) > .msr-q:hover { color: var(--brand-gold-deep); }
 .msr-q small { display: block; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 400; }
 .is-on > .msr-q { font-weight: 600; }
 .is-on > .msr-q::before { content: ''; position: absolute; inset-block: var(--s3); inset-inline-start: calc(var(--s4) * -1); width: 3px; background: var(--brand-gold); }
@@ -74,22 +74,24 @@
 .msr-i { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 100px 72px var(--s5); gap: 0 var(--p22); align-items: center; }
 .msr-i button { padding: 0; border: 0; background: none; color: var(--ui-text-graphite); font-size: var(--f-name); line-height: 1.6; text-align: start; overflow-wrap: anywhere; }
 .msr-i button::after { content: ''; position: absolute; inset: 0; }
-.msr-i:hover button { color: var(--brand-gold-deep); }
+li:not(.is-on) > .msr-i:hover button { color: var(--brand-gold-deep); }
 .is-on > .msr-i button { font-weight: 600; }
 .msr-i em { display: block; color: var(--brand-gold-deep); font-style: normal; }
 .msr-i p { color: var(--brand-muted); font-size: var(--fs-sm); line-height: 1.6; white-space: nowrap; }
 .msr-i p b { display: block; color: var(--ui-text-graphite); font-size: var(--m-big); font-weight: 200; line-height: 1.2; }
+.msr-i .msr-wait { grid-column: span 2; }
 .msr-pg .msr-nil { color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
 .msr-i .ico, .msr-how .ico { width: var(--s4); height: var(--s4); fill: none; stroke: currentColor; stroke-width: 1.6; color: var(--brand-muted); transition: rotate var(--dur-fast) var(--ease-soft); }
-.is-on > .msr-i .ico, .msr-how[open] .ico { rotate: 180deg; }
+.is-on > .msr-i .ico, .msr-how[aria-expanded="true"] .ico { rotate: 180deg; }
 .msr-o { max-width: 660px; margin-top: var(--p14); }
 .msr-o li { display: grid; grid-template-columns: minmax(0, 1fr) var(--m-share) var(--m-pct); gap: 0 var(--s4); align-items: center; padding: var(--m6) 0; color: var(--brand-muted); }
 .msr-o li b { font-weight: inherit; }
-.msr-o small { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); white-space: nowrap; }
+.msr-o small { margin-inline-start: var(--s2); font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); white-space: nowrap; }
 .msr-o .is-good { color: var(--ui-text-graphite); font-weight: 600; }
 .msr-o u { display: block; height: var(--m-bar); background: var(--s-hair); }
 .msr-o u::before { content: ''; display: block; width: var(--w); height: 100%; background: var(--brand-muted); }
 .msr-o .is-good u::before { background: var(--brand-gold); }
+.msr-o.is-none li { display: block; }
 .stg-pg .msr-o > p { margin-top: var(--p10); }
 
 /* ── هل نصيب في المستوى؟ ── */
@@ -100,10 +102,8 @@
 .msr-w { display: block; white-space: nowrap; color: var(--brand-gold-deep); }
 .stg-pg .msr-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--p30); margin-top: var(--p24); color: var(--brand-muted); }
 .msr-three b { display: block; color: var(--ui-text-graphite); font-size: var(--f-row); font-weight: 200; line-height: 1.2; }
-.msr-how { margin-top: var(--p24); color: var(--brand-muted); }
-.msr-how summary { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--s-tap); list-style: none; color: var(--brand-gold-deep); font-weight: 600; cursor: pointer; }
-.msr-how summary::-webkit-details-marker { display: none; }
-.msr-how li { padding: var(--s1) 0; }
+.stg-pg .msr-hows { margin-bottom: var(--p24); color: var(--brand-muted); }
+.msr-hows li { padding: var(--s1) 0; }
 
 /* ── الثبات والاختلاف في الجانب ── */
 .msr-al li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s4); padding: var(--p9) 0; border-bottom: 1px solid var(--s-hair); color: var(--ui-text-graphite); }
@@ -113,7 +113,7 @@
 .msr-al [data-tone="warn"] { color: var(--brand-gold-deep); }
 .msr-al [data-tone="bad"] { color: var(--st-bad); }
 .msr-fair { color: var(--brand-muted); }
-.msr-fair p + p, .msr-fair ul + p { margin-top: var(--p10); }
+.msr-fair p + p, .msr-fair :is(ul, button) + p { margin-top: var(--p10); }
 .msr-fair li { padding: var(--m6) 0; color: var(--ui-text-graphite); overflow-wrap: anywhere; }
 
 @media (max-width: 1240px) {
@@ -128,7 +128,7 @@
   .msr-bank > div:not(.on, .msr-bank-h) { display: none; }
   .msr-bank b { grid-column: 1 / -1; font-size: var(--fs-md); }
   .msr-bank-h > i { display: none; }
-  .msr-tiers { gap: 0 var(--p22); }
+  .msr-tiers { gap: 0 var(--p14); }
   .msr-tiers button { font-size: var(--fs-title); }
   .msr-l > li, .msr-l.is-plain > li { display: block; padding: var(--p14) 0; }
   .msr-pg h3 { padding: 0; }

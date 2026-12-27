@@ -18,7 +18,8 @@ describe('جملة الصدر', () => {
   it('الموقوف لا يُعد، وأداة بلا صيغتين يجيبها المشارك كلها', () => {
     expect(toolSay({ kind: 'baseline', active: true }, [q(), q(), q(), q({ active: false })])).toBe('3 أسئلة، يجيبها المشارك كلها');
     expect(toolSay({ kind: 'baseline', active: true }, [q()])).toBe('سؤال واحد، يجيبه المشارك');
-    expect(toolSay({ kind: 'baseline', active: true }, [q({ active: false })])).toBe('لا أسئلة في هذه الأداة بعد');
+    expect(toolSay({ kind: 'baseline', active: true }, [q({ active: false })])).toBe('أسئلة هذه الأداة كلها موقوفة');
+    expect(toolSay({ kind: 'baseline', active: true }, [])).toBe('لا أسئلة في هذه الأداة بعد');
   });
   it('ما لا يُعرف بيقين لا يُقال: البعدي، وصيغتان بعددين مختلفين، وبيانات بلا صيغة', () => {
     expect(toolSay({ kind: 'post', active: true }, post)).toBe('140 سؤالًا في هذه الأداة');
@@ -28,10 +29,10 @@ describe('جملة الصدر', () => {
     expect(servedCount('baseline', [q({ form: 'A' }), q({ form: 'A' }), q({ form: 'B' })])).toBeNull();
     expect(servedCount('baseline', [{ dimension: 'milestone', active: true }])).toBeNull();
   });
-  it('اسم الأداة بلا مفتاحها، والإصدار المتوقف يقول رقمه أولًا', () => {
+  it('اسم الأداة بلا مفتاحها، وحالها ورقم إصدارها قبل الاسم الطويل فلا يُقصان', () => {
     const a = { key: 'baseline-v6', kind: 'baseline', version: 6, title_ar: 'القبلي', active: true }, old = { ...a, key: 'baseline-v5', version: 5, active: false };
-    expect([a, old].map((i) => toolAr(i, [a, old]))).toEqual(['القبلي، يعمل الآن', 'الإصدار 5: القبلي']);
-    expect(toolAr(a, [a, { ...old, active: true }])).toBe('الإصدار 6: القبلي، يعمل الآن');
+    expect([a, old].map((i) => toolAr(i, [a, old]))).toEqual(['يعمل الآن: القبلي', 'الإصدار 5: القبلي']);
+    expect(toolAr(a, [a, { ...old, active: true }])).toBe('يعمل الآن، الإصدار 6: القبلي');
     expect(toolAr({ key: 'post-v1', kind: 'post' })).toBe('القياس البعدي');
   });
 });
@@ -87,6 +88,7 @@ describe('جودة الأسئلة', () => {
     expect([0.7, 0.6, 0.59, null, NaN].map((a) => alphaNote(a)[0])).toEqual(['جيد', 'مقبول', 'ضعيف', 'لم يُحسب', 'لم يُحسب']);
     expect([0, 1, 2, 24, undefined].map(completeAr)).toEqual(['ولم يجب أحد كل أسئلته', 'وواحد أجاب كل أسئلته', 'واثنان أجابا كل أسئلته', 'و24 أجابوا كل أسئلته', 'ولم يصل عدد من أجابوا كل أسئلته']);
     expect(pairNote({ n: 24, r: 0.8, corrected: 0.9, overlap: true })).toMatchObject({ text: 'متداخلان، وبعد تصحيح الثبات 0.9، من 24 مشاركًا', tone: 'warn' });
+    expect(pairNote({ n: 24, r: -0.2, corrected: -0.3 }).text).toBe('منفصلان، وبعد تصحيح الثبات \u2066-0.3\u2069، من 24 مشاركًا');
     expect(pairNote({ n: 24, r: 0.3, corrected: null }).text).toBe('منفصلان، من 24 مشاركًا');
     expect(pairNote({ n: 4, r: 0.9 }).text).toBe('العدد لا يكفي للحكم، من 4 مشاركين');
     expect(pairNote({ n: 0, r: null }).text).toBe('لم يُحسب');
