@@ -1,0 +1,1 @@
+import{aq as n,ar as o,j as u,t as e,as as l,at as r}from"./index-B7jaOWZ6.js";function p({from:s}){const t=n(),a=o();return t?u.jsx(e,{title:l.entry.button,value:a,"aria-haspopup":"dialog","data-consult-entry":s,onClick:()=>r()}):null}export{p as C};
