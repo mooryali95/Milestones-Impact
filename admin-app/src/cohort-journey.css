@@ -446,6 +446,8 @@
 .jx-map :is(.jm-m, .jm-svc-row) { padding: 0; border: 0; border-radius: 0; background: none; }
 .jx-map :is(.jm-m, .jm-svc-row) b { color: var(--ui-text-graphite); font-size: var(--fs-md); }
 .jx-map :is(.jm-m, .jm-svc-row) small { font-size: var(--fs-md); }
+/* «إلزامية» و«اختيارية» في نموذج يوم الورشة */
+.mi-form.dy-form .la-choice-opt b { font-size: var(--fs-md); }
 .jx-map .jm-m-bar { height: var(--s2); border-radius: 0; background: var(--s-rule); }
 .jx-map .jm-m-bar i { background: var(--ui-text-graphite); }
 @media (max-width: 760px) {

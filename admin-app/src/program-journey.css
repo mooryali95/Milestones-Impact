@@ -36,6 +36,12 @@
 .jp-beside button { min-height: var(--p26); padding: 0; border: 0; background: none; color: var(--ui-on-fill); font-size: var(--fs-md); }
 .jp-beside button:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 
+/* ── نوافذ تحرير الرحلة ── */
+/* النموذج المشترك (Form.jsx) حين يُفتح من هذه الصفحة وحدها: المرحلة والنشاط بعد الورقة، والمَعلم داخلها */
+:is(.jp-scene ~ .mid-ov, .jp-pg .mid-ov) .mi-form label { font-size: var(--fs-md); }
+:is(.jp-scene ~ .mid-ov, .jp-pg .mid-ov) .mi-form .la-check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--ui-text-graphite); }
+@media (max-width: 820px) { :is(.jp-scene ~ .mid-ov, .jp-pg .mid-ov) .mi-form .la-check { min-height: var(--c-tap); } }
+
 /* ── الورقة ── */
 .stg-pg .jp-warn { color: var(--brand-gold-deep); }
 .stg-pg.jp-pg small.stg-late { color: var(--st-bad); }
