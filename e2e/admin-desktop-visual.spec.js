@@ -38,6 +38,15 @@ const FIXED = {
     letter('coord-invite', 'organization', 'دعوة منسق الجهة', 'دعوتك إلى لوحة الجهة'), letter('coord-weekly', 'admin', 'ملخص الأسبوع', 'ملخص أسبوع البرنامج'),
   ] },
 };
+// ردود تخص قسمًا وحده: كتالوج بنك المحتوى بموادّه، وبلا أثر على الأقسام الأخرى التي تقرأ الكتالوج نفسه
+const material = (id, dimension, title_ar, minutes, x = {}) => ({ id, dimension, title_ar, minutes, kind: 'video', url: 'https://example.com/v.mp4', sort: Number(id.slice(1)), active: true, required: true, track_keys: [], exclude_tracks: [], ...x });
+const BY_ROUTE = {
+  'leaders/content': { 'admin.catalog': { success: true, tracks: [{ key: 'M1I2L1', title_ar: 'مسار التأسيس بعين الأثر' }], content_items: [
+    material('c1', null, 'كيف تقرأ مسارك', 10), material('c2', null, 'دليل كتابة وثيقة المبادرة', 25, { kind: 'file', required: false }),
+    material('c3', 'milestone', 'سجل المعالم بمثال محلول', 12, { min_level: 'intermediate' }), material('c4', 'milestone', 'مقال عن بوابات القرار', null, { kind: 'link', active: false }),
+    material('c5', 'impact', 'من المخرج إلى المنفعة', 90, { track_keys: ['M1I2L1'] }),
+  ] } },
+};
 // يثبّت ما يتحرك وحده: المؤشر، والانتقالات، وأشرطة التمرير
 const FREEZE = '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;scroll-behavior:auto!important}';
 
@@ -50,7 +59,7 @@ test.describe('حارس الحاسوب البصري 1440×900', () => {
     test(r, async ({ page }) => {
       await page.clock.setFixedTime(NOW);
       // لا يخرج طلب من الاختبار: الخلفية مُحاكاة وما سواها من خارج الخادم المحلي يُقطع
-      await page.route(/^https?:\/\/(?!localhost)/, (route) => (/functions\/v1\//.test(route.request().url()) ? route.fulfill({ json: FIXED[JSON.parse(route.request().postData() || '{}').action] ?? EMPTY }) : route.abort()));
+      await page.route(/^https?:\/\/(?!localhost)/, (route) => (/functions\/v1\//.test(route.request().url()) ? route.fulfill({ json: { ...FIXED, ...BY_ROUTE[r] }[JSON.parse(route.request().postData() || '{}').action] ?? EMPTY }) : route.abort()));
       await page.goto(BASE);
       await page.evaluate(() => {
         localStorage.clear();
