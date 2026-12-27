@@ -41,7 +41,7 @@ describe('بطاقات الحضور مجمعة حسب البرنامج من مص
     const src = readFileSync('admin-app/src/screens/Activities.jsx', 'utf8');
     expect(src).not.toMatch(/entity: 'stage_requirements'/);
     expect(src).toContain("journeyHref(pid, 'add=workshop')");
-    const j = readFileSync('admin-app/src/screens/Methodology.jsx', 'utf8');
+    const j = readFileSync('admin-app/src/screens/ProgramJourney.jsx', 'utf8');
     expect(j).toContain("newReq(first.key, 'workshop')");
   });
 });

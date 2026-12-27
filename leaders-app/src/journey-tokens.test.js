@@ -32,9 +32,9 @@ describe('رموز الرحلة', () => {
     expect(journeyCoherence(stages, [], { assessmentMinutes: null }).some((x) => x.msg.includes('قيمة لم تُضبط'))).toBe(true);
     expect(journeyCoherence(stages, [], { assessmentMinutes: 12 }).some((x) => x.msg.includes('قيمة لم تُضبط'))).toBe(false);
   });
-  it('الإدارة: الرد يحمل assessment_minutes من baselineMinutes، وMethodology يمررها عبر journeyCtx بلا رقم ثابت', () => {
+  it('الإدارة: الرد يحمل assessment_minutes من baselineMinutes، وصفحة الرحلة تمررها عبر journeyCtx بلا رقم ثابت', () => {
     expect(src('../../supabase/functions/leaders-api/admin.ts')).toContain('out.assessment_minutes = await baselineMinutes()');
-    const m = src('../../admin-app/src/screens/Methodology.jsx');
+    const m = src('../../admin-app/src/screens/ProgramJourney.jsx');
     expect(m).toContain('assessmentMinutes: catalog.assessment_minutes');
     expect(m).toMatch(/renderJourneyText\(t, ctxOf\(s\)\)/);
   });

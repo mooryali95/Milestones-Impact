@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// المرحلة 19 من تصور الشاشات الخمس: الرحلة (الشريط المتمرر، والبلاطات بأسمائها والتفاصيل الملاصقة، وسطر الحالة)
+// المرحلة 19 من تصور الشاشات الخمس: الرحلة (الشريط المتمرر، والبلاطات بأسمائها والتفاصيل الملاصقة، وحال الرحلة)
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
@@ -13,10 +13,11 @@ vi.mock('./leaders.js', async (orig) => ({
 }));
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: () => Promise.resolve(true), prompt: () => Promise.resolve('') }) }));
 
-const { Journey, JourneyStatus } = await import('./screens/Methodology.jsx');
+const { Journey } = await import('./screens/Methodology.jsx');
 const { default: JourneyTimeline } = await import('../../shared/ui/JourneyTimeline.jsx');
 const { journeyTimeline, tickShortAr, weekShortAr } = await import('../../supabase/functions/leaders-api/journey-timeline.js');
-const { JOURNEY_SAFE_AR, journeyIssuesAr } = await import('../../supabase/functions/leaders-api/labels.js');
+const { journeyCoherence } = await import('../../supabase/functions/leaders-api/journey.js');
+const { issuesAr } = await import('./program-journey.js');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let host, root;
@@ -133,55 +134,81 @@ describe('البلاطات والتفاصيل الملاصقة', () => {
   });
 });
 
-describe('سطر الحالة', () => {
-  const programs = [{ id: 'pa', name: 'أ', requirements: 3, versions: [{ id: 'v1', number: 1 }], draft_changed: true }];
-  it('شارة النسخة من versionState، ثم «لا تمس الدفعة الجارية»، والتفاصيل مطوية، والاتساق صامت', async () => {
-    const cohorts = [{ id: 'c1', name: 'دفعة', program_id: 'pa', status: 'running', program_version_id: 'v1', members: 4 }];
-    await mount(<JourneyStatus pid="pa" data={{ success: true, programs, cohorts }} issues={[]} />);
-    const line = host.querySelector('.j-status-line');
-    expect(line.querySelector('[data-status="draft"]').textContent).toBe('مسودة معدلة');
-    expect(line.textContent).toContain(JOURNEY_SAFE_AR);
-    expect(host.querySelector('details.j-details').open).toBe(false);
-    expect(host.querySelector('details.j-details summary').textContent).toBe('التفاصيل');
+// سطر الحالة صار مشهد الصفحة وقسم «المنشور الآن» وقائمة «ملاحظات الرحلة» (التصميم المعتمد 2026-12-26)، والأقوال نفسها تُثبت فيها
+describe('حال الرحلة: المشهد والمنشور والملاحظات', () => {
+  const program = { id: 'p1', name: 'أ', requirements: 3, versions: [{ id: 'v1', number: 1, created_at: '2026-11-20T10:00:00Z' }], draft_changed: true };
+  const catalog = { program_id: 'p1', assessment_minutes: 20, learning_models: [], lab_links: [], journey_stages: stages, stage_requirements: reqs };
+  const open = async (programs, extra = {}) => {
+    reply = { 'admin.programs': programs, 'admin.milestones': { success: true, milestones: [] } };
+    await mount(<Journey catalog={{ ...catalog, ...extra }} reload={() => {}} canWrite onProgram={() => {}} />);
+  };
+  const say = () => host.querySelector('.stg-line').textContent;
+  const ok = (cohorts, p = program) => ({ success: true, programs: [p], cohorts });
+  const pinned = [{ id: 'c1', name: 'دفعة', program_id: 'p1', status: 'running', program_version_id: 'v1', members: 4 }];
+  const issuesBtn = () => host.querySelector('[data-panel="issues"]');
+  it('المسودة من versionState في «المنشور الآن»، والمثبتة لا يصلها التعديل، والاتساق صامت', async () => {
+    await open(ok(pinned), { stage_requirements: [reqs[1]] });
+    expect(say()).toBe('تعديلات محفوظة تنتظر النشر');
+    const pub = host.querySelector('[aria-labelledby="jp-pub-h"]');
+    expect(pub.textContent).toContain('النسخة 1');
+    expect(pub.textContent).toContain('بعدها تعديلات محفوظة لم تُنشر');
+    expect(host.querySelector('.jp-panel')).toBeNull();
     expect(host.textContent).not.toContain('متسقة');
-    expect(host.querySelector('.j-issues')).toBeNull();
+    expect(issuesBtn()).toBeNull();
   });
-  it('دفعة غير مثبتة: لا تُقال العبارة، ويظهر تنبيهها خارج الطي', async () => {
-    const cohorts = [{ id: 'c2', name: 'المفتوحة', program_id: 'pa', status: 'running', members: 9 }];
-    await mount(<JourneyStatus pid="pa" data={{ success: true, programs, cohorts }} issues={[]} />);
-    expect(host.querySelector('.j-status-line').textContent).not.toContain(JOURNEY_SAFE_AR);
-    const note = host.querySelector('.j-audience > .la-note');
-    expect(note.textContent).toContain('يصل ما تحرره هنا فورًا');
+  it('دفعة غير مثبتة: يُقال إن التعديل يصل فورًا، ومعه رابط تثبيتها', async () => {
+    await open(ok([{ id: 'c2', name: 'المفتوحة', program_id: 'p1', status: 'running', members: 9 }]));
+    expect(say()).toBe('تعديلك يصل فورًا إلى 9 مشاركين');
+    const a = host.querySelector('.stg-sub a');
+    expect(a.textContent).toBe('ثبّتها أولًا');
+    expect(a.getAttribute('href')).toBe('#/leaders/programs/c2?view=setup');
   });
-  it('قبل وصول الدفعات أو عند تعذرها: لا تُقال العبارة', async () => {
-    await mount(<JourneyStatus pid="pa" data={null} issues={[]} />);
-    expect(host.querySelector('.j-status-line').textContent).not.toContain(JOURNEY_SAFE_AR);
-    await mount(<JourneyStatus pid="pa" data={{ success: false }} issues={[]} />);
-    expect(host.querySelector('.j-status-line').textContent).not.toContain(JOURNEY_SAFE_AR);
+  it('قبل وصول الدفعات أو عند تعذرها: لا يُقال إن التعديل لا يصل أحدًا، والقراءة تُعاد', async () => {
+    reply = { 'admin.programs': new Promise(() => {}), 'admin.milestones': { success: true, milestones: [] } };
+    await mount(<Journey catalog={catalog} reload={() => {}} canWrite />);
+    expect(say()).toBe('نقرأ من يصله التعديل');
+    await act(async () => root.render(null));
+    await open({ success: false, message: 'انقطع' });
+    expect(say()).toBe('تعذّرت قراءة من يصله التعديل');
+    reply['admin.programs'] = ok(pinned, { ...program, draft_changed: false });
+    await act(async () => { [...host.querySelectorAll('.stg-acts button')].find((b) => b.textContent === 'أعد القراءة').click(); });
+    await flush();
+    expect(say()).toBe('تعديلك لا يصل أحدًا حتى تنشره');
   });
-  it('العدد زر يفتح التفاصيل وينقل التركيز إلى أول ملاحظة', async () => {
-    const issues = [{ level: 'error', stage: 'support', msg: 'ملاحظة ب' }];
-    await mount(<JourneyStatus pid="pa" data={{ success: true, programs, cohorts: [] }} issues={issues} onIssue={() => {}} />);
-    await act(async () => { host.querySelector('.j-issues-btn').click(); });
-    expect(host.querySelector('details.j-details').open).toBe(true);
-    expect(document.activeElement).toBe(host.querySelector('.j-issues button.la-link'));
+  it('عدد الملاحظات زر يفتح قائمتها، ولكل ملاحظة زر ينقل إلى نشاطها أو مرحلتها ويضع التركيز فيها', async () => {
+    const bad = [stages[0], { ...stages[1], description_ar: 'أنجز {sessions:X-OLD}' }, stages[2]];
+    const more = [...reqs, { id: 'r9', code: 'P-XTRA', stage_key: 'profile', kind: 'upload', required: true, title_ar: 'ارفع هويتك', sort: 2, active: true }];
+    await open(ok(pinned), { journey_stages: bad, stage_requirements: more });
+    const n = journeyCoherence(bad, more, { readyMin: 80, assessmentMinutes: 20 }).length;
+    expect(n).toBeGreaterThan(1);
+    expect(issuesBtn().textContent).toBe(issuesAr(n));
+    await act(async () => { issuesBtn().click(); });
+    expect(issuesBtn().getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement.textContent).toBe('ملاحظات الرحلة');
+    const links = [...host.querySelectorAll('.jp-issues button')];
+    expect(links.length).toBe(n);
+    await act(async () => { links.find((b) => b.textContent.startsWith('«ارفع هويتك»')).click(); });
+    expect(document.activeElement.id).toBe('jreq-r9');
+    // والملاحظة مكتوبة عند صاحبها أيضًا، بلا تكرار اسمه
+    expect(host.querySelector('#jreq-r9 .jp-warn, #jreq-r9 .stg-late').textContent).not.toContain('ارفع هويتك');
+    await act(async () => { host.querySelector('.jp-panel h2').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(host.querySelector('.jp-panel')).toBeNull();
+    expect(document.activeElement).toBe(issuesBtn());
   });
-  it('مع ملاحظات: عددها في السطر ورابط لكل ملاحظة', async () => {
-    const seen = [];
-    const issues = [{ level: 'warn', stage: 'training', req: 'T-READ', msg: 'ملاحظة أ' }, { level: 'error', stage: 'support', msg: 'ملاحظة ب' }];
-    await mount(<JourneyStatus pid="pa" data={{ success: true, programs, cohorts: [] }} issues={issues} onIssue={(x) => seen.push(x.msg)} />);
-    expect(host.querySelector('.j-status-line [data-status="error"]').textContent).toBe(journeyIssuesAr(2));
-    const links = host.querySelectorAll('.j-issues button.la-link');
-    expect(links.length).toBe(2);
-    await act(async () => { links[1].click(); });
-    expect(seen).toEqual(['ملاحظة ب']);
-  });
-  it('المحرر: الترويسة الموحدة وفيها سطر الحالة، والخط بالبلاطات، ولا شارة «الرحلة متسقة» الدائمة', async () => {
-    reply = { 'admin.programs': { success: true, programs: [{ ...programs[0], id: 'p1' }], cohorts: [] }, 'admin.program-milestones': { success: true, milestones: [] } };
-    await mount(<Journey catalog={{ program_id: 'p1', assessment_minutes: 20, learning_models: [], lab_links: [], journey_stages: stages, stage_requirements: reqs }} reload={() => {}} canWrite onProgram={() => {}} />);
-    expect(host.querySelector('.screen-head h2').textContent).toBe('الرحلة والمتطلبات');
-    expect(host.querySelector('.screen-head-status .j-status-line [data-status="draft"]')).not.toBeNull();
+  it('الصفحة بمشهدها، والخط بالبلاطات خلف «الأنشطة على الزمن»، ولا شارة «الرحلة متسقة» الدائمة', async () => {
+    await open(ok([]));
+    expect(host.querySelector('.stg.jp-scene')).not.toBeNull();
+    expect(host.querySelector('.jt')).toBeNull();
+    await act(async () => { host.querySelector('[data-panel="time"]').click(); });
     expect(host.querySelector('.jt-popmode .jt-tile')).not.toBeNull();
     expect(host.textContent).not.toContain('الرحلة متسقة');
+  });
+  it('«من يصله التعديل»: صف لكل دفعة قائمة برابطها، ولوحة واحدة مفتوحة في المرة', async () => {
+    await open(ok([...pinned, { id: 'c2', name: 'المفتوحة', program_id: 'p1', status: 'running', members: 9 }]));
+    await act(async () => { host.querySelector('[data-panel="key"]').click(); });
+    await act(async () => { host.querySelector('[data-panel="who"]').click(); });
+    expect(host.querySelectorAll('.jp-panel').length).toBe(1);
+    expect([...host.querySelectorAll('.jp-who li')].map((li) => li.querySelector('a').textContent)).toEqual(['المفتوحة', 'دفعة']);
+    expect(host.querySelector('.jp-who').textContent).toContain('على النسخة 1');
   });
 });

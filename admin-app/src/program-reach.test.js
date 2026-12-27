@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { journeyAudience, journeyAudienceAr, programReach } from './program-reach.js';
+import { audienceRowAr, journeyAudience, journeySceneAr, programReach } from './program-reach.js';
 
 const read = (p) => readFileSync(join(__dirname, '../..', p), 'utf8');
 const org = (id) => ({ o1: 'جمعية سفراء', o2: 'منظومة' }[id] || '');
@@ -37,23 +37,42 @@ describe('محرر الرحلة يسمي الدفعات التي يصلها ال
     const a = journeyAudience('pa', programs, cohorts);
     expect(a.immediate.map((x) => x.name)).toEqual(['الدفعة المفتوحة']);
     expect(a.pinned.map((x) => [x.name, x.version])).toEqual([['سفراء 2026', 1], ['منظومة الربيع', 2]]);
-    const [warn, info] = journeyAudienceAr(a);
-    expect(warn.tone).toBe('warn');
-    expect(warn.text).toContain('«الدفعة المفتوحة» (30 مشاركًا)');
-    expect(info.text).toContain('«سفراء 2026» على النسخة 1 (12 مشاركًا)');
-    expect(info.text).not.toContain('قديمة');
+    // «من يصله التعديل»: صف لكل دفعة بحالها
+    expect(a.immediate.map((r) => audienceRowAr(r, a.latest))).toEqual(['غير مثبتة على نسخة، ويصلها التعديل فورًا']);
+    expect(a.pinned.map((r) => audienceRowAr(r, a.latest))).toEqual(['على النسخة 1، والأحدث 2', 'على النسخة 2']);
+    expect(journeySceneAr(a)).toMatchObject({ say: 'تعديلك يصل فورًا إلى 30 مشاركًا', sub: 'لأن «الدفعة المفتوحة» غير مثبتة على نسخة.' });
+    expect(journeySceneAr(a).pin.map((r) => r.id)).toEqual(['c0']);
   });
   it('كلها مثبتة: لا «يظهر فورًا» لأحد', () => {
-    const lines = journeyAudienceAr(journeyAudience('pa', programs, cohorts.slice(1)));
-    expect(lines).toHaveLength(1);
-    expect(lines[0].text).not.toContain('فورًا');
+    const s = journeySceneAr(journeyAudience('pa', programs, cohorts.slice(1)));
+    expect(s).toEqual({ say: 'تعديلك لا يصل أحدًا حتى تنشره', sub: '12 مشاركًا في دفعة واحدة على نسخة منشورة، ولا يتغير شيء قبل ذلك.', pin: [] });
+    expect(JSON.stringify(s)).not.toContain('فورًا');
   });
-  it('بلا دفعة: الجملة تقول إن الدفعة الجديدة تُثبَّت على آخر نسخة', () => {
-    expect(journeyAudienceAr(journeyAudience('pb', programs, cohorts))[0].text).toContain('تُثبَّت على آخر نسخة محفوظة');
+  it('بلا دفعة: الجملة تقول إن الدفعة الجديدة تأخذ آخر نسخة منشورة', () => {
+    const s = journeySceneAr(journeyAudience('pb', programs, cohorts));
+    expect(s.say).toBe('لا دفعة على هذا البرنامج بعد');
+    expect(s.sub).toContain('تأخذ الدفعة الجديدة آخر نسخة منشورة');
   });
-  it('الجملة القديمة «التي تتبع آخر تعديل» لا تعود إلى الشاشة', () => {
-    expect(read('admin-app/src/screens/Methodology.jsx')).not.toContain('تتبع آخر تعديل');
-    expect(read('admin-app/src/screens/Methodology.jsx')).toContain('<JourneyStatus pid={pid} data={pdata}'); // من يصله التعديل داخل سطر الحالة (المرحلة 19)
+  it('مسودة: في التحرير تُقال أنها لم تُنشر ومن يصله منها الآن، وفي العرض تنتظر النشر', () => {
+    const all = journeyAudience('pa', programs, cohorts), pinned = journeyAudience('pa', programs, cohorts.slice(1)), none = journeyAudience('pb', programs, cohorts);
+    const draft = { state: 'draft', build: true };
+    expect(journeySceneAr(all, draft)).toEqual({ say: 'تعديلاتك محفوظة ولم تُنشر بعد', sub: 'تصل فورًا إلى 30 مشاركًا في «الدفعة المفتوحة»، وإلى بقية الدفعات بعد النشر.', pin: [] });
+    expect(journeySceneAr(pinned, draft).sub).toBe('لا تتغير رحلة أحد حتى تنشر نسخة.');
+    expect(journeySceneAr(none, draft).sub).toContain('انشرها قبل أن تنشئ الدفعة');
+    expect(journeySceneAr(pinned, { state: 'draft' }).say).toBe('تعديلات محفوظة تنتظر النشر');
+  });
+  it('غير مثبتة بلا أعضاء: لا يصل أحدًا الآن، ودفعتان غير مثبتتين بالمثنى', () => {
+    const empty = journeyAudience('pa', programs, [{ ...cohorts[0], members: 0 }]);
+    expect(journeySceneAr(empty)).toMatchObject({ say: 'تعديلك لا يصل أحدًا الآن', sub: 'من يلتحق بـ«الدفعة المفتوحة» يصله كل تعديل فورًا.' });
+    const two = journeyAudience('pa', programs, [cohorts[0], { ...cohorts[0], id: 'c8', name: 'ثانية', members: 2 }]);
+    expect(journeySceneAr(two)).toMatchObject({ say: 'تعديلك يصل فورًا إلى 32 مشاركًا', sub: 'لأن دفعتين فيه غير مثبتتين على نسخة.' });
+    const seen = [empty, two].flatMap((a) => [journeySceneAr(a), journeySceneAr(a, { state: 'draft', build: true })]);
+    expect(seen.map((x) => `${x.say} ${x.sub}`).join()).not.toMatch(/undefined|null|NaN|·/);
+  });
+  it('الجملة القديمة «التي تتبع آخر تعديل» لا تعود إلى الشاشة، والرأس من الدالة الواحدة', () => {
+    const page = read('admin-app/src/screens/ProgramJourney.jsx');
+    expect(page).not.toContain('تتبع آخر تعديل');
+    expect(page).toContain('journeySceneAr(audience, { state: pub?.state, build })');
   });
 });
 

@@ -15,7 +15,7 @@ let confirmAnswer = true;
 const confirms = [];
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: (m) => { confirms.push(m); return Promise.resolve(confirmAnswer); }, prompt: () => Promise.resolve('') }) }));
 
-const { Journey, ModeSwitch } = await import('./screens/Methodology.jsx');
+const { Journey } = await import('./screens/Methodology.jsx');
 const { UIProvider } = await import('./ui.jsx');
 const M = await import('./methodology.js');
 const labels = await import('../../supabase/functions/leaders-api/labels.js');
@@ -56,51 +56,68 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = ''; delete window.__pwned; });
 
-describe('مفتاح العرض والبناء', () => {
-  it('القارئ بلا صلاحية كتابة لا يرى المفتاح، ولا يفتح الرابط ‎?mode=build‎ البناء له', async () => {
+describe('العرض والتحرير', () => {
+  it('القارئ بلا صلاحية كتابة لا يرى «حرّر الرحلة»، ولا يفتح الرابط ‎?mode=build‎ البناء له', async () => {
     window.history.replaceState(null, '', '#/leaders/journey?mode=build');
     await mount(<Journey catalog={catalog} reload={() => {}} canWrite={false} />);
-    expect(host.querySelector('[role="radiogroup"]')).toBeNull();
-    expect(host.querySelector('.j-build')).toBeNull();
+    expect(host.querySelector('.jp-scene [data-mode]')).toBeNull();
+    expect(host.querySelector('.is-build')).toBeNull();
     expect(host.querySelector('.pf-more-btn')).toBeNull();
-    expect(btn('+ نشاط', host)).toBeUndefined();
-    expect(btn('+ مرحلة', host)).toBeUndefined();
+    expect(btn('أضف نشاطًا', host)).toBeUndefined();
+    expect(btn('أضف مرحلة', host)).toBeUndefined();
+    expect(btn('مَعلم جديد', host)).toBeUndefined();
+    expect(host.querySelector('.stg-go')).toBeNull();
   });
-  it('العرض افتراضي بلا أزرار تحرير، والبناء يثبت في الرابط ويظهر «⋯» و«+ مرحلة» و«+ نشاط»', async () => {
+  it('العرض افتراضي بلا أزرار تحرير، والتحرير يثبت في الرابط ويظهر «⋯» و«أضف مرحلة» و«أضف نشاطًا»', async () => {
     await mount(<Journey catalog={catalog} reload={() => {}} canWrite />);
-    const rg = host.querySelector('[role="radiogroup"]');
-    expect([...rg.querySelectorAll('[role="radio"]')].map((r) => [r.textContent, r.getAttribute('aria-checked')])).toEqual([['عرض', 'true'], ['بناء', 'false']]);
+    expect([...host.querySelectorAll('.jp-scene [data-mode]')].map((b) => b.textContent)).toEqual(['حرّر الرحلة']);
     expect(host.querySelector('.pf-more-btn')).toBeNull();
     expect(btn('تحرير', host)).toBeUndefined();
-    await click(btn('بناء', rg));
+    await click(btn('حرّر الرحلة', host));
     expect(window.location.hash).toBe('#/leaders/journey?mode=build');
-    expect(host.querySelectorAll('.j-build').length).toBeGreaterThan(0);
+    expect(host.querySelector('.is-build')).toBeTruthy();
     expect(host.querySelectorAll('[data-add-stage]').length).toBe(3);
-    expect(host.querySelectorAll('.la-stage-ed .pf-more-btn').length).toBe(stages.length + reqs.length);
-    expect([...host.querySelectorAll('button')].filter((b) => b.textContent === '+ نشاط').length).toBe(stages.length);
-    // «+ مرحلة» آخر محوره لا في رأسه
+    expect(host.querySelectorAll('.jp-cols .pf-more-btn').length).toBe(stages.length + reqs.length);
+    expect([...host.querySelectorAll('button')].filter((b) => b.textContent === 'أضف نشاطًا').length).toBe(stages.length);
+    // «أضف مرحلة» آخر محوره لا في رأسه
     const axis = host.querySelector('#j-axis-qualification').closest('section');
     expect(axis.lastElementChild.matches('[data-add-stage="qualification"]')).toBe(true);
   });
-  it('الرابط ‎?mode=build‎ يفتح البناء لصاحب الكتابة، والأسهم تنقل بين الوضعين', async () => {
+  it('الرابط ‎?mode=build‎ يفتح التحرير لصاحب الكتابة، والتبديل ينقل التركيز إلى الزر المقابل ويُعلن', async () => {
     window.history.replaceState(null, '', '#/leaders/journey?mode=build');
     await mount(<Journey catalog={catalog} reload={() => {}} canWrite />);
-    expect(host.querySelector('.j-build')).toBeTruthy();
-    const view = host.querySelector('[data-mode="view"]');
-    const build = host.querySelector('[data-mode="build"]');
-    expect(build.getAttribute('tabindex')).toBe('0');
-    expect(view.getAttribute('tabindex')).toBe('-1');
-    await act(async () => { build.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); });
-    await flush();
+    expect(host.querySelector('.is-build')).toBeTruthy();
+    const said = () => host.querySelector('[data-testid="j-said"]').textContent;
+    await click(host.querySelector('[data-mode="view"]'));
     expect(window.location.hash).toBe('#/leaders/journey');
-    expect(host.querySelector('.j-build')).toBeNull();
+    expect(host.querySelector('.is-build')).toBeNull();
+    expect(said()).toBe('انتهى التحرير');
+    expect(document.activeElement.textContent).toBe('حرّر الرحلة');
+    await click(document.activeElement);
+    expect(said()).toBe('بدأ التحرير');
+    expect(document.activeElement.textContent).toBe('أنهِ التحرير');
   });
-  it('ModeSwitch وحده: مجموعة راديو باسمها', async () => {
-    const on = vi.fn();
-    await mount(<ModeSwitch mode="view" onMode={on} />);
-    expect(host.querySelector('[role="radiogroup"]').getAttribute('aria-label')).toBe('وضع الصفحة');
-    await click(host.querySelector('[data-mode="build"]'));
-    expect(on).toHaveBeenCalledWith('build');
+  it('مسودة في التحرير: «إلى النشر» هو الفعل الذهبي الواحد و«أنهِ التحرير» بجانبه', async () => {
+    window.history.replaceState(null, '', '#/leaders/journey?mode=build');
+    reply['admin.programs'] = { success: true, programs: [{ id: 'p1', name: 'أ', requirements: 4, draft_changed: true, versions: [{ id: 'v1', number: 1, created_at: '2026-11-20' }] }], cohorts: [] };
+    await mount(<Journey catalog={catalog} reload={() => {}} canWrite />);
+    expect([...host.querySelectorAll('.stg-go')].map((b) => b.textContent)).toEqual(['إلى النشر']);
+    expect(host.querySelector('.stg-go2').textContent).toBe('أنهِ التحرير');
+    await click(host.querySelector('.stg-go'));
+    expect(window.location.hash).toContain('/leaders/programs');
+  });
+  it('رحلة بلا مراحل: «أضف أول مرحلة» يفتح نموذجها، والقارئ لا يراه', async () => {
+    await mount(<Journey catalog={{ ...catalog, journey_stages: [], stage_requirements: [] }} reload={() => {}} canWrite />);
+    expect(host.querySelector('.stg-line').textContent).toBe('الرحلة بلا مراحل بعد');
+    await click(btn('أضف أول مرحلة', host));
+    expect(document.querySelector('form.j-panel #f-phase').value).toBe('admission');
+  });
+  it('بعد الحفظ تُقرأ حال النسخة من جديد، فلا تبقى الجملة على ما قبل التعديل', async () => {
+    await mount(<Journey catalog={catalog} reload={() => {}} canWrite />);
+    const n = () => calls.filter((c) => c.action === 'admin.programs').length;
+    expect(n()).toBe(1);
+    await mount(<Journey catalog={{ ...catalog }} reload={() => {}} canWrite />);
+    expect(n()).toBe(2);
   });
 });
 
@@ -198,7 +215,7 @@ describe('قائمة «⋯» واللوحة الجانبية', () => {
     expect(confirms.some((m) => m.includes('عدّل مدير آخر'))).toBe(true);
     expect(reload).toHaveBeenCalled();
   });
-  it('«+ مرحلة»: أربعة حقول والمحور مملوء، وتصل admin.stage-create بنوعها ومدتها', async () => {
+  it('«أضف مرحلة»: أربعة حقول والمحور مملوء، وتصل admin.stage-create بنوعها ومدتها', async () => {
     reply['admin.stage-create'] = { success: true, row: { key: 's-x' }, next: 'report' };
     await openBuild();
     await click(host.querySelector('[data-add-stage="qualification"]'));
@@ -212,9 +229,9 @@ describe('قائمة «⋯» واللوحة الجانبية', () => {
     await submit(panel);
     expect(calls.find((c) => c.action === 'admin.stage-create')).toMatchObject({ program_id: 'p1', title_ar: 'مختبر', phase: 'qualification', mode: 'optional', duration_days: 10 });
   });
-  it('«+ نشاط»: النوع أولًا بأسماء ACTIVITY_KIND_AR و«مخصص»، ثم اللوحة برمز مقترح قابل للتعديل', async () => {
+  it('«أضف نشاطًا»: النوع أولًا بأسماء ACTIVITY_KIND_AR و«مخصص»، ثم اللوحة برمز مقترح قابل للتعديل', async () => {
     await openBuild();
-    const add = [...host.querySelectorAll('button')].filter((b) => b.textContent === '+ نشاط')[1];
+    const add = [...host.querySelectorAll('button')].filter((b) => b.textContent === 'أضف نشاطًا')[1];
     await click(add);
     let panel = document.querySelector('form.j-panel');
     const opts = [...panel.querySelectorAll('input[type="radio"]')].map((r) => r.getAttribute('aria-label'));

@@ -67,7 +67,8 @@ function JourneyDays({ model, onStage }) {
   );
   return (
     <>
-      <ol className={`jp-fig${model.stages.length > 12 ? ' is-many' : ''}`} aria-label="أيام الرحلة في كل محور">
+      <p className="sr-only" id="jp-fig-h">أيام الرحلة في كل محور</p>
+      <ol className={`jp-fig${model.stages.length > 12 ? ' is-many' : ''}`} aria-labelledby="jp-fig-h">
         {model.phases.map((ph) => (
           <li key={ph.key} style={{ '--w': Math.max(1, ph.days) }}>
             {ph.days > 2 ? <b>{ph.days}<small> {dayUnitAr(ph.days)}</small></b> : <b className="is-word">{stageDaysAr(ph.days) || 'بلا أيام'}</b>}
@@ -126,7 +127,7 @@ function Guide() {
       <dl className="stg-dl">{words.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl>
       <h3>أيقونات «الأنشطة على الزمن»</h3>
       <ul className="jp-kinds">{Object.entries(ACTIVITY_KIND_ICO).map(([kind, ico]) => <li key={kind} data-kind={kind}><Ico name={ico} />{ACTIVITY_KIND_AR[kind]}</li>)}</ul>
-      <p className="stg-m">في التحرير: Alt مع السهم الأعلى أو الأسفل ينقل المرحلة أو النشاط الذي عليه التركيز.</p>
+      <p className="stg-m">في التحرير: <span lang="en">Alt</span> مع السهم الأعلى أو الأسفل ينقل المرحلة أو النشاط الذي عليه التركيز.</p>
     </>
   );
 }
