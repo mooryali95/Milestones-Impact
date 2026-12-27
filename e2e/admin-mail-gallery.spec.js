@@ -44,6 +44,9 @@ test('الحاسوب: البحث في كل الرسائل يفتح عائلته�
   // ويُقاس من جديد حين يضيق العرض
   await page.setViewportSize({ width: 900, height: 800 });
   await expect.poll(() => slack(frame)).toEqual(FITS);
+  // والبحث يبقى مرئيًا تحت الشريط العلوي الثابت بعد النزول في الرسالة
+  await page.evaluate(() => window.scrollTo(0, 900));
+  await expect.poll(() => page.getByRole('searchbox', { name: 'ابحث في كل الرسائل' }).evaluate((e) => { const r = e.getBoundingClientRect(); return scrollY > 500 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e; })).toBe(true);
   await page.setViewportSize({ width: 1440, height: 800 });
   // التمرير أولًا وحده: الضغط في إطار الرسم نفسه يذهب إلى الإطار المعزول الذي كان تحت المؤشر
   const after = page.getByRole('button', { name: 'التالية: إكمال التسجيل' });
