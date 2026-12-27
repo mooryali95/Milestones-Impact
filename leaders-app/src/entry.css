@@ -86,6 +86,9 @@
 .kt-read { margin: var(--e-3) 0 0; padding: 0 var(--e-3) 0 0; } .kt-read li { padding-block: var(--e-2); border-bottom: 1px solid var(--line); } .kt-read li > p { margin: 0 0 var(--e-1); } .kt-read .kt-text { font-weight: 600; } .kt-read li::marker { color: var(--gold-text); } .quiz .kt-pts { margin: 0; font-size: inherit; }
 .quiz .hall-mini summary { color: inherit; font-size: var(--fs-body); } .quiz .options.two { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--e-3); }
 .quiz .options.two .opt:nth-last-child(-n+2) { border-bottom: 0; } .quiz .kt-note { margin-top: var(--e-2); } .quiz .stp-body > div > .stp-go:last-child { border-bottom: 0; }
+.quiz .q-hint { min-height: 1.7em; }
+/* زر الجملة التالية يبقى أمامه حين تطول الشاشة، بلا تمرير يقطع ما يقرؤه */
+.quiz .q-next { position: sticky; bottom: 0; z-index: 3; padding-block: var(--e-1) max(var(--e-1), env(safe-area-inset-bottom)); background: var(--bg); }
 .quiz .stp-go > span:first-child { flex: 1; min-width: 0; } .quiz :is(.quiz-head, .quiz-nav, .e-side) .link { min-width: 44px; } .quiz .quiz-head .link { text-align: end; justify-content: flex-end; }
 /* الأخضر على خلفية الصفحة لا على بطاقة بيضاء: يُغمَّق بلون النص ليبلغ 4.5 */
 .quiz .hall-receipt .ok, .quiz .kt-pts:not(.neg) { color: color-mix(in srgb, var(--ok) 82%, var(--fg)); }

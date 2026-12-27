@@ -160,7 +160,7 @@ export default function Hall({ onBack, onHidden, userId = null }) {
   const requests = v.inside && (ask || !live) && <PeerRequests preset={ask} onDone={() => setAsk(null)} />;
   const hand = v.inside && (
     <div className="hall-hand">
-      <button type="button" className="link" disabled={busy} onClick={() => act('hall.hand', { raised: !me?.hand })} aria-pressed={!!me?.hand}>✋ {me?.hand ? 'أنزل يدك' : 'ارفع يدك'}</button>
+      <button type="button" className="link" aria-disabled={busy || undefined} onClick={() => { if (!busy) act('hall.hand', { raised: !me?.hand }); }} aria-pressed={!!me?.hand}>✋ {me?.hand ? 'أنزل يدك' : 'ارفع يدك'}</button>
       {me?.hand && !ask && <button type="button" className="link" onClick={() => setAsk({ source: 'free', text: '', label: 'ما رفعت يدك لأجله' })}>اكتبه طلب توجيه</button>}
     </div>
   );
@@ -181,7 +181,7 @@ export default function Hall({ onBack, onHidden, userId = null }) {
   const keyAr = s && (s.key === 'true' ? 'صحيحة' : s.key === 'false' ? 'خاطئة' : 'رأي');
   const round = live ? `الجولة ${v.session.round}` : topic;
   // يُسمع ولا يُرى: التبدل يأتي من الخبير لا من نقرة المشارك
-  const news = !v.inside ? '' : asking ? (v.revealed ? `كُشف المفتاح: ${keyAr}.${me?.points != null ? ` نقاطك ${signed(me.points)}` : ''}` : live ? `بدأت ${round}` : '') : HALL_STAGE_AR[st];
+  const news = !v.inside ? '' : asking ? (v.revealed ? `كُشف المفتاح: ${keyAr}.${me?.points != null ? ` نقاطك ${signed(me.points)}` : ''}` : live ? `بدأت ${round}` : '') : picking && team ? `أنت في ${team}` : HALL_STAGE_AR[st];
   const choose = picking && !me?.team;
 
   let body, tail;
@@ -226,21 +226,21 @@ export default function Hall({ onBack, onHidden, userId = null }) {
         <div className="stp-now"><p>القاعة مفتوحة. ادخل لتظهر لزملائك وللخبير، وتعرف فريقك ومهمتك.</p></div>
       </React.Fragment>
     );
-    tail = <div className="stp-do" key="door"><button type="button" className="btn gold" disabled={busy} onClick={() => act('hall.join')}>ادخل القاعة</button></div>;
+    tail = <div className="stp-do" key="door"><button type="button" className="btn gold" aria-disabled={busy || undefined} onClick={() => { if (!busy) act('hall.join'); }}>ادخل القاعة</button></div>;
   } else {
     body = (
       <React.Fragment key="wait">
         <div className="hall-me">
           <StepHead main titleRef={title} name={[topic, HALL_STAGE_AR[st]].join(' · ')} title={choose ? 'اختر فريقك' : team || state} />
-          {(task || mates || lead) && <div className="stp-now">{lead && <p>{lead}</p>}{task}{table && <p className="hall-table"><b>{table}</b></p>}{mates}</div>}
+          {/* الخيارات في مكانها بعد الاختيار: مهمة الفريق تحتها فلا تنزلق من تحت الإصبع */}
+          {picking && (
+            <>
+              <p className="q-help">يستطيع الخبير نقلك لاحقًا.</p>
+              <Choices label="اختر فريقك" options={Object.keys(HALL_TEAM_TASK_AR).map((t) => ({ k: t, label: TEAM_AR[t], sub: HALL_TEAM_TASK_AR[t] }))} value={me?.team || null} onPick={(t) => act('hall.pick', { team: t })} busy={busy} />
+            </>
+          )}
+          {(task || mates || lead) && <div className="stp-now">{lead && <p>{lead}</p>}{!picking && task}{table && <p className="hall-table"><b>{table}</b></p>}{mates}</div>}
         </div>
-        {picking && (
-          <>
-            {!choose && <p className="retro-label">غيّر فريقك</p>}
-            <p className="q-help">يستطيع الخبير نقلك لاحقًا.</p>
-            <Choices label="اختر فريقك" options={Object.keys(HALL_TEAM_TASK_AR).map((t) => ({ k: t, label: TEAM_AR[t], sub: HALL_TEAM_TASK_AR[t] }))} value={me?.team || null} onPick={(t) => act('hall.pick', { team: t })} busy={busy} />
-          </>
-        )}
       </React.Fragment>
     );
     tail = hand;

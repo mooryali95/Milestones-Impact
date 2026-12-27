@@ -290,6 +290,8 @@ test('عدّل تقديره المحفوظ وخرج: القائمة لا تُر�
   await expect(send).toBeDisabled();
   await page.getByRole('button', { name: 'أبقِ المحفوظ' }).click();
   await expect(send).toBeEnabled();
+  await expect(send).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: 'بقي تقديرك المحفوظ كما هو.' })).toBeVisible();
   await send.click();
   await expect(page.getByRole('heading', { level: 1, name: 'قائمتك عند مستشارك' })).toBeFocused();
   await expect.poll(() => sentOf(st, 'f360.self').length).toBe(0);
@@ -380,12 +382,12 @@ test('المقيّم في 360: تقدير واحد بسلم الإعدادات �
   await expect(q.getByRole('radio')).toHaveText([...SETTINGS.scale_labels, 'لا أستطيع الحكم']);
   await q.getByRole('radio', { name: 'في أغلب المرات' }).click();
   // الأسئلة المكتوبة واحدًا واحدًا، والوعد مع أولها، وكلها اختيارية
-  await expect(page.getByTestId('quiz-pos')).toContainText('سؤال مكتوب 1 من 3');
+  await expect(page.getByTestId('quiz-pos')).toContainText('سؤال 1 من 3');
   await expect(page.getByText('يُجمع تقديرك مع مقيّمَين آخرين على الأقل من مجموعتك، ولا يظهر منفردًا.')).toBeVisible();
   await page.getByRole('textbox').fill('يلخص المواقف حين يحتد النقاش');
   await page.getByRole('button', { name: 'التالي' }).click();
   for (const n of [2, 3]) {
-    await expect(page.getByTestId('quiz-pos')).toContainText(`سؤال مكتوب ${n} من 3`);
+    await expect(page.getByTestId('quiz-pos')).toContainText(`سؤال ${n} من 3`);
     await expect(page.getByRole('radiogroup', { name: /قبل البرنامج/ })).toHaveCount(0);
     await page.getByRole('button', { name: 'تخطَّ' }).click();
   }

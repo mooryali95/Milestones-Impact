@@ -200,7 +200,7 @@ export default function Rater() {
     // النقرة الثانية من نقر مزدوج (detail 2) تقع على الشاشة الجديدة: لا تُحسب، فلا يُتخطى سؤال لم يره
     return (
       <div className="page stp quiz" data-run="open">
-        <QuizHead pos={`سؤال مكتوب ${n + 1} من ${OPEN.length}`} note="اختياري" end={who} frac={frac} />
+        <QuizHead pos={`سؤال ${n + 1} من ${OPEN.length}`} note="اختياري" end={who} frac={frac} />
         <div key={k}>
           <h1 className="q-text" ref={title} tabIndex={-1}><label htmlFor="rt-open">{FEEDBACK_OPEN_AR[k]}</label></h1>
           {n === 0 && <p className="q-help">اذكر موقفًا محددًا: «في اجتماع المراجعة يوم الأحد لخّص المواقف فهدأ النقاش» أنفع له من «ممتاز».</p>}

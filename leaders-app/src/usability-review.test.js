@@ -55,7 +55,8 @@ describe('زر «بقي N» يدل ولا يُعطَّل صامتًا (U2، شد
     for (const f of ['leaders-app/src/screens/Rater.jsx', 'leaders-app/src/screens/Feedback360.jsx']) {
       const src = read(f);
       expect(src).not.toMatch(/disabled=\{busy \|\| left > 0\}/);
-      expect(src).toContain('aria-disabled={left > 0}');
+      // أثناء الإرسال أيضًا aria-disabled لا disabled: التركيز يبقى على الزر
+      expect(src).toContain('aria-disabled={busy || left > 0}');
       expect(src).toContain('leftHintAr(left)');
     }
   });

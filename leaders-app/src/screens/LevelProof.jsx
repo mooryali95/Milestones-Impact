@@ -199,7 +199,7 @@ export default function LevelProof({ me, onUpdate, onBack }) {
     if (missing.includes(dimension) && size(value.answer) >= PROOF_MIN) setMissing(missing.filter((d) => d !== dimension));
   };
   const point = (list) => { setMissing(list); setAt(list[0]); };
-  const go = (to) => { if (live.current.can && saver.state().dirty) saver.flush(); say(''); setAt(to); };
+  const go = (to) => { if (live.current.can && saver.state().dirty) saver.flush(); say(''); setAt(to); if (to === 'status' && !closedBox.current) setLanded((n) => n + 1); };
   const submit = async () => {
     const short = answersMissing(Object.fromEntries(Object.entries(answers).map(([d, x]) => [d, { answer: x.answer.trim() }])), Object.keys(answers));
     if (short.length) return point(short);

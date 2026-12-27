@@ -200,19 +200,18 @@ test('كاتون: يفتح عند أول جملة بلا إجابة، ويحذر
   await expect(h1(page, 'خط الأساس يُقاس قبل الإطلاق.')).toBeFocused();
   await expect(page.getByTestId('quiz-pos')).toContainText('2 من 3');
   await expect(page.locator('.tabbar')).toBeHidden();
-  await expect(page.getByText('هذه آخر جملة.')).toHaveCount(0);
+  await expect(page.getByText('هذه آخر جملة')).toHaveCount(0);
   await pick(page, 'خاطئة').click();
   await pick(page, /متيقن/).click();
   await page.getByRole('button', { name: 'الجملة التالية' }).click();
   await expect(h1(page, 'الأثر يظهر بعد التسليم بمدة.')).toBeFocused();
   // الأخيرة: التحذير قبل الثقة، والموقف والملاحظة لا يُرسلان قبلها
-  await expect(page.getByText('هذه آخر جملة. اختر موقفك واكتب ملاحظتك قبل حفظها:')).toBeVisible();
-  await expect(page.getByText('يُكشف المفتاح بعد آخر جملة، ولا تُعدَّل الإجابات بعده.')).toBeVisible();
+  await expect(page.getByText('هذه آخر جملة: حفظها يكشف المفتاح ويقفل الإجابات. اختر موقفك واكتب ملاحظتك قبل ثقتك.')).toBeVisible();
   await pick(page, 'صحيحة').click();
   await expect(page.getByRole('radiogroup', { name: 'درجة ثقتك' })).toBeVisible();
   await stance(page, 'لدي سؤال').click();
   await page.getByRole('textbox', { name: /اكتب سؤالك أو فكرتك/ }).fill('بعد كم شهر نقيس الأثر؟');
-  await expect(page.getByText('هذه آخر جملة.')).toBeVisible();
+  await expect(page.getByText('هذه آخر جملة')).toBeVisible();
   await expect.poll(() => sent(calls, 'katon.answer').length).toBe(1);
   await pick(page, /واثق/).click();
   await expect(h1(page, 'قياس الأثر')).toBeFocused();
@@ -351,4 +350,102 @@ test('كاتون: موضوع بلا جمل لا يُعرض ولا يسقط ال�
   await open(page, 'katon', { 'katon.mine': () => ({ ...d, topics: [{ id: 't0', title_ar: 'موضوع خالٍ', answered: 0, total: 0, revealed: false, layers: {}, sentences: [] }, ...d.topics] }) });
   await expect(page.getByRole('button', { name: /قياس الأثر/ })).toBeVisible();
   await expect(page.getByText('موضوع خالٍ')).toHaveCount(0);
+});
+
+const slow = (ms, v) => new Promise((ok) => { setTimeout(() => ok(v), ms); });
+
+test('كاتون: ما يكتبه بعد اختيار موقفه لا يمحوه رد يصل متأخرًا', async ({ page }) => {
+  const answers = [null, null, null];
+  const calls = await openKaton(page, answers, { 'katon.answer': (b) => {
+    answers[0] = mine(b.verdict, b.confidence, b.stances, b.note); return slow(1200, katon([...answers]));
+  } });
+  await pick(page, 'خاطئة').click();
+  await pick(page, /واثق/).click();
+  await stance(page, 'لدي سؤال').click();
+  const box = page.getByRole('textbox', { name: /اكتب سؤالك أو فكرتك/ });
+  await box.fill('كيف نقيس خط الأساس؟');
+  await expect(page.getByRole('status').filter({ hasText: 'حُفظت إجابتك.' })).toBeVisible();
+  await expect(box).toHaveValue('كيف نقيس خط الأساس؟');
+  await box.blur();
+  await expect.poll(() => sent(calls, 'katon.answer').at(-1)).toMatchObject({ verdict: 'false', stances: ['question'], note: 'كيف نقيس خط الأساس؟' });
+});
+
+test('القاعة: ما يكتبه والجولة جارية لا يمحوه رد الإجابة السابقة', async ({ page }) => {
+  let now = hall('round');
+  await open(page, 'hall', { 'hall.state': () => now, 'katon.answer': (b) => {
+    now = hall('round', { me: { answered: true, choice: b.verdict, confidence: b.confidence, stances: b.stances, note: b.note }, session: { version: 6 } });
+    return slow(900, { success: true });
+  } });
+  await pick(page, 'خاطئة').click();
+  await pick(page, /واثق/).click();
+  await stance(page, 'لدي سؤال').click();
+  const box = page.getByRole('textbox', { name: /اكتب سؤالك أو فكرتك/ });
+  await box.fill('كيف نقيس الأثر هنا؟');
+  await expect(page.locator('.hall-receipt')).toContainText('استُلمت إجابتك');
+  await expect(box).toHaveValue('كيف نقيس الأثر هنا؟');
+});
+
+test('كاتون: فشلت إجابة ونجحت الأحدث منها: لا خطأ، والمعروض هو المحفوظ', async ({ page }) => {
+  const answers = [null, null, null];
+  await openKaton(page, answers, { 'katon.answer': (b) => {
+    if (b.confidence === 2) return slow(700, { success: false, message: 'تعذّر الاتصال.' });
+    answers[0] = mine(b.verdict, b.confidence, b.stances, b.note); return katon([...answers]);
+  } });
+  await pick(page, 'خاطئة').click();
+  await pick(page, /^واثق/).click();
+  await pick(page, /متيقن/).click();
+  await expect(page.getByRole('status').filter({ hasText: 'حُفظت إجابتك.' })).toBeVisible();
+  await expect(pick(page, /متيقن/)).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('كاتون: خرج إلى المواضيع قبل أن يفشل الحفظ: يُقال هناك، ويُعاد منه، ويُقال إنه حُفظ', async ({ page }) => {
+  const answers = [null, null, null];
+  let down = true;
+  await openKaton(page, answers, { 'katon.answer': (b) => {
+    if (down) return slow(500, { success: false, message: 'تعذّر الاتصال.' });
+    answers[0] = mine(b.verdict, b.confidence, b.stances, b.note); return slow(500, katon([...answers]));
+  } });
+  await pick(page, 'خاطئة').click();
+  await pick(page, /^واثق/).click();
+  await page.getByRole('button', { name: 'كل المواضيع' }).click();
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('لم تُحفظ إجابتك عن جملة في «قياس الأثر»: تعذّر الاتصال.');
+  down = false;
+  await alert.getByRole('button', { name: 'أعد المحاولة' }).click();
+  await expect(alert.getByRole('button')).toHaveText('جارٍ الحفظ…');
+  await expect(page.getByRole('status').filter({ hasText: 'حُفظت إجابتك عن جملة في «قياس الأثر».' })).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+});
+
+test('كاتون: فشلت جملتان: تُسمّى كل واحدة بزرها، ولا تُنسى الأولى', async ({ page }) => {
+  await openKaton(page, [null, null, null], { 'katon.answer': () => ({ success: false, message: 'تعذّر الاتصال.' }) });
+  for (let i = 0; i < 2; i += 1) {
+    await pick(page, 'خاطئة').click();
+    await pick(page, /^واثق/).click();
+    await expect(page.getByRole('alert')).toHaveCount(i + 1);
+    await page.getByRole('button', { name: 'تخطَّ الآن' }).click();
+    await expect(pick(page, 'خاطئة')).toHaveAttribute('aria-checked', 'false');
+  }
+  await expect(page.getByRole('alert').nth(0)).toContainText('عن الجملة 1');
+  await expect(page.getByRole('alert').nth(1)).toContainText('عن الجملة 2');
+  await page.getByRole('button', { name: 'السابق' }).click();
+  await expect(pick(page, 'خاطئة')).toHaveAttribute('aria-checked', 'true');
+});
+
+test('كاتون: آخر جملة: الموقف قبل الثقة، وبعد الثقة لا تعديل حتى يُكشف المفتاح', async ({ page }) => {
+  const calls = await openKaton(page, [mine(), mine(), null], { 'katon.answer': () => slow(900, katon([mine(), mine(), mine()], { revealed: true })) });
+  await pick(page, 'صحيحة').click();
+  await expect(page.getByText('اختيار ثقتك يكشف المفتاح ويقفل الإجابات.')).toBeVisible();
+  const above = await page.evaluate(() => {
+    const st = document.querySelector('[aria-label="موقفك من الجملة"]'); const su = document.querySelector('[aria-label="درجة ثقتك"]');
+    return !!(st.compareDocumentPosition(su) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(above).toBe(true);
+  await pick(page, /^واثق/).click();
+  await expect(pick(page, /متيقن/)).toHaveAttribute('aria-disabled', 'true');
+  await pick(page, /متيقن/).click({ force: true });
+  await expect(page.getByText('أتممت الموضوع: هذا المفتاح ونقاط كل جملة.')).toBeVisible();
+  await expect.poll(() => sent(calls, 'katon.answer').length).toBe(1);
 });

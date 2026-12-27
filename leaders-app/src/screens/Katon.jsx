@@ -41,10 +41,10 @@ function Revealed({ s }) {
 export default function Katon({ onBack }) {
   const [d, setD] = useState(null);
   const [open, setOpen] = useState(null);
-  const [err, setErr] = useState(null);   // إجابة لم تُحفظ: { id, a, message }، وتبقى بجملتها حتى تُعاد
+  // إجابات لم يعرض الخادم أثرها بعد، بجملها: { a, n, topic, sending, message, ok, final, ever: وصل للجملة جواب قبله }. ما فشل منها يبقى حتى يُعاد أينما كان
+  const [held, setHeld] = useState({});
+  const [said, setSaid] = useState('');
   const turn = useRef({ last: Promise.resolve(), n: 0, key: '' });
-  const nextRef = useRef(null);
-  const was = useRef(null);
   const [ask, setAsk] = useState(null);   // ملاحظة على جملة تُرفع طلب توجيه (المرحلة 8)
   const [at, setAt] = useState(null);     // الجملة المعروضة في الموضوع المفتوح
   const title = useRef(null);
@@ -54,65 +54,94 @@ export default function Katon({ onBack }) {
   const t = d?.topics?.find((x) => x.id === open);
   const revealed = !!t?.revealed;
   useEffect(() => { window.scrollTo({ top: 0 }); title.current?.focus({ preventScroll: true }); }, [open, at, revealed]);
-  // أول حفظ للجملة المعروضة: زر التالية قد يكون أسفل الشاشة
-  const now = t?.sentences.find((s) => s.id === at);
-  const saved = now ? `${now.id}:${!!now.mine}` : null;
-  useEffect(() => { if (saved && was.current === `${now.id}:false` && saved === `${now.id}:true`) nextRef.current?.scrollIntoView?.({ block: 'nearest' }); was.current = saved; }, [saved]);
+  const failed = Object.entries(held).filter(([, x]) => x.message);
+  // نجحت الإعادة فزال زرها: التركيز إلى عنوان الشاشة، والنجاح يُقال
+  const nFailed = failed.length;
+  const had = useRef(0);
+  useEffect(() => { if (had.current && !nFailed && document.activeElement === document.body) title.current?.focus({ preventScroll: true }); had.current = nFailed; }, [nFailed]);
   if (!d) return <div className="page"><div className="spinner" aria-label="جارٍ التحميل" /></div>;
   if (!d.success) return <div className="page stp quiz"><ErrorBox message={d.message} onRetry={() => { setD(null); load(); }} /></div>;
 
   // الإجابات بدورها واحدة بعد أخرى، ورد آخرها وحده يُعرض: فلا يمنع حفظ ملاحظته الانتقال، ولا يعيد رد قديم اختيارًا بدّله
-  const answer = (sentence_id, a) => {
+  const answer = (id, a, { final = false, retry = '' } = {}) => {
     const q = turn.current;
-    const key = JSON.stringify([sentence_id, a]);
+    const key = JSON.stringify([id, a]);
     if (q.key === key) return;
     q.key = key; q.n += 1;
     const n = q.n;
-    setErr((e) => (e?.id === sentence_id ? null : e));
+    setSaid('');
+    setHeld((h) => ({ ...h, [id]: { a, n, final, ever: h[id]?.ever, topic: h[id]?.topic || open, sending: true, message: retry ? h[id]?.message : '' } }));
+    const settle = (data) => { setD(data); setHeld((h) => Object.fromEntries(Object.entries(h).filter(([, x]) => !x.ok))); };
     q.last = q.last.then(async () => {
-      const r = await call('katon.answer', { sentence_id, ...a }).catch(() => null);
+      const r = await call('katon.answer', { sentence_id: id, ...a }).catch(() => null);
       if (n === q.n) q.key = '';
-      if (!r?.success) setErr({ id: sentence_id, a, message: r?.message || 'تعذّر الحفظ. حاول مرة أخرى.' });
+      // إجابة أحدث للجملة نفسها في الطابور: هي المعتبرة، نجحت هذه أو فشلت
+      setHeld((h) => (!h[id] ? h : h[id].n !== n ? (r?.success ? { ...h, [id]: { ...h[id], ever: true } } : h) : { ...h, [id]: { ...h[id], sending: false, ok: !!r?.success, ever: h[id].ever || !!r?.success, message: r?.success ? '' : r?.message || 'تعذّر الحفظ. حاول مرة أخرى.' } }));
+      if (r?.success && retry) setSaid(`حُفظت إجابتك${retry}.`);
       if (n !== q.n) return;
       // جملة في قاعة مفتوحة الآن يحفظها الخادم ولا يعيد المواضيع، والرفض قد يعني حالًا تغيّر: يُقرأ من جديد
-      if (r?.success && r.topics) setD(r);
-      else { const m = await call('katon.mine').catch(() => null); if (m?.success && n === q.n) setD(m); }
+      if (r?.success && r.topics) settle(r);
+      else { const m = await call('katon.mine').catch(() => null); if (m?.success && n === q.n) settle(m); }
     });
   };
+  // أُجيب عنها، أو إجابتها في طريقها
+  const done = (x) => !!x.mine || (!!held[x.id] && !held[x.id].message);
+  const placeOf = (id, x) => {
+    if (id === at && t && !revealed) return '';
+    const home = d.topics.find((y) => y.id === x.topic);
+    return home && home === t ? ` عن الجملة ${home.sentences.findIndex((y) => y.id === id) + 1}` : ` عن جملة في «${home?.title_ar || 'موضوع آخر'}»`;
+  };
+  // ما لم يُحفظ يُقال في كل شاشة هنا، لا في جملته وحدها
+  const unsaved = (
+    <>
+      <p className="q-help q-done" role="status">{said}</p>
+      {failed.map(([id, x]) => {
+        const where = placeOf(id, x);
+        const shut = d.topics.find((y) => y.id === x.topic)?.revealed;
+        return (
+          <div key={id} className="alert err" role="alert">{shut ? 'لم يُحفظ آخر تعديل' : 'لم تُحفظ إجابتك'}{where}: {x.message}{' '}
+            {shut ? <button type="button" className="link" onClick={() => setHeld(({ [id]: _, ...rest }) => rest)}>حسنًا</button>
+              : <button type="button" className="link" aria-disabled={x.sending || undefined} onClick={() => { if (!x.sending) answer(id, x.a, { final: x.final, retry: where || ' الآن' }); }}>{x.sending ? 'جارٍ الحفظ…' : 'أعد المحاولة'}</button>}</div>
+        );
+      })}
+    </>
+  );
   const sm = d.summary;
   const pts = d.points;
-  const first = (list) => list.find((s) => !s.mine) || list[0];
-  const openTopic = (x) => { setErr(null); setAsk(null); setAt(first(x.sentences).id); setOpen(x.id); };
+  const first = (list) => list.find((s) => !done(s)) || list[0];
+  const openTopic = (x) => { setSaid(''); setAsk(null); setAt(first(x.sentences).id); setOpen(x.id); };
   // موضوع بلا جمل لا يُفتح على شيء
   const topics = d.topics.filter((x) => x.sentences?.length);
-  const all = () => { setOpen(null); setAt(null); };
+  const all = () => { setSaid(''); setOpen(null); setAt(null); };
 
   if (t && !revealed) {
     const i = Math.max(0, t.sentences.findIndex((s) => s.id === at));
     const s = t.sentences[i];
-    const go = (n) => { setAsk(null); setAt(t.sentences[n].id); };
+    const go = (n) => { setSaid(''); setAsk(null); setAt(t.sentences[n].id); };
     // التي لم يُجب عنها بعد هذه، ثم من أول الموضوع
-    const next = [...t.sentences.slice(i + 1), ...t.sentences.slice(0, i)].find((x) => !x.mine);
+    const next = [...t.sentences.slice(i + 1), ...t.sentences.slice(0, i)].find((x) => !done(x));
+    const mineNow = held[s.id];
+    const isSaved = !!mineNow?.ok || (!!s.mine && !mineNow);
+    // لها جواب محفوظ، ولو كان تعديل عليه في الطريق: زر التالية لا يختفي من تحت إصبعه
+    const has = !!s.mine || !!mineNow?.ever;
     const last = !s.mine && !next;
     return (
       <div className="page stp quiz" data-run="q">
         <QuizHead pos={`${i + 1} من ${t.sentences.length}`} note={Q_AR[s.question]} end={<button type="button" className="link" onClick={all}>كل المواضيع</button>} frac={t.total ? t.answered / t.total : 0} />
         <div key={s.id}>
           <h1 className="q-text" ref={title} tabIndex={-1}>{s.text_ar}</h1>
-          <KatonAnswer mine={err?.id === s.id ? { ...s.mine, ...err.a } : s.mine} points={pts} stanceWith="confidence" hold={last} saved={!!s.mine && err?.id !== s.id} onAnswer={(a) => answer(s.id, a)}
+          {last && <p className="q-help"><b>هذه آخر جملة: حفظها يكشف المفتاح ويقفل الإجابات.</b> اختر موقفك واكتب ملاحظتك قبل ثقتك.</p>}
+          <KatonAnswer mine={mineNow?.a || s.mine} points={pts} stanceWith="confidence" hold={last} locked={!!mineNow?.sending && mineNow.final} saved={isSaved} onAnswer={(a) => answer(s.id, a, { final: last })}
             onAsk={(text) => setAsk({ source: 'sentence', ref_id: s.id, text, label: `جملة «${Q_AR[s.question]}» في «${t.title_ar}»` })} />
         </div>
-        {err && (
-          <div className="alert err" role="alert">لم تُحفظ إجابتك{err.id === s.id ? '' : ` عن الجملة ${t.sentences.findIndex((x) => x.id === err.id) + 1}`}: {err.message}{' '}
-            <button type="button" className="link" onClick={() => answer(err.id, err.a)}>أعد المحاولة</button></div>
-        )}
+        {unsaved}
         {ask && <PeerRequests preset={ask} onDone={() => setAsk(null)} />}
-        <p className="q-help" role="status">{last ? <b>هذه آخر جملة. اختر موقفك واكتب ملاحظتك قبل حفظها: </b> : `أجبت عن ${t.answered} من ${t.total}. `}يُكشف المفتاح بعد آخر جملة، ولا تُعدَّل الإجابات بعده.</p>
-        {s.mine && next && <div className="stp-do"><button type="button" className="btn gold" ref={nextRef} onClick={() => go(t.sentences.indexOf(next))}>الجملة التالية</button></div>}
+        <p className="q-help">أجبت عن {t.answered} من {t.total}.{last ? '' : ' يُكشف المفتاح بعد آخر جملة، ولا تُعدَّل الإجابات بعده.'}</p>
+        {has && next && <div className="stp-do q-next"><button type="button" className="btn gold" onClick={() => go(t.sentences.indexOf(next))}>الجملة التالية</button></div>}
         <div className="quiz-nav">
           <button type="button" className="link small" disabled={i === 0} onClick={() => go(i - 1)}>السابق</button>
           <span />
-          {!s.mine && i < t.sentences.length - 1 ? <button type="button" className="link small" onClick={() => go(i + 1)}>تخطَّ الآن</button> : <span />}
+          {!has && i < t.sentences.length - 1 ? <button type="button" className="link small" onClick={() => go(i + 1)}>تخطَّ الآن</button> : <span />}
         </div>
         <div className="stp-rows">
           <Row id="topic" title="عن هذا الموضوع" value={t.title_ar}>
@@ -134,6 +163,7 @@ export default function Katon({ onBack }) {
           <h1 className="stp-title" ref={title} tabIndex={-1}>{t.title_ar}</h1>
           <p>أتممت الموضوع: هذا المفتاح ونقاط كل جملة.</p>
         </div>
+        {unsaved}
         <ol className="kt-read">{t.sentences.map((s) => <Revealed key={s.id} s={s} />)}</ol>
         <div className="stp-do"><button type="button" className="btn gold" onClick={all}>كل المواضيع</button></div>
         <div className="e-side"><button type="button" className="link" onClick={onBack}>رحلتي</button></div>
@@ -144,6 +174,7 @@ export default function Katon({ onBack }) {
   return (
     <div className="page stp quiz">
       <StepHead main titleRef={title} name="نموذج «كاتون»" title="دقة التحليل والمعايرة" />
+      {unsaved}
       <div className="stp-now">
         <p>احكم على كل جملة بثقتك الحقيقية: «أرجّح» لا يخسر، والثقة الأعلى تكسب أكثر وتخسر أكثر، وموقفك من الجملة لا يُحسب. يُكشف المفتاح حين تتم جمل الموضوع.</p>
         <ul className="q-people">

@@ -70,7 +70,7 @@ test('المقيّم: كل مجموعة تقدير مسمّاة بالعبارة
   await expect(page.getByRole('radiogroup')).toHaveCount(1);
   await before.getByRole('radio', { name: 'نادرًا', exact: true }).click();
   for (const n of [1, 2, 3]) {
-    await expect(page.getByTestId('quiz-pos')).toHaveText(`سؤال مكتوب ${n} من 3 · اختياري`);
+    await expect(page.getByTestId('quiz-pos')).toHaveText(`سؤال ${n} من 3 · اختياري`);
     await page.getByRole('button', { name: 'تخطَّ' }).click();
   }
   await page.getByRole('button', { name: 'أرسل التقدير' }).click();

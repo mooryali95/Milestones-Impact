@@ -37,7 +37,7 @@ const RATER_STEPS = [
   ['قبل البرنامج', async (page) => { await page.getByRole('radio', { name: 'في أغلب المرات' }).click(); await expect(page.getByRole('radiogroup', { name: /قبل البرنامج$/ })).toBeVisible(); }],
   ['سؤال مكتوب', async (page) => { await page.getByRole('radio', { name: 'في نحو نصف المرات' }).click(); await expect(page.getByRole('textbox')).toBeVisible(); }],
   ['الختام', async (page) => {
-    for (const n of [1, 2, 3]) { await expect(page.getByTestId('quiz-pos')).toContainText(`سؤال مكتوب ${n} من 3`); await page.getByRole('button', { name: 'تخطَّ' }).click(); }
+    for (const n of [1, 2, 3]) { await expect(page.getByTestId('quiz-pos')).toContainText(`سؤال ${n} من 3`); await page.getByRole('button', { name: 'تخطَّ' }).click(); }
     await expect(page.getByRole('button', { name: 'أرسل التقدير' })).toBeVisible();
   }],
 ];

@@ -105,6 +105,7 @@ function AddRater({ g, data, cycle, onChange, onBack }) {
   useEffect(() => { window.scrollTo({ top: 0 }); title.current?.focus({ preventScroll: true }); }, [g]);
   const add = async (e) => {
     e.preventDefault();
+    if (busy) return;
     setBusy(true); setError(''); setAdded('');
     const r = await call('f360.nominate', { cycle_id: cycle.id, ...f, relation: g });
     setBusy(false);
@@ -113,14 +114,14 @@ function AddRater({ g, data, cycle, onChange, onBack }) {
     const n = (r.cycles || []).find((c) => c.id === cycle.id)?.nominees?.filter((x) => x.relation === g).length || 0;
     // البريد لاتيني وبعده رقم: يُعزل كي لا يختلط ترتيبهما في السطر العربي
     const who = `أُضيف \u2068${f.full_name.trim() || f.email.trim()}\u2069`;
-    if (n >= cap) { onBack(`${who}، واكتمل عدد ${data.groups[g]}.`); return; }
+    if (n >= cap) { onBack(g === 'manager' ? `${who} مديرًا مباشرًا.` : `${who}، واكتملت مجموعة ${data.groups[g]}.`); return; }
     setAdded(`${who}، والعدد الآن ${n} من ${cap}`);
     setF({ email: '', full_name: '' });
     box.current?.querySelector('input')?.focus();
   };
   return (
     <div className="page stp quiz" data-run="add">
-      <QuizHead pos={data.groups[g]} note={`${cycle.nominees.filter((n) => n.relation === g).length} من ${cap}`} end={<button type="button" className="link" onClick={() => onBack()}>عد إلى القائمة</button>} />
+      <QuizHead pos={data.groups[g]} note={`${cycle.nominees.filter((n) => n.relation === g).length} من ${cap}`} end={<button type="button" className="link" aria-disabled={busy || undefined} onClick={() => { if (!busy) onBack(); }}>عد إلى القائمة</button>} />
       <h1 className="q-text" ref={title} tabIndex={-1}>{ADD_ASK[g] || `من تضيف إلى ${data.groups[g]}؟`}</h1>
       <p className="q-help">{GROUP_HINT[g]}</p>
       <form className="q-form" onSubmit={add} ref={box}>
@@ -130,7 +131,7 @@ function AddRater({ g, data, cycle, onChange, onBack }) {
           <input className="input" value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></label>
         {error && <div className="alert err" role="alert">{error}</div>}
         <p className="q-done" role="status">{added}</p>
-        <div className="stp-do"><button className="btn gold" disabled={busy}>أضف إلى القائمة</button></div>
+        <div className="stp-do"><button className="btn gold" aria-disabled={busy || undefined}>أضف إلى القائمة</button></div>
       </form>
     </div>
   );
@@ -148,7 +149,9 @@ function Nominees({ data, cycle, onChange, onAdd, onSelf, lastGroup, titleRef, a
   const [done, setDone] = useState('');
   useEffect(() => { setDone(added); }, [added]);
   const check = nominationCheck(cycle.nominees, s, { selfDone: cycle.self_done });
+  const sendRef = useRef(null);
   const run = async (action, body) => {
+    if (busy) return false;
     setBusy(true); setError(''); setDone('');
     const r = await call(action, body);
     setBusy(false);
@@ -177,20 +180,20 @@ function Nominees({ data, cycle, onChange, onAdd, onSelf, lastGroup, titleRef, a
             <p className="muted">{GROUP_HINT[g]}</p>
             {byGroup(cycle, g).length > 0 && (
               <ul className="q-people">
-                {byGroup(cycle, g).map((n) => <li key={n.id}>{named(n)}<button type="button" className="link" disabled={busy} onClick={() => remove(n)} aria-label={`حذف ${n.full_name || n.email}`}>حذف</button></li>)}
+                {byGroup(cycle, g).map((n) => <li key={n.id}>{named(n)}<button type="button" className="link" aria-disabled={busy || undefined} onClick={() => remove(n)} aria-label={`حذف ${n.full_name || n.email}`}>حذف</button></li>)}
               </ul>
             )}
-            {byGroup(cycle, g).length < s.caps[g] && <button type="button" className="link q-add" onClick={() => onAdd(g)}>{g === 'manager' ? 'أضف مديرك المباشر' : `أضف إلى ${title}`}</button>}
+            {byGroup(cycle, g).length < s.caps[g] && <button type="button" className="link q-add" aria-disabled={busy || undefined} onClick={() => { if (!busy) onAdd(g); }}>{g === 'manager' ? 'أضف مديرك المباشر' : `أضف إلى ${title}`}</button>}
           </Row>
         ))}
-        <RowLink title="تقديرك لنفسك" value={unsaved ? 'تعديل لم يُحفظ' : cycle.self_done ? 'تم · عدّل' : 'لم يكتمل'} onClick={onSelf} />
+        <RowLink title="تقديرك لنفسك" value={unsaved ? 'تعديل لم يُحفظ' : cycle.self_done ? 'تم · عدّل' : 'لم يكتمل'} aria-disabled={busy || undefined} onClick={() => { if (!busy) onSelf(); }} />
         {about}
       </div>
       {error && <div className="alert err" role="alert">{error}</div>}
       <div className="stp-do">
-        {check.ok && unsaved && <p className="stp-note" role="status">عدّلت تقديرك لنفسك ولم تحفظه. افتحه واحفظه، أو <button type="button" className="link" onClick={onDiscard}>أبقِ المحفوظ</button></p>}
+        {check.ok && unsaved && <p className="stp-note" role="status">عدّلت تقديرك لنفسك ولم تحفظه. افتحه واحفظه، أو <button type="button" className="link" onClick={() => { onDiscard(); setDone('بقي تقديرك المحفوظ كما هو.'); requestAnimationFrame(() => sendRef.current?.focus()); }}>أبقِ المحفوظ</button></p>}
         {!check.ok && <p className="stp-note" role="status">{check.reason === 'too_few' ? `أضف ${check.need} على الأقل من غير مديرك.` : check.reason === 'self' ? 'أكمل تقديرك الذاتي أولًا.' : 'تجاوزت حد إحدى المجموعات.'}</p>}
-        <button type="button" className="btn gold" disabled={busy || !check.ok || unsaved} onClick={() => run('f360.submit', { cycle_id: cycle.id })}>أرسل القائمة إلى مستشاري</button>
+        <button type="button" className="btn gold" ref={sendRef} disabled={!check.ok || unsaved} aria-disabled={busy || undefined} onClick={() => run('f360.submit', { cycle_id: cycle.id })}>أرسل القائمة إلى مستشاري</button>
       </div>
     </>
   );
