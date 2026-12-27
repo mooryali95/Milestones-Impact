@@ -127,6 +127,21 @@ test.describe('معيار التسكين أثناء دفعة جارية (admin-p
     await expect.poll(() => calls.filter((c) => c.action === 'admin.save').map((c) => c.reason ?? null)).toEqual([null, 'خفض الحد بعد مراجعة لجنة القياس']);
     await expect(page.getByRole('status').filter({ hasText: 'حُفظ معيار التسكين' })).toBeVisible();
   });
+  test('إعدادات الحكم مقفلة بالقاعدة نفسها: القفل في مسرحها، والحفظ بتعليل، وعلى الهاتف بلا تمرير أفقي', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const calls = await open(page, '#/leaders/impact?tab=rules', { 'admin.catalog': catalog, 'admin.save': save, 'admin.impact': { success: true } }, { name: 'مدير', email: 'a@x', role_id: 'super_admin' });
+    await expect(page.getByRole('note').filter({ hasText: '«دفعة نوفمبر» جارية، فالحفظ بسبب مكتوب' })).toBeVisible();
+    await expect(page.getByText('لم يصل عدد من أكملوا القياسين')).toBeVisible();
+    await page.getByRole('button', { name: 'عدّل الانحراف المعياري للمؤشر' }).click();
+    await page.getByRole('spinbutton', { name: 'الانحراف المعياري للمؤشر' }).fill('12');
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: 'احفظ الإعدادات' }).click();
+    const ask = page.getByRole('dialog').filter({ hasText: 'بصفتك المدير العام اكتب تعليل التعديل' });
+    await ask.getByRole('textbox').fill('خفض الانحراف بعد مراجعة لجنة القياس');
+    await ask.getByRole('button', { name: 'احفظ بالتعليل' }).click();
+    await expect.poll(() => calls.filter((c) => c.action === 'admin.save').map((c) => [c.row, c.reason ?? null])).toEqual([[{ id: 1, rci_sd: 12 }, null], [{ id: 1, rci_sd: 12 }, 'خفض الانحراف بعد مراجعة لجنة القياس']]);
+    await expect(page.getByRole('button', { name: 'احفظ الإعدادات' })).toHaveCount(0);
+  });
   test('مدير النظام يرى رسالة الخادم ولا يُسأل عن تعليل لا يُقبل منه', async ({ page }) => {
     const calls = await open(page, '#/leaders/levels', { 'admin.catalog': catalog, 'admin.save': save });
     await page.getByLabel('المؤشر للمتوسط من 100').fill('60');

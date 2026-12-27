@@ -193,7 +193,18 @@ test('الإدارة: تقرير الأثر قبل وبعد', async ({ page }) =
   await page.getByRole('group', { name: 'أقسام الأثر والتحليل' }).getByRole('button', { name: 'آراء المشاركين' }).click();
   await expect(page.getByText('دعمني مديري المباشر في تطبيق ما تعلمته.')).toBeVisible();
   await page.getByRole('button', { name: 'إعدادات الحكم' }).click();
-  await expect(page.getByRole('heading', { name: 'إعدادات الحكم بالتغير' })).toBeVisible();
+  // مسرح الإعدادات بجملته وحدوده بدل رأس الأثر، والأحكام في جانبه، والرجوع يعيد الأثر وتبويباته
+  await expect(page.getByRole('heading', { name: 'التحسن موثوق من 13.1 نقطة فأكثر' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'أقسام الأثر والتحليل' })).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: 'أحكام اليوم' }).getByText('أكملا القياسين')).toBeVisible();
+  await page.getByRole('button', { name: 'عدّل ثبات القياس' }).click();
+  await page.getByRole('spinbutton', { name: 'ثبات القياس' }).fill('0.82');
+  await expect(page.getByRole('heading', { name: 'يصير التحسن موثوقًا من 11 نقطة بدل 13.1' })).toBeVisible();
+  await page.getByRole('button', { name: 'تراجع' }).click();
+  await expect(page.getByRole('heading', { name: 'التحسن موثوق من 13.1 نقطة فأكثر' })).toBeVisible();
+  await page.locator('.stg-back').click();
+  await expect(page.getByRole('group', { name: 'أقسام الأثر والتحليل' })).toBeVisible();
+  await expect(page.locator('#im-h')).toBeFocused();
   // التقرير النهائي بالهوية: الأرقام والتنبيه وأسماء المشاركين
   const [doc] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'اعرض التقرير' }).click()]);
   await expect(doc.getByText('تقرير أثر برنامج القادة')).toBeVisible();

@@ -87,7 +87,7 @@ export function ImpactHead({ r, postOff, orgs, org, setOrg, on, onTab, onReport,
         {r?.success && !paired && <button type="button" onClick={onReport}>تقرير للطباعة</button>}
         <a href="#/leaders/certs">الشهادات</a>
         <button type="button" onClick={onGlossary}>تعريفات الأرقام</button>
-        <button type="button" aria-current={on === 'rules' ? 'page' : undefined} onClick={() => onTab('rules')}>إعدادات الحكم</button>
+        <button type="button" onClick={() => onTab('rules')}>إعدادات الحكم</button>
       </>}
       fig={paired > 0 ? <Slope cohort={r.cohort} /> : null}
       tabs={TABS.map(([key, label]) => ({ key, label }))} on={on} onTab={onTab} tabsLabel="أقسام الأثر والتحليل" />
