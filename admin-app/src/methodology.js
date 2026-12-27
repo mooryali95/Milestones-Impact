@@ -636,15 +636,6 @@ export function trackOptions(tracks = []) {
 }
 export const contentFields = (tracks) => { const options = trackOptions(tracks); return CONTENT_FIELDS.map((f) => (f.search ? { ...f, options } : f)); };
 export const contentToForm = (c) => ({ ...c, track_keys: c.track_keys || [], exclude_tracks: c.exclude_tracks || [] });
-// وصف الجمهور بكلمات
-export function audienceLabel(c) {
-  const parts = [];
-  if ((c.track_keys || []).length) parts.push(`مسارات: ${c.track_keys.join('، ')}`);
-  else if (!c.dimension) parts.push('للجميع');
-  else parts.push(`${DIM[c.dimension]}${c.only_level ? ` · ${LVL[c.only_level]} فقط` : c.min_level ? ` · ${LVL[c.min_level]} فأعلى` : ''}`);
-  if ((c.exclude_tracks || []).length) parts.push(`عدا ${c.exclude_tracks.join('، ')}`);
-  return parts.join(' · ');
-}
 
 // ══ العرض الواحد لمحرر الرحلة (تصور الرحلة والمسار 2026-11-27، المرحلة 21) ══
 // المحاور الثلاثة بمراحلها المتتابعة ومراحل المسار (lane=track، بشارة «خاصة بالمسار»)، والخدمات الموازية (lane=service)

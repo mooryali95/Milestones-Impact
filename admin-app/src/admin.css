@@ -1025,8 +1025,6 @@ a { text-decoration: none; color: inherit; }
 @media (max-width: 640px) { .ce-signer { grid-template-columns: 1fr; } }
 
 /* خلايا المستويات القابلة للتحرير أزرار: تبقى بمحاذاة النص وخطه */
-button.la-cell { font: inherit; color: inherit; text-align: start; cursor: pointer; width: 100%; }
-button.la-cell:hover { border-color: var(--gold, var(--brand-gold)); }
 
 /* محررات الكتاب داخل طبقة النافذة (بدل <dialog>) */
 .mid-ov > .hb-editor { background: var(--brand-white); z-index: 1; }
