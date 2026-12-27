@@ -80,15 +80,15 @@ test('«أريد التحدث مع مختص»: نوع الحاجة يختار ا
   await expect(drawer).toHaveAttribute('data-consult-from', 'stuck');
   await expect(drawer.locator('.cs-chip')).toContainText('عن: الموارد والتكلفة · التكلفة مع الاحتياطي ضمن الموازنة المتاحة');
   await drawer.locator('[data-path="expert"]').click();
-  await expect(drawer.locator('[data-consult-need]')).toBeVisible();
   await expect.poll(() => srv.calls.filter((c) => c.action === 'experts.suggest').at(-1)).toMatchObject({ role: 'specialist', dimension: 'milestone' });
   const note = drawer.getByRole('textbox');
   await expect(note).toHaveValue('فصل «الموارد والتكلفة» في وثيقة مبادرتي (التكلفة مع الاحتياطي ضمن الموازنة المتاحة). سؤالي: ');
+  await drawer.getByText('غيّر الخبير أو الموعد').click();
   await drawer.getByRole('radio', { name: 'علقت ولا أعرف كيف أكمل' }).click();
   await expect.poll(() => srv.calls.filter((c) => c.action === 'experts.suggest').at(-1)?.role).toBe('coach');
   await note.fill(`${await note.inputValue()}هل أقلص النطاق أم أطلب موازنة أكبر؟`);
   expect(srv.calls.some((c) => c.action === 'experts.choose')).toBe(false);
-  await drawer.getByRole('button', { name: 'اختره' }).click();
+  await drawer.getByTestId('cx-send').click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'experts.choose')).toMatchObject({
     role: 'coach', context: 'capstone', expert_id: 'e1', note: expect.stringContaining('هل أقلص النطاق أم أطلب موازنة أكبر؟'),
   });

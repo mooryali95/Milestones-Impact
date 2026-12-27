@@ -3,6 +3,7 @@
 // ومخرجا الانتظار، وتبويبات الكتاب سطر واحد، وسطر التأخر عن إعادة التقديم. الخلفية خادم المحاكاة.
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { openRow } from './doc-rows.js';
 import { guardDesign } from './support/design-guard.js';
 
 guardDesign(test);
@@ -70,11 +71,11 @@ test('انتظار الاعتماد: مخرجا «ملفي» و«الرسائل�
   await expect(page.locator('main')).not.toContainText(/[٠-٩]/);
   await shot(page, 'awaiting-approval');
   await links.getByRole('button', { name: 'الرسائل' }).click();
-  await expect(page.getByRole('heading', { name: 'مركز الرسائل' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'الرسائل' })).toBeVisible();
   await page.goBack();
   await page.getByTestId('wait-links').getByRole('button', { name: 'ملفي' }).click();
   await expect(page.getByTestId('wait-links')).toHaveCount(0);
-  await expect(page.locator('main form, main .card').first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'ملفي' })).toBeVisible();
 });
 
 test('قبل الاعتماد في الرحلة: الشريط سطر حالة، والصفحة تترك له مساحته', async ({ page }) => {
@@ -100,6 +101,7 @@ test('الكتاب: ألسنة الأجزاء الثلاثة والنماذج س
 test('ملفي: «بياناتي» داخل عمود الصفحة لا ملاصق لحافة الشاشة', async ({ page }) => {
   await open(page);
   await page.locator('nav.tabbar').getByRole('button', { name: 'ملفي' }).click();
+  await openRow(page, 'my-data');
   const card = page.locator('.my-data');
   await expect(card).toBeVisible();
   expect((await box(card)).x).toBeGreaterThan(8);

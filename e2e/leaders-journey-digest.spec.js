@@ -1,5 +1,6 @@
 // بطاقة «ما الجديد في رحلتك» الأسبوعية في مركز رسائل المشارك: تظهر بما كُتب في المنصة وحدها، وتغيب حين لا جديد. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/?tab=messages';
 const me = {
@@ -26,7 +27,8 @@ test('البطاقة تظهر بسطر لكل نوع وعدّاده', async ({ p
   await signedIn(page);
   await page.goto(APP);
   const card = page.getByTestId('journey-digest');
-  await expect(card.getByRole('heading', { name: /ما الجديد في رحلتك/ })).toBeVisible();
+  await expect(card.locator('> summary')).toContainText('ما الجديد في رحلتك');
+  await openRow(page, 'digest');
   await expect(card.getByText('اعتُمد بند في رحلتك')).toBeVisible();
   await expect(card.getByText('3')).toBeVisible();
   await expect(card.getByText('فُتحت خدمة')).toBeVisible();

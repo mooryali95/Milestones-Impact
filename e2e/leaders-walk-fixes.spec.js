@@ -192,7 +192,7 @@ test('4: «يُفتح القياس البعدي حين تصل…» للمرحل�
   await p2.close();
 });
 
-test('5: بطاقة الخبير المرشح: الاسم ثم المسمى ثم الزر، كل في سطره', async ({ page }) => {
+test('5: بطاقة الخبير المرشح: الاسم ثم المسمى، ثم زر الإرسال بعرض الصفحة، كل في سطره', async ({ page }) => {
   await open(page, { patch: { guidance: { ready: true, signals: ['quiz'] } }, replies: (b) => (b.action === 'experts.suggest' ? { success: true, requests: [], recent: [],
     roles: [{ key: 'coach', title: 'موجّه', hint: 'جلسات التوجيه' }], dimensions: { milestone: 'Milestone' }, contexts: { program: 'خلال البرنامج' },
     candidates: [{ id: 'e1', full_name: 'د. ريم الشهري', title: 'خبيرة إدارة مشاريع صحية', years: 12 }, { id: 'e2', full_name: 'م. فهد القحطاني', title: 'مستشار تحول', years: 15 }] } : undefined) });
@@ -200,12 +200,12 @@ test('5: بطاقة الخبير المرشح: الاسم ثم المسمى ثم
   await page.locator('[data-consult-entry="journey"]').click();
   const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
   await drawer.locator('[data-path="expert"]').click();
-  const card = drawer.locator('.cx-card').first();
+  const card = drawer.getByTestId('cx-to');
   await card.scrollIntoViewIfNeeded();
-  const [name, title, btn, box] = await Promise.all([rect(card.locator('b')), rect(card.locator('small').first()), rect(card.getByRole('button', { name: 'اختره' })), rect(card)]);
+  const [name, title, btn, box] = await Promise.all([rect(card.locator('b')), rect(card.locator('span').first()), rect(drawer.getByTestId('cx-send')), rect(card)]);
   expect(title.top).toBeGreaterThanOrEqual(name.bottom - 1);
   expect(btn.top).toBeGreaterThanOrEqual(title.bottom - 1);
-  // الزر بعرض البطاقة لا في وسط السطر
+  // الزر بعرض النموذج لا في وسط السطر
   expect(btn.width).toBeGreaterThan(box.width - 40);
   // ولا يلتصق الاسم بالمسمى في نص البطاقة
   await expect.poll(async () => await card.innerText()).toMatch(/د\. ريم الشهري\s*\n+\s*خبيرة إدارة مشاريع صحية/);

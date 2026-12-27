@@ -151,14 +151,14 @@ const msgReplies = (b) => (b.action === 'me.messages' ? { success: true, items: 
 
 test('الرسائل: رابط البريد يبقى في السجل فالرجوع يعيد إليها، و«ينتظرك» يفتح شاشته', async ({ page }) => {
   await open(page, { replies: msgReplies, path: '?tab=messages' });
-  await expect(page.getByRole('heading', { name: 'مركز الرسائل' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'الرسائل' })).toBeVisible();
   await shot(page, 'messages-waiting');
   await page.getByRole('button', { name: 'رجوع إلى رحلتي' }).click();
   await expect(page.getByTestId('next-bar')).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'مركز الرسائل' })).toBeVisible();
-  await page.locator('.msgs-waiting').getByRole('link', { name: 'افتحه' }).click();
-  await expect(page.getByRole('heading', { name: 'مركز الرسائل' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'الرسائل' })).toBeVisible();
+  await page.getByTestId('msg-wait').getByRole('link', { name: 'افتحه: أكمل بطاقة مبادرتك' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'الرسائل' })).toHaveCount(0);
   await expect(page.locator('[data-tour="nav-capstone"]').locator('visible=true').first()).toHaveAttribute('aria-current', 'page');
 });
 

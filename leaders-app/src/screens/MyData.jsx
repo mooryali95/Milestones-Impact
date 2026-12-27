@@ -5,6 +5,7 @@
 // ما يُحذف وما يبقى من erasure.js، المصدر الواحد مع ورقة الإدارة وبريد التنفيذ وسياسة الخصوصية.
 import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
+import { Row } from '../step.jsx';
 import { ERASE_DELETED, ERASE_KEPT } from '../../../supabase/functions/leaders-api/erasure.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { daysGenAr, EXPORT_DAILY_LIMIT_AR, riyadhDay } from '../../../supabase/functions/leaders-api/labels.js';
@@ -51,8 +52,8 @@ export default function MyData({ me }) {
   const cancel = () => run('me.erase-request', { cancel: true }, () => { setSt((s) => ({ ...s, erase: null })); setWithdrawing(false); setMsg({ text: 'سحبنا طلب الحذف، وحسابك باقٍ كما هو.' }); });
 
   return (
-    <section className="card stack my-data" aria-labelledby="my-data-title">
-      <h2 id="my-data-title">بياناتي</h2>
+    <Row id="my-data" title="بياناتي وخصوصيتي" value={st.erase ? `طلب حذف قائم، نرد قبل ${day(st.erase.due_at)}` : null}>
+      <div className="stack my-data">
       <p className="small muted">بياناتك ملكك: نزّل نسخة منها متى شئت، أو اطلب حذفها.</p>
       {msg && <div className={`alert small ${msg.err ? 'err' : 'ok'}`} role={msg.err ? 'alert' : 'status'}>{msg.text}</div>}
 
@@ -102,6 +103,7 @@ export default function MyData({ me }) {
           </div>
         </form>
       )}
-    </section>
+      </div>
+    </Row>
   );
 }
