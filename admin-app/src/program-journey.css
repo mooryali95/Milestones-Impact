@@ -134,6 +134,7 @@
   .jp-fig b small { display: none; }
   .jp-fig button { height: var(--s-tap); }
   .jp-beside button { min-height: var(--s-tap); }
+  .jp-who a { display: inline-flex; align-items: center; min-height: var(--s-tap); }
   .jp-lead { grid-template-columns: minmax(0, 1fr); }
   .jp-lead > button { grid-column: 1; grid-row: auto; justify-self: start; }
   .jp-cols, .jp-foot, .jp-service { margin-top: var(--s6); padding-top: var(--s5); }
