@@ -1,1 +1,0 @@
-import"./index-B3Dz83K5.js";const n=["content","measurement"],o={content:"لجنة المحتوى",measurement:"لجنة القياس"},c=t=>[...new Set((Array.isArray(t)?t:[]).filter(e=>n.includes(e)))],a=["journey","content"],r="اختر اللجنة التي تطلب عضويتها",E="اختر الإطار الذي تراجعه في لجنة المحتوى";export{a as A,r as C,E as a,o as b,c};

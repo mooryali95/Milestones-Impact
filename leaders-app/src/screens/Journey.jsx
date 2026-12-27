@@ -6,7 +6,6 @@
 import FirstChapter from './FirstChapter.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMeasuredVar } from '../measure-var.js';
-import SusCard from '../SusCard.jsx';
 import Ico from '../Ico.jsx';
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser';
 import { bootPreload, call, lastRead, nextSeen, uploadFile, welcomeSeen } from '../api.js';
@@ -1103,6 +1102,8 @@ function NudgeBanner({ nudge, onGo }) {
   );
 }
 
+// سطر اختياري لا يحين إلا نادرًا، فملفه عند الحاجة لا مع كل فتح. تعذُّر تحميله يخفي السطر وحده، ولا يعيد تحميل الصفحة
+const SusCard = lazyView(() => import('../SusCard.jsx').catch(() => ({ default: () => null })));
 // رحلة السبرنتات (stage.sprint من الخادم) عدّتها في قطعة وحدها (SprintHome.jsx)، ورحلة المراحل بلا عدّة: الشاشة نفسها كما كانت
 const SprintKit = lazyView(() => import('./SprintHome.jsx'));
 export default function Journey(props) {
@@ -1465,7 +1466,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
       {/* رأي واحد يُطلب في المرة: الخبير، ثم أيام التدريب، ثم المنصة */}
       {rating === false && opinion && !rateItem && <TrainingOpinion key={opinion.id} who={participant.id} item={opinion} onUpdate={onUpdate} setToast={setToast} onLater={setLater} />}
       {opened && <CommitmentCard row={Row} />}
-      {opened && rating === false && !opinion && !later && <SusCard call={call} initial={susFirst} row={Row} />}
+      {opened && rating === false && !opinion && !later && !(susFirst?.success && !susFirst.due) && <React.Suspense fallback={null}><SusCard call={call} initial={susFirst} row={Row} /></React.Suspense>}
       {/* الاستشارة سطر ظاهر: على الهاتف مدخلها الوحيد هنا (الحبة العائمة تختفي، calm.css)، ورحلة السبرنتات زرها في الشريط */}
       {opened && <GuidanceEntry guidance={me.guidance} inBar={!!(sp && act)} store={store} onHandbook={onHandbook} tour={!!me.participant?.is_demo} />}
       {moreRow}
