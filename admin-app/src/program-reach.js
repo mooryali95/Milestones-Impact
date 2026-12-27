@@ -4,7 +4,7 @@
 // المصدر الواحد لـ«من يتبع البرنامج الآن» هو عدد أعضاء كل دفعة كما يحسبه الخادم بقاعدة الالتحاق (members في
 // admin.programs، memberCounts وpickCohort): المسجّل صراحة ومن يتبع الدفعة بجهته. فلا يُعد هنا شيء من جديد، ولا يُقال
 // «يسري على» دفعة لا عضو فيها.
-import { VERSION_FLOW_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 import { peopleAr, peopleGenAr } from './team.js';
 
 const membersOf = (c) => Number(c?.members ?? c?.enrolled ?? 0) || 0;
@@ -42,14 +42,37 @@ export function journeyAudience(pid, programs, cohorts) {
   };
 }
 
-const cohortLine = (r) => `«${r.name}»${r.pinned ? ` على النسخة ${r.version ?? '؟'}` : ''} (${r.members ? peopleAr(r.members) : 'بلا أعضاء بعد'})`;
+const membersSum = (rows) => rows.reduce((n, r) => n + r.members, 0);
+const cohortsInAr = (n) => countAr(n, 'دفعة واحدة', 'دفعتين', 'دفعات', 'دفعة');
+const whoseAr = (rows, plural) => (rows.length === 1 ? `«${rows[0].name}»` : plural);
 
-/** الجمل التي يقرؤها المشرف في محرر الرحلة: لا يقول «يظهر فورًا» إلا لدفعة يصلها فعلًا */
-export function journeyAudienceAr(a) {
-  const out = [];
-  if (a.immediate.length) out.push({ tone: 'warn', text: `يصل ما تحرره هنا فورًا إلى ${a.immediate.length === 1 ? 'الدفعة غير المثبتة' : 'الدفعات غير المثبتة'}: ${a.immediate.map(cohortLine).join('، ')}. اربطها بنسخة من «البرامج والدفعات» لتحميها.` });
-  out.push({ tone: 'info', text: a.pinned.length
-    ? `${VERSION_FLOW_AR.draft} ${a.pinned.length === 1 ? 'الدفعة القائمة' : 'الدفعات القائمة'}: ${a.pinned.map(cohortLine).join('، ')}.`
-    : 'ما تحرره هنا مسودة البرنامج، ولا دفعة عليه الآن. الدفعة الجديدة تُثبَّت على آخر نسخة محفوظة منه، فاحفظ نسخة بعد التعديل.' });
-  return out;
+/** حال الدفعة من تعديل المسودة، بجملة لصفها في «من يصله التعديل» */
+export function audienceRowAr(r, latest) {
+  if (!r.pinned) return 'غير مثبتة على نسخة، ويصلها التعديل فورًا';
+  if (r.version == null) return 'على نسخة منشورة';
+  return latest != null && r.version < latest ? `على النسخة ${r.version}، والأحدث ${latest}` : `على النسخة ${r.version}`;
+}
+
+/**
+ * جملة رأس الرحلة: من يصله التعديل الآن. لا تقول «فورًا» إلا لدفعة غير مثبتة فيها أعضاء.
+ * state من versionState، وbuild وضع التحرير، وpin الدفعات التي ينقصها التثبيت.
+ * @param {{ immediate: any[], pinned: any[] }} a
+ * @param {{ state?: string, build?: boolean }} [o]
+ * @returns {{ say: string, sub: string, pin: any[] }}
+ */
+export function journeySceneAr(a, { state = 'saved', build = false } = {}) {
+  const now = membersSum(a.immediate), later = membersSum(a.pinned);
+  const draft = state === 'draft';
+  if (build && draft) {
+    const sub = now ? `تصل فورًا إلى ${peopleGenAr(now)} في ${whoseAr(a.immediate, cohortsInAr(a.immediate.length))}${a.pinned.length ? '، وإلى بقية الدفعات بعد النشر' : ''}.`
+      : a.pinned.length ? 'لا تتغير رحلة أحد حتى تنشر نسخة.' : 'تأخذ الدفعة الجديدة آخر نسخة منشورة، فانشرها قبل أن تنشئ الدفعة.';
+    return { say: 'تعديلاتك محفوظة ولم تُنشر بعد', sub, pin: [] };
+  }
+  if (now) return { say: `تعديلك يصل فورًا إلى ${peopleGenAr(now)}`, sub: `لأن ${whoseAr(a.immediate, `${countAr(a.immediate.length, 'دفعة', 'دفعتين', 'دفعات', 'دفعة')} فيه`)} غير ${a.immediate.length === 2 ? 'مثبتتين' : 'مثبتة'} على نسخة.`, pin: a.immediate };
+  if (a.immediate.length) return { say: 'تعديلك لا يصل أحدًا الآن', sub: `من يلتحق ${a.immediate.length === 1 ? `بـ«${a.immediate[0].name}»` : 'بالدفعات غير المثبتة'} يصله كل تعديل فورًا.`, pin: a.immediate };
+  if (a.pinned.length) {
+    return { say: draft ? 'تعديلات محفوظة تنتظر النشر' : 'تعديلك لا يصل أحدًا حتى تنشره', pin: [],
+      sub: later ? `${peopleAr(later)} في ${cohortsInAr(a.pinned.filter((r) => r.members).length)} على نسخة منشورة، ولا يتغير شيء قبل ذلك.` : 'الدفعات القائمة على نسخة منشورة، وبلا أعضاء بعد.' };
+  }
+  return { say: 'لا دفعة على هذا البرنامج بعد', sub: 'تأخذ الدفعة الجديدة آخر نسخة منشورة منه، فانشر نسخة بعد التعديل.', pin: [] };
 }
