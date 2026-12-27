@@ -14,14 +14,14 @@ import { call } from '../api.js';
 import { useUnsavedFlag } from '../../../shared/ui/unsaved-registry.js';
 import { ErrorBox } from '../ui.jsx';
 import { CalmFacade } from '../calm.jsx';
-import { StepHead } from '../step.jsx';
+import { RowLink, StepHead } from '../step.jsx';
+import { ADVANCE_MS, Choices } from '../Choices.jsx';
 import { DIMENSIONS, dimOf, SECTION_SHORT_AR } from '../labels.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { BEHAVIOR_NA_MESSAGE, BEHAVIOR_NA_RULE, behaviorNaCounts, behaviorNaExcess, isBehaviorNa, MAX_BEHAVIOR_NA } from '../../../supabase/functions/leaders-api/logic.js';
 import { quizPosition } from '../participant-next.js';
 import { opensProvisional } from '../level-state.js';
 
-const ADVANCE_MS = 280;
 const BREAK_LINES = {
   milestone: { title: 'أنهيت ثلث الطريق', next: 'القسم التالي عن تحويل مشروعاتك إلى أثر يُقاس.' },
   impact: { title: 'بقي قسم واحد فقط', next: 'الأخير عن قيادتك للتنفيذ وفريقك.' },
@@ -68,6 +68,11 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
   const [paceNote, setPaceNote] = useState(false);
   const pace = useRef(null);
   const [returnTo, setReturnTo] = useState(null);
+  // التقدير الرجعي خطوتان في السؤال نفسه: «الآن»، ثم يُطوى في سطر ويظهر «قبل البرنامج» مكانه. nowOpen: خيارات «الآن» معروضة
+  // لما أُجيب (لحظة الاختيار، أو بعد «غيّر»). وland: أين ينتقل التركيز حين يزول الزر الذي نُقر
+  const [nowOpen, setNowOpen] = useState(false);
+  const [land, setLand] = useState(null);
+  const pairRef = useRef(null);
   // مؤقت منقضٍ (بالدقائق) منذ بدء الإجابة في هذه الجلسة: يُعرض لا يُفرض
   const [startedAt, setStartedAt] = useState(null);
   const [elapsed, setElapsed] = useState(0);
@@ -94,6 +99,8 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
     return () => clearTimeout(timer.current);
   }, [kind, attempt]);
   useEffect(() => { if (mode !== 'intro') focusRef.current?.focus(); }, [idx, mode]);
+  useEffect(() => { setNowOpen(false); }, [idx, mode]);
+  useEffect(() => { if (land) pairRef.current?.querySelector(land.at === 'now' ? '[data-pair="now"] [tabindex="0"]' : '[data-pair="before"]')?.focus(); }, [land]);
 
   const qs = data?.questions || [];
   const q = qs[idx];
@@ -148,7 +155,11 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
     setPending(({ [q.id]: _old, ...rest }) => rest);
     save(q, k, b);
     clearTimeout(timer.current);
-    if (!isComplete(q, { [q.id]: k }, { [q.id]: b })) return;
+    if (!isComplete(q, { [q.id]: k }, { [q.id]: b })) {
+      // «قبل البرنامج» يظهر مكان «الآن»، فالمهلة تمنع نقرة مزدوجة من أن تختار الاثنين
+      timer.current = setTimeout(() => { setNowOpen(false); setLand({ at: 'before' }); }, ADVANCE_MS);
+      return;
+    }
     const at = idx;
     timer.current = setTimeout(() => {
       // عودة رقمية إلى سؤال آخر فقط؛ إن كانت إلى السؤال نفسه (تنقّل يدوي بعدها) فالتقدم الطبيعي (مراجعة الجولة أ)
@@ -164,6 +175,7 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
       return setNaBlock(q.id);
     }
     setNaBlock(null);
+    if (q?.retro) setNowOpen(true);
     record(k, q?.retro ? before[q.id] ?? null : null);
   }, [record, q, before, naLimit, qs, answers]);
   useEffect(() => { setNaBlock(null); if (mode === 'review') setReturnTo(null); }, [idx, mode]);
@@ -177,28 +189,17 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
   useEffect(() => {
     if (mode !== 'q' || !q) return undefined;
     const onKey = (e) => {
+      if (e.repeat) return;
       const n = Number(e.key);
       if (!(n >= 1 && n <= q.options.length)) return;
-      if (q.retro && answers[q.id] != null && !isNa(q, answers[q.id])) {
+      if (q.retro && !nowOpen && answers[q.id] != null && !isNa(q, answers[q.id])) {
         const opts = q.options.filter((o) => !o.na);
         if (n <= opts.length) chooseBefore(opts[n - 1].k);
       } else choose(q.options[n - 1].k);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, q, choose, chooseBefore, answers]);
-
-  // الأسهم داخل مجموعة الاختيار: أسفل ويسار (التالي في الاتجاه من اليمين) تتقدم، وأعلى ويمين ترجع، وHome وEnd للطرفين
-  const radioKeys = (e) => {
-    const step = { ArrowDown: 1, ArrowLeft: 1, ArrowUp: -1, ArrowRight: -1 }[e.key];
-    const btns = [...e.currentTarget.querySelectorAll('[role="radio"]')];
-    const at = btns.indexOf(document.activeElement);
-    if (at < 0 || !btns.length) return;
-    const to = e.key === 'Home' ? 0 : e.key === 'End' ? btns.length - 1 : step ? (at + step + btns.length) % btns.length : -1;
-    if (to < 0) return;
-    e.preventDefault();
-    btns[to].focus();
-  };
+  }, [mode, q, choose, chooseBefore, answers, nowOpen]);
 
   const submit = async () => {
     setBusy(true); setError('');
@@ -365,33 +366,21 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
             <button className="link" onClick={() => setPaceNote(false)}>فهمت</button>
           </div>
         )}
-        {q.retro && <p className="retro-label">الآن، في الأشهر الثلاثة الأخيرة</p>}
-        {/* نمط مجموعة الاختيار (WCAG 4.1.2، تقييم سفراء H6): الأسهم تنقل التركيز بين الخيارات وTab يدخل المجموعة مرة،
-            والاختيار بالمسافة أو Enter لأن الاختيار ينقل إلى السؤال التالي فلا يُختار بمجرد المرور */}
-        <div className={`options${likert ? ' likert' : ''}`} role="radiogroup" aria-label={q.retro ? `${q.text}: الآن` : q.text} onKeyDown={radioKeys}>
-          {q.options.map((o, i) => (
-            <button key={o.k} className={`opt${answers[q.id] === o.k ? ' on' : ''}`} role="radio"
-              tabIndex={(answers[q.id] == null ? i === 0 : answers[q.id] === o.k) ? 0 : -1}
-              aria-checked={answers[q.id] === o.k} onClick={() => choose(o.k)}>
-              <span className="key">{i + 1}</span>
-              <span>{o.label}</span>
-            </button>
-          ))}
-        </div>
-        {retroOpen && (
-          <>
-            <p className="retro-label">قبل بدء البرنامج، كما تراه اليوم</p>
-            <div className="options likert retro" role="radiogroup" aria-label={`${q.text}: قبل البرنامج`}>
-              {q.options.filter((o) => !o.na).map((o, i) => (
-                <button key={o.k} className={`opt${before[q.id] === o.k ? ' on' : ''}`} role="radio"
-                  aria-checked={before[q.id] === o.k} onClick={() => chooseBefore(o.k)}>
-                  <span className="key">{i + 1}</span>
-                  <span>{o.label}</span>
-                </button>
-              ))}
+        <div ref={pairRef}>
+          {retroOpen && !nowOpen ? (
+            <>
+              <RowLink title={`الآن، في الأشهر الثلاثة الأخيرة: ${labelOf(q, answers[q.id])}`} value="غيّر" onClick={() => { clearTimeout(timer.current); setNowOpen(true); setLand({ at: 'now' }); }} />
+              <p className="retro-label" data-pair="before" tabIndex={-1}>قبل بدء البرنامج، كما تراه اليوم</p>
+              <Choices className="likert retro" label={`${q.text}: قبل البرنامج`} options={q.options.filter((o) => !o.na)} value={before[q.id] ?? null} onPick={chooseBefore} keys />
+            </>
+          ) : (
+            <div data-pair="now">
+              {q.retro && <p className="retro-label">الآن، في الأشهر الثلاثة الأخيرة</p>}
+              <Choices className={likert ? 'likert' : ''} label={q.retro ? `${q.text}: الآن` : q.text} options={q.options} value={answers[q.id] ?? null} onPick={choose} keys />
+              {retroOpen && before[q.id] != null && <p className="q-help">قبل بدء البرنامج، كما تراه اليوم: {labelOf(q, before[q.id])}</p>}
             </div>
-          </>
-        )}
+          )}
+        </div>
         {naNote && (
           <div className="alert info" role="alert">
             {BEHAVIOR_NA_RULE}، وفي هذا القسم عبارة أخرى اخترته فيها. اختر هنا أقرب تكرار لما تفعله، أو غيّر إجابتك هناك.
@@ -406,10 +395,10 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
           </div>
         )}
         <div className="quiz-nav">
-          <button className="link small" disabled={idx === 0} onClick={() => { setReturnTo((r) => (r === 'review' ? r : null)); setIdx(idx - 1); }}>السابق</button>
+          <button className="link small" disabled={idx === 0} onClick={() => { clearTimeout(timer.current); setReturnTo((r) => (r === 'review' ? r : null)); setIdx(idx - 1); }}>السابق</button>
           <span className="saving" role="status">{saving > 0 ? 'جارٍ الحفظ…' : answered && !unsaved.length ? 'محفوظ ✓' : ''}</span>
           {isComplete(q, answers, before)
-            ? <button className="link small" onClick={() => { setReturnTo((r) => (r === 'review' ? r : null)); goNext(idx); }}>التالي</button>
+            ? <button className="link small" onClick={() => { clearTimeout(timer.current); setReturnTo((r) => (r === 'review' ? r : null)); goNext(idx); }}>التالي</button>
             : <span />}
         </div>
       </div>
@@ -418,6 +407,7 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
 }
 
 // "لا ينطبق" في الآن يُغني عن تقدير ما قبل البرنامج
+const labelOf = (q, k) => q.options.find((o) => o.k === k)?.label || '';
 const isNa = (q, k) => !!q.options.find((o) => o.k === k)?.na;
 function isComplete(q, answers, before) {
   if (answers[q.id] == null) return false;

@@ -45,7 +45,7 @@
 .pay-card .stp-do > .alert { margin-bottom: var(--e-2); }
 .pay-card .spinner { margin: var(--e-3) 0 0; }
 
-/* القياس: سؤال واحد. الخيار سطر أمامه معيّن يمتلئ؛ والمقيّم و360 على شكلهما حتى مرحلتهما */
+/* القياس: سؤال واحد. الخيار سطر أمامه معيّن يمتلئ، للقياس والمقيّم و360 والقاعة وكاتون */
 .page.quiz { padding-top: var(--e-2); }
 .quiz .quiz-head { display: flex; align-items: center; justify-content: space-between; gap: var(--e-2); margin: 0; min-height: 44px; color: var(--muted); }
 .quiz .quiz-pos b { color: var(--fg); } .quiz .quiz-head .link { min-height: 44px; }
@@ -68,6 +68,30 @@
 .quiz .retro-label { margin: var(--e-3) 0 0; color: var(--gold-text); font-size: var(--fs-md); }
 .quiz .alert { margin-top: var(--e-2); } .quiz .pace-note { padding-bottom: var(--e-2); border-bottom: 1px solid var(--line); }
 .quiz .quiz-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-top: var(--e-2); } .quiz .quiz-nav .link { min-height: 44px; justify-self: start; } .quiz .quiz-nav > :last-child { justify-self: end; } .quiz .quiz-nav .link:disabled { visibility: hidden; }
+/* المرحلة 4ج: المقيّم و360 والقاعة وكاتون. شرح الخيار تحته، والحقل بخط تحته، والأسماء والأعداد أسطر */
+.quiz .opt small { display: block; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; line-height: 1.6; } .quiz .opt:disabled { cursor: default; opacity: .7; }
+.quiz .onb-bar { margin-bottom: var(--e-3); } .quiz-who { min-width: 0; text-align: end; overflow-wrap: anywhere; }
+.quiz .retro-label:focus { outline: none; } .quiz [data-pair] > .retro-label:first-child { margin-top: var(--e-2); } .quiz .stp-go + .retro-label { margin-top: var(--e-3); }
+.quiz .input { padding-inline: 0; border: 0; border-bottom: 1.5px solid var(--gold-text); border-radius: 0; background-color: transparent; box-shadow: none; min-height: var(--e-touch); } .quiz textarea.input { margin-top: var(--e-2); }
+.quiz .input:focus { box-shadow: none; border-bottom-color: var(--gold-text); } .quiz .input:focus-visible { outline: none; border-bottom-width: 3px; } .quiz .input[aria-invalid="true"] { border-bottom-color: var(--bad); }
+.q-form { display: grid; gap: var(--e-3); margin-top: var(--e-3); } .q-form > * { margin: 0; } .q-done:empty { display: none; }
+.q-people { list-style: none; margin: var(--e-2) 0 0; padding: 0; } .q-people li { display: flex; align-items: center; justify-content: space-between; gap: var(--e-2); min-height: 44px; border-bottom: 1px solid var(--line); line-height: 1.7; } .q-people li:last-child { border-bottom: 0; } .q-people li > span { min-width: 0; overflow-wrap: anywhere; } .q-people .link { flex: none; min-height: 44px; min-width: 44px; }
+.q-add { justify-self: start; min-height: 44px; } .rater-privacy { margin: var(--e-3) 0 0; font-size: var(--fs-md); line-height: 1.8; }
+.stp-back { margin: 0; } .stp-back .link { min-height: 44px; }
+.quiz .stp-do > .stp-note { margin-bottom: var(--e-2); }
+/* القاعة: الوقت يبقى أمامه وهو يقرأ ويختار */
+.hall-page[data-run] .quiz-head { position: sticky; top: calc(var(--topbar-h, 64px) + var(--demo-h, 0px)); z-index: 4; background: var(--bg); } .hall-page .hall-clock { margin-inline: auto var(--e-2); color: var(--fg); font-size: var(--fs-lead); }
+.hall-page .hall-receipt { margin: var(--e-2) 0 0; font-size: var(--fs-md); } .hall-page .hall-receipt:empty { min-height: 0; } .hall-hand { display: flex; flex-wrap: wrap; gap: 0 var(--e-3); margin-top: var(--e-2); } .hall-hand .link { min-height: 44px; }
+.hall-page .hall-me:not(.stp-row), .hall-page .hall-table { border: 0; margin: 0; } .hall-page .hall-me.stp-row { border-inline-start: 0; } .quiz .ht-team { background: none; border: 0; border-radius: 0; padding: 0; } .quiz .ht-p, .quiz .ht-p.me { background: none; border: 0; border-radius: 0; padding: 0; } .quiz .ht-team ul { gap: var(--e-1) var(--e-3); }
+.kt-read { margin: var(--e-3) 0 0; padding: 0 var(--e-3) 0 0; } .kt-read li { padding-block: var(--e-2); border-bottom: 1px solid var(--line); } .kt-read li > p { margin: 0 0 var(--e-1); } .kt-read .kt-text { font-weight: 600; } .kt-read li::marker { color: var(--gold-text); } .quiz .kt-pts { margin: 0; font-size: inherit; }
+.quiz .hall-mini summary { color: inherit; font-size: var(--fs-body); } .quiz .options.two { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--e-3); }
+.quiz .options.two .opt:nth-last-child(-n+2) { border-bottom: 0; } .quiz .kt-note { margin-top: var(--e-2); } .quiz .stp-body > div > .stp-go:last-child { border-bottom: 0; }
+.quiz .stp-go > span:first-child { flex: 1; min-width: 0; } .quiz :is(.quiz-head, .quiz-nav, .e-side) .link { min-width: 44px; } .quiz .quiz-head .link { text-align: end; justify-content: flex-end; }
+/* الأخضر على خلفية الصفحة لا على بطاقة بيضاء: يُغمَّق بلون النص ليبلغ 4.5 */
+.quiz .hall-receipt .ok, .quiz .kt-pts:not(.neg) { color: color-mix(in srgb, var(--ok) 82%, var(--fg)); }
+/* إثبات المستوى: الأطر وحالاتها أقسام يفصلها خط */
+.lp { --e-1: 8px; --e-2: 12px; --e-3: 20px; } .lp-state { margin-top: var(--e-3); padding-top: var(--e-2); border-top: 1px solid var(--line); } .lp-state > * { margin: 0 0 var(--e-1); } .lp-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--e-2); }
+.lp-state h2 { margin: 0; font-size: var(--fs-lead); line-height: 1.6; } .lp-head small { color: var(--muted); font-size: var(--fs-md); text-align: end; } .lp-state .link { min-height: 44px; } .lp-state > details:last-child { border-bottom: 0; } .lp-pick { display: grid; gap: var(--e-1); margin-top: var(--e-2); } .lp > .stp-do { margin-top: var(--e-3); } .lp .stp-title:focus { outline: none; } .lp [role="status"] + .calm-soft { margin-top: var(--e-1); } .lp .wr-read .wr-text { margin-block: var(--e-1); }
 /* أثناء الأسئلة: لا استشارة ولا شريط تنقل، والخروج في رأس السؤال */
 html:has(main .quiz[data-run]) :is(.cs-fab, .cs-tab, .tabbar) { display: none; }
 main:has(.quiz[data-run]), main.with-tabbar:has(.quiz[data-run]), main.with-consult:has(.quiz[data-run]) { padding-bottom: 0; padding-inline: 0; }

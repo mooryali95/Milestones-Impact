@@ -7,14 +7,17 @@ import FirstOpen from '../FirstOpen.jsx';
 import { call } from '../api.js';
 import { ErrorBox } from '../ui.jsx';
 import { pollPeriod, POLL_FAIL_LIMIT } from '../hallPoll.js';
-import { TEAM_AR, TEAM_COLOR, Q_AR } from '../../../shared/hall/HallView.jsx';
+import { TEAM_AR, Q_AR } from '../../../shared/hall/HallView.jsx';
 import HallTeams from '../../../shared/hall/HallTeams.jsx';
-import KatonAnswer from '../KatonAnswer.jsx';
+import KatonAnswer, { signed } from '../KatonAnswer.jsx';
 import { useHallTimer, timerLabel } from '../../../shared/hall/HallTimer.jsx';
 import { HALL_ATTEND_SHARE, HALL_TEAM_TASK_AR, HALL_STAGE_AR } from '../../../supabase/functions/leaders-api/hall.js';
+import { KATON_CONFIDENCE, KATON_STANCES, KATON_VERDICT_AR } from '../../../supabase/functions/leaders-api/katon.js';
 import PeerRequests from './PeerRequests.jsx';
 import { isFeatureOff } from '../features.js';
 import { hallPending } from '../hall-pending.js';
+import { Choices, QuizHead } from '../Choices.jsx';
+import { Row, StepHead } from '../step.jsx';
 
 const HALL_RETRY_MS = 800;
 
@@ -108,19 +111,30 @@ export default function Hall({ onBack, onHidden, userId = null }) {
     ver.current = r.session?.version || 0; setV(r);
   };
 
+  // تبدلت المرحلة أو الجملة من عند الخبير: من ضاع تركيزه مع ما زال يصل إلى العنوان الجديد، ومن يكتب لا يُنتزع من حقله
+  const title = useRef(null);
+  const scene = !v?.session ? null : [v.inside, v.session.stage, v.session.round, v.sentence?.id, v.revealed].join('|');
+  const seen = useRef(null);
+  useEffect(() => {
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (seen.current && scene && seen.current !== scene && lost) { window.scrollTo({ top: 0 }); title.current?.focus({ preventScroll: true }); }
+    seen.current = scene;
+  }, [scene]);
+
   // فشل أول تحميل يُعرض بإعادة محاولة لا دوّارة بلا نهاية
-  if (!v) return <div className="page">{err ? <ErrorBox message={err} onRetry={() => { setErr(''); load(true); }} /> : <div className="spinner" aria-label="جارٍ التحميل" />}</div>;
+  if (!v) return <div className="page stp quiz">{err ? <ErrorBox message={err} onRetry={() => { setErr(''); load(true); }} /> : <div className="spinner" aria-label="جارٍ التحميل" />}</div>;
   if (!v.session) {
     return (
-      <div className="page stack">
-        <h1>القاعة</h1>
-        <div className="card"><p className="muted">لا قاعة مفتوحة لدفعتك الآن. حين يفتحها الخبير تجدها هنا.</p></div>
-        <section className="card stack hall-preview" data-tour="hall" aria-label="معاينة القاعة">
-          <div><p className="eyebrow">معاينة</p><h2 className="as-h3">هكذا تبدو القاعة حين تُفتح</h2>
-            <p className="muted small">بعد التدريب يُقسَّم الحضور إلى أربعة فرق: الدعم والقيادة والتوجيه والتقييم، ولكل جولة قائد يتبدّل (التاج)، وشخصية افتراضية كراعي المشروع. ترفع يدك من جوالك، ولا تظهر اختيارات زملائك قبل الكشف.</p></div>
-          <HallTeams view={PREVIEW} />
+      <div className="page stp quiz">
+        <StepHead main title="القاعة" />
+        <div className="stp-now"><p>لا قاعة مفتوحة لدفعتك الآن. حين يفتحها الخبير تجدها هنا.</p></div>
+        <section className="stp-rows hall-preview" data-tour="hall" aria-label="معاينة القاعة">
+          <Row id="preview" title="هكذا تبدو القاعة حين تُفتح" value="معاينة">
+            <p className="muted">بعد التدريب يُقسَّم الحضور إلى أربعة فرق: الدعم والقيادة والتوجيه والتقييم، ولكل جولة قائد يتبدّل (التاج)، وشخصية افتراضية كراعي المشروع. ترفع يدك من جوالك، ولا تظهر اختيارات زملائك قبل الكشف.</p>
+            <HallTeams view={PREVIEW} />
+          </Row>
         </section>
-        <button className="btn ghost" onClick={onBack}>رحلتي</button>
+        <div className="e-side"><button type="button" className="link" onClick={onBack}>رحلتي</button></div>
       </div>
     );
   }
@@ -130,81 +144,121 @@ export default function Hall({ onBack, onHidden, userId = null }) {
   const timeUp = live && left === 0;
   const canAnswer = s && !v.revealed && (st === 'round' || !live) && !timeUp;
 
-  return (
-    <div className="page wide stack hall-page" data-tour="hall">
+  // الجملة حاضرة: سؤال واحد، والخروج في رأسه، وما سواه أسطر تحته كي لا تدفع الجملة أسفل الشاشة والوقت يجري
+  const asking = v.inside && s && (st === 'round' || st === 'reveal' || !live);
+  const place = `${live ? 'القاعة الحية' : 'المسار الذاتي'} · ${v.cohort.name}`;
+  const topic = v.topic?.title_ar || 'القاعة';
+  const team = me?.persona ? `تتقمّص: ${v.session.persona_ar || 'الشخصية الافتراضية'}` : me?.team ? TEAM_AR[me.team] : null;
+  const table = me?.table && !me.persona ? `طاولة ${me.table}` : null;
+  const mates = table && <p className="hall-table">معك: {v.people.filter((p) => p.table === me.table && p.id !== me.id && !p.persona).map((p) => p.name).join('، ') || 'لا أحد بعد'}</p>;
+  const task = me?.team && <p>{(s?.tasks || {})[me.team] || HALL_TEAM_TASK_AR[me.team]}</p>;
+  const lead = me?.leader ? '♔ قائد الجولة' : null;
+  const state = st === 'enter' ? 'أنت في القاعة. تبدأ الجلسة حين يفتحها الخبير' : st === 'train' ? 'التدريب أولًا للجميع' : 'بانتظار التقسيم';
+  const picking = v.inside && !asking && st === 'split' && v.session.split_method === 'choose';
+  const problem = (err || pollErr) && <ErrorBox message={err || pollErr} />;
+  // طلبات التوجيه في الدفعة؛ في المسار الذاتي دائمًا، وفي الحية حين يُرفع طلب
+  const requests = v.inside && (ask || !live) && <PeerRequests preset={ask} onDone={() => setAsk(null)} />;
+  const hand = v.inside && (
+    <div className="hall-hand">
+      <button type="button" className="link" disabled={busy} onClick={() => act('hall.hand', { raised: !me?.hand })} aria-pressed={!!me?.hand}>✋ {me?.hand ? 'أنزل يدك' : 'ارفع يدك'}</button>
+      {me?.hand && !ask && <button type="button" className="link" onClick={() => setAsk({ source: 'free', text: '', label: 'ما رفعت يدك لأجله' })}>اكتبه طلب توجيه</button>}
+    </div>
+  );
+  const rows = (
+    <div className="stp-rows">
+      {asking && <Row className="stp-row hall-me" id="team" title={[team || state, table].filter(Boolean).join(' · ')} value={lead}>{task}{mates}</Row>}
+      <Row className="stp-row hall-mini" id="people" title="الفرق والحضور" value={v.revealed ? 'اختيارات زملائك' : `${v.people.filter((p) => p.present).length} حاضرون`} open={!v.inside}>
+        <HallTeams view={v} me={v.me} />
+      </Row>
       <FirstOpen id="hall" icon="hall" title="القاعة حيّة داخل المنصة" me={{ sessionsAttended: hallAttended(live && me?.present) }} lines={[
         'حين يفتح الخبير جلسة تجد فريقك ودورك والجولة الحالية هنا دون أن تحدّث الصفحة.',
         'إجاباتك في الجولات للتعلم، ولا تدخل تقييمك المستمر ولا الختامي.',
         'سؤال لم تجد إجابته؟ اطرحه على أقرانك من «طلبات التوجيه» ويؤكد الخبير الإجابة.',
       ]} />
-      <div className="row between">
-        <div><p className="eyebrow">{live ? 'القاعة الحية' : 'المسار الذاتي'} · {v.cohort.name}</p><h1>{v.topic?.title_ar || 'القاعة'}</h1></div>
-        <span className="chip gold">{HALL_STAGE_AR[st]}{live && (st === 'round' || st === 'reveal') ? ` · الجولة ${v.session.round}` : ''}</span>
-      </div>
+    </div>
+  );
 
-      {!v.inside ? (
-        <section className="card stack hall-door">
-          <p>القاعة مفتوحة. ادخل لتظهر لزملائك وللخبير، وتعرف فريقك ومهمتك.</p>
-          <button className="btn" disabled={busy} onClick={() => act('hall.join')}>ادخل القاعة</button>
-        </section>
-      ) : (
-        <>
-          <section className="card stack hall-me" style={{ borderInlineStartColor: me?.team ? TEAM_COLOR[me.persona ? 'persona' : me.team] : undefined }}>
-            <div className="row between">
-              <div>
-                <b>{me?.persona ? `تتقمّص: ${v.session.persona_ar || 'الشخصية الافتراضية'}` : me?.team ? TEAM_AR[me.team] : st === 'enter' ? 'أنت في القاعة. تبدأ الجلسة حين يفتحها الخبير' : st === 'train' ? 'التدريب أولًا للجميع' : 'بانتظار التقسيم'}</b>
-                {me?.leader && <span className="chip gold"> ♔ قائد الجولة</span>}
-                {me?.team && <p className="small muted">{(s?.tasks || {})[me.team] || HALL_TEAM_TASK_AR[me.team]}</p>}
-                {me?.table && !me.persona && (
-                  <p className="hall-table"><b>طاولة {me.table}</b>
-                    <span className="small muted"> · معك: {v.people.filter((p) => p.table === me.table && p.id !== me.id && !p.persona).map((p) => p.name).join('، ') || 'لا أحد بعد'}</span></p>
-                )}
-              </div>
-              <span className="row">
-                <button className={`btn sm ${me?.hand ? '' : 'ghost'}`} disabled={busy} onClick={() => act('hall.hand', { raised: !me?.hand })} aria-pressed={!!me?.hand}>✋ {me?.hand ? 'أنزل يدك' : 'ارفع يدك'}</button>
-                {me?.hand && !ask && <button className="link small" onClick={() => setAsk({ source: 'free', text: '', label: 'ما رفعت يدك لأجله' })}>اكتبه طلب توجيه</button>}
-              </span>
-            </div>
-            {st === 'split' && v.session.split_method === 'choose' && (
-              <div className="hall-pick">{Object.keys(HALL_TEAM_TASK_AR).map((t) => (
-                <button key={t} className={`btn sm ${me?.team === t ? '' : 'ghost'}`} disabled={busy} onClick={() => act('hall.pick', { team: t })}>{TEAM_AR[t]}</button>
-              ))}<p className="small muted">اختر فريقك. يستطيع الخبير نقلك لاحقًا.</p></div>
-            )}
-          </section>
+  const keyAr = s && (s.key === 'true' ? 'صحيحة' : s.key === 'false' ? 'خاطئة' : 'رأي');
+  const round = live ? `الجولة ${v.session.round}` : topic;
+  // يُسمع ولا يُرى: التبدل يأتي من الخبير لا من نقرة المشارك
+  const news = !v.inside ? '' : asking ? (v.revealed ? `كُشف المفتاح: ${keyAr}.${me?.points != null ? ` نقاطك ${signed(me.points)}` : ''}` : live ? `بدأت ${round}` : '') : HALL_STAGE_AR[st];
+  const choose = picking && !me?.team;
 
-          {s && (st === 'round' || st === 'reveal' || !live) && (
-            <section className="card stack">
-              <div className="row between">
-                <span className="chip">{Q_AR[s.question]}</span>
-                {left != null && !v.revealed && <b className={`hall-clock${left <= 10 ? ' soon' : ''}${left === 0 ? ' over' : ''}`} role="timer" aria-label={left > 0 ? `بقي ${left} ثانية للإجابة` : 'انتهى وقت الإجابة'}>{timerLabel(left)}</b>}
-              </div>
-              <p className="kt-text">{s.text_ar}</p>
-              {/* حكم بثقة مدرَّجة ووسوم موقف (CBM الثلاثي)؛ me.choice هو الحكم وme.confidence درجته */}
-              <KatonAnswer key={`${s.id}:${rejected}`} compact mine={me?.answered ? { verdict: me.choice, confidence: me.confidence, stances: me.stances || [], note: me.note || '' } : null} disabled={!canAnswer || busy}
-                onAnswer={(a) => act('katon.answer', { sentence_id: s.id, ...a })} onAsk={(text) => setAsk({ source: 'sentence', ref_id: s.id, text, label: `جملة «${Q_AR[s.question]}»` })} />
-              {v.revealed && (
-                <div className="banner"><span className="ico">{me?.points > 0 ? '✓' : '•'}</span>
-                  <div className="grow">المفتاح: <b>{s.key === 'true' ? 'صحيحة' : s.key === 'false' ? 'خاطئة' : 'رأي'}</b>{me?.points != null ? ` · نقاطك ${me.points > 0 ? '+' : ''}${me.points}` : ''}{s.explain_ar ? `. ${s.explain_ar}` : ''}</div></div>
-              )}
-              <p className="hall-receipt" role="status" aria-live="polite">
-                {!v.revealed && receipt?.sentence_id === s.id && receipt.state === 'pending' ? <span className="warn">لم تصل إجابتك بعد. محفوظة على جهازك ونعيد إرسالها تلقائيًا.</span>
-                  : !v.revealed && me?.answered ? <span className="ok">✓ استُلمت إجابتك. {timeUp ? 'انتهى الوقت، بانتظار كشف المفتاح.' : left != null ? 'تستطيع تعديلها حتى ينتهي الوقت.' : 'تستطيع تعديلها حتى يُكشف المفتاح.'}</span>
-                    : timeUp && !v.revealed ? <span className="muted">انتهى وقت الإجابة. بانتظار كشف المفتاح.</span> : null}
-              </p>
-              {!v.revealed && <p className="small muted">أجاب {v.answered} من {v.total}. اختيارات زملائك تظهر بعد الكشف.</p>}
-              {/* إغلاق القاعة الحية يكتب الحضور لمن أجاب عن هذه النسبة من الجولات المكشوفة (hall.ts close) */}
-              {live && <p className="small muted">يُسجَّل حضورك في اليوم التدريبي حين تجيب عن {Math.round(HALL_ATTEND_SHARE * 100)}% من الجولات على الأقل.</p>}
-            </section>
-          )}
-        </>
-      )}
-      {(err || pollErr) && <ErrorBox message={err || pollErr} />}
-      {/* سجل النشاط: طلبات التوجيه في الدفعة؛ في المسار الذاتي دائمًا، وفي الحية حين يُرفع طلب */}
-      {v.inside && (ask || !live) && <PeerRequests preset={ask} onDone={() => setAsk(null)} />}
-      <details className="hall-mini" open={!v.inside}>
-        <summary>الفرق والحضور</summary>
-        <HallTeams view={v} me={v.me} />
-      </details>
+  let body, tail;
+  if (asking) {
+    body = (
+      <React.Fragment key="round">
+        <QuizHead pos={round} note={v.revealed ? 'الكشف' : Q_AR[s.question]} end={<button type="button" className="link" onClick={onBack}>رحلتي</button>}>
+          {left != null && !v.revealed && <b className={`hall-clock${left <= 10 ? ' soon' : ''}${left === 0 ? ' over' : ''}`} role="timer" aria-label={left > 0 ? `بقي ${left} ثانية للإجابة` : 'انتهى وقت الإجابة'}>{timerLabel(left)}</b>}
+        </QuizHead>
+        {live && <p className="q-help">{topic}</p>}
+        <h1 className="q-text" ref={title} tabIndex={-1}>{s.text_ar}</h1>
+        {v.revealed ? (
+          <div className="stp-now">
+            <p className="stp-line">المفتاح: <b>{keyAr}</b>{me?.points != null ? <> · نقاطك <b>{signed(me.points)}</b></> : ''}</p>
+            {s.explain_ar && <p>{s.explain_ar}</p>}
+            <p className="muted">{mineAr(me)}</p>
+          </div>
+        ) : (
+          // حكم بثقة مدرَّجة ووسوم موقف (CBM الثلاثي)؛ me.choice هو الحكم وme.confidence درجته
+          <KatonAnswer key={`${s.id}:${rejected}`} mine={me?.answered ? { verdict: me.choice, confidence: me.confidence, stances: me.stances || [], note: me.note || '' } : null} disabled={!canAnswer} busy={busy}
+            onAnswer={(a) => act('katon.answer', { sentence_id: s.id, ...a })} onAsk={(text) => setAsk({ source: 'sentence', ref_id: s.id, text, label: `جملة «${Q_AR[s.question]}»` })} />
+        )}
+        <p className="hall-receipt" role="status" aria-live="polite">
+          {!v.revealed && receipt?.sentence_id === s.id && receipt.state === 'pending' ? <span className="warn">لم تصل إجابتك بعد. محفوظة على جهازك ونعيد إرسالها تلقائيًا.</span>
+            : !v.revealed && me?.answered ? <span className="ok">✓ استُلمت إجابتك. {timeUp ? 'انتهى الوقت، بانتظار كشف المفتاح.' : left != null ? 'تستطيع تعديلها حتى ينتهي الوقت.' : 'تستطيع تعديلها حتى يُكشف المفتاح.'}</span>
+              : timeUp && !v.revealed ? <span className="muted">انتهى وقت الإجابة. بانتظار كشف المفتاح.</span> : null}
+        </p>
+      </React.Fragment>
+    );
+    tail = (
+      <React.Fragment key="round">
+        {!v.revealed && <p className="q-help">أجاب {v.answered} من {v.total}. اختيارات زملائك تظهر بعد الكشف.</p>}
+        {/* إغلاق القاعة الحية يكتب الحضور لمن أجاب عن هذه النسبة من الجولات المكشوفة (hall.ts close) */}
+        {live && <p className="q-help">يُسجَّل حضورك في اليوم التدريبي حين تجيب عن {Math.round(HALL_ATTEND_SHARE * 100)}% من الجولات على الأقل.</p>}
+        {hand}
+      </React.Fragment>
+    );
+  } else if (!v.inside) {
+    body = (
+      <React.Fragment key="door">
+        <StepHead main titleRef={title} name={place} title={topic} />
+        <div className="stp-now"><p>القاعة مفتوحة. ادخل لتظهر لزملائك وللخبير، وتعرف فريقك ومهمتك.</p></div>
+      </React.Fragment>
+    );
+    tail = <div className="stp-do" key="door"><button type="button" className="btn gold" disabled={busy} onClick={() => act('hall.join')}>ادخل القاعة</button></div>;
+  } else {
+    body = (
+      <React.Fragment key="wait">
+        <div className="hall-me">
+          <StepHead main titleRef={title} name={[topic, HALL_STAGE_AR[st]].join(' · ')} title={choose ? 'اختر فريقك' : team || state} />
+          {(task || mates || lead) && <div className="stp-now">{lead && <p>{lead}</p>}{task}{table && <p className="hall-table"><b>{table}</b></p>}{mates}</div>}
+        </div>
+        {picking && (
+          <>
+            {!choose && <p className="retro-label">غيّر فريقك</p>}
+            <p className="q-help">يستطيع الخبير نقلك لاحقًا.</p>
+            <Choices label="اختر فريقك" options={Object.keys(HALL_TEAM_TASK_AR).map((t) => ({ k: t, label: TEAM_AR[t], sub: HALL_TEAM_TASK_AR[t] }))} value={me?.team || null} onPick={(t) => act('hall.pick', { team: t })} busy={busy} />
+          </>
+        )}
+      </React.Fragment>
+    );
+    tail = hand;
+  }
+  // ترتيب ثابت في كل مرحلة: طلب التوجيه الذي يكتبه يبقى في مكانه حين يبدّل الخبير المرحلة
+  return (
+    <div className="page stp quiz hall-page" data-tour="hall" data-run={asking ? 'q' : undefined}>
+      <p className="sr-only" role="status" data-testid="hall-news">{news}</p>
+      {body}
+      {problem}
+      {requests}
+      {tail}
+      {rows}
     </div>
   );
 }
+
+const mineAr = (me) => [
+  me?.choice && me.choice !== 'none' && KATON_VERDICT_AR[me.choice] ? `حكمك: ${KATON_VERDICT_AR[me.choice]}${KATON_CONFIDENCE[me.confidence] ? ` (${KATON_CONFIDENCE[me.confidence].ar})` : ''}` : 'لم تحكم على الجملة',
+  me?.stances?.length && `موقفك: ${me.stances.map((k) => KATON_STANCES.find((x) => x.key === k)?.ar).filter(Boolean).join('، ')}`,
+].filter(Boolean).join(' · ');

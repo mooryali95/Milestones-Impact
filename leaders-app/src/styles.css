@@ -1532,45 +1532,12 @@ body.entering main { animation: mi-enter .45s ease-out both; }
 .ca-list li { display: grid; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--st-warn-bg); }
 
 /* «كاتون» */
-.kt-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size: var(--fs-sm)}
-.kt-legend i{font-style:normal;color:var(--accent);margin-inline-end:4px}
 .kt-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}
 .kt-sum>div{display:grid;gap:2px}
 .kt-big{font-size:var(--fs-h2);color:var(--accent)}
-.kt-topics{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:10px}
-.kt-topic{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:6px;width:100%}
-.kt-topic:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.kt-layers{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:var(--fs-sm)}
-.kt-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
-.kt-sent{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px;display:grid;gap:10px;min-width:0}
-.kt-sent.done{border-color:var(--accent)}
-.kt-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.kt-num{width:28px;height:28px;border-radius:var(--r-md);display:grid;place-items:center;background:var(--brand-cream);color:var(--accent);font-weight:700}
 .kt-pts{margin-inline-start:auto;color:var(--ok);font-size:var(--fs-lead)}.kt-pts.neg{color:var(--bad)}
 .kt-text{margin:0;font-size:var(--fs-body);line-height:1.8}
-.kt-opts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-@media (max-width:560px){.kt-opts{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.kt-opt{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;justify-content:center;padding:10px 6px;border:1px solid var(--line);border-radius:var(--r-md);font-size: var(--fs-sm);text-align:center}
-.kt-opt i{font-style:normal;font-size:var(--fs-lead);color:var(--accent)}
-.kt-opt.on{background:var(--brand-cream);border-color:var(--accent);font-weight:600}
-.kt-opt:disabled{cursor:default;opacity:.75}
-.kt-opt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-/* إجابة كاتون على CBM الثلاثي: حكم، ثقة، وسوم موقف */
 .kt-answer{display:grid;gap:8px}
-.kt-row{display:grid;grid-template-columns:72px 1fr;gap:8px;align-items:center}
-.kt-lbl{white-space:nowrap}
-/* «(بلا نقاط)» في سطر تحت التسمية، فلا تتراكب مع أول وسم */
-.kt-lbl small{display:block;white-space:normal}
-.kt-opts.two{grid-template-columns:repeat(2,minmax(0,1fr))}
-.kt-opts.three{grid-template-columns:repeat(3,minmax(0,1fr))}
-.kt-opt small{display:block;font-size: var(--fs-sm)}
-.kt-stances{display:flex;flex-wrap:wrap;gap:6px}
-.kt-stance{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border:1px solid var(--line);border-radius:var(--r-pill);font-size: var(--fs-sm)}
-.kt-stance i{font-style:normal;color:var(--accent)}
-.kt-stance.on{background:var(--brand-cream);border-color:var(--accent);font-weight:600}
-.kt-stance:disabled{cursor:default;opacity:.75}
-.kt-stance:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media (max-width:560px){.kt-row{grid-template-columns:1fr}}
 
 /* القاعة من الجوال */
 .hall-me{border-inline-start:4px solid var(--line)}
@@ -3020,7 +2987,6 @@ button.op-kpi:focus-visible { outline: var(--xq-hair) solid var(--gold); outline
   html:has(main :is(input, textarea, select, [contenteditable="true"]):focus) main.with-tabbar .next-bar { display: none; }
   .seg-opts button { min-height: 44px; }
   .likert .opt { min-height: 44px; }
-  .kt-stance { min-height: 44px; }
   html .eco-panel .eco-all { min-height: 44px; display: flex; align-items: center; justify-content: center; }
   .cs-body summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   .cs-body::after { content: ''; display: block; height: 44px; }

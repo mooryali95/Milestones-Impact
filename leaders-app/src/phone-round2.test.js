@@ -43,8 +43,13 @@ describe('ارتفاع شريط «خطوتك التالية» من مصدر وا
 describe('الأرقام اللاتينية والنصوص', () => {
   it('عداد الاعتراض وعناوين 360 بأرقام لاتينية', () => {
     expect(src('./screens/Capstone.jsx')).not.toMatch(/٢٠ حرفًا/);
-    expect(src('./screens/Feedback360.jsx')).toMatch(/1\. تقديرك لنفسك/);
-    expect(src('./screens/Feedback360.jsx')).toMatch(/2\. من يقيّمك/);
+    // عناوين 360 بلا ترقيم منذ صارت سؤالًا في كل شاشة، ولا رقم هندي في نصها ولا تاريخها
+    const f = src('./screens/Feedback360.jsx');
+    expect(f).toMatch(/title="من يقيّمك؟"/);
+    expect(f).toMatch(/pos="تقديرك لنفسك"/);
+    expect(f).not.toMatch(/[٠-٩۰-۹]/);
+    expect(f).toMatch(/toLocaleDateString\('ar-SA-u-ca-gregory-nu-latn'/);
+    expect(f).not.toMatch(/-nu-arab/);
   });
   it('كاتون: علامة نسبة واحدة، وبلا مصطلح Brier، وعدد الأحكام بالمطابقة', () => {
     const k = src('./screens/Katon.jsx');

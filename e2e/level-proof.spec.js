@@ -57,7 +57,19 @@ async function start(page, { rows = DIMS.map((d) => open(d)), state = 'open', op
 }
 const box = (page, d) => page.locator(`textarea[data-dimension="${d}"]`);
 const long = (t) => `${t} `.padEnd(PROOF_MIN + 10, 'كلمة ');
-const noOverflow = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+const button = (page, name) => page.locator(SCREEN).getByRole('button', { name, exact: true });
+/** يمر على الأسئلة بالترتيب ويكتب ما أُعطي لكل إطار، ثم يقف عند المراجعة */
+const walk = async (page, text) => {
+  for (const d of DIMS) {
+    await expect(box(page, d)).toBeVisible();
+    if (text[d]) await box(page, d).fill(text[d]);
+    await button(page, d === DIMS.at(-1) ? 'راجع ما كتبته' : 'التالي').click();
+  }
+  await expect(page.getByRole('heading', { name: 'راجع إجاباتك' })).toBeFocused();
+};
+const noOverflow = (page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+/** ما يُضغط في الشاشة وارتفاعه أقل من 44، والمفتاح يُضغط من سطره كله */
+const touch = (page) => expect.poll(() => page.locator(SCREEN).evaluate((el) => [...el.querySelectorAll('button, textarea, summary, label:has(input)')].map((x) => [x.textContent, Math.round(x.getBoundingClientRect().height)]).filter(([, h]) => h < 44))).toEqual([]);
 const axe = async (page, sel) => {
   await page.addScriptTag({ path: AXE });
   const bad = await page.evaluate(async (q) => (await window.axe.run(q, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`), sel);
@@ -89,9 +101,21 @@ test('المستقل: من القياس إلى الدفع مباشرة بلا ا
 
 test('الأسئلة بلوحة المفاتيح: التبديل إلى الحالة، والناقص يأخذ التركيز، والحفظ آلي، ثم الإرسال وحالة كل إطار', async ({ page }) => {
   const s = await start(page, { view: '?tab=proof' });
-  for (const d of DIMS) await expect(page.getByLabel(PROOF_ASKS[d].own)).toBeVisible();
-  await axe(page, SCREEN);
-  await noOverflow(page);
+  for (const [i, d] of DIMS.entries()) {
+    await expect(page.getByLabel(PROOF_ASKS[d].own)).toBeVisible();
+    await expect(page.locator('textarea')).toHaveCount(1);
+    await expect(page.getByTestId('step-at')).toContainText(`السؤال ${i + 1} من 3`);
+    await axe(page, SCREEN);
+    await noOverflow(page);
+    // «التالي» لا يُمنع والحقل فارغ، والتركيز إلى السؤال التالي
+    if (i < 2) {
+      await expect(button(page, 'التالي')).toBeEnabled();
+      await button(page, 'التالي').focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('heading', { level: 2, name: PROOF_ASKS[DIMS[i + 1]].own })).toBeFocused();
+    }
+  }
+  await button(page, 'السابق').click();
   // التبديل بالمسافة: السؤال يتغير وما كُتب يبقى
   await box(page, 'impact').fill('بداية إجابة');
   const swap = page.getByTestId('proof-ask-impact').getByRole('switch', { name: 'لم يمر بي هذا الموقف' });
@@ -101,20 +125,32 @@ test('الأسئلة بلوحة المفاتيح: التبديل إلى الحا
   await expect(page.getByLabel(PROOF_ASKS.impact.case)).toHaveValue('بداية إجابة');
   await expect.poll(() => s.calls.findLast((c) => c.action === 'proof.save')?.answers.impact).toEqual({ variant: 'case', answer: 'بداية إجابة' });
   await expect(page.getByTestId('proof-save-state')).toHaveText('محفوظ');
-  // ناقص: لا إرسال، والتركيز في أول حقل ناقص
-  const send = page.getByRole('button', { name: 'أرسل إجاباتك' });
-  await box(page, 'milestone').fill(long('بديل'));
+  // ناقص: تسمّيه المراجعة، ولا إرسال، والتركيز في أول حقل ناقص
+  const send = button(page, 'أرسل إجاباتك');
+  await button(page, 'السابق').click();
+  await walk(page, { milestone: long('بديل') });
+  await expect(page.locator(SCREEN).getByText(`أكمل إجابتك إلى ${PROOF_MIN} حرفًا على الأقل.`)).toHaveCount(2);
+  await axe(page, SCREEN);
+  await noOverflow(page);
   await send.click();
   await expect(box(page, 'impact')).toBeFocused();
   await expect(box(page, 'impact')).toHaveAttribute('aria-invalid', 'true');
+  await axe(page, SCREEN);
   expect(s.calls.some((c) => c.action === 'proof.submit')).toBe(false);
   await box(page, 'impact').fill(long('افتراض'));
+  await button(page, 'التالي').click();
+  await expect(box(page, 'leadership')).toBeFocused();
   await box(page, 'leadership').fill(long('مدير'));
+  await button(page, 'راجع ما كتبته').click();
+  await expect(page.locator(SCREEN)).toContainText('بعد الإرسال لا تُعدَّل الإجابات. يقرؤها من لم يطلع على نتيجة قياسك.');
+  await expect(send).toBeEnabled();
   await send.focus();
   await page.keyboard.press('Enter');
   for (const d of DIMS) await expect(page.getByTestId(`proof-state-${d}`)).toContainText('قيد القراءة');
   await expect(page.getByRole('status').filter({ hasText: 'وصلت إجاباتك' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   await expect(page.locator('textarea')).toHaveCount(0);
+  expect(s.calls.find((c) => c.action === 'proof.submit').answers).toEqual({ milestone: { variant: 'own', answer: long('بديل') }, impact: { variant: 'case', answer: long('افتراض') }, leadership: { variant: 'own', answer: long('مدير') } });
   await noOverflow(page);
   await axe(page, SCREEN);
   // لا شيء ينتظره في الرحلة، والحالة تبقى في متناوله
@@ -124,14 +160,38 @@ test('الأسئلة بلوحة المفاتيح: التبديل إلى الحا
 
 test('لم يصل الإرسال: ما كُتب باقٍ والرسالة ظاهرة، ثم ينجح', async ({ page }) => {
   const s = await start(page, { view: '?tab=proof' });
-  for (const d of DIMS) await box(page, d).fill(long(d));
+  await walk(page, Object.fromEntries(DIMS.map((d) => [d, long(d)])));
   s.fail['proof.submit'] = { success: false, code: 'busy', message: 'الخدمة مشغولة الآن، حاول بعد قليل' };
-  await page.getByRole('button', { name: 'أرسل إجاباتك' }).click();
+  await button(page, 'أرسل إجاباتك').click();
   await expect(page.getByRole('alert')).toContainText('الخدمة مشغولة الآن');
-  await expect(box(page, 'impact')).toHaveValue(long('impact'));
+  for (const d of DIMS) await expect(page.locator('.wr-text').filter({ hasText: long(d).trim() })).toBeVisible();
   delete s.fail['proof.submit'];
-  await page.getByRole('button', { name: 'أرسل إجاباتك' }).click();
+  await button(page, 'أرسل إجاباتك').click();
   await expect(page.getByTestId('proof-state-impact')).toContainText('قيد القراءة');
+});
+
+test('الأسئلة والمراجعة على شاشة ضيقة: لا شريط تنقل ولا استشارة ولا تمرير أفقي، وكل ما يُضغط بمقاس الإصبع، والشريط يعود مع الحالات', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await start(page, { view: '?tab=proof' });
+  const quiet = async () => {
+    await expect(page.locator('.tabbar')).toBeHidden();
+    await expect(page.locator('.cs-fab')).toBeHidden();
+    await noOverflow(page);
+    await touch(page);
+  };
+  await expect(box(page, 'milestone')).toBeVisible();
+  await quiet();
+  await walk(page, Object.fromEntries(DIMS.map((d) => [d, `${long(d)}${'كلمةطويلةبلافراغ'.repeat(6)}`])));
+  await quiet();
+  // «عدّل» يعود إلى سؤاله بنصه
+  await page.getByRole('button', { name: /^عدّل: / }).nth(1).click();
+  await expect(box(page, 'impact')).toHaveValue(/^impact /);
+  await button(page, 'التالي').click();
+  await button(page, 'راجع ما كتبته').click();
+  await button(page, 'أرسل إجاباتك').click();
+  await expect(page.getByTestId('proof-state-impact')).toContainText('قيد القراءة');
+  await expect(page.locator('.tabbar')).toBeVisible();
+  await noOverflow(page);
 });
 
 test('العرض والحديث والمستوى المثبت، ثم اعتراض واحد', async ({ page }) => {
@@ -146,6 +206,8 @@ test('العرض والحديث والمستوى المثبت، ثم اعترا�
   await expect(page.getByTestId('proof-state-impact')).toContainText('اختيار عشوائي لواحد من كل عشرة');
   await axe(page, SCREEN);
   await noOverflow(page);
+  await touch(page);
+  await expect(page.locator(SCREEN).locator('.btn.gold')).toHaveCount(1);
   await expect(offer.getByRole('button', { name: 'أبقِ مستواي كما هو' })).toBeVisible();
   await offer.getByRole('button', { name: 'اقبل المستوى الأعلى' }).click();
   await expect(offer).toContainText('مستواك المثبت: متوسط');
@@ -154,11 +216,39 @@ test('العرض والحديث والمستوى المثبت، ثم اعترا�
   const lead = page.getByTestId('proof-state-leadership');
   await lead.getByRole('button', { name: 'أعترض على هذا المستوى' }).click();
   await expect(lead.getByRole('textbox')).toBeFocused();
+  await expect(lead.getByRole('button', { name: 'إلغاء' })).toBeEnabled();
   await expect(lead.getByRole('button', { name: 'أرسل الاعتراض' })).toBeDisabled();
+  await axe(page, SCREEN);
+  await noOverflow(page);
+  await touch(page);
+  // الإلغاء: التركيز إلى الزر الذي فتحه، ولا يُرسل شيء ولا يبقى ما كُتب
+  await lead.getByRole('textbox').fill('نص تراجع عنه');
+  await lead.getByRole('button', { name: 'إلغاء' }).click();
+  await expect(lead.getByRole('button', { name: 'أعترض على هذا المستوى' })).toBeFocused();
+  expect(s.calls.some((c) => c.action === 'proof.object')).toBe(false);
+  await page.keyboard.press('Enter');
+  await expect(lead.getByRole('textbox')).toHaveValue('');
   await lead.getByRole('textbox').fill('أقود فريقين منذ أربع سنوات');
   await lead.getByRole('button', { name: 'أرسل الاعتراض' }).click();
   await expect(lead.getByTestId('proof-objecting')).toBeVisible();
   await expect(lead.getByRole('button', { name: 'أعترض على هذا المستوى' })).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'وصل اعتراضك' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  expect(s.calls.find((c) => c.action === 'proof.object')).toMatchObject({ dimension: 'leadership', text: 'أقود فريقين منذ أربع سنوات' });
+});
+
+test('عرضان وسؤال مفتوح: زر بارز واحد في الحالات، والسؤال يُفتح منها', async ({ page }) => {
+  const answered = { answer: long('إجابتي'), submitted_at: '2026-12-20T10:00:00Z', status: 'offer', offer_level: 'intermediate' };
+  await start(page, { state: 'open', view: '?tab=proof', rows: [open('milestone', answered), open('impact', answered), open('leadership')] });
+  const gold = page.locator(SCREEN).locator('.btn.gold');
+  await expect(page.getByRole('button', { name: 'اقبل المستوى الأعلى' })).toHaveCount(2);
+  await expect(gold).toHaveCount(1);
+  await expect(page.getByTestId('proof-state-milestone').locator('.btn.gold')).toHaveText('اقبل المستوى الأعلى');
+  await axe(page, SCREEN);
+  await noOverflow(page);
+  await page.locator(SCREEN).getByRole('button', { name: /أجب عن الأسئلة/ }).click();
+  await expect(box(page, 'leadership')).toBeVisible();
+  await expect(gold).toHaveCount(1);
 });
 
 test('طُلبت إعادة قياسه ورحلته مفتوحة: نص الخادم وزر يفتح القياس، والتنقل باقٍ', async ({ page }) => {

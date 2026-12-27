@@ -1,6 +1,7 @@
 // اتفاق التعلم مع مديرك، المرحلة 1: المشروع والراعي من البطاقة للقراءة، والقديم باقٍ ظاهر، والمقدمة بحسب بدء التدريب
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
+import { openRow } from './doc-rows.js';
 
 // E2E_LEADERS_URL: خادم محلي آخر للمنصة حين يشغل المنفذ 4304 خادم جلسة أخرى (التطوير وحده؛ CI لا يضبطه)
 const APP = process.env.E2E_LEADERS_URL || 'http://localhost:4304/';
@@ -103,9 +104,16 @@ test('المرحلة 3: مدير القياس القبلي يرى السلوكي
   await expect(box).toContainText('اختار سارة الأحمد سلوكين يعمل عليهما في البرنامج');
   await expect(box).toContainText('أفوض المهام بوضوح وأتابع النتائج');
   await page.getByRole('button', { name: 'ابدأ' }).click();
-  await expect(page.getByTestId('rater-behaviors')).toContainText('أستمع حتى النهاية قبل أن أقترح حلًا');
-  // العبارات نفسها وحدها: لا مجموعة تقدير زائدة عن السلوكين
-  await expect(page.getByRole('radiogroup')).toHaveCount(2);
+  await expect(page.getByRole('radiogroup')).toHaveCount(1);
+  await page.getByRole('radiogroup', { name: 'كم مرة ترى عمله؟' }).getByRole('radio').first().click();
+  // مع العبارة: السلوكان في سطر يُفتح في مكانه
+  await expect(page.getByRole('heading', { level: 1, name: 'يختم الاجتماع بقرار موثق.' })).toBeVisible();
+  await openRow(page, 'behaviors');
+  await expect(box).toBeVisible();
+  await expect(box).toContainText('أستمع حتى النهاية قبل أن أقترح حلًا');
+  // العبارات نفسها وحدها: لا مجموعة تقدير زائدة عن السلوكين، والعداد يعد العبارات
+  await expect(page.getByRole('radiogroup')).toHaveCount(1);
+  await expect(page.getByTestId('quiz-pos')).toContainText('1 من 1');
 });
 
 test('المرحلة 3: بلا سلوكين من الخادم (زميل أو اتفاق لم يُسلَّم) لا صندوق', async ({ page }) => {

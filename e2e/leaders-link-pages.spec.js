@@ -61,10 +61,18 @@ test('المقيّم: كل مجموعة تقدير مسمّاة بالعبارة
   // تقييم 360، المرحلة 1: دليل قصير قبل البدء، وسؤال الصلة أولًا
   await page.getByRole('button', { name: 'ابدأ' }).click();
   await page.getByRole('radiogroup', { name: 'كم مرة ترى عمله؟' }).getByRole('radio', { name: 'أسبوعيًا' }).click();
-  await expect(page.getByRole('radiogroup', { name: 'يختم الاجتماع بقرار موثق. الآن' })).toBeVisible();
-  await expect(page.getByRole('radiogroup', { name: 'يختم الاجتماع بقرار موثق. قبل البرنامج' })).toBeVisible();
-  await page.getByRole('radiogroup', { name: /الآن$/ }).getByRole('radio', { name: 'غالبًا' }).click();
-  await page.getByRole('radiogroup', { name: /قبل البرنامج$/ }).getByRole('radio', { name: 'نادرًا', exact: true }).click();
+  const now = page.getByRole('radiogroup', { name: 'يختم الاجتماع بقرار موثق. الآن', exact: true });
+  await expect(now).toBeVisible();
+  await expect(page.getByRole('radiogroup')).toHaveCount(1);
+  await now.getByRole('radio', { name: 'غالبًا' }).click();
+  const before = page.getByRole('radiogroup', { name: 'يختم الاجتماع بقرار موثق. قبل البرنامج', exact: true });
+  await expect(before).toBeVisible();
+  await expect(page.getByRole('radiogroup')).toHaveCount(1);
+  await before.getByRole('radio', { name: 'نادرًا', exact: true }).click();
+  for (const n of [1, 2, 3]) {
+    await expect(page.getByTestId('quiz-pos')).toHaveText(`سؤال مكتوب ${n} من 3 · اختياري`);
+    await page.getByRole('button', { name: 'تخطَّ' }).click();
+  }
   await page.getByRole('button', { name: 'أرسل التقدير' }).click();
   await expect(page.getByRole('alert')).toContainText('انتهت صلاحية الرابط');
 });

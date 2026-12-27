@@ -219,7 +219,13 @@ test('كاتون: ملخص بنص واضح وعلامة نسبة واحدة، و
   await expect(page.locator('main')).not.toContainText('٪');
   await shot(page, 'katon');
   await page.getByRole('button', { name: /قياس الأثر/ }).click();
-  const chip = page.locator('.kt-stance').first();
-  await expect(chip).toBeVisible();
-  expect((await chip.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  // الموقف بعد الحكم (سؤال بعد سؤال)، وكل خيار فيه هدف لمس
+  const chips = page.getByRole('group', { name: 'موقفك من الجملة' }).locator('.opt[aria-pressed]');
+  await expect(chips).toHaveCount(0);
+  await page.getByRole('radio', { name: 'خاطئة' }).tap();
+  await expect(chips).toHaveCount(6);
+  for (const chip of await chips.all()) {
+    await expect(chip).toBeVisible();
+    expect((await chip.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  }
 });
