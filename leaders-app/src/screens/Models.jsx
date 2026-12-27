@@ -34,6 +34,9 @@ import ChapterChecks from './ChapterChecks.jsx';
 import { errorItems, isDestructive, saveStateOf, UNDO_MS } from '../form-ux.js';
 import { CARD_NAME_MAX, cardProblems, cardWeekDatesAr, isSendRequired, sameAnswers, sponsorHint } from '../../../supabase/functions/leaders-api/card-checks.js';
 import { CARD_CHECKS_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { chapterSteps, dropAutoCode, firstOpen, nextCode, orderFields, readWriteView, rowParts, rowStarted, rowTitle, saveWriteView, stepOf } from '../chapter-steps.js';
+import ChapterWriter, { ExampleRead, RowFields } from './ChapterWriter.jsx';
+import { onPhone } from '../on-phone.js';
 import EcoTopic from '../EcoTopic.jsx';
 import ChapterThread from '../ChapterThread.jsx';
 
@@ -51,7 +54,7 @@ const keptNote = (f, value, source) => {
   return f.keep && v && v !== String(source ?? '').trim() ? <small className="muted mf-kept">ما كتبته سابقًا: «{v}»</small> : null;
 };
 
-function Field({ f, value, onChange, locked, initiative, objective, sponsor = null, imp, id, labelId, modelKey, level, describedBy = undefined, required = false, invalid = false }) {
+function Field({ f, value, onChange, locked, initiative, objective, sponsor = null, imp, id, labelId, modelKey, level, describedBy = undefined, required = false, invalid = false, row = null, gaps = null }) {
   // حقل اسم المشروع مصدره بطاقة المبادرة: يُعرض ولا يُكتب هنا
   if (f.bind === 'initiative') {
     return (
@@ -112,6 +115,31 @@ function Field({ f, value, onChange, locked, initiative, objective, sponsor = nu
       flushSync(() => onChange([...rows, cols.map(() => '')]));
       wrap?.querySelector('tbody tr:last-child :is(textarea, input, button:not(.mt-x))')?.focus();
     };
+    // صف واحد في شاشته (chapter-steps.js): الخلايا نفسها بأنواعها، ولا يُكتب في الإجابة صف بعده لم يُكتب
+    if (row != null) {
+      const put = (ci, v) => {
+        const next = [...saved]; while (next.length <= row) next.push(cols.map(() => ''));
+        next[row] = cols.map((_, j) => (j === ci ? v : next[row][j] ?? ''));
+        const code = ci === rowParts(f).main?.ci && String(v).trim() ? nextCode(f, next, row, modelKey) : null;
+        if (code) next[row][code.ci] = code.value;
+        onChange(dropAutoCode(f, next, row, ci, modelKey));
+      };
+      const cells = <RowFields f={f} r={rows[row] || cols.map(() => '')} labelId={labelId} gaps={gaps} onPut={put}
+        cell={(p, label) => <>
+          <Cell kind={p.kind} locked={locked} value={rows[row]?.[p.ci] || ''} label={label} onChange={(v) => put(p.ci, v)} />
+          {modelKey === 'schedule' && String(p.column).includes('يعتمد') && <DepCell value={rows[row]?.[p.ci] || ''} own={String(rows[row]?.[0] || '').trim()} codes={rows.map((x) => String(x[0] || '').trim()).filter(Boolean)} names={Object.fromEntries(rows.map((x) => [String(x[0] || '').trim(), rowTitle(f, x)]))} level={level} locked={locked} label={label} onChange={(v) => put(p.ci, v)} />}
+        </>} />;
+      if (locked) return cells;
+      // استيراد الصفوف وهيكل البداية لجدول لم يُكتب، والتنبيه على صف الهيكل كما أُدرج: كما في الجدول كاملًا
+      const blank = row === 0 && !saved.some(rowStarted);
+      const raw = saved[row] && untouchedStarters(modelKey, f.key, [saved[row]]) > 0;
+      return <>
+        {cells}
+        {blank && imp && <div className="wr-links"><ImportRows imp={imp} rows={saved} onChange={onChange} /></div>}
+        {blank && canStart(modelKey, f.key, cols, value) && <div className="wr-links"><button type="button" className="btn ghost mt-add" onClick={() => onChange(starterFor(modelKey, f.key, cols))}>ابدأ من هيكل</button></div>}
+        {raw && <p className="wr-warn" role="status">صف من الهيكل كما أُدرج. أكمل خاناته من واقع مبادرتك أو احذفه.</p>}
+      </>;
+    }
     // أكثر من أربعة أعمدة: صف = بطاقة على كل عرض، والأقل يصير بطاقات حين يضيق عرض الورقة (@container في styles.css)
     return (
       <div className="mtable-wrap" role="region" aria-label={`جدول: ${f.label}`}>
@@ -125,7 +153,7 @@ function Field({ f, value, onChange, locked, initiative, objective, sponsor = nu
                   <td key={c} data-label={head(ci)} className={[extra(ci) && 'mt-opt', short(ci) && 'mt-short'].filter(Boolean).join(' ') || undefined}><Cell kind={kinds[ci]} locked={locked} value={r[ci] || ''} label={`${head(ci)} ${ri + 1}`} onChange={(v) => set(ri, ci, v)} />
                     {/* علاقات الأنشطة في الجدول الزمني (schedule.js): أداة اختيار تكتب الصيغة، ووصفها العربي تحت الخلية */}
                     {modelKey === 'schedule' && String(c).includes('يعتمد') && (
-                      <DepCell value={r[ci] || ''} own={String(r[0] || '').trim()} codes={rows.map((x) => String(x[0] || '').trim()).filter(Boolean)} level={level} locked={locked}
+                      <DepCell value={r[ci] || ''} own={String(r[0] || '').trim()} codes={rows.map((x) => String(x[0] || '').trim()).filter(Boolean)} names={Object.fromEntries(rows.map((x) => [String(x[0] || '').trim(), rowTitle(f, x)]))} level={level} locked={locked}
                         label={`${c} ${ri + 1}`} onChange={(v) => set(ri, ci, v)} />
                     )}
                   </td>
@@ -243,7 +271,14 @@ function WhenInput({ id, value, locked, onChange, label = undefined, compact = f
   const [mode, setMode] = useState(iso ? 'date' : 'week');
   const [from, setFrom] = useState(wk ? wk[1] : '');
   const [to, setTo] = useState(wk?.[2] || '');
-  const writeWeek = (a, b) => { if (a) onChange(b && b !== a ? `الأسبوع ${a}–${b}` : `الأسبوع ${a}`); };
+  // ما كُتب هنا آخر مرة: إن تغيّرت القيمة من خارج الخانة (حُذف صف قبلها أو تُراجع عنه) تعود الخانة إلى المخزن لا إلى ما كان فيها
+  const sent = useRef(v);
+  useEffect(() => {
+    if (v === sent.current) return;
+    sent.current = v; setMode(iso ? 'date' : 'week'); setFrom(wk?.[1] || ''); setTo(wk?.[2] || '');
+  }, [v]);
+  const send = (x) => { sent.current = x; onChange(x); };
+  const writeWeek = (a, b) => { if (a) send(b && b !== a ? `الأسبوع ${a}–${b}` : `الأسبوع ${a}`); else if (wk) send(''); };
   const legacy = v && !iso && !wk;
   return (
     <div className={`mf-date${compact ? ' mf-date-cell' : ''}`}>
@@ -252,7 +287,7 @@ function WhenInput({ id, value, locked, onChange, label = undefined, compact = f
         <button type="button" role="radio" aria-checked={mode === 'week'} className={mode === 'week' ? 'on' : ''} disabled={locked} onClick={() => setMode('week')}>أسبوع</button>
       </div>
       {mode === 'date'
-        ? <input id={id} className="input" type="date" disabled={locked} value={iso} aria-label={label} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)} />
+        ? <input id={id} className="input" type="date" disabled={locked} value={iso} aria-label={label} aria-describedby={describedBy} onChange={(e) => send(e.target.value)} />
         : <span className="row">
             <label>الأسبوع <input id={id} className="input" inputMode="numeric" disabled={locked} value={from} aria-label={label ? `${label}: الأسبوع` : 'الأسبوع'} aria-describedby={describedBy} onChange={(e) => { const n = latinDigits(e.target.value).replace(/\D/g, ''); setFrom(n); writeWeek(n, to); }} /></label>
             <label>إلى <input className="input" inputMode="numeric" disabled={locked} value={to} aria-label={label ? `${label}: حتى الأسبوع (اختياري)` : 'حتى الأسبوع (اختياري)'} aria-describedby={describedBy} onChange={(e) => { const n = latinDigits(e.target.value).replace(/\D/g, ''); setTo(n); writeWeek(from, n); }} /></label>
@@ -267,7 +302,7 @@ function WhenInput({ id, value, locked, onChange, label = undefined, compact = f
 // استيراد صفوف من جدول نموذج آخر (مصدرها الوحيد)، لقطة يعدّلها المشارك بعدها
 // ── علاقة نشاط بسابقه: النوع بالمستوى، فالتأسيسي يرى «بعد انتهاء» وحدها، والمتقدم يضيف التأخير والتقديم ──
 const DEP_LEVEL = { beginner: ['FS'], intermediate: DEP_TYPES, advanced: DEP_TYPES };
-function DepCell({ value, own, codes, level, locked, label, onChange }) {
+function DepCell({ value, own, codes, names = {}, level, locked, label, onChange }) {
   const [open, setOpen] = useState(false);
   const types = DEP_LEVEL[level] || DEP_TYPES;
   const others = codes.filter((c) => c.toUpperCase() !== own.toUpperCase());
@@ -283,7 +318,7 @@ function DepCell({ value, own, codes, level, locked, label, onChange }) {
       {deps.length > 0 && <ul className="dep-list">{deps.map((d) => <li key={d.code}>{depAr(d)}</li>)}</ul>}
       {!locked && others.length > 0 && (open ? (
         <div className="dep-pop" role="group" aria-label={`علاقة جديدة: ${label}`}>
-          <label><span>النشاط السابق</span><select value={pick.code} onChange={(e) => setPick({ ...pick, code: e.target.value })}><option value="">اختر</option>{others.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+          <label><span>النشاط السابق</span><select value={pick.code} onChange={(e) => setPick({ ...pick, code: e.target.value })}><option value="">اختر</option>{others.map((c) => <option key={c} value={c}>{names[c] ? `${c}: ${names[c]}` : c}</option>)}</select></label>
           {types.length > 1 && <label><span>العلاقة</span><select value={pick.type} onChange={(e) => setPick({ ...pick, type: e.target.value })}>{types.map((t) => <option key={t} value={t}>{DEP_AR[t].title} ({t})</option>)}</select></label>}
           {level === 'advanced' && <label><span>تأخير (+) أو تقديم (−) بالأيام</span><input type="number" value={pick.lag} onChange={(e) => setPick({ ...pick, lag: e.target.value })} /></label>}
           <small className="muted">{DEP_AR[pick.type].hint}</small>
@@ -380,6 +415,14 @@ function ContextNote({ c }) {
 // دليل الحقل بمستوى المشارك (guide.js): المعنى سطر الإرشاد الوحيد تحت السؤال (guideLine)، والباقي طيّة واحدة «مثال وأخطاء شائعة»
 // مطوية حتى تُطلب: المثال المحلول أولًا، ثم «تجنّب»، ثم سؤال التحدي والسياق. والمتقدم يجد المثال فيها عند الطلب
 // tool: صفحة الأداة التي تخدم الفصل (T3، Capstone.jsx chapterTool): سطر في آخر الدليل يفتحها على «كيف تبنيها»
+const FieldGuideBody = ({ g, f = null, tool = null }) => (g || tool ? <>
+      <FieldExample ex={g?.volunteer} f={f} />
+      <FieldExample ex={g?.example} />
+      {g?.mistake && <p className="mf-avoid"><b>تجنّب:</b> {g.mistake}</p>}
+      {g && g.mode !== 'open' && g.challenge && <p className="mf-q"><b>{g.mode === 'expert' ? 'اختبر جوابك:' : 'ارفع جودته:'}</b> {g.challenge}</p>}
+      <ContextNote c={g?.context} />
+      {tool && <p className="mf-tool"><button type="button" className="link small" data-tool-open={tool.id} onClick={() => tool.open('how')}>التفصيل في الكتاب: {tool.title}</button></p>}
+</> : null);
 function FieldGuide({ g, f = null, tool = null }) {
   if (!g) return null;
   const hasEx = !!(g.volunteer || g.example);
@@ -387,12 +430,7 @@ function FieldGuide({ g, f = null, tool = null }) {
   return (
     <details className="mf-guide">
       <summary>{title}{f?.label && <span className="sr-only">: {f.label}</span>}</summary>
-      <FieldExample ex={g.volunteer} f={f} />
-      <FieldExample ex={g.example} />
-      {g.mistake && <p className="mf-avoid"><b>تجنّب:</b> {g.mistake}</p>}
-      {g.mode !== 'open' && g.challenge && <p className="mf-q"><b>{g.mode === 'expert' ? 'اختبر جوابك:' : 'ارفع جودته:'}</b> {g.challenge}</p>}
-      <ContextNote c={g.context} />
-      {tool && <p className="mf-tool"><button type="button" className="link small" data-tool-open={tool.id} onClick={() => tool.open('how')}>التفصيل في الكتاب: {tool.title}</button></p>}
+      <FieldGuideBody f={f} g={g} tool={tool} />
     </details>
   );
 }
@@ -425,10 +463,13 @@ function MethodRef({ m, v, withSteps, withWhen = true }) {
 // owner: معرّف المشارك، يميّز نسخة الجلسة الاحتياطية لما لم يُحفظ عن حساب آخر في التبويب نفسه
 // الفصل للكتابة أولًا على الهاتف (تقرير خبراء الوثيقة، المرحلة 2): وضع التركيز افتراضي داخل فصول الوثيقة على الشاشة الضيقة،
 // وزره باقٍ يعيد الخط. العرض نفسه في spine.css (900px)
-export const PHONE_MQ = '(max-width: 900px)';
-const onPhone = () => { try { return typeof window !== 'undefined' && !!window.matchMedia?.(PHONE_MQ).matches; } catch { return false; } };
 export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة النماذج', nav = null, chapter = null, leaveRef = null, owner = '' }) {
   const [focus, setFocus] = useState(() => !!chapter && onPhone());
+  // سؤالًا سؤالًا أو الفصل كاملًا (chapter-steps.js): اختيار المستخدم على جهازه، وat الشاشة الحالية (بلا قيمة: أول ما بقي)
+  const [write, setWrite] = useState(() => readWriteView(onPhone()));
+  const [at, setAt] = useState(null);
+  const [extra, setExtra] = useState(null);
+  const start = useRef(null);
   const [d, setD] = useState(null);
   const [answers, setAnswers] = useState({});
   const [busy, setBusy] = useState('');
@@ -452,6 +493,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   const [resend, setResend] = useState(false);
   const [serverCard, setServerCard] = useState(null);
   const autoRef = useRef(false);
+  const keepRef = useRef(false);
+  const editRef = useRef(false);
   const submittingRef = useRef(false);
   const backupKey = owner ? `model:${owner}:${id}` : null;
   const modelIdRef = useRef(null);
@@ -459,6 +502,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     save: (answers, { keepalive }) => call('models.save', { id: modelIdRef.current, answers, submit: false }, keepalive ? { keepalive: true } : null),
     // نموذج مقدَّم أو معتمد لا يُحفظ آليًا: تعديله يُرسل بزر «تحديث التقديم» أو «احفظ الآن» كما كان
     enabled: () => autoRef.current,
+    // وما تعذّر حفظه منه يُعاد كما تقول الشاشة
+    retryable: () => editRef.current,
     onChange: setAutoState,
     onSaved: (r) => { if (r.submission) { baseRef.current = r.submission.updated_at || baseRef.current; setD((x) => (x ? { ...x, submission: r.submission } : x)); } },
   }));
@@ -533,8 +578,11 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
       baseRef.current = r.submission?.updated_at || null;
       // ما بقي في الجلسة لم يؤكد الخادم حفظه حين أُغلق الفصل: يعود ويُحفظ، ما لم يُحفظ على الخادم بعده ما هو أحدث
       const back = backupKey ? restoreBackup(drafts.take(backupKey), r.submission) : null;
-      if (back && !r.capstone?.locked && (!r.submission || ['draft', 'returned'].includes(r.submission.status))) {
+      const st = r.submission?.status;
+      const sentOpen = (st === 'submitted' || (st === 'reviewed' && !isGateModel(r.model?.key))) && !chapter?.deferred;
+      if (back && !r.capstone?.locked && (!r.submission || ['draft', 'returned'].includes(st) || sentOpen)) {
         answersRef.current = back; setAnswers(back); saver.edit(back);
+        if (sentOpen) saver.flush({ force: true });
         setMsg({ ok: 'أعدنا ما كتبته قبل أن تغادر هذا الفصل، ونحفظه الآن.' });
       }
     });
@@ -551,9 +599,17 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     if (backupKey) drafts.save(backupKey, { base: baseRef.current, answers: answersRef.current });
     saver.flush({ keepalive: true });
   });
+  // سؤالًا سؤالًا لا زر «احفظ الآن» في الشاشة: ما قُدّم ثم عُدّل يُحفظ حفظًا صريحًا عند المغادرة كما يحفظه «التالي»، ولا يُحفظ أثناء الكتابة
+  const editable = !!d && !capLocked && !(s?.status === 'reviewed' && isGateModel(d.model.key)) && !chapter?.deferred;
+  const keep = !auto && write === 'step' && editable;
+  keepRef.current = keep; editRef.current = editable;
+  useUnsavedGuard(dirty && keep, () => {
+    if (backupKey) drafts.save(backupKey, { base: baseRef.current, answers: answersRef.current });
+    saver.flush({ keepalive: true, force: true });
+  });
   // إخفاء الصفحة (تبديل التطبيق على الهاتف، قفل الشاشة، إغلاق التبويب) يرسل ما لم يُحفظ فورًا، وعودة الاتصال تعيد ما تعذّر
   useEffect(() => {
-    const away = () => { if (autoRef.current && saver.state().dirty) saver.flush({ keepalive: true }); };
+    const away = () => { if (autoRef.current && saver.state().dirty) saver.flush({ keepalive: true }); else if (keepRef.current && saver.state().dirty) saver.flush({ keepalive: true, force: true }); };
     const vis = () => { if (document.visibilityState === 'hidden') away(); };
     const back = () => saver.online();
     saver.start();
@@ -569,7 +625,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   }, []);
   // حفظ صريح قبل التنقل بين الفصول والرجوع إلى الوثيقة (Capstone.jsx): ينتظر الحفظ الجاري ثم يحفظ أحدث نسخة،
   // وفشله يُظهر خطأ الحفظ ويمنع الانتقال
-  if (leaveRef) leaveRef.current = async () => (auto ? saver.flush() : true);
+  if (leaveRef) leaveRef.current = async () => (auto ? saver.flush() : keep && saver.state().dirty ? saver.flush({ force: true }) : true);
   // مغادرة الحقل إلى خارج الورقة تحفظ الآن لا بعد المهلة
   const blurSave = (e) => {
     if (!auto || !saver.state().dirty) return;
@@ -653,13 +709,33 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     if (!undo) return;
     const { k, prev } = undo;
     setUndo(null); setUndoHold(false);
+    // سؤالًا سؤالًا: يعود إلى الصف المستعاد نفسه
+    const cur = answersRef.current[k];
+    const ri = stepping && Array.isArray(prev) ? prev.findIndex((r, i) => JSON.stringify(r) !== JSON.stringify(cur?.[i])) : -1;
     flushSync(() => set(k, prev, true));
-    goTo(k);
+    if (ri >= 0) setAt(`r:${k}:${ri}`); else goTo(k);
+  };
+  // شاشات الكتابة: ما بُدئ وفيه رد أو تسليم أو قفل يُفتح على المعاينة، وما سواه على أول ما بقي
+  const order = orderFields(m.fields);
+  const stepping = write === 'step';
+  const isFull = (f) => filledOf(f, answers[f.key], initiative, d.objective);
+  const steps = chapterSteps({ list: order.list, at: order.at, answers, extra, scope: m.key === 'initiative-charter' && !d.work_scope && !locked });
+  // وفصل كل حقوله اختيارية ولم يُكتب فيه شيء يبدأ بأول أسئلته لا بمعاينة فارغة
+  if (stepping && (start.current == null || !steps.some((x) => x.id === start.current))) {
+    const wrote = steps.some((x) => x.f && (x.kind === 'row' ? rowStarted(answers[x.f.key]?.[x.ri]) : String(answers[x.f.key] ?? '').trim()));
+    start.current = locked || noteOpen || (s && s.status !== 'draft') ? 'end' : firstOpen(steps, answers, isFull) || (!wrote && steps.find((x) => x.f)?.id) || 'end';
+  }
+  const switchView = (v) => {
+    const here = steps.find((x) => x.id === at)?.f?.key;
+    saveWriteView(v); setWrite(v);
+    if (v === 'step') { start.current = null; setAt(null); window.scrollTo({ top: 0 }); return; }
+    requestAnimationFrame(() => { const el = here && document.getElementById(`${uid}-${here}-box`); if (el) el.scrollIntoView({ block: 'start' }); else window.scrollTo({ top: 0 }); });
   };
   const showSum = sumTry > 0 && (missing.length > 0 || cardErrs.length > 0);
   const saveState = saveStateOf({ capLocked, locked, saveErr, saving: saving || busy === 'save', dirty, savedAt });
   // ينقل التركيز إلى أول عنصر قابل للكتابة في الحقل (ويفتح طيّته إن كان فيها)
   const goTo = (key) => {
+    if (stepping) { setAt(stepOf(steps, key, answersRef.current) || 'end'); return; }
     const box = document.getElementById(`${uid}-${key}-box`);
     if (!box) return;
     const fold = box.closest('details'); if (fold) fold.open = true;
@@ -672,9 +748,162 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   // المتقدم يعود له العمود للحقول: لا جانب إن لم يبق فيه إلا ما طُوي في «المرجع المنهجي»
   const aside = side && (((m.steps_ar || m.source_ar) && !gv.methodFold) || (s && s.status !== 'draft' && !living));
 
-  const view = (
+  // ما يخص الحقل الواحد في الشكلين (الفصل كاملًا، وسؤالًا سؤالًا): حكمه وسطر إرشاده، وما يسبق خانته وما يليها
+  const bitsOf = (f) => {
+    const full = filledOf(f, answers[f.key], initiative, d.objective);
+    // ثلاث حالات: فارغ، ثم يُراجع (فيه تنبيه جودة)، ثم مكتمل. ✓ للمكتمل وحده
+    const review = full && !locked && hasIssue(f, answers[f.key]);
+    // الحقل الاختياري الفارغ ليس ناقصًا، لكنه لم يُكتب: لا علامة له حتى يُملأ
+    const ok = full && !review && filledOf({ ...f, required: true }, answers[f.key], initiative, d.objective);
+    const g = locked ? null : guideFor(m.key, f.key, m.level, d.sector, { ...d.examples, context: (m.key === 'initiative-charter' ? answers.context : null) ?? d.examples?.context ?? null });
+    // نوع المبادرة (م6): مثال النوع يحل محل المثال العام في سطر الإرشاد للتأسيسي، ويرجع إلى العام إن غاب أو مع «أخرى»
+    const line = m.level === 'beginner' ? hintForType(guideLine(f, g), f, m.key === 'initiative-charter' ? answers.initiative_type : d.examples?.initiative_type) : guideLine(f, g);
+    // التسمية مربوطة بالحقل: htmlFor لحقل الكتابة، وaria-labelledby لمجموعة الاختيار والجدول (فحص الجاهزية p-entry-8)
+    const fid = `${uid}-${f.key}`;
+    const single = f.bind === 'initiative' || !['select', 'table'].includes(f.type);
+    const err = showSum && !full;
+    // فحوص البطاقة بجانب حقلها بعد محاولة الإرسال، وعدّاد الاسم وتلميح الراعي أثناء الكتابة (N5 إلى N7)
+    const cc = showSum ? cardErrs.filter((x) => x.key === f.key) : [];
+    const sendReq = gate && isSendRequired(f);
+    const nameLen = gate && f.key === 'title' && !f.bind ? [...String(answers[f.key] ?? '').trim()].length : null;
+    const spHint = gate && !locked && f.key === 'sponsor' ? sponsorHint(answers[f.key]) : null;
+    const desc = [err && `${fid}-e`, cc.length && `${fid}-cc`, nameLen != null && `${fid}-n`, spHint && `${fid}-sp`, line && `${fid}-d`].filter(Boolean).join(' ') || undefined;
+    return { full, review, ok, g, line, fid, single, err, cc, sendReq, nameLen, spHint, desc };
+  };
+  const above = (f, { fid, nameLen }) => <>
+      {nameLen != null && !locked && <p id={`${fid}-n`} className={`small ${nameLen > CARD_NAME_MAX ? 'mf-err' : 'muted'}`} data-testid="name-counter" aria-live="polite">{CARD_CHECKS_AR.nameCounter(nameLen, CARD_NAME_MAX)}. {CARD_CHECKS_AR.nameExample}</p>}
+      {/* خطة التطوير موصولة بالقياس (المرحلة 5): أضعف جدارتين من قياسه المبدئي اقتراحًا، والنص له */}
+      {!locked && m.key === DEV_PLAN_FIELD.chapter && f.key === DEV_PLAN_FIELD.field && d.dev_hint?.line_ar && <p className="alert info small" data-testid="dev-hint">{d.dev_hint.line_ar}</p>}
+      {/* موضوع مقترح يحمله العضو من منصة أخرى (eco-topic.js): فوق عنوان الميثاق وحده، والكتابة بضغطته */}
+      {!locked && m.key === 'initiative-charter' && f.key === 'title' && <EcoTopic current={answers[f.key]} onTake={(v) => set(f.key, v)} />}
+  </>;
+  const below = (f, { fid, spHint }) => <>
+      {/* المثال للتعلم لا للنقل: تنبيه لا يمنع، ويراه المستشار في مراجعة الوثيقة أيضًا (example-check.js) */}
+      {!locked && nearExample(m.key, f.key, answers[f.key]) && <p className="alert warn small">هذا قريب جدًا من المثال المحلول. اكتبه من واقع مبادرتك، فالمستشار يرى هذا التنبيه أيضًا.</p>}
+      {/* بريد الراعي اختياري، لكن الناقص منه لا يصله طلب التأييد: يُنبَّه عند الكتابة لا في فحوص الوثيقة لاحقًا */}
+      {spHint && <p id={`${fid}-sp`} className="alert warn small" data-testid="sponsor-hint">{spHint}</p>}
+      {f.key === 'sponsor_email' && String(answers[f.key] || '').trim() && !isEmail(String(answers[f.key]).trim()) && <p className="alert err small" role="alert">هذا البريد غير مكتمل، فلن يصل الراعي طلب التأييد. صحّحه أو اتركه فارغًا.</p>}
+  </>;
+  // رد الإنهاء (تنبيه ما قبل الإنهاء أو رسالة الخادم) يُعرض هنا ويُمرَّر إليه ويأخذ التركيز: كان يظهر بعيدًا فوق شريط
+  // الحفظ الثابت فيبدو أن «أنهيت» لا يفعل شيئًا (ملاحظة المالك 2026-11-30 على الحساب التجريبي) 
+  const reply = (
+    <div ref={replyRef} tabIndex={-1} className="ws-reply">
+    {msg?.err && <div className="alert err" role="alert">{msg.err}</div>}
+    {resend && (
+      <div className="alert warn small" role="alertdialog" aria-labelledby={`${uid}-rs`} data-testid="resend-unchanged">
+        {s?.feedback_ar && <><b>{CARD_CHECKS_AR.unchangedTitle}</b><p>{s.feedback_ar}</p></>}
+        <p id={`${uid}-rs`}><b>{CARD_CHECKS_AR.unchangedAsk}</b></p>
+        <div className="row"><button type="button" className="btn gold sm" disabled={!!busy} onClick={() => save(true, true)}>{CARD_CHECKS_AR.unchangedSend}</button>
+          <button type="button" className="btn ghost sm" onClick={() => setResend(false)}>{CARD_CHECKS_AR.unchangedBack}</button></div>
+      </div>
+    )}
+    {msg?.ok && <div className="alert ok" role="status">{msg.ok}</div>}
+    {hints && (
+      <div className="alert info small" role="status">
+        <b>{living ? 'قبل أن تنهي الفصل:' : 'قبل التقديم:'}</b>
+        <ul>{hints.map((h) => <li key={h.key}>{h.text}</li>)}</ul>
+        <div className="row"><button type="button" className="btn gold sm" disabled={!!busy} onClick={() => save(true, true)}>{living ? 'أنهيته على أي حال' : 'قدّم على أي حال'}</button>
+          <button type="button" className="btn ghost sm" onClick={() => setHints(null)}>أراجعها أولًا</button></div>
+      </div>
+    )}
+    </div>
+  );
+  const rubric = (
+    <details className="mf-guide ws-rubric">
+      <summary>كيف يُقرأ عملك</summary>
+      <p className="muted small">{gate ? `${cardReadLineAr(d.card_gate, who)} وقبل التقديم نذكّرك بما قد ينقص منها.` : living ? 'يُحتسب الفصل ونقاطه حين تنهيه، وقبلها نذكّرك بما قد ينقص منه.' : `يُحتسب تقديمك فورًا، ويقرؤه ${who} ويكتب لك ملاحظاته. وقبل التقديم نذكّرك بما قد ينقص منها.`}</p>
+      {/* معيار الوثيقة داخل الفصل (المرحلة 2): أبعاد إطار الفصل بمرساة أعلى مستوى لمستواك، كما يحسبها الخادم (chapterLevel.criteria) */}
+      {chapter?.criteria?.length > 0 && (
+        <div className="ws-criteria" data-testid="chapter-criteria">
+          <p className="small"><b>هذا الفصل دليل على معيار الوثيقة:</b></p>
+          <ul className="mrubric">{chapter.criteria.map((c) => <li key={c.key}><b>{c.title}</b>{chapter.topLevel ? `${chapter.topLevel}: ` : ''}{c.anchor}</li>)}</ul>
+        </div>
+      )}
+      <ul className="mrubric">{RUBRIC.map(([t, x]) => <li key={t}><b>{t}</b>{x}</li>)}</ul>
+    </details>
+  );
+  const saveText = {
+    'cap-locked': 'فصل في وثيقة مقدَّمة للمراجعة',
+    locked: 'البطاقة معتمدة ومغلقة',
+    saving: 'جارٍ الحفظ…',
+    // الإخفاق العابر تُعاد محاولته تلقائيًا (autosave.js)، فيُقال ذلك؛ والزر يعيدها الآن
+    error: <span className="ws-save-err" data-retrying={retrying ? 'true' : 'false'}>{retrying ? 'لم يُحفظ بعد، ونعيد المحاولة تلقائيًا. ما كتبته باقٍ في هذه الصفحة.' : 'لم يُحفظ، وما كتبته باقٍ في هذه الصفحة.'} <button type="button" className="link small" disabled={!!busy} onClick={() => save(false)}>أعد المحاولة</button></span>,
+    dirty: 'تعديلات غير محفوظة…',
+    saved: `محفوظ ${savedAt?.toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}`,
+    idle: 'يُحفظ تلقائيًا أثناء الكتابة',
+  };
+  const notes = <>
+    {/* سلسلة ملاحظات الفصل (المرحلة 7): من حمولة الوثيقة (chapter.thread)، ترد عليها هنا. بلا سلسلة: الملاحظة الواحدة كما كانت */}
+    {/* قبل الترحيل (threadsReady=false) السلسلة هي الملاحظة الواحدة نفسها، فتخضع لشرط noteOpen القائم: تختفي بعد تعديل الفصل */}
+    {chapter?.thread?.length > 0 && (chapter.threadsReady || noteOpen) && <ChapterThread thread={chapter.thread} ready={!!chapter.threadsReady} locked={capLocked} title={m.title_ar} onSent={() => chapter.onThread?.()} />}
+    {noteOpen && !(chapter?.thread?.length > 0) && (
+      <div className="card ch-note" role="note" data-expert-note>
+        <b>{DOC_TERMS_AR.advisorNote}</b>
+        <p>{s.feedback_ar}</p>
+        <small className="muted">لا تقفل الفصل: عدّل ما تراه، وتُغلق الملاحظة حين تعدّل بعدها.</small>
+      </div>
+    )}
+  </>;
+  const scopePick = (
+    <div className="seg-opts" role="radiogroup" aria-labelledby={`${uid}-scope`}>
+      {Object.entries(SCOPE_TITLES).map(([k, t]) => (
+        <button key={k} type="button" role="radio" aria-checked={false} disabled={!!busy}
+          onClick={() => call('profile.save', { fields: { work_scope: k } }).then((r) => (r.success ? setD({ ...d, work_scope: k }) : setMsg({ err: r.message })))}>{t}</button>
+      ))}
+    </div>
+  );
+
+  const deferredNote = chapter?.deferred && <p className="alert info" role="status"><b>{chapter.deferred.deferred_ar}{chapter.deferred.opens_at ? ` (${dateAr(chapter.deferred.opens_at)})` : ''}.</b> {chapter.deferred.lock_ar || 'هذا الفصل يُكتب بعد التنفيذ، ولا يُحفظ فيه شيء قبل فتحه.'} ولا يُحسب في جاهزية التقديم الأول لوثيقتك.</p>;
+  const chapterNotes = chapter && nav?.props?.sections && <ChapterChecks sections={nav.props.sections} checks={nav.props.checks} current={nav.props.current} items={chapter.checks || null} onOpen={nav.props.onOpen || null} />;
+  const askNode = d.capstone && !locked && (consultOn
+    ? <button type="button" className="wr-link" aria-haspopup="dialog" data-consult-entry="model" onClick={() => openConsult({ context: askContext({ chapterTitle: m.title_ar, dimension: m.dimension, from: 'model' }) })}>{CONSULT_TEXT.entry.ask}</button>
+    : !asking && <button type="button" className="wr-link" onClick={() => setAsking(true)}>{CONSULT_TEXT.entry.ask}</button>);
+  const undoSlot = (
+    <div className="ws-undo-slot" role="status" aria-live="polite" onMouseEnter={() => setUndoHold(true)} onMouseLeave={() => setUndoHold(false)} onFocus={() => setUndoHold(true)} onBlur={() => setUndoHold(false)}>
+      {undo && <div className="alert ws-undo" data-testid="undo-toast" key={undo.at}><span>تم الحذف</span><button type="button" className="btn ghost sm" onClick={restore}>تراجع</button></div>}
+    </div>
+  );
+  // مغادرة السؤال تحفظه: المسودة بالحفظ التلقائي، والمقدَّم بحفظ صريح كزر «احفظ الآن» (لا يُحفظ آليًا)
+  const settle = () => (dirty && !locked ? (auto ? (saver.flush(), true) : saver.flush({ force: true })) : true);
+  const pts = !s || s.status === 'draft' ? ` · ${pointsAr(m.points)}` : '';
+  const sent = !!s && ['submitted', 'reviewed'].includes(s.status) && !dirty;
+  const finish = { busy: !!busy, onClick: () => save(true), attrs: { 'data-finish': '' } };
+  const endAction = locked || (sent && !(living && chapter?.nextId)) ? { label: `العودة إلى ${backLabel}`, onClick: onBack, done: true }
+    : sent ? { label: `التالي: ${chapter.nextTitle} ←`, onClick: () => chapter.onNext(chapter.nextId, 0), done: true }
+      : { ...finish, label: busy === 'submit' ? 'لحظة…' : living ? `${finishAr({ unitLast: !!chapter?.unitLast, hasNext: !!chapter?.nextId })}${pts}` : s?.status === 'submitted' ? 'تحديث التقديم' : gate ? 'أرسل البطاقة للاعتماد' : `تقديم${pts}` };
+
+  const view = stepping ? (
+    <ChapterWriter m={m} steps={steps} at={(steps.some((x) => x.id === at) ? at : null) || (steps.some((x) => x.id === start.current) ? start.current : 'end')} go={setAt} answers={answers} order={order} uid={uid}
+      bits={bitsOf} above={above} below={below} isFull={isFull} hasIssue={hasIssue} locked={locked} cardErrs={cardErrs} end={endAction} undo={undoSlot} reply={reply} scope={scopePick} onBlur={blurSave}
+      state={saveState} stateText={saveText[saveState]} back={{ label: backLabel, go: async () => { if ((await settle()) !== false) onBack(); } }} onNext={settle} onFull={async () => { if ((await settle()) !== false) switchView('full'); }}
+      onAddRow={(f, ri) => { setExtra({ key: f.key, ri }); setAt(`r:${f.key}:${ri}`); }}
+      onDropRow={(f, ri) => { setExtra(null); set(f.key, answersRef.current[f.key].filter((_, k) => k !== ri)); setAt(`r:${f.key}:${Math.max(0, ri - 1)}`); }}
+      input={(f, b, more) => <Field f={f} modelKey={m.key} level={m.level} id={b.single ? b.fid : undefined} labelId={`${b.fid}-l`} describedBy={b.desc} required={f.required !== false} locked={locked}
+        value={answers[f.key]} onChange={(v) => set(f.key, v, more?.row != null && String(answers[f.key]?.[more.row]?.[rowParts(f).main?.ci] ?? '').trim().length === 1)} initiative={initiative} objective={d.objective} sponsor={d.sponsor || null} imp={d.imports?.[f.key]} {...more} />}
+      status={(f) => (chapter?.newFields?.includes(f.key) ? <p className="wr-new">جديد في مستواك</p> : null)}
+      bound={(f) => (f.bind === 'initiative' ? initiative : f.bind === 'sponsor' ? d.sponsor : f.bind === 'objective' ? d.objective : null)}
+      readerAr={gate ? `هذه بطاقتك كما يقرؤها ${who}` : `هكذا يقرؤه ${who}`}
+      intro={<>{d.intro_ar && <p className="calm-soft" data-testid="model-intro">{d.intro_ar}</p>}{d.rater_note_ar && <p className="calm-soft" data-testid="model-rater-note">{d.rater_note_ar}</p>}</>}
+      help={(f, b) => ((b.g && (b.g.volunteer || b.g.example || b.g.mistake || b.g.challenge)) || chapter?.book || m.when_ar ? <>
+        <ExampleRead ex={b.g?.volunteer} f={f} /><ExampleRead ex={b.g?.example} f={f} />
+        <FieldGuideBody g={b.g ? { ...b.g, volunteer: null, example: null } : null} tool={chapter?.tool || null} />
+        <MethodRef m={m} v={{ ...gv, methodFold: true }} withSteps />
+        {chapter?.book}
+      </> : null)}
+      ask={(f) => (f && !locked ? <FieldAsk chapter={m.title_ar} field={f.label} link={CONSULT_TEXT.entry.ask} fallback={askNode || null} /> : askNode)} retry={asking && !consultOn ? <AskExpert chapterTitle={m.title_ar} dimension={m.dimension} onClose={() => setAsking(false)} /> : null}
+      notes={notes} checks={chapterNotes || null}
+      notice={<>
+        {d.capstone && capLocked && <p className="calm-soft" data-testid={d.capstone.outside ? 'chapter-outside' : undefined}>{d.capstone.outside ? d.capstone.outside_ar : chapterLockedAr(d.capstone.status)}</p>}
+        {deferredNote}
+        {readByExpert && <p className="calm-soft">{DOC_TERMS_AR.readByAdvisor}</p>}
+        {!living && s && s.status !== 'draft' && <div className="wr-status"><b>{chipOf(s.status, m.key, d.reviewer).t}</b>{s.feedback_ar && <p>{s.feedback_ar}</p>}</div>}
+      </>}
+      preview={m.key === 'schedule' ? <SchedulePreview f={m.fields.find((x) => x.key === 'activities')} rows={answers.activities} /> : null}
+      extras={<>{d.manager_confirm?.enabled && <ManagerConfirm mc={d.manager_confirm} submitted={!!d.submission && d.submission.status !== 'draft'} onChange={(mc) => setD((x) => ({ ...x, manager_confirm: mc }))} />}
+        {!locked && <GateLine />}{!locked && rubric}</>} />
+  ) : (
     <div className={`model${focus ? ' focus' : ''}`}>
-      <button className="link small" onClick={onBack}>→ {backLabel}</button>
+      <div className="wr-full"><button className="link small" onClick={onBack}>→ {backLabel}</button>{!locked && <button type="button" className="link small" onClick={() => switchView('step')} data-write-step>اكتبه سؤالًا سؤالًا</button>}</div>
       {chapter && (
         <div className="ch-where" data-chapter-where>
           <small>{chapter.where}</small>
@@ -686,16 +915,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
       )}
       {/* إحالة الفصل إلى الكتاب أو المثال المحلول، في رأس الفصل (Capstone.jsx chapterBookNode، المرحلة 1ب) */}
       {chapter?.book && <div className="ch-book-row" data-chapter-book>{chapter.book}</div>}
-      {/* سلسلة ملاحظات الفصل (المرحلة 7): من حمولة الوثيقة (chapter.thread)، ترد عليها هنا. بلا سلسلة: الملاحظة الواحدة كما كانت */}
-      {/* قبل الترحيل (threadsReady=false) السلسلة هي الملاحظة الواحدة نفسها، فتخضع لشرط noteOpen القائم: تختفي بعد تعديل الفصل */}
-      {chapter?.thread?.length > 0 && (chapter.threadsReady || noteOpen) && <ChapterThread thread={chapter.thread} ready={!!chapter.threadsReady} locked={capLocked} title={m.title_ar} onSent={() => chapter.onThread?.()} />}
-      {noteOpen && !(chapter?.thread?.length > 0) && (
-        <div className="card ch-note" role="note" data-expert-note>
-          <b>{DOC_TERMS_AR.advisorNote}</b>
-          <p>{s.feedback_ar}</p>
-          <small className="muted">لا تقفل الفصل: عدّل ما تراه، وتُغلق الملاحظة حين تعدّل بعدها.</small>
-        </div>
-      )}
+      {notes}
       {/* ملاحظات التحسين التي تعدّها شارة هذا الفصل في الخط، بعينها (chapterChecks): من chapter.checks إن مرّرها الأب ({ active, waiting })، وإلا من فحوص الخط وفصوله نفسها. ChapterChecks.jsx بلا أنماط فلا يجرّ الخط إلى كتاب القائد */}
       {chapter && nav?.props?.sections && <ChapterChecks sections={nav.props.sections} checks={nav.props.checks} current={nav.props.current} items={chapter.checks || null} onOpen={nav.props.onOpen || null} />}
       {/* outside: خارج ما طُلب تعديله في الوثيقة المعادة (طلب التعديل، الوثيقة الحية المرحلة الثانية)، والنص من الخادم */}
@@ -745,36 +965,14 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           {m.key === 'initiative-charter' && !d.work_scope && !locked && (
             <div className="mf mf-select ws-scope" role="group" aria-labelledby={`${uid}-scope`}>
               <label id={`${uid}-scope`}><span><b>ما نطاق مبادرتك؟</b><small>مشروع واحد، أو برنامج من مشاريع مترابطة، أو محفظة مبادرات. به تتحدد فصول وثيقتك، وتغيّره من ملفك لاحقًا.</small></span></label>
-              <div className="seg-opts" role="radiogroup" aria-labelledby={`${uid}-scope`}>
-                {Object.entries(SCOPE_TITLES).map(([k, t]) => (
-                  <button key={k} type="button" role="radio" aria-checked={false} disabled={!!busy}
-                    onClick={() => call('profile.save', { fields: { work_scope: k } }).then((r) => (r.success ? setD({ ...d, work_scope: k }) : setMsg({ err: r.message })))}>{t}</button>
-                ))}
-              </div>
+              {scopePick}
             </div>
           )}
-          {chapter?.deferred && <p className="alert info" role="status"><b>{chapter.deferred.deferred_ar}{chapter.deferred.opens_at ? ` (${dateAr(chapter.deferred.opens_at)})` : ''}.</b> {chapter.deferred.lock_ar || 'هذا الفصل يُكتب بعد التنفيذ، ولا يُحفظ فيه شيء قبل فتحه.'} ولا يُحسب في جاهزية التقديم الأول لوثيقتك.</p>}
+          {deferredNote}
           {(() => {
             // «تعمّق إن شئت» (group في تعريف الحقل) مطوية افتراضًا: ما بعد أول حقل له مجموعة، ما لم يكن فيها مطلوب ناقص أو إجابة
             const renderField = (f, i) => {
-            const full = filledOf(f, answers[f.key], initiative, d.objective);
-            // ثلاث حالات: فارغ، ثم يُراجع (فيه تنبيه جودة)، ثم مكتمل. ✓ للمكتمل وحده
-            const review = full && !locked && hasIssue(f, answers[f.key]);
-            // الحقل الاختياري الفارغ ليس ناقصًا، لكنه لم يُكتب: لا علامة له حتى يُملأ
-            const ok = full && !review && filledOf({ ...f, required: true }, answers[f.key], initiative, d.objective);
-            const g = locked ? null : guideFor(m.key, f.key, m.level, d.sector, { ...d.examples, context: (m.key === 'initiative-charter' ? answers.context : null) ?? d.examples?.context ?? null });
-            // نوع المبادرة (م6): مثال النوع يحل محل المثال العام في سطر الإرشاد للتأسيسي، ويرجع إلى العام إن غاب أو مع «أخرى»
-            const line = m.level === 'beginner' ? hintForType(guideLine(f, g), f, m.key === 'initiative-charter' ? answers.initiative_type : d.examples?.initiative_type) : guideLine(f, g);
-            // التسمية مربوطة بالحقل: htmlFor لحقل الكتابة، وaria-labelledby لمجموعة الاختيار والجدول (فحص الجاهزية p-entry-8)
-            const fid = `${uid}-${f.key}`;
-            const single = f.bind === 'initiative' || !['select', 'table'].includes(f.type);
-            const err = showSum && !full;
-            // فحوص البطاقة بجانب حقلها بعد محاولة الإرسال، وعدّاد الاسم وتلميح الراعي أثناء الكتابة (N5 إلى N7)
-            const cc = showSum ? cardErrs.filter((x) => x.key === f.key) : [];
-            const sendReq = gate && isSendRequired(f);
-            const nameLen = gate && f.key === 'title' && !f.bind ? [...String(answers[f.key] ?? '').trim()].length : null;
-            const spHint = gate && !locked && f.key === 'sponsor' ? sponsorHint(answers[f.key]) : null;
-            const desc = [err && `${fid}-e`, cc.length && `${fid}-cc`, nameLen != null && `${fid}-n`, spHint && `${fid}-sp`, line && `${fid}-d`].filter(Boolean).join(' ') || undefined;
+            const b = bitsOf(f), { ok, review, g, line, fid, single, err, cc, sendReq, full, desc } = b;
             return (
               <Fragment key={f.key}>
               {/* عنوان مجموعة يسبق الحقل (group في تعريفه)، مثل «تعمّق إن شئت» قبل الحقول الاختيارية في البطاقة */}
@@ -783,82 +981,37 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
                 <label id={`${fid}-l`} htmlFor={single ? fid : undefined}><span className="mf-n" aria-hidden="true">{ok ? '✓' : i + 1}</span><span><b><Annotated text={f.label} />{f.required === false && !f.bind && (sendReq ? <small className="mf-opt mf-send-req" data-testid="send-required"> ({CARD_CHECKS_AR.sendRequired})</small> : <small className="mf-opt"> (اختياري)</small>)}{chapter?.newFields?.includes(f.key) && <span className="chip gold sp-new"> جديد في مستواك</span>}<span className="sr-only">{ok ? '، مكتمل' : review ? '، يُراجع' : '، فارغ'}</span></b>{line && <small id={`${fid}-d`} className="mf-line">{isoLtr(line)}</small>}</span></label>
                 {err && <p id={`${fid}-e`} className="mf-err" data-testid="field-error"><span className="sr-only">خطأ: </span>أكمل هذا الحقل المطلوب.</p>}
                 {cc.length > 0 && <div id={`${fid}-cc`} className="mf-err" data-testid="card-check-error">{cc.map((x, k) => <p key={k}><span className="sr-only">خطأ: </span>{x.text}</p>)}</div>}
-                {nameLen != null && !locked && <p id={`${fid}-n`} className={`small ${nameLen > CARD_NAME_MAX ? 'mf-err' : 'muted'}`} data-testid="name-counter" aria-live="polite">{CARD_CHECKS_AR.nameCounter(nameLen, CARD_NAME_MAX)}. {CARD_CHECKS_AR.nameExample}</p>}
-                {/* خطة التطوير موصولة بالقياس (المرحلة 5): أضعف جدارتين من قياسه المبدئي اقتراحًا، والنص له */}
-                {!locked && m.key === DEV_PLAN_FIELD.chapter && f.key === DEV_PLAN_FIELD.field && d.dev_hint?.line_ar && <p className="alert info small" data-testid="dev-hint">{d.dev_hint.line_ar}</p>}
-                {/* موضوع مقترح يحمله العضو من منصة أخرى (eco-topic.js): فوق عنوان الميثاق وحده، والكتابة بضغطته */}
-                {!locked && m.key === 'initiative-charter' && f.key === 'title' && <EcoTopic current={answers[f.key]} onTake={(v) => set(f.key, v)} />}
+                {above(f, b)}
                 {!locked && <FieldGuide f={f} g={g} tool={chapter?.tool || null} />}
                 {/* داخل المبادرة وحدها (AssistantContext): المساعد نفسه بسياق اسم الحقل، والمسودة لا تُرسل */}
                 {!locked && <FieldAsk chapter={m.title_ar} field={f.label} compact={gv.askIcon} />}
                 <Field f={f} modelKey={m.key} level={m.level} id={single ? fid : undefined} labelId={`${fid}-l`} describedBy={desc}
                   required={f.required !== false} invalid={(tried && !full) || cc.length > 0} locked={locked} value={answers[f.key]} onChange={(v) => set(f.key, v)} initiative={initiative} objective={d.objective} sponsor={d.sponsor || null} imp={d.imports?.[f.key]} />
-                {/* المثال للتعلم لا للنقل: تنبيه لا يمنع، ويراه المستشار في مراجعة الوثيقة أيضًا (example-check.js) */}
-                {!locked && nearExample(m.key, f.key, answers[f.key]) && <p className="alert warn small">هذا قريب جدًا من المثال المحلول. اكتبه من واقع مبادرتك، فالمستشار يرى هذا التنبيه أيضًا.</p>}
-                {/* بريد الراعي اختياري، لكن الناقص منه لا يصله طلب التأييد: يُنبَّه عند الكتابة لا في فحوص الوثيقة لاحقًا */}
-                {spHint && <p id={`${fid}-sp`} className="alert warn small" data-testid="sponsor-hint">{spHint}</p>}
-                {f.key === 'sponsor_email' && String(answers[f.key] || '').trim() && !isEmail(String(answers[f.key]).trim()) && <p className="alert err small" role="alert">هذا البريد غير مكتمل، فلن يصل الراعي طلب التأييد. صحّحه أو اتركه فارغًا.</p>}
+                {below(f, b)}
               </div>
               </Fragment>
             );
                       };
-            // ما ليس من نواة التأسيسي (deepen من fieldsFor، م3) يُنقل إلى أول المطوي، تحت «تعمّق إن شئت» إن لم يكن للفصل مجموعة
-            const base = m.fields.filter((f) => !f.deepen), deep = m.fields.filter((f) => f.deepen);
-            const g = base.findIndex((f) => f.group);
-            const list = g < 0 ? [...base, ...deep] : [...base.slice(0, g), ...deep, ...base.slice(g)];
-            const at = g < 0 ? (deep.length ? base.length : -1) : g;
+            // ما ليس من نواة التأسيسي (deepen من fieldsFor، م3) يُنقل إلى أول المطوي، تحت «تعمّق إن شئت» إن لم يكن للفصل مجموعة (orderFields)
+            const { list, at, title: deepTitle, first } = order;
             if (at < 0) return list.map(renderField);
             const rest = list.slice(at);
             const open = rest.some((f) => (f.required !== false && !filledOf(f, answers[f.key], initiative, d.objective)) || fieldFilled(f, answers[f.key]));
             return <>
               {list.slice(0, at).map(renderField)}
               <details className="mf-fold" open={open || undefined} data-testid="deep-fold">
-                <summary className="mf-group">{base[g]?.group || 'تعمّق إن شئت'} <small className="muted">({rest.length})</small></summary>
-                {rest.map((f, j) => renderField(j === 0 || f === base[g] ? { ...f, group: null } : f, at + j))}
+                <summary className="mf-group">{deepTitle} <small className="muted">({rest.length})</small></summary>
+                {rest.map((f, j) => renderField(j === 0 || f === first ? { ...f, group: null } : f, at + j))}
               </details>
             </>;
           })()}
           {/* الجدول الزمني يُرى وهو يُكتب: جانت بعلاقاته ومساره الحرج من صفوف الجدول نفسها (visuals.js) */}
           {m.key === 'schedule' && <SchedulePreview f={m.fields.find((x) => x.key === 'activities')} rows={answers.activities} />}
-          {/* رد الإنهاء (تنبيه ما قبل الإنهاء أو رسالة الخادم) يُعرض هنا ويُمرَّر إليه ويأخذ التركيز: كان يظهر بعيدًا فوق شريط
-              الحفظ الثابت فيبدو أن «أنهيت» لا يفعل شيئًا (ملاحظة المالك 2026-11-30 على الحساب التجريبي) */}
-          <div ref={replyRef} tabIndex={-1} className="ws-reply">
-          {msg?.err && <div className="alert err" role="alert">{msg.err}</div>}
-          {resend && (
-            <div className="alert warn small" role="alertdialog" aria-labelledby={`${uid}-rs`} data-testid="resend-unchanged">
-              {s?.feedback_ar && <><b>{CARD_CHECKS_AR.unchangedTitle}</b><p>{s.feedback_ar}</p></>}
-              <p id={`${uid}-rs`}><b>{CARD_CHECKS_AR.unchangedAsk}</b></p>
-              <div className="row"><button type="button" className="btn gold sm" disabled={!!busy} onClick={() => save(true, true)}>{CARD_CHECKS_AR.unchangedSend}</button>
-                <button type="button" className="btn ghost sm" onClick={() => setResend(false)}>{CARD_CHECKS_AR.unchangedBack}</button></div>
-            </div>
-          )}
-          {msg?.ok && <div className="alert ok" role="status">{msg.ok}</div>}
-          {hints && (
-            <div className="alert info small" role="status">
-              <b>{living ? 'قبل أن تنهي الفصل:' : 'قبل التقديم:'}</b>
-              <ul>{hints.map((h) => <li key={h.key}>{h.text}</li>)}</ul>
-              <div className="row"><button type="button" className="btn gold sm" disabled={!!busy} onClick={() => save(true, true)}>{living ? 'أنهيته على أي حال' : 'قدّم على أي حال'}</button>
-                <button type="button" className="btn ghost sm" onClick={() => setHints(null)}>أراجعها أولًا</button></div>
-            </div>
-          )}
-          </div>
+          {reply}
           {/* تأكيد المدير لاتفاق التعلم: اختياري لا يوقف شيئًا، يظهر بعد التسليم (agreement-confirm.ts) */}
           {d.manager_confirm?.enabled && <ManagerConfirm mc={d.manager_confirm} submitted={!!d.submission && d.submission.status !== 'draft'} onChange={(mc) => setD((x) => ({ ...x, manager_confirm: mc }))} />}
           {/* علامات النموذج الجيد: طيّة واحدة قرب الإنهاء، مرآتها فحص ما قبل التسليم (presubmit.js) */}
-          {!locked && (
-            <details className="mf-guide ws-rubric">
-              <summary>كيف يُقرأ عملك</summary>
-              <p className="muted small">{gate ? `${cardReadLineAr(d.card_gate, who)} وقبل التقديم نذكّرك بما قد ينقص منها.` : living ? 'يُحتسب الفصل ونقاطه حين تنهيه، وقبلها نذكّرك بما قد ينقص منه.' : `يُحتسب تقديمك فورًا، ويقرؤه ${who} ويكتب لك ملاحظاته. وقبل التقديم نذكّرك بما قد ينقص منها.`}</p>
-              {/* معيار الوثيقة داخل الفصل (المرحلة 2): أبعاد إطار الفصل بمرساة أعلى مستوى لمستواك، كما يحسبها الخادم (chapterLevel.criteria) */}
-              {chapter?.criteria?.length > 0 && (
-                <div className="ws-criteria" data-testid="chapter-criteria">
-                  <p className="small"><b>هذا الفصل دليل على معيار الوثيقة:</b></p>
-                  <ul className="mrubric">{chapter.criteria.map((c) => <li key={c.key}><b>{c.title}</b>{chapter.topLevel ? `${chapter.topLevel}: ` : ''}{c.anchor}</li>)}</ul>
-                </div>
-              )}
-              <ul className="mrubric">{RUBRIC.map(([t, x]) => <li key={t}><b>{t}</b>{x}</li>)}</ul>
-            </details>
-          )}
+          {!locked && rubric}
           {/* زر الإنهاء لا يُعطَّل للنقص (GOV.UK): الناقص بأسمائه هنا قبل المحاولة، وبعدها ملخص الأخطاء أعلى الورقة بدلًا منه */}
           {/* قائمة الناقص روابط تنقل التركيز إلى الحقل، كاملة بلا قطع */}
           {!locked && !finished && !showSum && filled < req.length && <p className="small muted" role="status" aria-live="off" data-testid="finish-blocker">للإنهاء أكمل الحقول المطلوبة: {missing.map((f, k) => (
@@ -875,16 +1028,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
               <span data-testid="req-count">الحقول المطلوبة: <b>{filled}</b> من {req.length}</span>
               <span className="bar"><i style={{ width: `${pct}%` }} /></span>
               <p className="sr-only" role="status" aria-live="polite" data-testid="save-announce">{saveNote}</p>
-              <small data-testid="save-state" data-state={saveState}>{{
-                'cap-locked': 'فصل في وثيقة مقدَّمة للمراجعة',
-                locked: 'البطاقة معتمدة ومغلقة',
-                saving: 'جارٍ الحفظ…',
-                // الإخفاق العابر تُعاد محاولته تلقائيًا (autosave.js)، فيُقال ذلك؛ والزر يعيدها الآن
-                error: <span className="ws-save-err" data-retrying={retrying ? 'true' : 'false'}>{retrying ? 'لم يُحفظ بعد، ونعيد المحاولة تلقائيًا. ما كتبته باقٍ في هذه الصفحة.' : 'لم يُحفظ، وما كتبته باقٍ في هذه الصفحة.'} <button type="button" className="link small" disabled={!!busy} onClick={() => save(false)}>أعد المحاولة</button></span>,
-                dirty: 'تعديلات غير محفوظة…',
-                saved: `محفوظ ${savedAt?.toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}`,
-                idle: 'يُحفظ تلقائيًا أثناء الكتابة',
-              }[saveState]}</small>
+              <small data-testid="save-state" data-state={saveState}>{saveText[saveState]}</small>
             </div>
             {!locked && (
               <div className="row model-acts">
@@ -930,7 +1074,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     </div>
   );
   const anchored = <WeekAnchor.Provider value={d.cohort_start || null}>{view}</WeekAnchor.Provider>;
-  return nav ? <div className={`ch-layout${focus ? ' focus' : ''}`}>{nav}{anchored}</div> : anchored;
+  return nav && !stepping ? <div className={`ch-layout${focus ? ' focus' : ''}`}>{nav}{anchored}</div> : anchored;
 }
 
 // الحالات من المصدر الواحد (CHAPTER_STATUS_AR)

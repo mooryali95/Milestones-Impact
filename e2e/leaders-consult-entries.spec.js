@@ -68,7 +68,7 @@ async function open(page, s, width) {
   await page.route(/functions\/v1\/leaders-api/, s.route);
   await page.addInitScript(() => {
     localStorage.setItem('mi_leaders_welcome_seen', 'true');
-    localStorage.setItem('mi_leaders_session', 'tok-consult-m2-00000000000000000');
+    localStorage.setItem('mi_leaders_write_view', 'full'); localStorage.setItem('mi_leaders_session', 'tok-consult-m2-00000000000000000');
     localStorage.setItem('mi_consult_seen', '1');
     localStorage.setItem('mi_leaders_next_seen', 'true');
   });

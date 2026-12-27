@@ -22,7 +22,7 @@ async function open(page, level, viewport = { width: 1280, height: 900 }, exampl
     if (b.action === 'models.get') return route.fulfill({ json: { success: true, model: m, submission: null, initiative: 'رقمنة خدمات المستفيدين', sector: 'القطاع الصحي', examples, imports: {}, capstone: { status: 'draft', locked: false } } });
     await route.fulfill({ json: srv.reply(b) });
   });
-  await page.addInitScript(() => { localStorage.setItem('mi_leaders_session', 'tok-demo-recording-000000000000'); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_write_view', 'full'); localStorage.setItem('mi_leaders_session', 'tok-demo-recording-000000000000'); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
   await page.goto(APP);
   await page.locator('[data-tour="nav-handbook"]').filter({ visible: true }).first().click();
   await page.getByRole('tab', { name: /النماذج التعليمية/ }).click();

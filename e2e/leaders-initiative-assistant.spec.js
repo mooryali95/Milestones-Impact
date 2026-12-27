@@ -55,7 +55,7 @@ function server({ gate = { ok: true, reason: null }, demo = false, ai = true, ca
 async function openChapter(page, s, width) {
   await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
   await page.route(/functions\/v1\/leaders-api/, s.route);
-  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-ia-0000000000000000000000'); });
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_write_view', 'full'); localStorage.setItem('mi_leaders_session', 'tok-ia-0000000000000000000000'); });
   // لقطات المراجعة تُؤخذ في شبكة معزولة يراها المتصفح «دون اتصال»: لا أثر لهذا على الفحص نفسه
   if (process.env.IA_SHOTS) await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'onLine', { get: () => true }));
   await page.goto(APP);

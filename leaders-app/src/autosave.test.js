@@ -267,6 +267,23 @@ describe('enabled: الحفظ الآلي لما يُتاح حفظه وحده', (
   });
 });
 
+describe('retryable: ما تعذّر حفظه صراحة يُعاد، ولا يُحفظ أثناء الكتابة', () => {
+  it('يعيد بعد المهلة وعند عودة الاتصال، ثم لا يحفظ وحده', async () => {
+    const T = clock(); const S = server();
+    const a = createAutosave({ save: S.save, timers: T, enabled: () => false, retryable: () => true });
+    a.reset({}); a.edit({ x: 'a' });
+    const p = a.flush({ force: true }); await settle();
+    S.calls[0].resolve({ success: false, code: 'network' }); expect(await p).toBe(false);
+    expect(a.state().retrying).toBe(true);
+    await T.tick(retryDelay(1)); expect(S.calls).toHaveLength(2);
+    S.calls[1].resolve({ success: false, code: 'network' }); await settle();
+    a.online(); await settle(); expect(S.calls).toHaveLength(3);
+    S.calls[2].resolve(ok); await settle();
+    a.edit({ x: 'ab' }); await T.tick(AUTOSAVE_MS * 2);
+    expect(S.calls).toHaveLength(3);
+  });
+});
+
 describe('restoreBackup: نسخة الجلسة تعود ما لم يُحفظ بعدها ما هو أحدث', () => {
   const sub = { updated_at: '2026-12-04T10:00:00Z', answers: { x: 'a' } };
   it('تعود حين لم يتغير المحفوظ على الخادم منذ أخذها', () => {
