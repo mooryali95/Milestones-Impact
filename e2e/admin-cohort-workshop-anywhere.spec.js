@@ -324,16 +324,15 @@ test('من شريط المرحلة نفسه: بالمؤشر، وبلوحة ال�
   await expect(mark).toContainText('16 نوفمبر');
   await page.keyboard.press('ArrowLeft');
   await expect(mark).toContainText('17 نوفمبر');
-  // آخر أيام المحور حد الأسهم: ما بعده لا يُختار
-  await page.keyboard.press('End');
+  // End وHome طرفا المرحلة، والأسهم تخرج عنهما (تنبيه قبل الحفظ لا منع) وحدها آخر المحور
+  await page.keyboard.press('Home');
+  await expect(mark).toContainText('5 نوفمبر');
+  for (let i = 0; i < 40; i += 1) await page.keyboard.press('Shift+ArrowLeft');
+  await expect(mark).toContainText('30 نوفمبر');
   const last = await mark.textContent();
   await page.keyboard.press('ArrowLeft');
   await expect(mark).toHaveText(last);
-  await page.keyboard.press('Home');
-  await expect(mark).toContainText('2 نوفمبر');
-  await page.keyboard.press('Shift+ArrowLeft');
-  await page.keyboard.press('Shift+ArrowLeft');
-  for (let i = 0; i < 2; i += 1) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('End');
   await expect(mark).toContainText('18 نوفمبر');
   await page.keyboard.press('Enter');
   const kbd = page.getByRole('dialog', { name: /^ورشة في «التدريب»، الأربعاء/ });

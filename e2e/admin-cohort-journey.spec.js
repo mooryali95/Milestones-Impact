@@ -167,7 +167,7 @@ test('الحاسوب 1440: جملة الصدر ومحور واحد بالمرا�
   await expect(axis.locator('.jx-ph')).toHaveText(['القبول', '', '', 'التأهيل', '', '', 'الأثر', '']);
   await expect(panel.locator('.jx-now')).toContainText('اليوم');
   // المخطط: الصدر والأقسام (h2)، والمراحل تحتها (h3)
-  await expect(panel.getByRole('heading', { level: 3, name: 'التدريب', exact: true })).toBeVisible();
+  await expect(panel.getByRole('heading', { level: 3, name: /^التدريب/ })).toBeVisible();
   await expect(panel.getByRole('heading', { level: 2, name: 'المعالم', exact: true })).toBeVisible();
   await expect(panel.getByRole('heading', { level: 2, name: 'خريطة الرحلة', exact: true })).toBeVisible();
   // سطر التدريب: النافذة والمدة والحال والناس ومتأخروهم، ومفتوح لأنه الجاري

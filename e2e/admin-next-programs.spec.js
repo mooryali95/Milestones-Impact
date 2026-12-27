@@ -239,6 +239,10 @@ test('ملف الدفعة: خريطة الرحلة نفسها التي في صف
   await expect(map).toBeVisible();
   await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-journey').length).toBe(1);
   expect(calls.find((c) => c.action === 'admin.cohort-journey')).toMatchObject({ cohort_id: 'c1' });
+  // مطوية حتى تُطلب، وفتحها من القراءة نفسها بلا طلب ثانٍ
+  await map.getByRole('button', { name: 'اعرض خريطة الرحلة' }).click();
+  await expect(map.locator('.jm')).toBeVisible();
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-journey').length).toBe(1);
   const jm = map.locator('.jm');
   // عنوان القسم وحده «خريطة الرحلة»، والخريطة داخله بلا عنوان ثانٍ ولا اسم الدفعة مكررًا
   await expect(map.getByRole('heading', { name: 'خريطة الرحلة' })).toHaveCount(1);
