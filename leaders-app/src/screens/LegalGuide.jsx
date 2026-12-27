@@ -1,7 +1,7 @@
 // ما يعين على قراءة الوثائق القانونية (تصور «شكل يناسب كل صفحة»، المرحلة 4أ): «في هذه الصفحة» بعناوينها روابط، و«أعلى الصفحة».
 // ملف مستقل عن Legal.jsx عمدًا: بصمة الموافقة (scripts/legal/policy-digest.mjs) تُحسب على ذلك الملف كله، فتغيير حرف فيه
 // نسخة جديدة من السياسة. هذا يقرأ العناوين من الصفحة المعروضة ولا يمس نصها.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { LEGAL_PATH } from '../../../supabase/functions/leaders-api/labels.js';
 import '../reading.css';
@@ -22,8 +22,6 @@ export default function LegalGuide() {
       (doc.querySelector('h1 + p') || doc.querySelector('h1')).after(made.top);
       doc.append(made.end);
       setAt(made);
-      // رابط إلى قسم بعينه من خارج الصفحة: العنوان لم يكن له معرّف حين فُتحت
-      if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
       return true;
     };
     // الوثيقة حزمة تُحمَّل وحدها، فقد تصل بعد هذا المكوّن
@@ -32,6 +30,8 @@ export default function LegalGuide() {
     see.observe(document.body, { childList: true, subtree: true });
     return () => { see.disconnect(); made?.top.remove(); made?.end.remove(); };
   }, []);
+  // رابط إلى قسم بعينه من خارج الصفحة: يُهبط عليه بعد أن تأخذ القائمة مكانها فوقه
+  useLayoutEffect(() => { if (at && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView(); }, [at]);
   if (!at) return null;
   const top = (e) => { e.preventDefault(); history.replaceState(null, '', location.pathname); window.scrollTo({ top: 0 }); document.querySelector('nav[aria-label="الوثائق القانونية"] a')?.focus({ preventScroll: true }); };
   return (

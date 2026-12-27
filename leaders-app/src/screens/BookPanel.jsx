@@ -1,5 +1,5 @@
 // لوحة الكتاب الواحدة: البحث في الكتاب كله، والعلامات، وشكل النص، وأقسام الباب المفتوح مع أدواته (here). نافذة أصلية تحبس التركيز وتعيده وتُغلق بـEsc
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { call } from '../api.js';
 import { sectionLabel } from './BookText.jsx';
 import { FONTS, normalizeAr, SIZES, SPACINGS, THEMES } from '../../../shared/master-book/reader.js';
@@ -7,7 +7,12 @@ import { FONTS, normalizeAr, SIZES, SPACINGS, THEMES } from '../../../shared/mas
 const TITLE = { find: 'ابحث في الكتاب', marks: 'علاماتي', text: 'شكل النص' };
 export default function BookPanel({ kind, list, marks, prefs, onPrefs, onOpen, onClose, here = null }) {
   const ref = useRef(null);
-  useEffect(() => { const d = ref.current; if (d && !d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); } }, []);
+  // الإغلاق بـclose قبل أن تُزال النافذة: به وحده يعيد المتصفح التركيز إلى الزر الذي فتحها
+  useLayoutEffect(() => {
+    const d = ref.current;
+    if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+    return () => { if (d.open) d.close?.(); };
+  }, []);
   return (
     <dialog ref={ref} className="br-pn" aria-labelledby="br-pn-t" onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
       <header><h2 id="br-pn-t">{kind !== 'here' ? TITLE[kind] : here?.heads.length ? `القسم ${here.at + 1} من ${here.heads.length}` : 'هذا الباب'}</h2><button type="button" className="br-lk br-ink" onClick={onClose}>أغلق</button></header>

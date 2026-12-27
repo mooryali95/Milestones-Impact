@@ -52,7 +52,7 @@ function Says({ title, hint, list }) {
   if (!list?.length) return null;
   return (
     <section className="r3-sec" aria-label={title}>
-      <h3>{title}</h3>
+      <h2>{title}</h2>
       {hint && <p className="r3-muted">{hint}</p>}
       <ul className="r3-says">
         {list.map((x) => (
@@ -77,7 +77,7 @@ function MyReport({ r }) {
       <Says title="الأعلى عند الآخرين" list={r.top} />
       <Says title="الأدنى عند الآخرين" list={r.bottom} />
       <section className="r3-sec" aria-label="أنت والآخرون">
-        <h3>أنت والآخرون</h3>
+        <h2>أنت والآخرون</h2>
         <p className="r3-muted">من 1 «{r.scale[0]}» إلى 5 «{r.scale[4]}»</p>
         <ul className="r3-says">
           {r.dims.map((d) => (
@@ -95,10 +95,10 @@ function MyReport({ r }) {
         </details>
       </section>
       <section className="r3-sec" aria-label="ما قالوه">
-        <h3>ما قالوه</h3>
+        <h2>ما قالوه</h2>
         {Object.entries(FEEDBACK_OPEN_AR).map(([k, q]) => (
           <div key={k}>
-            <h4>{q}</h4>
+            <h3>{q}</h3>
             {r.comments[k]?.length ? <ul className="r3-quotes">{r.comments[k].map((t, i) => <li key={i}>«{t}»</li>)}</ul> : <p className="r3-muted">لا ملاحظات.</p>}
           </div>
         ))}

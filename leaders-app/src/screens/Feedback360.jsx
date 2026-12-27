@@ -184,6 +184,7 @@ export default function Feedback360({ onBack }) {
     return (
       <div className="page narrow stack my360">
         <div className="row"><button className="link small" onClick={onBack}>→ ملفي</button></div>
+        <div><p className="small muted">تقييم 360 للتطوير · {WAVE_AR[cycle.wave]}</p><h1 id="f360-report">تقريرك</h1></div>
         <Report360Section cycle={cycle} />
         {again}
       </div>
@@ -221,7 +222,7 @@ function Report360Section({ cycle }) {
   if (!r.success) return <div className="card"><div className="alert err" role="alert">{r.message}</div></div>;
   return (
     <>
-      <section aria-labelledby="f360-report"><p className="small muted">تقييم 360 للتطوير · {WAVE_AR[cycle.wave]}</p><h1 id="f360-report">تقريرك</h1><Report360 data={r} audience="participant" /></section>
+      <section aria-labelledby="f360-report"><Report360 data={r} audience="participant" /></section>
       {r.report.releasable && <Plan cycle={cycle} initial={r.cycle?.plan} />}
     </>
   );

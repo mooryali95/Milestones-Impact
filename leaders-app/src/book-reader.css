@@ -23,6 +23,7 @@
 .page.book.br .br-hd { max-width: var(--br-w); margin: 0 auto; padding: var(--br-3) 0 0; background: none; border: 0; box-shadow: none; border-radius: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--br-1) var(--br-4); overflow: visible; }
 .page.book.br .br-hd::before, .page.book.br .br-hd::after { content: none; }
 .br .br-hd h1 { font: 400 var(--fs-hero)/1.4 "Amiri", "Noto Kufi Arabic", serif; margin: 0; color: var(--brand-white); }
+.br .br-hd p { margin: 0; color: var(--br-fog); font-size: var(--fs-md); } .br .br-hd nav { display: flex; flex-wrap: wrap; gap: 0 var(--br-3); }
 /* تحت الكتاب: ما يُفعل به، ثم لمن رُخّص */
 .br-tools, .br-own { max-width: var(--br-w); margin: var(--br-2) auto 0; box-sizing: border-box; }
 .br-tools { display: flex; flex-wrap: wrap; gap: 0 var(--br-3); } .br-own { margin-top: var(--br-0); color: var(--br-fog); font-size: var(--fs-sm); }
@@ -65,7 +66,7 @@
 .br-spine { flex: 1; display: flex; gap: var(--br-2); list-style: none; margin: 0; padding: 0; max-width: 640px; }
 .br-spine li { flex: 1; display: flex; gap: var(--br-0); align-items: end; }
 .br-spine i { flex: 1; height: 4px; background: rgba(var(--rgb-brand-mist), .24); } .br-spine i.d { background: rgba(var(--rgb-brand-copper), .62); } .br-spine i.on { background: var(--brand-copper); height: 11px; }
-.br-foot > span:first-child { flex: none; }
+.br-foot > span:first-child { flex: none; } .br-foot .br-nx { display: inline-flex; align-items: center; gap: var(--br-1); }
 
 /* القراءة */
 .br-bar { max-width: var(--br-w); margin: 0 auto; min-height: 64px; display: flex; align-items: center; gap: var(--br-3); color: var(--br-fog); }
@@ -146,6 +147,7 @@
 .br .quiz-opt.on, .br .quiz-opt.right { background: none; box-shadow: none; font-weight: 600; } .br .quiz-opt.on::before { border: 6px solid var(--brand-gold); } .br .quiz-opt.right::before { border: 6px solid var(--ok); } .br .quiz-opt.wrong { background: none; } .br .quiz-opt.wrong::before { border: 6px solid var(--bad); }
 .br .quiz-why { background: none; padding: 0; }
 .br .review-out, .br .review-out.win { padding: 0; background: none; color: inherit; } .br .review-out.win span { color: var(--brand-gold-deep); } .br-help .first-open .ico { display: none; }
+.rv-kept { display: grid; gap: var(--br-2); border-top: 1px solid var(--brand-line-strong); padding-top: var(--br-2); } .rv-kept p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .rv-kept b { display: block; color: var(--brand-gold-deep); font-size: var(--fs-md); }
 .rv-go { display: flex; align-items: center; gap: var(--br-3); flex-wrap: wrap; } .rv-go small { color: var(--brand-muted); font-size: var(--fs-sm); } .br .rv-go .br-lk { color: var(--brand-graphite); }
 /* ما بعد الختام في أسطر تُفتح، وكل سطر يقول ما فيه */
 .br-more { border-bottom: 1px solid var(--brand-line-strong); } .review + .br-more { margin-top: var(--br-4); border-top: 1px solid var(--brand-line-strong); }
@@ -169,7 +171,7 @@
 .page.book.br[data-tool-reader] .bt { scroll-margin-top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px) + 96px); }
 @media (max-width: 1079px), (max-height: 619px) {
   .page.book.br { --br-w: min(780px, 100vw - 112px); }
-  .br-foot .br-nx span { display: inline; }
+  .br-foot .br-nx span { display: inline; } .br-bar .br-x { display: none; }
   .br-bar { position: sticky; top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px)); z-index: 12; background: var(--brand-graphite); padding-inline: var(--br-3); box-sizing: border-box; }
   .bt { scroll-margin-top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px) + 72px); }
   .br-op { min-height: 260px; box-sizing: border-box; }
@@ -178,7 +180,7 @@
 }
 @media (max-width: 759px) {
   .page.book.br { --br-w: 100vw; --br-pad: 22px; padding-bottom: var(--br-3); }
-  .br-home .br-art::before { background: linear-gradient(180deg, rgba(var(--rgb-brand-ink), .2), rgba(var(--rgb-brand-ink), .8) 34%, rgba(var(--rgb-brand-ink), .92) 80%); }
+  .br > .br-art::before { background: linear-gradient(180deg, rgba(var(--rgb-brand-ink), .2), rgba(var(--rgb-brand-ink), .8) 34%, rgba(var(--rgb-brand-ink), .92) 80%); }
   .page.book.br .br-hd { padding: var(--br-2) var(--br-3) 0; } .br .br-hd nav { gap: 0 var(--br-3); } .br .br-hd h1 { font-size: var(--fs-display); }
   .br-tabs { padding-inline: var(--br-3); margin-top: var(--br-1); } .br-tabs button { padding: 0 var(--br-2); }
   /* النص سطر كامل وزر العودة تحته: اسم فصل طويل كان يعصر النص عمودًا ضيقًا ويقع الزر فوقه */
@@ -187,9 +189,9 @@
   .br-seek:not([data-seek="tool"]) { flex-wrap: wrap; } .br-seek { padding-inline: var(--br-3); gap: 0 var(--br-2); } .br-seek:not([data-seek="tool"]) .grow { flex: 1 1 calc(100% - var(--br-touch) - var(--br-2)); min-width: 0; } .br-seek:not([data-seek="tool"]) .br-gold { order: 1; flex: 1 1 100%; min-width: 0; }
   .br-home { grid-template-columns: 1fr; min-height: 0; } .br-tools [data-consult-entry] { display: none; } .br > .br-art { margin-top: var(--br-1); } .br-home::after { content: none; } .br-art { min-height: 320px; } .br-cap .br-bt { width: 100%; } .br-cap { justify-items: stretch; padding-bottom: var(--br-3); } .br .br-hd .br-out { display: none; } .br-toc { padding-block: var(--br-3); }
   .br-help { padding-inline: var(--br-3); } .br-aas fieldset > div { gap: 0 var(--br-1); } .br-aas label { min-width: 52px; }
-  .br-foot, .br-tools, .br-own { padding-inline: var(--br-3); } .br-foot .br-lk:not(.br-nx) span { display: none; } .br-home ~ .br-foot > span { display: none; } .br-r > .br-foot .br-spine { display: none; } .br-foot .br-nx { flex: 0 1 auto; min-width: 0; text-align: start; }
+  .br-foot, .br-tools, .br-own { padding-inline: var(--br-3); } .br-foot .br-lk:not(.br-nx) span { display: none; } .br-home ~ .br-foot { flex-wrap: wrap; gap: var(--br-1); } .br-home ~ .br-foot .br-spine { flex: 1 0 100%; } .br-r > .br-foot .br-spine { display: none; } .br-foot .br-nx { flex: 0 1 auto; min-width: 0; text-align: start; }
   .br-spine { gap: var(--br-1); } .br-spine li { gap: var(--br-0); }
-  .br-bar { gap: var(--br-1); justify-content: space-between; min-height: 56px; } .br-bar button { min-width: var(--br-touch); justify-content: center; } .br-bar .br-x, .br-bar .br-lk { display: none; } .br-bar .br-new { font-size: 0; }
+  .br-bar { gap: var(--br-1); justify-content: space-between; min-height: 56px; } .br-bar button { min-width: var(--br-touch); justify-content: center; } .br-bar .br-lk { display: none; } .br-bar .br-new { font-size: 0; }
   .page.book.br .review { grid-template-columns: 1fr; }
   .br-pn { margin: auto 0 0; width: 100vw; max-width: none; padding: var(--br-3) var(--br-3) max(var(--br-3), env(safe-area-inset-bottom)); }
 }

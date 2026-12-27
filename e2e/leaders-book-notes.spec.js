@@ -68,6 +68,23 @@ test('سؤال الخبير من الفقرة: يُرسل مع مقطعه، وي
   await expect.poll(() => calls.filter((c) => c.action === 'book.ask').map((c) => [c.quote, c.text])).toEqual([[P2, 'من يكون صاحب القرار في فريقي؟']]);
 });
 
+test('«ملاحظاتي» من أسفل بيت الكتاب تُفتح من رأسها وأزرار رأسها متباعدة، و«القسم» لا يُعصر على لوح ومعه رد جديد', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await book(page, { questions: Array.from({ length: 5 }, (_, i) => answered({ id: U(i + 1) })) });
+  const tool = page.locator('.br-tools').getByRole('button', { name: /ملاحظاتي/ });
+  await tool.scrollIntoViewIfNeeded();
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await tool.click();
+  await expect(tool).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await expect.poll(() => page.locator('.bn-hd nav').evaluate((el) => `${getComputedStyle(el).display} ${parseFloat(getComputedStyle(el).columnGap) > 8}`)).toBe('flex true');
+  await page.locator('.bn-hd').getByRole('button', { name: /كتابي/ }).click();
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await openChapter(page);
+  await expect(page.locator('.br-bar').getByRole('button', { name: /رد جديد/ })).toBeVisible();
+  await expect.poll(async () => (await page.locator('.br-now').boundingBox()).width).toBeGreaterThan(150);
+});
+
 test('رابط بريد الرد يفتح السؤال وجوابه، و«وصلني الجواب» يغلقه', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { calls } = await book(page, { questions: [answered()] }, `?tab=handbook&note=${U(1)}`);

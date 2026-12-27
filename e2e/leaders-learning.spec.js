@@ -139,12 +139,42 @@ test('الكتاب على الجوال: الصورة ثم التبويبات ث�
   await openHandbook(page, () => undefined);
   await expect(page.locator('.toc-ch').first()).toBeVisible();
   const y = async (s) => (await page.locator(s).first().boundingBox()).y;
-  const ys = [await y('.br-hd h1'), await y('.br-go'), await y('.br-tabs'), await y('.br-toc h2'), await y('.br-tools'), await y('.br-own'), await y('.br-help')];
-  expect(ys).toEqual([...ys].sort((a, b) => a - b));
+  const order = async () => { const ys = []; for (const s of ['.br-hd h1', '.br-go', '.br-tabs', '.br-toc h2', '.br-tools', '.br-own', '.br-help']) ys.push(await y(s)); return ys.every((v, i) => !i || v > ys[i - 1]); };
+  await expect.poll(order).toBe(true);
   // «تابع القراءة» في الشاشة الأولى بلا تمرير، والاستشارة زرها العائم وحده
-  expect(ys[1]).toBeLessThan(700);
+  await expect.poll(() => y('.br-go')).toBeLessThan(700);
   await expect(page.locator('.br-tools [data-consult-entry]')).toBeHidden();
+  await expect(page.locator('.br-foot')).toContainText(/أتممت \d+ من \d+/);
+  // الصورة خارج صفحة البيت هنا، وعنوان الباب فوقها أبيض: تعتيمها القوي باقٍ عليها
+  await expect.poll(() => page.locator('.br-art').evaluate((el) => getComputedStyle(el, '::before').backgroundImage)).toMatch(/0\.92\)/);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('أدوات بيت الكتاب أسفله تفتح شاشاتها من رأسها', async ({ page }) => {
+  await openHandbook(page, () => undefined);
+  const tool = page.locator('.br-tools').getByRole('button', { name: /^إنجازاتي/ });
+  await tool.scrollIntoViewIfNeeded();
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await tool.click();
+  await expect(tool).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('باب أتمه القارئ: ما كتبه يُقرأ بلا إعادة الاختبار، و«التالي» مفصول عن عنوان الباب', async ({ page }) => {
+  await openHandbook(page, (b, srv) => { const x = srv.reply(b); return { ...x, done: { score: 1, total: 1, reflection: 'أوقفت المشروع المتعثر.', apply: 'اجتماع الأحد.' } }; });
+  await page.getByRole('button', { name: 'ابدأ القراءة' }).click();
+  await expect(page.locator('.rv-kept')).toContainText('أوقفت المشروع المتعثر.');
+  await expect(page.locator('.rv-kept')).toContainText('اجتماع الأحد.');
+  await expect.poll(() => page.locator('.br-nx').evaluate((el) => parseFloat(getComputedStyle(el).columnGap))).toBeGreaterThan(4);
+});
+
+test('هاتف بالعرض: القسم المختار هو الحالي، والعلامة تقع عليه', async ({ page }) => {
+  await openHandbook(page, () => undefined);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.getByRole('button', { name: 'ابدأ القراءة' }).click();
+  await page.locator('.br-now').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'القسم 9', exact: true }).click();
+  await expect(page.locator('.br-now')).toContainText('القسم 9');
 });
 
 test('باب الكتاب على الجوال: القسم الحالي في الشريط، ولوحته تنقل بين الأقسام وتضع العلامة', async ({ page }) => {
@@ -162,6 +192,7 @@ test('باب الكتاب على الجوال: القسم الحالي في ال
   await panel.getByRole('button', { name: 'ضع علامة هنا' }).click();
   await expect(panel).toHaveCount(0);
   await expect(page.locator('.br-ribbon')).toBeAttached();
+  await expect(now).toBeFocused();
   await now.click();
   await panel.getByRole('button', { name: 'القسم 9', exact: true }).click();
   await expect(panel).toHaveCount(0);
@@ -227,6 +258,13 @@ test('الكتاب المفتوح: قلب الصفحات والعلامة وال
   // بعد آخر صفحة ختام الباب بأسئلته
   for (let i = 0; i < 30 && !(await page.getByRole('heading', { name: 'ختام الباب' }).count()); i++) await page.keyboard.press('ArrowLeft');
   await expect(page.getByRole('button', { name: 'إلى التأمل' })).toBeDisabled();
+  // ومن الختام: القسم المختار من اللوحة هو الذي يُفتح ويُسمى، لا الصفحة الأولى
+  for (const name of ['القسم 4', 'القسم 5']) {
+    await page.locator('.br-now').click();
+    await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
+    await expect.poll(() => inside(name)).toBe(true);
+    await expect(page.locator('.br-now')).toContainText(name);
+  }
 });
 
 // ── نسخته ملفًا (2026-12-24): الملف ينزل بضغطة، والتعذّر لا يستهلك نسخة ──

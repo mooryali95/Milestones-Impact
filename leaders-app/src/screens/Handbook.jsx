@@ -8,6 +8,7 @@
 //   • لا طباعة ولا قائمة سياق ولا سحب، وتُحجب الصفحة حين تفقد التركيز
 //     (أغلب أدوات التصوير تسرق التركيز) أو عند مفاتيح التصوير والطباعة
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import FirstOpen from '../FirstOpen.jsx';
 import { call, lastRead } from '../api.js';
 import { BookSkeleton, ErrorBox, POPUP_BLOCKED } from '../ui.jsx';
@@ -189,6 +190,13 @@ function Review({ data, point, onDone }) {
             : <button type="button" className="br-bt" disabled={answers[step] === null} onClick={() => to(step + 1)}>{step + 1 < n ? 'السؤال التالي' : 'إلى التأمل'}</button>}
           {step < n && answers[step] === null ? <small>اختر جوابًا لتكمل</small> : last && !data.done && <small>حتى {potential} نقطة</small>}
           {step > 0 && <button type="button" className="br-lk" onClick={() => to(step - 1)}>السابق</button>}
+        </div>
+      )}
+      {/* ما كتبه يبقى مقروءًا بلا إعادة الاختبار: في باب أتمه، وبعد الإرسال */}
+      {(result || (data.done && !thinking)) && (reflection.trim() || apply.trim()) && (
+        <div className="rv-kept">
+          {reflection.trim() && <p><b>تأملك</b>{reflection}</p>}
+          {apply.trim() && <p><b>أين ستطبقه</b>{apply}</p>}
         </div>
       )}
       </div>
@@ -437,7 +445,8 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const idx = list.findIndex((c) => c.id === current);
   const doneN = list.filter(complete).length;
   const open = (id, section = '') => {
-    setPanel(null); setTab('read'); setEnded(false);
+    // من صفحة الختام: المتن مخفي ولا موضع لأقسامه حتى يظهر، فيُظهر أولًا ثم يُهبط على القسم
+    flushSync(() => { setPanel(null); setTab('read'); setEnded(false); });
     if (id === current && data) { textRef.current?.goto(section); return; }
     land.current = section; setCurrent(id);
   };
@@ -462,9 +471,11 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const parts = DIMENSIONS.map((d) => ({ key: d.key, roman: ROMAN[d.key], label: `${PART[d.key]} · ${d.short}`, title: d.title, short: d.short }));
   if (copyOpen) return <BookCopy parts={parts} chapters={list} name={toc.name || me.participant.full_name} owner={me.participant.id} onBack={() => setCopyOpen(false)} />;
 
+  // أدوات البيت أسفل صفحته، وما تفتحه يبدأ من رأسه
+  const show = (t) => { setTab(t); window.scrollTo({ top: 0 }); };
   const openPlace = (x) => { goNote.current = x; land.current = x.section; setEnded(false); setTab('read'); setCurrent(x.chapter); };
   const notesBtn = !!notes.items && ((reading) => (
-    <button type="button" className={reading ? (notes.fresh ? 'br-new' : 'br-x') : `br-lk${notes.fresh ? ' br-gold' : ''}`} onClick={() => { setNoteId(null); setTab('notes'); }}>
+    <button type="button" className={reading ? (notes.fresh ? 'br-new' : 'br-x') : `br-lk${notes.fresh ? ' br-gold' : ''}`} onClick={() => { setNoteId(null); show('notes'); }}>
       {reading && <Ic d="M6 4h12v10l-6 6H6zM18 14h-6v6" />}<span>{BOOK_NOTES_AR.title}{notes.fresh ? `، ${BOOK_NOTES_AR.state.new}` : ''}</span>{!reading && !notes.fresh && notes.items.length > 0 && <em>{notes.items.length}</em>}
     </button>
   ));
@@ -491,7 +502,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
       {orderedDims(toc.card).filter((d) => list.some((c) => c.dimension === d.key)).map((d) => (
         <button key={d.key} type="button" role="tab" aria-selected={tab === 'read' && !appendix && partKey === d.key} onClick={() => { setTab('read'); setAppendix(false); setPart(d.key); }}>{d.title}</button>
       ))}
-      <button type="button" role="tab" aria-selected={tab === 'models'} onClick={() => setTab('models')}>النماذج التعليمية{toc.models?.total ? <em> {toc.models.submitted} من {toc.models.total}</em> : null}</button>
+      <button type="button" role="tab" aria-selected={tab === 'models'} onClick={() => show('models')}>النماذج التعليمية{toc.models?.total ? <em> {toc.models.submitted} من {toc.models.total}</em> : null}</button>
       {/* ملحق الأدوات (تصور استقبال الأدوات v2، T4): للدفعات المفعّل لها par_tools_book وحدها، والخادم يرسله فارغًا لغيرها */}
       {(toc.tool_pages || []).length > 0 && <button type="button" role="tab" aria-selected={tab === 'read' && appendix} onClick={() => { setTab('read'); setAppendix(true); }}>ملحق الأدوات</button>}
     </div>
@@ -575,7 +586,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
             {marks.length > 0 && <button type="button" className="br-lk" onClick={() => setPanel('marks')}>علاماتي <em>{marks.length}</em></button>}
             {notesBtn && notesBtn(false)}
             <button type="button" className="br-lk" onClick={() => setCopyOpen(true)}>{BOOK_FILE_AR.open}</button>
-            <button type="button" className="br-lk" onClick={() => setTab('wins')} title={pts.rank.next ? `${pts.rank.title}. ${pts.rank.next.left} نقطة إلى ${pts.rank.next.title}` : pts.rank.title}>إنجازاتي <em>{countAr(pts.total, 'نقطة', 'نقطتان', 'نقاط', 'نقطة')}</em></button>
+            <button type="button" className="br-lk" onClick={() => show('wins')} title={pts.rank.next ? `${pts.rank.title}. ${pts.rank.next.left} نقطة إلى ${pts.rank.next.title}` : pts.rank.title}>إنجازاتي <em>{countAr(pts.total, 'نقطة', 'نقطتان', 'نقاط', 'نقطة')}</em></button>
             {consult}
           </nav>
           <p className="br-own">نسخة شخصية مرخصة باسم <b>{toc.name || me.participant.full_name}</b>{toc.code ? <> · <span dir="ltr" className="nowrap">{toc.code}</span></> : ''}</p>
@@ -638,7 +649,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
         </>
       )}
       {panel && <BookPanel kind={panel} list={list} marks={marks} prefs={prefs} onPrefs={keep} onOpen={open} onClose={() => setPanel(null)}
-        here={here && { id: current, at: sec, heads, marked, onMark: () => { markHere(); setPanel(null); }, onFind: () => setPanel('find'), onNotes: notes.items ? () => { setPanel(null); setNoteId(null); setTab('notes'); } : null }} />}
+        here={here && { id: current, at: sec, heads, marked, onMark: () => { markHere(); setPanel(null); }, onFind: () => setPanel('find'), onNotes: notes.items ? () => { setPanel(null); setNoteId(null); show('notes'); } : null }} />}
       {toast && <div className="toast pts-toast" role="status">{toast}</div>}
     </div>
   );

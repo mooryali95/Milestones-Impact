@@ -21,6 +21,8 @@ describe('تقرير 360 للمشارك', () => {
   it('أسطر بلا جدول: «أنت 4 مديرك 3»، ومن لم يبلغ حد الإخفاء لا يظهر في السطر', () => {
     const h = html(report(), 'participant');
     expect(h).not.toContain('<table');
+    // الصفحة عنوانها h1 «تقريرك»، فأقسام التقرير h2 تحته بلا قفز
+    expect(h.match(/<h[1-6]/)[0]).toBe('<h2');
     expect(text(h)).toMatch(/أنت 4 مديرك 3 الجميع 3\.5/);
     expect(h.slice(h.indexOf('أنت والآخرون'), h.indexOf('ما قالوه'))).not.toContain('ضُمّ إليهم');
     expect(text(h)).toContain('ضُمّ «أصحاب المصلحة» لأنه دون حد الإخفاء');
@@ -46,6 +48,6 @@ describe('الكتاب والوثائق', () => {
   });
   it('معينات القراءة في ملف مستقل: Legal.jsx تُحسب عليه بصمة الموافقة', () => {
     expect(readFileSync(join(ROOT, 'leaders-app/src/screens/Legal.jsx'), 'utf8')).not.toMatch(/LegalGuide|في هذه الصفحة/);
-    expect(readFileSync(join(ROOT, 'leaders-app/src/App.jsx'), 'utf8')).toMatch(/<Legal \/><LegalGuide \/>/);
+    expect(readFileSync(join(ROOT, 'leaders-app/src/App.jsx'), 'utf8')).toMatch(/<Legal \/><Suspense fallback=\{null\}><LegalGuide \/><\/Suspense>/);
   });
 });

@@ -84,7 +84,8 @@ import { askEcoFrom, ECO_FROM_TEXT, ecoFromPending } from './eco-from.js';
 import { captureTryLink, TRY_GONE, TryLinkAsk, TryLinkGone } from './TryLink.jsx';
 import DemoBar from './DemoBar.jsx';
 const Legal = lazyView(() => import('./screens/Legal.jsx'));
-const LegalGuide = lazyView(() => import('./screens/LegalGuide.jsx'));
+// معين للقراءة لا شرط لها: تعذّر حزمته أو بطؤها لا يحجب نص الوثيقة
+const LegalGuide = lazyView(() => import('./screens/LegalGuide.jsx').catch(() => ({ default: () => null })));
 import Consent, { PolicyBanner } from './Consent.jsx';
 import { LEGAL_PATH } from '../../supabase/functions/leaders-api/labels.js';
 import { ErrorBox, JourneySkeleton } from './ui.jsx';
@@ -188,7 +189,7 @@ export default function App() {
   if (location.pathname === '/offer') return <Shell tag="طلب خدمة"><ExpertOffer /></Shell>;
   // /x وروابطها العميقة (/x/p/<مشارك>): xp-route.js
   if (location.pathname === '/x' || location.pathname.startsWith('/x/')) return <Shell tag="لوحة الخبير" home="/x"><ExpertPortal /></Shell>;
-  if (location.pathname === LEGAL_PATH.index || location.pathname.startsWith(`${LEGAL_PATH.index}/`)) return <Shell tag="الخصوصية والشروط"><Legal /><LegalGuide /></Shell>;
+  if (location.pathname === LEGAL_PATH.index || location.pathname.startsWith(`${LEGAL_PATH.index}/`)) return <Shell tag="الخصوصية والشروط"><Legal /><Suspense fallback={null}><LegalGuide /></Suspense></Shell>;
   if (isOrgPortal()) return <Shell tag="لوحة الجهة" home="/org"><OrgPortal /></Shell>;
   // رابط لا تعرفه المنصة: صفحة تقول ذلك وتدل على الرئيسية، بدل صفحة الدخول تحت عنوان خاطئ
   if (!PARTICIPANT_PATHS.includes(location.pathname)) return <Shell tag="صفحة غير موجودة"><NotFound /></Shell>;
