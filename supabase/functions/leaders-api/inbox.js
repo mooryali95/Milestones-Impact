@@ -42,7 +42,7 @@ export const INBOX_KINDS = {
   // إثبات المستوى (level-proofs.ts): المشارك في رحلته بمستوى مبدئي ولا يتوقف. عند مستشاره أولًا، ويصل الإدارة حين لا مستشار
   // له، أو تتجاوز القراءة مهلتها عند المستشار، أو يعترض فيحسم غير من قرر
   level_proof: { label: pendingKindAr('level_proof'), tab: 'proofs', sla: 3, working: true, page: true },
-  // حضور يوم انقضى ولم يُسجَّل، وصاحبه واقف عليه (attendance-care.ts): سطره يفتح ورقة اليوم، ومن فاته يوم فعلًا يُفتح ملفه
+  // حضور يوم انقضى ولم يُسجَّل، ولا يوم قادم لصاحبه (attendance-care.ts): سطره يفتح ورقة اليوم، ومن فاته يوم فعلًا يُفتح ملفه
   attendance_check: { label: pendingKindAr('attendance_check'), tab: 'activities', sla: 2 },
   coaching_confirm: { label: pendingKindAr('coaching_confirm'), tab: 'activities', sla: 2 },
   // الجلسة الجماعية مع المستشار (المرحلة 5، القرار 9): بند واحد للجلسة لا لكل مدعو، يظهر بعد يومين من نهايتها بلا تأكيد.

@@ -138,3 +138,23 @@ Deno.test('المطلوب أكثر مما أُقيم: يُقال السبب لل
     assertEquals(w.tables.participant_observations.length, 0);
   } finally { w.restore(); }
 });
+
+Deno.test('مرحلة اختيارية أو خدمة: لا يقف أحد على حضورها، فلا تنتظر الإدارة', async () => {
+  for (const rules of [{ mode: 'optional' }, { mode: 'on_demand' }, { lane: 'service' }]) {
+    const w = await world();
+    try {
+      w.tables.journey_stages[0].rules = rules;
+      assertEquals([(await w.call(0, 'me')).attendance ?? null, (await waitingAttendance()).length], [null, 0], JSON.stringify(rules));
+    } finally { w.restore(); }
+  }
+});
+
+Deno.test('دفعة أُغلقت: من طلب المراجعة يصل باسمه، ومن لم يطلب لا يُسأل عنه', async () => {
+  const w = await world({ people: 2 });
+  try {
+    w.tables.cohorts[0].status = 'closed';
+    assertEquals(await waitingAttendance(), []);
+    assertEquals((await w.call(0, 'workshop.ask', { kind: 'attended' })).success, true);
+    assertEquals((await waitingAttendance()).map((x: Row) => [x.name, x.claim]), [['مشارك 1', 'attended']]);
+  } finally { w.restore(); }
+});

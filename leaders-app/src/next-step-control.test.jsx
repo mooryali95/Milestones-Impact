@@ -3,7 +3,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildJourney, workshopStatus } from '../../supabase/functions/leaders-api/logic.js';
+import { buildJourney, raterToInvite, workshopStatus } from '../../supabase/functions/leaders-api/logic.js';
 import { attendanceGap, attendanceHold, canDo, journeyMap, nextStep, ownStep } from '../../supabase/functions/leaders-api/journey-map.js';
 import { nudgeFor } from '../../supabase/functions/leaders-api/nudge.js';
 import { whereNow } from '../../supabase/functions/leaders-api/now.js';
@@ -153,4 +153,24 @@ it('إجابات استبانة الرأي لا تخرج إلى الخبير، �
   const [s] = withoutAnswers(j);
   expect([s.items[0].answers, s.items[0].status, s.items[1].answers]).toEqual([undefined, 'done', { file: { name: 'x' } }]);
   expect(j[0].items[0].answers).toEqual({ q1: 'نص' });
+});
+
+describe('ما ينتظر غيره لا يُعرض زرًا، وما عاد إليه لا يُنسى', () => {
+  it('وثيقة قُيّمت تنتظر راعيها أو انتهاء مهلتها: لا زر ولا تذكير', () => {
+    const doc = (status) => ({ id: 'c', code: 'P-CAP', kind: 'capstone', title_ar: 'وثيقة مبادرتك', required: true, status: 'pending', activity: { type: 'capstone', status } });
+    const journey = (status) => [{ key: 'p', status: 'active', rules: {}, items: [doc(status)] }];
+    expect(['draft', 'returned', 'submitted', 'accepted'].map((s) => nextStep(journey(s), NOW)?.item.id ?? null)).toEqual(['c', 'c', null, null]);
+  });
+  it('دعوة المدير: تُذكر ما لم تُرسل أو انقضت مهلتها، وتسكت ما دامت سارية أو وصل تقديرها', () => {
+    const r = (status, h) => [{ phase: 'pre', status, expires_at: h == null ? null : at(h) }];
+    const ask = (rows) => raterToInvite(rows, 'pre', NOW.getTime());
+    expect([ask([]), ask(r('invited', -24)), ask([{ ...r('submitted')[0], phase: 'post' }])]).toEqual([true, true, true]);
+    expect([ask(r('invited', 24)), ask(r('awaiting', -24)), ask(r('submitted', -24)), ask([...r('invited', -24), ...r('invited', 24)])]).toEqual([false, false, false, false]);
+  });
+  it('حضوره لم يُسجَّل ودعوته بيده: التذكير بالدعوة يبقى ظاهرًا', () => {
+    const j = build({ sessions: [day('1', -72)] });
+    expect(attendanceHold(j, NOW).asks).toBe(false);
+    j[0].items.push({ id: 'm', code: 'T-360', kind: 'auto', auto: true, asks: true, required: true, status: 'pending', title_ar: 'تقدير المدير' });
+    expect(attendanceHold(j, NOW).asks).toBe(true);
+  });
 });

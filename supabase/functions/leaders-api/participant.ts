@@ -32,7 +32,7 @@ import {
   AUTO_CHECKS, cleanSurvey, SCOPES, buildJourney, contentLevels, continuousAssessment, FINAL_DECISION_AR, milestoneStatuses, milestoneSummary, googleIdentity, chapterPoints, cleanAnswers, filterHandbookMd, firstSharedModule, commonHandbookMd, gradeQuiz, handbookModulesFor, missingFields, modelsFor, quizFor, rankFor, shuffleQuiz, isEmail, trackKey, journeyProgress, normalizeEmail, strengthsLine, latinDigits, normalizePhone, placementFromAnswers, priorityFor, reasonWithFlags, behaviorNaExcess, BEHAVIOR_NA_MESSAGE, scoreFor,
   seededShuffle, beforePercents, DEFAULT_MODEL, formFor, forForm, usesForms, skillSplit, commonBehavior,
   servedPost, anchorRepeat, levelGains, levelGated, postShortOn,
-  VERIFIED_KINDS, workModeOf, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, PLACEMENT_COLS, inProgram, postRatedState, cardGateOf, cardWaitStages, cardReviewGrace, toolsEligible } from './logic.js';
+  VERIFIED_KINDS, workModeOf, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, PLACEMENT_COLS, inProgram, postRatedState, raterToInvite, cardGateOf, cardWaitStages, cardReviewGrace, toolsEligible } from './logic.js';
 import { guidanceAi, guidanceFor } from './guidance.ts';
 import { coreEditable, pendingOf } from './capstone-core-update.js';
 import { CHANGE_REQUEST_AR, chapterOpen } from './capstone-change-request.js';
@@ -705,8 +705,8 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
     reportIssued: (reports.data || []).length > 0 || fe?.status === 'approved',
     initiativeNamed: !!initiative,
     preRated: (rated.data || []).some((r: any) => r.phase === 'pre' && r.status === 'submitted'),
-    // دعوة لم يرسلها بعد بيده، وما أُرسل ينتظر صاحبه: يقرؤها التذكير (item.asks)
-    asks: { 'T-360': !(rated.data || []).some((r: any) => r.phase === 'pre'), 'E-360': !(rated.data || []).some((r: any) => r.phase === 'post') },
+    // دعوة لم يرسلها بعد أو انقضت مهلتها بيده، وما أُرسل ينتظر صاحبه: يقرؤها التذكير (item.asks)
+    asks: { 'T-360': raterToInvite(rated.data || [], 'pre'), 'E-360': raterToInvite(rated.data || [], 'post') },
     // «ذاتي فقط» لمن لا مدير له (تصور المرحلة 3، القرار 3): يكمل T-360 بلا حبس، ويوسم به تقريره
     selfOnly: p.no_manager === 'self',
     postRated: post360.done,

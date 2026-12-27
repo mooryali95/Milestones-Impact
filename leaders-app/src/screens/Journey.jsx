@@ -1451,7 +1451,7 @@ function JourneyScreen({ me, kit, onUpdate, onEditProfile, onHandbook, onImpact,
       {opened && <RetakeOpen retake={me.retake} onGo={onRetake} />}
       <Notices list={me.notices} />
       {/* تذكير آلي بخطوة لم تعد بيده لا يُعرض، وما كتبه فريقه يبقى بلا زر إلى خطوة غير موجودة */}
-      <NudgeBanner nudge={hold && !me.nudge?.by ? null : me.nudge} onGo={hold ? null : sp?.lead ? () => goTo(sp.lead.key, next?.stage === sp.lead ? next.item.id : null) : current ? () => goTo(current.key) : null} />
+      <NudgeBanner nudge={hold && !hold.asks && !me.nudge?.by ? null : me.nudge} onGo={hold ? null : sp?.lead ? () => goTo(sp.lead.key, next?.stage === sp.lead ? next.item.id : null) : current ? () => goTo(current.key) : null} />
     </>
   );
   const toastNode = toast && <div className="toast" role="status">{toast}</div>;

@@ -5,7 +5,7 @@
 // أحد. لا يُسجَّل حضور من هنا: المشارك يطلب المراجعة، والتسجيل للإدارة والمدرب في ورقة الحضور.
 // الطلب صف في ملاحظات المشارك (participant_observations) لا يظهر له تنبيهًا: مرجعه المتطلب وما سُجّل له وقت الطلب،
 // فإن سُجّل له يوم بعده عُدّ الطلب مجابًا.
-import { audit, db, Fail, must } from './core.ts';
+import { all, audit, db, Fail, must } from './core.ts';
 import { listed } from './counting.ts';
 import { absentees, attendancePeople, attendanceWorld } from './activities.ts';
 import { journeyFor } from './participant.ts';
@@ -13,7 +13,8 @@ import { journeyDefinition } from './programs.ts';
 import { record } from './observations.ts';
 import { daysReady } from './nadwa-days.ts';
 import { workshopStatus } from './logic.js';
-import { renderJourneyText } from './journey.js';
+import { renderJourneyText, stageRules } from './journey.js';
+import { focusOf, focusStages } from './focus.js';
 import { itemOptional } from './optional.js';
 import { attendanceGap, attendanceHold } from './journey-map.js';
 import { attendanceRecorded, CLAIM_KINDS, claimNote, gapReasonAr } from './notice-rules.js';
@@ -84,8 +85,8 @@ export async function waitingAttendance(now = Date.now()) {
   const since = new Date(now - LOOK_BACK_DAYS * DAY).toISOString();
   const [ended, claimed] = await Promise.all([
     // optional-exempt: أي دفعات أُقيم لها يوم مؤخرًا، والعدّ بعدها من workshopStatus وitemOptional
-    db.from('workshop_sessions').select('id, requirement_id, cohort_id, ends_at').eq('active', true).gte('ends_at', since).lt('ends_at', new Date(now - 1800e3).toISOString()).then((r: any) => (must(r) || []) as any[]),
-    listed(db.from('participant_observations').select('participant_id, ref, created_at, participants!inner(is_demo)').eq('code', CLAIM).gte('created_at', since), 'participants').order('created_at').then((r: any) => (must(r) || []) as any[]),
+    all((f, t) => db.from('workshop_sessions').select('id, requirement_id, cohort_id, ends_at').eq('active', true).gte('ends_at', since).lt('ends_at', new Date(now - 1800e3).toISOString()).order('id').range(f, t)),
+    all((f, t) => listed(db.from('participant_observations').select('participant_id, ref, created_at, participants!inner(is_demo)').eq('code', CLAIM).gte('created_at', since), 'participants').order('created_at').order('participant_id').range(f, t)),
   ]);
   if (!ended.length && !claimed.length) return [];
   const [w, allCohorts, byDays] = await Promise.all([attendanceWorld(true), db.from('cohorts').select('*').then((r: any) => (must(r) || []) as any[]), daysReady()]);
@@ -93,7 +94,8 @@ export async function waitingAttendance(now = Date.now()) {
   const claims = new Map<string, any>(claimed.map((c: any) => [`${c.participant_id}|${c.ref}`, c]));
   const askers = new Set(claimed.map((c: any) => c.participant_id));
   const wanted = new Set<string>(ended.map((s: any) => s.cohort_id).filter(Boolean));
-  for (const e of w.people as any[]) if (askers.has(e.id)) { const c = w.cohortOf(e); if (c) wanted.add(c); }
+  const asking = new Set<string>();
+  for (const e of w.people as any[]) if (askers.has(e.id)) { const c = w.cohortOf(e); if (c) { wanted.add(c); asking.add(c); } }
   // جلسة عامة لا دفعة لها: تخص كل دفعة قائمة في برنامج متطلبها
   const general = [...new Set(ended.filter((s: any) => !s.cohort_id).map((s: any) => s.requirement_id))];
   if (general.length) {
@@ -101,22 +103,25 @@ export async function waitingAttendance(now = Date.now()) {
     const programs = new Set(reqs.map((r) => r.program_id));
     for (const c of allCohorts) if (programs.has(c.program_id)) wanted.add(c.id);
   }
-  const cohorts = allCohorts.filter((c) => wanted.has(c.id) && !['closed', 'archived'].includes(c.status));
-  const out: any[] = [];
-  for (const cohort of cohorts) {
+  // دفعة أُغلقت لا تُسأل عن حضور أهلها، إلا من طلب المراجعة باسمه: طلبه وصل فيُرى
+  const over = (c: any) => ['closed', 'archived'].includes(c.status);
+  const cohorts = allCohorts.filter((c) => wanted.has(c.id) && (!over(c) || asking.has(c.id)));
+  const one = async (cohort: any) => {
+    const out: any[] = [];
     const def: any = await journeyDefinition({}, cohort);
-    const live = new Set((def.stages || []).filter((s: any) => s.active !== false).map((s: any) => s.key));
+    // المراحل الإلزامية وحدها كما تسري في الدفعة: مرحلة اختيارية أو خدمة لا يقف أحد على حضورها (attendanceHold)
+    const live = new Set((focusStages(def.stages, def.requirements, focusOf(def.cohort || cohort)) || []).filter((s: any) => s.active !== false && stageRules(s).mode === 'required').map((s: any) => s.key));
     const reqs = (def.requirements || []).filter((r: any) => r.kind === 'workshop' && r.active !== false && live.has(r.stage_key));
-    if (!reqs.length) continue;
+    if (!reqs.length) return out;
     const ids = reqs.map((r: any) => r.id);
-    const sessions = ((must(await db.from('workshop_sessions').select('*').in('requirement_id', ids)) || []) as any[]).filter((s) => !s.cohort_id || s.cohort_id === cohort.id);
+    const sessions = (await all((f, t) => db.from('workshop_sessions').select('*').in('requirement_id', ids).order('id').range(f, t))).filter((s) => !s.cohort_id || s.cohort_id === cohort.id);
     const [att, done, passed, groups] = await Promise.all([
       // counting-exempt: العدّ على أهل الدفعة في attendancePeople وحدهم (listed في attendanceWorld)
-      sessions.length ? db.from('workshop_attendance').select('session_id, participant_id').in('session_id', sessions.map((s) => s.id)).then((r: any) => (must(r) || []) as any[]) : [],
-      db.from('participant_requirements').select('participant_id, requirement_id').in('requirement_id', ids).eq('status', 'done').then((r: any) => (must(r) || []) as any[]),
+      sessions.length ? all((f, t) => db.from('workshop_attendance').select('session_id, participant_id').in('session_id', sessions.map((s) => s.id)).order('session_id').order('participant_id').range(f, t)) : [],
+      all((f, t) => db.from('participant_requirements').select('participant_id, requirement_id').in('requirement_id', ids).eq('status', 'done').order('requirement_id').order('participant_id').range(f, t)),
       // مرحلة اعتمدت له الإدارة اكتمالها لا ينتظر حضورها أحد
-      db.from('participant_stage_overrides').select('participant_id, stage_key').eq('program_id', def.program_id).in('stage_key', [...live] as string[]).eq('action', 'complete').then((r: any) => (must(r) || []) as any[]),
-      byDays && sessions.some((s) => s.day_key) ? db.from('cohort_group_members').select('participant_id, group_id').eq('cohort_id', cohort.id).then((r: any) => (must(r) || []) as any[]) : [],
+      all((f, t) => db.from('participant_stage_overrides').select('participant_id, stage_key').eq('program_id', def.program_id).in('stage_key', [...live] as string[]).eq('action', 'complete').order('stage_key').order('participant_id').range(f, t)),
+      byDays && sessions.some((s) => s.day_key) ? all((f, t) => db.from('cohort_group_members').select('participant_id, group_id').eq('cohort_id', cohort.id).order('participant_id').range(f, t)) : [],
     ]);
     const attended = new Map<string, Set<string>>();
     for (const a of att as any[]) { if (!attended.has(a.participant_id)) attended.set(a.participant_id, new Set()); attended.get(a.participant_id)!.add(a.session_id); }
@@ -135,7 +140,7 @@ export async function waitingAttendance(now = Date.now()) {
         const gap = attendanceGap({ kind: 'workshop', status: act.done ? 'done' : 'pending', activity: act }, new Date(now));
         if (!gap) continue;
         const claim = CLAIM_KINDS.map((k) => claims.get(`${e.id}|${refOf(r.id, gap.count, k)}`)).filter(Boolean).pop() || null;
-        if (!claim && !inTime) continue;
+        if (!claim && (!inTime || over(cohort))) continue;
         const kind = claim ? String(claim.ref).split(':').pop() || null : null;
         // اليوم الذي تُفتح ورقته: آخر يوم انقضى بلا حضور له
         const missed = gap.kind === 'unrecorded' ? [...gap.days].sort((x: any, y: any) => String(y.ends_at).localeCompare(String(x.ends_at)))[0] : null;
@@ -145,8 +150,12 @@ export async function waitingAttendance(now = Date.now()) {
         });
       }
     }
-  }
-  return out;
+    return out;
+  };
+  const rows: any[] = [];
+  // دفعات معًا، خمسًا في المرة
+  for (let i = 0; i < cohorts.length; i += 5) rows.push(...(await Promise.all(cohorts.slice(i, i + 5).map(one))).flat());
+  return rows;
 }
 
 const query = (x: any) => new URLSearchParams({ sub: 'workshops', cohort: x.cohort_id, req: x.requirement_id, ...(x.session_id ? { sheet: x.session_id } : {}) }).toString();
@@ -170,4 +179,4 @@ export function attendanceItems(rows: any[]) {
   return out;
 }
 /** بنود الصندوق جاهزة (admin.ts inbox) */
-export const inboxRows = async () => attendanceItems(await waitingAttendance());
+export const inboxRows = async (on = true) => (on ? attendanceItems(await waitingAttendance()) : []);

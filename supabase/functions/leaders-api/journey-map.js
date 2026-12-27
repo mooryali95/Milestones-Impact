@@ -49,6 +49,8 @@ export function itemState(item, now = new Date()) {
   if (item.status === 'returned' || item.activity?.status === 'returned') return 'todo';
   if (item.status === 'submitted' || (item.activity?.type === 'model' && item.activity.status === 'submitted')) return 'review';
   if (item.kind === 'capstone' && item.activity?.status === 'submitted' && !item.activity.sections) return 'review';
+  // وثيقة قُيّمت تنتظر راعيها أو انتهاء مهلتها، ثم تُعتمد وحدها
+  if (item.kind === 'capstone' && item.activity?.status === 'accepted') return 'wait';
   // بند ينتظر غيره (استبانة قبل الحضور، gateSurveys): يعرض سبب انتظاره بلا فعل
   if (item.waits) return 'wait';
   const a = item.activity;
@@ -125,16 +127,17 @@ export function attendanceGap(item, now = new Date()) {
   return { kind, days: kind === 'undated' ? left : past, count: a.count || 0, total: a.total || 0 };
 }
 /** ما يوقف مشاركًا لا خطوة بيده: حضور ينتظر تسجيل فريق البرنامج. رحلة السبرنتات لها جملتها (sprint-view.js)
- * only: لم يبق في المرحلة غيره. clear: أنجز فيها ما عليه @param {any[]} journey */
+ * only: لم يبق في المرحلة غيره. clear: أنجز فيها ما عليه. asks: بقيت له دعوة يرسلها @param {any[]} journey */
 export function attendanceHold(journey, now = new Date()) {
   if ((journey || []).some((s) => s.sprint) || nextStep(journey, now) || ownStep(journey, now)) return null;
-  for (const stage of activeRequired(journey)) {
+  const active = activeRequired(journey), asks = active.some((s) => countedItems(s.items).some((i) => i.asks));
+  for (const stage of active) {
     for (const item of countedItems(stage.items)) {
       const gap = attendanceGap(item, now);
       if (!gap) continue;
       const rest = countedItems(stage.items).filter((i) => i !== item);
       const open = rest.filter((i) => i.status !== 'done');
-      return { stage, item, ...gap, only: !open.length, waits: open.length > 0 && open.every((i) => i.waits), clear: rest.length > open.length && !open.some((i) => i.asks) };
+      return { stage, item, ...gap, only: !open.length, waits: open.length > 0 && open.every((i) => i.waits), asks, clear: rest.length > open.length && !open.some((i) => i.asks) };
     }
   }
   return null;

@@ -1064,7 +1064,7 @@ async function panelInboxOf(members: any[], overdue: any[], closes: any[], name:
 // قراءات متوازية، وتعذّر مصدر واحد لا يُسقط الصندوق: يظهر الباقي ويُسمّى المتعذّر في skipped.
 // بنود المراجعة بسلّم الملكية (inbox-ladder.js): ما وصل الإدارة منها في items والأعداد، وما عند المراجع أو المشرف في elsewhere.
 // real: بلا حساب العرض التوضيحي، لما يخرج من اللوحة إلى رسالة (الملخص اليومي)
-export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?: boolean } = {}) {
+export async function inbox(_b: Body = {}, { max, real, attendance = true }: { max?: number; real?: boolean; attendance?: boolean } = {}) {
   const P = 'participants!inner(full_name, is_demo, organization_name)';
   // حد القراءة لكل نوع: النوع الذي يبلغه عدده «على الأقل» (capped)
   const LIMIT = { approval: 200, requirement: 200, model: 1000, model_gate: 1000, capstone: 200, final: 200, core_update: 200, card_reopen: 200, f360: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, payment_held: 100, erasure: 100, level_proof: 1000, attendance_check: 200, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 1000, panel_stuck: 200 };
@@ -1095,7 +1095,7 @@ export async function inbox(_b: Body = {}, { max, real }: { max?: number; real?:
     // group-once-exempt: بنود «تنتظر التأكيد» لكل مشارك لا جمع لخبير. بـ* ليُقرأ group_id حين يوجد، فصف الجلسة الجماعية يُحذف منها (بندها واحد في coaching_group_confirm)
     coaching_confirm: db.from('coaching_sessions').select(`*, ${P}`).eq('status', 'booked').lt('ends_at', new Date().toISOString()).limit(LIMIT.coaching_confirm),
     // حضور لم يُسجَّل لمن لا يوم قادم له: بنود جاهزة بأسبابها (attendance-care.ts)
-    attendance_check: attendanceInboxRows().then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
+    attendance_check: attendanceInboxRows(attendance).then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
     // جلسة جماعية مضى على نهايتها يومان وفيها من لم يؤكَّد حضوره (القرار 9). قبل ترحيلها قائمة فارغة
     coaching_group_confirm: groupInboxRows().then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
     // مقيّم ينتظر تأكيدًا ولا مؤكِّد له، أو تجاوز مهلة مؤكِّده (adminAwaitingRaters مصدر طابوره في «قياس الأثر»)

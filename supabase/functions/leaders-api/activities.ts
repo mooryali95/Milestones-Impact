@@ -6,7 +6,7 @@
 import { sprintRule } from './sprint.js';
 import { features } from './features.ts';
 import { attendNoteMethod } from './features.js';
-import { alertOps, allFor, audit, auditMany, type AuditRow, CONFIG, db, Fail, hash, mailButton, must, randomToken, mailLater, sendMail, sessionReminderMail, startedChapters, WORKSHOP_CANCEL_MAIL, WORKSHOP_CHANGE_MAIL, WORKSHOP_MAIL, WORKSHOP_TRAINER_MAIL, WORKSHOP_UNDATE_MAIL, workshopCancelMail, workshopChangeMail, workshopMail, workshopTrainerMail, workshopUndateMail } from './core.ts';
+import { alertOps, all, allFor, audit, auditMany, type AuditRow, CONFIG, db, Fail, hash, mailButton, must, randomToken, mailLater, sendMail, sessionReminderMail, startedChapters, WORKSHOP_CANCEL_MAIL, WORKSHOP_CHANGE_MAIL, WORKSHOP_MAIL, WORKSHOP_TRAINER_MAIL, WORKSHOP_UNDATE_MAIL, workshopCancelMail, workshopChangeMail, workshopMail, workshopTrainerMail, workshopUndateMail } from './core.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
 import { counted, listed, simulated } from './counting.ts';
 import * as OB from './observations.ts';
@@ -1252,12 +1252,13 @@ export async function workshopQr(b: Body) {
 
 // من يُتوقع حضوره (من ينطبق عليهم المتطلب بعد فتح رحلتهم): المصدر الواحد لقائمة الحضور وشاشة الرمز وأيام بطاقة المرحلة
 export async function attendanceWorld(withCohorts: boolean) {
-  const none = Promise.resolve({ data: [] as any[] });
-  const [{ data: pl }, { data: enr }, { data: cohorts }] = await Promise.all([
+  // بصفحات (all): الصفوف ثلاثة لكل مشارك، والقراءة الواحدة تُقطع عند 1000 بلا خطأ فيختفي من بعدها
+  const none = Promise.resolve([] as any[]);
+  const [pl, enr, cohorts] = await Promise.all([
     // حساب العرض معتمد آليًا وفي الدفعة المفتوحة، فكان يظهر في متوقعي الجلسات العامة: خارج المتوقعين والحاضرين (listed)
-    listed(db.from('placements').select('participant_id, dimension, level, approved_at, source, participants!inner(full_name, email, organization_name, organization_id, status, is_demo)'), 'participants'),
-    withCohorts ? db.from('enrollments').select('participant_id, cohort_id, status, created_at') : none,
-    withCohorts ? db.from('cohorts').select('id, organization_id, status, is_default, starts_on, created_at') : none,
+    all((f, t) => listed(db.from('placements').select('participant_id, dimension, level, approved_at, source, participants!inner(full_name, email, organization_name, organization_id, status, is_demo)'), 'participants').order('participant_id').order('dimension').range(f, t)),
+    withCohorts ? all((f, t) => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id').order('cohort_id').range(f, t)) : none,
+    withCohorts ? all((f, t) => db.from('cohorts').select('id, organization_id, status, is_default, starts_on, created_at').order('id').range(f, t)) : none,
   ]);
   const by: Record<string, any> = {};
   for (const x of pl || []) {

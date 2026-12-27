@@ -463,6 +463,9 @@ export const AUTO_CHECKS = {
 // المدير minOthers (حد «أقل عدد لإصدار التقرير» min_others من إعدادات 360 نفسها يمرره المستدعي، لا رقم ثانٍ)، أو حين يغلق حد التقييم ولو بأقل: لا مقيّم
 // بعدي ينتظر (awaiting) ولا مدعو برابط سارٍ، وقد قدّم واحد على الأقل، فيُوسم «اكتمل بعدد أقل». والسريان (القرار 3):
 // من اعتُمد تقييمه الختامي يُحفظ اكتماله بالقاعدة السابقة (مقدَّم بعدي واحد)
+const raterWaits = (r, now) => r.status === 'awaiting' || (r.status === 'invited' && (!r.expires_at || Date.parse(r.expires_at) > now));
+/** لا تقدير وصل ولا دعوة سارية تنتظر صاحبها: الدعوة بيد المشارك @param {any[]} raters @param {'pre'|'post'} phase */
+export const raterToInvite = (raters, phase, now = Date.now()) => !(raters || []).some((r) => r.phase === phase && (r.status === 'submitted' || raterWaits(r, now)));
 /** @param {{ phase?: string, status?: string, relation?: string, expires_at?: string | null }[]} raters صفوف المقيّمين (القبلي والبعدي)
  *  @param {{ minOthers: number, finalApproved?: boolean, now?: number }} o */
 export function postRatedState(raters, { minOthers, finalApproved = false, now = Date.now() }) {
@@ -471,7 +474,7 @@ export function postRatedState(raters, { minOthers, finalApproved = false, now =
   const others = submitted.filter((r) => r.relation !== 'manager').length;
   if (others >= minOthers) return { done: true, fewer: false, others };
   if (finalApproved && submitted.length) return { done: true, fewer: false, others };
-  const waiting = post.some((r) => r.status === 'awaiting' || (r.status === 'invited' && (!r.expires_at || Date.parse(r.expires_at) > now)));
+  const waiting = post.some((r) => raterWaits(r, now));
   if (!waiting && submitted.length) return { done: true, fewer: true, others };
   return { done: false, fewer: false, others };
 }
