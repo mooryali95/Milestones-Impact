@@ -197,13 +197,16 @@ test('المشارك بعد التسليم: يقرأ تقريره على الج�
   await page.locator('.tabbar').getByRole('button', { name: 'ملفي' }).click();
   await page.getByRole('region', { name: 'تقييم 360 للتطوير' }).getByRole('button', { name: 'افتح تقييم 360' }).click();
   const rep = page.getByRole('region', { name: 'تقريرك' });
-  await expect(rep.getByRole('columnheader', { name: 'أنت' }).first()).toBeVisible();
-  await expect(rep.getByRole('columnheader', { name: 'المدير المباشر' }).first()).toBeVisible();
-  await expect(rep).toContainText('ضُمّ «أصحاب المصلحة» لأنه دون حد الإخفاء');
+  // المقارنة أسطر تُقرأ لا جدول، ومجموعة دون حد الإخفاء لا تظهر في سطرها
+  await expect(rep.locator('table')).toHaveCount(0);
+  const both = rep.getByRole('region', { name: 'أنت والآخرون' }).getByRole('listitem');
+  await expect(both.filter({ hasText: 'إدارة المشروعات' })).toContainText('أنت 4.2مديرك 3.5زملاؤك 3.6آخرون 3.7الجميع 3.6');
+  await expect(both.filter({ hasText: 'تحويل المشروع إلى أثر' }).first()).not.toContainText('آخرون');
+  await rep.getByText('كيف تقرأ هذا التقرير؟').click();
+  await expect(rep.getByText('ضُمّ «أصحاب المصلحة» لأنه دون حد الإخفاء', { exact: false })).toBeVisible();
   await expect(rep.getByRole('region', { name: 'قوة قد لا تراها' })).toContainText('يشارك الفريق نتائج القياس');
   await expect(rep.getByRole('region', { name: 'نقطة عمياء محتملة' })).toContainText('يرفع المخاطر مبكرًا');
   await expect(rep.getByRole('region', { name: 'ما قالوه' })).toContainText('«يلخص المواقف حين يحتد النقاش»');
-  // الجدول يمرّر داخل إطاره، والصفحة لا تمرّر أفقيًا
   await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await page.getByLabel('السلوك 1').fill('أشارك نتائج القياس مع الفريق شهريًا');
   await page.getByRole('button', { name: 'احفظ خطتي' }).click();

@@ -109,7 +109,7 @@ test('الكتاب: فشل تحميل باب لا يُبقي نص الباب ا�
   });
   await page.getByRole('button', { name: 'ابدأ القراءة' }).click();
   await expect(page.getByRole('article', { name: 'لماذا هذه المنهجية؟' })).toBeVisible();
-  await page.getByRole('button', { name: 'الفهرس' }).click();
+  await page.getByRole('button', { name: 'المحتويات' }).click();
   await page.getByRole('tab', { name: /أثر/ }).click();
   await page.getByRole('navigation', { name: 'فهرس الكتاب' }).getByRole('button', { name: /سلسلة القيمة الخماسية/ }).click();
   const alert = page.getByRole('alert').filter({ hasText: 'فتحت صفحات كثيرة خلال ساعة' });
@@ -132,6 +132,61 @@ test('الكتاب: نص الباب مقروء بعناوينه، ولا يُح�
   await expect(text).toHaveCSS('user-select', 'none');
   await expect.poll(() => page.evaluate(() => !document.dispatchEvent(new Event('copy', { bubbles: true, cancelable: true })))).toBe(true);
   await expect.poll(() => page.locator('.bt-wm').evaluate((el) => decodeURIComponent(getComputedStyle(el).backgroundImage))).toContain('sara@company.sa');
+});
+
+// المرحلة 4أ من «شكل يناسب كل صفحة»: ترتيب البيت على الهاتف، والشريط الثابت، ولوحة القسم، والختام سؤالًا سؤالًا
+test('الكتاب على الجوال: الصورة ثم التبويبات ثم المحتويات ثم الأدوات، بلا تمرير أفقي', async ({ page }) => {
+  await openHandbook(page, () => undefined);
+  await expect(page.locator('.toc-ch').first()).toBeVisible();
+  const y = async (s) => (await page.locator(s).first().boundingBox()).y;
+  const ys = [await y('.br-hd h1'), await y('.br-go'), await y('.br-tabs'), await y('.br-toc h2'), await y('.br-tools'), await y('.br-own'), await y('.br-help')];
+  expect(ys).toEqual([...ys].sort((a, b) => a - b));
+  // «تابع القراءة» في الشاشة الأولى بلا تمرير، والاستشارة زرها العائم وحده
+  expect(ys[1]).toBeLessThan(700);
+  await expect(page.locator('.br-tools [data-consult-entry]')).toBeHidden();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('باب الكتاب على الجوال: القسم الحالي في الشريط، ولوحته تنقل بين الأقسام وتضع العلامة', async ({ page }) => {
+  await openHandbook(page, () => undefined);
+  await page.getByRole('button', { name: 'ابدأ القراءة' }).click();
+  await expect(page.locator('.br-op')).toContainText('10 أقسام');
+  await page.evaluate(() => scrollTo(0, document.querySelector('.bt').getBoundingClientRect().height * 0.55));
+  const now = page.locator('.br-now');
+  await expect(now).toContainText(/القسم [4-7]$/);
+  await expect.poll(() => page.locator('.br-line').evaluate((el) => Number(el.style.getPropertyValue('--br-at')))).toBeGreaterThan(0.4);
+  await now.click();
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByRole('heading', { name: /^القسم [4-7] من 10$/ })).toBeVisible();
+  await expect(panel.locator('[aria-current="true"]')).toHaveCount(1);
+  await panel.getByRole('button', { name: 'ضع علامة هنا' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator('.br-ribbon')).toBeAttached();
+  await now.click();
+  await panel.getByRole('button', { name: 'القسم 9', exact: true }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(now).toContainText('القسم 9');
+  await now.click();
+  await panel.getByRole('button', { name: 'ابحث في الكتاب' }).click();
+  await expect(panel.getByRole('searchbox')).toBeFocused();
+});
+
+test('ختام الباب: سؤال بعد سؤال ثم التأمل، والرجوع يحفظ ما اختير وما كُتب', async ({ page }) => {
+  const calls = await openHandbook(page, (b, srv) => ({ ...srv.reply(b), reflection: 'أي قرار ستغيّره؟', quiz: [{ q: 'السؤال الأول؟', options: ['أ1', 'ب1'] }, { q: 'السؤال الثاني؟', options: ['أ2', 'ب2'] }] }));
+  await page.getByRole('button', { name: 'ابدأ القراءة' }).click();
+  await page.getByRole('button', { name: 'ب1' }).click();
+  await page.getByRole('button', { name: 'السؤال التالي' }).click();
+  await expect(page.getByText('السؤال الأول؟')).toHaveCount(0);
+  await expect(page.locator('.rv-ask')).toBeFocused();
+  await page.getByRole('button', { name: 'أ2' }).click();
+  await page.getByRole('button', { name: 'إلى التأمل' }).click();
+  await page.getByRole('textbox', { name: /سؤال للتأمل/ }).fill('سأوقف المشروع المتعثر عند المعلم القادم.');
+  await page.getByRole('button', { name: 'السابق', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'أ2' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'إلى التأمل' }).click();
+  await expect(page.getByRole('textbox', { name: /سؤال للتأمل/ })).toHaveValue('سأوقف المشروع المتعثر عند المعلم القادم.');
+  await page.getByRole('button', { name: 'أتممت الباب' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'handbook.complete')).toMatchObject({ answers: [1, 0], reflection: 'سأوقف المشروع المتعثر عند المعلم القادم.' });
 });
 
 // الكتاب المفتوح على الحاسوب: صفحتان تُقلبان، والموضع والعلامة وشكل النص تبقى بعد إعادة الفتح، والبحث يصل إلى القسم
@@ -164,14 +219,14 @@ test('الكتاب المفتوح: قلب الصفحات والعلامة وال
   await expect.poll(() => page.locator('.bt-t').evaluate((el) => getComputedStyle(el).fontSize)).toBe('22px');
   const spot = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('mi-master-book:participant')))).pos.section);
   await page.getByRole('button', { name: 'ضع علامة' }).click();
-  await page.getByRole('button', { name: 'الفهرس' }).click();
+  await page.getByRole('button', { name: 'المحتويات' }).click();
   await expect(page.locator('.br-cap')).toContainText(`قسم ${spot}`);
   await expect(page.getByRole('button', { name: 'علاماتي 1' })).toBeVisible();
   await page.getByRole('button', { name: 'تابع القراءة' }).click();
   await expect.poll(() => inside(spot)).toBe(true);
   // بعد آخر صفحة ختام الباب بأسئلته
   for (let i = 0; i < 30 && !(await page.getByRole('heading', { name: 'ختام الباب' }).count()); i++) await page.keyboard.press('ArrowLeft');
-  await expect(page.getByRole('button', { name: 'أتممت الباب' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'إلى التأمل' })).toBeDisabled();
 });
 
 // ── نسخته ملفًا (2026-12-24): الملف ينزل بضغطة، والتعذّر لا يستهلك نسخة ──

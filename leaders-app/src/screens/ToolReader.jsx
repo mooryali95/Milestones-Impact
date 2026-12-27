@@ -2,7 +2,7 @@
 // صفحة الأداة من الحقل (تصور استقبال الأدوات v2، T3، اعتمده المالك 2026-12-12)
 // ════════════════════════════════════════════════════════════════
 // تُقرأ بصفحة الكتاب نفسها (BookText.jsx) بالعلامة المائية التي يعيدها الخادم، وتُحجب عند فقدان التركيز كالكتاب.
-// تهبط على مرساة البند المطلوب وتعلّمه، وفوقها من أي فصل جاءت وطريق العودة.
+// تهبط على مرساة البند المطلوب وتعلّمه، وفوقها سطر واحد: اسم الأداة وطريق العودة.
 // الخادم يرشّح المتن بمستوى المشارك ويرفض ما لا يخصه (tools.ts)؛ هنا العرض وحده.
 import React, { useEffect, useState } from 'react';
 import { bookShelf, call } from '../api.js';
@@ -40,11 +40,8 @@ export default function ToolReader({ me, target, onReturn = null, onBack = null 
   return (
     <div className="page book br br-r" data-tool-reader={target.tool_id}>
       <div className="br-seek" role="status" data-seek="tool">
-        <div className="grow">
-          {target.from ? <small>من فصل «{target.from}» في وثيقة مبادرتك</small> : target.via === 'book' && <small>ملحق الأدوات</small>}
-          <b>{data ? `أداة: ${data.tool.title}` : 'صفحة الأداة'}</b>
-        </div>
-        {onReturn && <button type="button" className="br-lk br-gold" onClick={onReturn}>{target.from ? `عد إلى «${target.from}»` : target.via === 'book' ? 'عد إلى الكتاب' : 'عد'}</button>}
+        <b className="grow">{data ? `أداة: ${data.tool.title}` : 'صفحة الأداة'}</b>
+        {onReturn && <button type="button" className="br-lk br-gold" onClick={onReturn}>{target.via === 'book' ? 'عد إلى الكتاب' : target.from ? 'عد إلى الفصل' : 'عد'}</button>}
         {!onReturn && onBack && <button type="button" className="br-lk br-gold" onClick={onBack}>عد</button>}
       </div>
       {error && <div className="br-err"><ErrorBox message={error} /></div>}

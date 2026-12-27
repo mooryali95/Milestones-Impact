@@ -51,6 +51,25 @@ test('صفحات الخصوصية والشروط والاسترداد بلا د�
   await expect(page.getByText('ضريبة القيمة المضافة')).toBeVisible();
 });
 
+test('الوثائق: «في هذه الصفحة» روابط تصل إلى أقسامها، و«أعلى الصفحة» يعيد، وسجل التغييرات بلا قائمة', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(APP + 'legal/privacy');
+  const list = page.getByRole('navigation', { name: 'في هذه الصفحة' });
+  await expect(list).toBeVisible();
+  expect(await list.getByRole('link').allTextContents()).toEqual(await page.locator('.legal h2').allTextContents());
+  await list.getByRole('link', { name: 'حقوقك' }).click();
+  const head = page.getByRole('heading', { name: 'حقوقك' });
+  // تحت الشريط الثابت لا خلفه
+  await expect.poll(async () => (await head.boundingBox()).y).toBeGreaterThan(56);
+  await expect.poll(async () => (await head.boundingBox()).y).toBeLessThan(300);
+  await page.getByRole('link', { name: 'أعلى الصفحة' }).click();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await page.goto(APP + 'legal/changes');
+  await expect(page.getByRole('link', { name: 'أعلى الصفحة' })).toBeVisible();
+  await expect(list).toHaveCount(0);
+});
+
 // قرار المالك 2026-12-02: بطاقة «ماذا ترى جهتك» وخانة الموافقة مخفيتان عن المشارك، ولا يُطلب منه شيء
 test('ملفي: لا بطاقة «ماذا ترى جهتك» ولا خانة موافقة للمشارك', async ({ page }) => {
   const sent = [];

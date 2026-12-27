@@ -139,7 +139,7 @@ test('«اقرأ في الكتاب» يفتح الباب نفسه وفوقه ا�
   // يهبط على القسم نفسه ويعلّمه، لا على رأس الباب
   await expect(page.locator('[data-seek-mark]')).toBeAttached();
   await expect.poll(() => srv.calls.some((c) => c.action === 'handbook.chapter' && c.id === 'hb-ch4')).toBe(true);
-  await seek.getByRole('button', { name: /عد إلى «سجل المخاطر/ }).click();
+  await seek.getByRole('button', { name: 'عد إلى وثيقتك' }).click();
   await expect(page.getByRole('heading', { name: 'سجل المخاطر والافتراضات والاعتماديات' })).toBeVisible();
 });
 
@@ -171,7 +171,7 @@ test('صفحة الأداة من دليل الحقل: تهبط على بندها
   await expect(page.locator('body')).toHaveClass(/protected/);
   // نص الأداة مقروء على الصفحة (قرار المالك 2026-12-24)
   await expect(page.getByText('خطوة تجريبية')).toBeVisible();
-  await page.locator('[data-seek="tool"]').getByRole('button', { name: /عد إلى «سجل المخاطر/ }).click();
+  await page.locator('[data-seek="tool"]').getByRole('button', { name: 'عد إلى الفصل' }).click();
   await expect(page.getByRole('heading', { name: 'سجل المخاطر والافتراضات والاعتماديات' })).toBeVisible();
 });
 // ملحق الأدوات في الكتاب (T4): للدفعة المفعّل لها وحدها، والأداة تُطلب من الكتاب (via: 'book')، و«عد إلى الكتاب»
@@ -181,13 +181,13 @@ test('ملحق الأدوات في فهرس الكتاب يفتح الأداة،
   await openRow(page, 'chapters');
   await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
   await page.locator('[data-chapter-book]').getByRole('button', { name: /اقرأ في الكتاب/ }).click();
-  await page.getByRole('button', { name: 'الفهرس' }).click();
+  await page.getByRole('button', { name: 'المحتويات' }).click();
   await page.getByRole('tab', { name: 'ملحق الأدوات' }).click();
   const appx = page.locator('[data-tools-appendix]');
   await expect(appx).toContainText('ملحق الأدوات');
   await appx.locator('[data-tool-page="M-T-risks"]').click();
   await expect(page.locator('[data-tool-reader="M-T-risks"]')).toBeVisible();
-  await expect(page.locator('[data-seek="tool"]')).toContainText('ملحق الأدوات');
+  await expect(page.locator('[data-seek="tool"]')).toContainText('أداة: سجل المخاطر');
   await expect.poll(() => srv.calls.some((c) => c.action === 'tools.get' && c.via === 'book')).toBe(true);
   await page.locator('[data-seek="tool"]').getByRole('button', { name: 'عد إلى الكتاب' }).click();
   await expect(page.locator('[data-tools-appendix]')).toBeVisible();
@@ -198,7 +198,7 @@ test('بلا تفعيل الملحق: لا قسم له في فهرس الكتا�
   await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
   await page.locator('[data-chapter-book]').getByRole('button', { name: /اقرأ في الكتاب/ }).click();
   await expect(page.locator('[data-seek="found"]')).toBeVisible();
-  await page.getByRole('button', { name: 'الفهرس' }).click();
+  await page.getByRole('button', { name: 'المحتويات' }).click();
   await expect(page.getByRole('tab', { name: 'ملحق الأدوات' })).toHaveCount(0);
 });
 test('والميزة مطفأة: لا زر أداة ولا طلب للفهرس', async ({ page }) => {

@@ -1,15 +1,28 @@
-// لوحة الكتاب الواحدة: البحث في الكتاب كله، والعلامات، وشكل النص. نافذة أصلية تحبس التركيز وتعيده وتُغلق بـEsc
+// لوحة الكتاب الواحدة: البحث في الكتاب كله، والعلامات، وشكل النص، وأقسام الباب المفتوح مع أدواته (here). نافذة أصلية تحبس التركيز وتعيده وتُغلق بـEsc
 import React, { useEffect, useRef, useState } from 'react';
 import { call } from '../api.js';
+import { sectionLabel } from './BookText.jsx';
 import { FONTS, normalizeAr, SIZES, SPACINGS, THEMES } from '../../../shared/master-book/reader.js';
 
 const TITLE = { find: 'ابحث في الكتاب', marks: 'علاماتي', text: 'شكل النص' };
-export default function BookPanel({ kind, list, marks, prefs, onPrefs, onOpen, onClose }) {
+export default function BookPanel({ kind, list, marks, prefs, onPrefs, onOpen, onClose, here = null }) {
   const ref = useRef(null);
   useEffect(() => { const d = ref.current; if (d && !d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); } }, []);
   return (
     <dialog ref={ref} className="br-pn" aria-labelledby="br-pn-t" onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
-      <header><h2 id="br-pn-t">{TITLE[kind]}</h2><button type="button" className="br-lk br-ink" onClick={onClose}>أغلق</button></header>
+      <header><h2 id="br-pn-t">{kind !== 'here' ? TITLE[kind] : here?.heads.length ? `القسم ${here.at + 1} من ${here.heads.length}` : 'هذا الباب'}</h2><button type="button" className="br-lk br-ink" onClick={onClose}>أغلق</button></header>
+      {kind === 'here' && here && (
+        <>
+          <ol className="br-secs">
+            {here.heads.map((k, i) => <li key={k}><button type="button" aria-current={i === here.at ? 'true' : undefined} onClick={() => onOpen(here.id, k)}>{sectionLabel(k)}</button></li>)}
+          </ol>
+          <div className="br-acts">
+            <button type="button" className="br-lk br-ink" onClick={here.onFind}>ابحث في الكتاب</button>
+            <button type="button" className="br-lk br-ink" onClick={here.onMark}>{here.marked ? 'أزل العلامة' : 'ضع علامة هنا'}</button>
+            {here.onNotes && <button type="button" className="br-lk br-ink" onClick={here.onNotes}>ملاحظاتي</button>}
+          </div>
+        </>
+      )}
       {kind === 'find' && <Find onOpen={onOpen} />}
       {kind === 'marks' && (
         <ul className="br-hits">

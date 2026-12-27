@@ -22,10 +22,13 @@ export function bookText(md) {
 export function sectionTop(heads, key) {
   const k = String(key || '').trim();
   if (!k) return null;
-  const base = k.replace(/\s+\(\d+\)$/, '').replace(/\s+·\s+.*$/, '').trim();
+  const base = sectionLabel(k);
   const hit = heads.find((h) => h.text === k) || heads.find((h) => h.text === base);
   return hit ? hit.top : null;
 }
+
+/** اسم القسم كما يُعرض: بلا وسم المستوى ورقم الظهور اللذين يميزان المفتاح المكرر */
+export const sectionLabel = (key) => String(key || '').replace(/\s+\(\d+\)$/, '').replace(/\s+·\s+.*$/, '').trim();
 
 // رسم أيقونة الملاحظة والسؤال في هامش الفقرة
 const NOTE_D = 'M6 4h12v10l-6 6H6zM18 14h-6v6', ASK_D = 'M4 5h16v11H11l-4 4v-4H4z';
@@ -222,7 +225,9 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
     const y = step ? at : window.innerHeight * TOP - txt.current.getBoundingClientRect().top;
     let cur = '';
     for (const h of heads(step)) if (h.top <= y) cur = h.text;
-    onSpot?.(cur);
+    // وكم مضى من الباب بين 0 و1، لخط التقدم تحت الشريط
+    const t = txt.current.getBoundingClientRect();
+    onSpot?.(cur, step ? (at + 1) / pgRef.current.n : Math.min(1, Math.max(0, (window.innerHeight * 0.85 - t.top) / (t.height || 1))));
   }, [id, heads, onSpot]);
   useEffect(() => { tell(); }, [pg.at, pg.step, tell]);
   useEffect(() => {

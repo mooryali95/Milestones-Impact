@@ -1,0 +1,21 @@
+/* صفحات تُقرأ خارج الكتاب (المرحلة 4أ): الوثائق القانونية وتقرير 360. بلا بطاقات ولا إطارات: مسافة وخط رفيع */
+.page:has(> .legal), .my360 { --rd-1: 8px; --rd-2: 16px; --rd-3: 24px; --rd-4: 40px; --rd-touch: 44px; max-width: 680px; font-size: var(--fs-body); line-height: 1.9; }
+
+/* الوثائق: تبويبات نص، ثم العنوان، ثم ما في الصفحة */
+.page:has(> .legal) > nav { gap: 0 var(--rd-3); border-bottom: 1px solid var(--line); }
+.page:has(> .legal) > nav .btn { min-height: var(--rd-touch); padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--muted); font-size: var(--fs-md); font-weight: 400; text-decoration: none; }
+.page:has(> .legal) > nav .btn[aria-current] { color: var(--fg); border-bottom-color: var(--gold-text); font-weight: 700; }
+.page:has(> .legal) .legal h1 { font-size: var(--fs-h1); line-height: 1.5; margin: var(--rd-2) 0 0; }
+.page:has(> .legal) .legal h2 { font-size: var(--fs-title); line-height: 1.6; margin-top: var(--rd-4); scroll-margin-top: calc(var(--topbar-h, 64px) + var(--rd-2)); } .page:has(> .legal) .legal h2:focus { outline: none; }
+.page:has(> .legal) .legal li + li { margin-top: var(--rd-1); }
+.lg-in b { display: block; color: var(--muted); font-size: var(--fs-md); font-weight: 400; } .lg-in ol { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: var(--rd-3); }
+.lg-in li { break-inside: avoid; margin: 0; } .lg-in a, .lg-up { display: inline-flex; align-items: center; min-height: var(--rd-touch); color: var(--gold-text); text-underline-offset: 5px; line-height: 1.5; }
+.lg-up { margin-top: var(--rd-3); }
+@media (max-width: 359px) { .lg-in ol { columns: 1; } }
+@media (max-width: 479px) { .page:has(> .legal) > nav { gap: 0 var(--rd-2); } }
+
+/* تقرير 360 وخطته */
+.my360 > * + * { margin-top: var(--rd-4); } .my360 h1 { font-size: var(--fs-display); line-height: 1.4; margin: 0 0 var(--rd-3); } .my360 h2 { font-size: var(--fs-h1); line-height: 1.5; margin: 0; }
+.my360 .card { background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; padding: var(--rd-3) 0 0; }
+.my360 .input { padding-inline: 0; border: 0; border-bottom: 1.5px solid var(--gold-text); border-radius: 0; background: none; box-shadow: none; } .my360 .input:focus-visible { outline: none; border-bottom-width: 3px; }
+.my360 .grid2 { padding-bottom: var(--rd-2); }
