@@ -299,22 +299,22 @@ describe('مختبر القائد', () => {
   });
   it('الحفظ يُقال في الصف ومعه تراجع يعيد القيمة، والتعذّر في الصف نفسه', async () => {
     await show(<Lab canWrite />);
-    await click(host.querySelector('.lt-on input'));
+    await click('تفعيل خريطة');
     expect(sentOf('admin.lab-item')[0]).toEqual({ id: 't1', active: false });
-    expect(host.querySelector('.lt-acts').textContent).toContain('حُفظ');
+    expect(host.querySelector('.lx-acts').textContent).toContain('حُفظ');
     await click('تراجع عن تعديل خريطة');
     expect(sentOf('admin.lab-item')[1]).toEqual({ id: 't1', active: true });
-    expect(host.querySelector('.lt-on input').checked).toBe(true);
+    expect(btn('تفعيل خريطة').getAttribute('aria-checked')).toBe('true');
     srv.L['admin.lab-item'] = { success: false, message: 'الخادم مشغول' };
-    type(host.querySelector('.lt-aud select'), 'granted'); await tick();
-    expect(host.querySelector('.lt-acts [role="alert"]').textContent).toContain('الخادم مشغول');
-    expect(host.querySelector('.lt-aud select').value).toBe('approved');
+    type(host.querySelector('.lx-sel select'), 'granted'); await tick();
+    expect(host.querySelector('.lx-acts [role="alert"]').textContent).toContain('الخادم مشغول');
+    expect(host.querySelector('.lx-sel select').value).toBe('approved');
   });
   it('المعاينة تأخذ التركيز إلى عنوانها، والإغلاق يعيده إلى زرها', async () => {
     await show(<Lab canWrite />);
     await click('عاين خريطة كمشارك');
-    expect(document.activeElement.textContent).toContain('معاينة كمشارك');
-    await click('إغلاق');
+    expect(document.activeElement.textContent).toBe('معاينة كمشارك: خريطة');
+    await click('مختبر القائد');
     expect(document.activeElement).toBe(btn('عاين خريطة كمشارك'));
   });
 });
