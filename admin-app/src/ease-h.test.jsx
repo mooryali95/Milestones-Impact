@@ -207,7 +207,7 @@ describe('التعذّر والانتظار والتأكيد', () => {
     }
   });
   it('ملاحظات فريق الدفعة: الإعلان حول القائمة، فتبقى قائمة لقارئ الشاشة', () => {
-    expect(css('screens/CohortTeam.jsx')).toMatch(/<div role="status"><ul className="ct-notes">/);
+    expect(css('screens/CohortTeam.jsx')).toMatch(/<div role="status"><ul className="tm-notes">/);
     expect(css('screens/CohortTeam.jsx')).not.toMatch(/<ul[^>]*role="status"/);
   });
 });

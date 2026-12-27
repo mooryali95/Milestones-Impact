@@ -4,15 +4,21 @@
 // سطر الحالة، والإعدادات الأربعة وملاحظة الدفعة (والثابت تحت «متقدم» مطويًا)، وإعلان الدعوة، والأعضاء بالمتطوعين وقائمة
 // الانتظار وقبولهم ورفضهم، والترشيح من فريق الدفعة، والرئيس، ورقابة «مسند/مسلَّم/متأخر/لم يُفتح» وعدالة الحمل، والتوزيع الآلي
 // بمعاينة أولًا، وتصدير CSV. كل منطق في الخادم (panel-admin.ts) ومن مصدر واحد (panel-admin.js).
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
 import { L, dateOnly } from '../leaders.js';
+import { PickList } from '../Daily.jsx';
 import ExportButton from '../ExportButton.jsx';
-import TableWrap from '../TableWrap.jsx';
-import { Empty, Spinner, useUI } from '../ui.jsx';
+import { Icon } from '../nav-icons.jsx';
+import { Lanes, Lead, Marks, Sheet } from '../team-parts.jsx';
+import { initiativesAr, judgeLoadAr, panelLanes, panelSay, seatsLeftAr } from '../team.js';
+import { Spinner, useUI } from '../ui.jsx';
+import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { MEMBER_STATUS_AR, PANEL_STATE_AR } from '../../../supabase/functions/leaders-api/panel-admin.js';
-import { PANEL_DEFAULTS } from '../../../supabase/functions/leaders-api/panel.js';
+import { PANEL_DEFAULTS, PANEL_QUORUM } from '../../../supabase/functions/leaders-api/panel.js';
 
-const CALL_AR = { open: 'الدعوة مفتوحة', full: 'المقاعد ممتلئة', closed: 'الدعوة مغلقة' };
+const CALL_AR = { open: 'مفتوحة', full: 'المقاعد ممتلئة', closed: 'مغلقة' };
+const PLAN_MAX = 50;
+const tasksAr = (n) => countAr(n, 'إسناد واحد', 'إسنادان', 'إسنادات', 'إسنادًا');
 
 // تصدير الإسنادات بالزر الموحد (لا CSV في اللوحة): الصفوف تُجلب عند الطلب وحده، فلا يُسجَّل تصدير بمجرد الفتح
 const EXPORT_COLS = [
@@ -22,7 +28,40 @@ const EXPORT_COLS = [
   { key: 'score', label: 'الدرجة', width: 10, get: (x) => x.score },
 ];
 
-export default function CohortPanel({ cohort, canWrite = true, onChanged = () => {} }) {
+// سطر المحكّم: اسمه وحاله، وعلامة لكل مبادرة أُسندت إليه، وقبوله أو رفضه ظاهران، والرئاسة والإزالة خلف ⋯
+function Judge({ m, canWrite, busy, full, onAct }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const name = m.expert?.full_name || 'خبير بلا اسم';
+  const waits = ['volunteered', 'invited'].includes(m.status);
+  const status = (m.waiting ? MEMBER_STATUS_AR.waiting : MEMBER_STATUS_AR[m.status] || '').replace('/', ' أو ');
+  const rest = Math.max(0, (m.assigned || 0) - (m.submitted || 0) - (m.late || 0));
+  return (
+    <li className="tm-row tm-judge">
+      <div className="tm-who-is"><h3>{name}</h3><p>{m.chair ? 'رئيس اللجنة' : <span className={waits ? 'is-warn' : undefined}>{status}</span>}</p></div>
+      {waits && !m.assigned ? <div /> : (
+        <div className="tm-load"><Marks parts={[{ n: m.submitted, tone: 't0' }, { n: m.late, tone: 'bad' }, { n: rest, tone: 't2' }]} solid={m.assigned > 30} /><p>{judgeLoadAr(m)}</p></div>
+      )}
+      <div className="stg-line-acts">
+        {canWrite && waits && <button type="button" className="stg-act" disabled={busy || full} title={full ? 'شُغلت المقاعد كلها' : undefined} aria-label={`اقبل ${name}`} onClick={() => onAct('accept', m.expert_id)}>اقبل</button>}
+        {canWrite && m.status === 'volunteered' && <button type="button" className="stg-act quiet" disabled={busy} aria-label={`ارفض ${name}`} onClick={() => onAct('decline', m.expert_id)}>ارفض</button>}
+      </div>
+      {canWrite && m.status === 'accepted' && (
+        <>
+          <button type="button" className="tm-dots" aria-expanded={open} aria-controls={id} aria-label={`إجراءات ${name}`} onClick={() => setOpen((x) => !x)}><Icon name="dots" /></button>
+          <div id={id} className="tm-more" hidden={!open}>
+            <div className="stg-line-acts">
+              {!m.chair && <button type="button" className="stg-act" disabled={busy} onClick={() => onAct('chair', m.expert_id)}>اجعله الرئيس</button>}
+              <button type="button" className="stg-act quiet" disabled={busy} aria-label={`أزل ${name} من اللجنة`} onClick={() => onAct('remove', m.expert_id)}>أزل من اللجنة</button>
+            </div>
+          </div>
+        </>
+      )}
+    </li>
+  );
+}
+
+export default function CohortPanel({ cohort, canWrite = true, onChanged = () => {}, tabs, quiet = false }) {
   const { toast, confirm } = useUI();
   const [d, setD] = useState(null);
   const [form, setForm] = useState(null);
@@ -32,7 +71,7 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
   const [ex, setEx] = useState(null);
   const load = useCallback(async () => {
     const r = await L('admin.panel-get', { cohort_id: cohort.id });
-    if (!r.success) { setD({ error: r.message }); return; }
+    if (!r.success) { setD({ error: r.message || 'تعذّرت قراءة اللجنة' }); return; }
     setD(r);
     setForm({ seats: r.settings.seats, per_initiative: r.settings.per_initiative, review_days: r.settings.review_days, brief_note: r.settings.brief_note || '' });
   }, [cohort.id]);
@@ -48,8 +87,8 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
     await load();
     return r;
   };
-  if (!d) return <Spinner />;
-  if (d.error) return <Empty title={d.error} compact />;
+  if (!d) return <Sheet tabs={tabs} tab="panel"><Spinner /></Sheet>;
+  if (d.error) return <Sheet tabs={tabs} tab="panel"><p className="tm-err" role="alert">{d.error} <button type="button" className="stg-act" onClick={() => { setD(null); load(); }}>حاول مرة أخرى</button></p></Sheet>;
   const s = d.settings;
   const toggle = async () => {
     const off = s.enabled;
@@ -73,7 +112,7 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
     if (r) setPlan(r);
   };
   const apply = async () => {
-    if (!(await confirm(`يُسند ${plan.plan.length} تحكيمًا كما في المعاينة، ويصل كل محكّم ما أُسند إليه. متابعة؟`, { ok: 'وزّع' }))) return;
+    if (!(await confirm(`يُطبَّق ${tasksAr(plan.plan.length)} كما في المعاينة، ويصل كل محكّم ما أُسند إليه. متابعة؟`, { ok: 'وزّع' }))) return;
     const r = await run('apply', 'admin.panel-assign', { mode: 'auto', dry_run: false, expect_plan: plan.plan.map((p) => ({ version_id: p.version_id, expert_id: p.expert_id })) }, null);
     if (r) { toast(`أُسند ${r.assigned}${r.failed?.length ? `، وتعذّر ${r.failed.length}` : ''}`); setPlan(null); }
   };
@@ -82,86 +121,92 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
     if (!r.success) return toast(r.message, 'error');
     setEx(r.rows);
   };
-  return (
-    <div className="stack" data-testid="cohort-panel" data-enabled={s.enabled ? '1' : '0'}>
-      <p data-testid="panel-line"><b>لجنة التحكيم:</b> {d.line}</p>
-      {Object.keys(d.states || {}).length > 0 && (
-        <p className="la-muted small" data-testid="panel-states">{Object.entries(d.states).map(([k, n]) => `${PANEL_STATE_AR[k] || k}: ${n}`).join(' · ')}</p>
-      )}
-      {canWrite && <div className="la-row"><button type="button" className={`btn-sm ${s.enabled ? 'ghost' : 'primary'}`} disabled={!!busy} onClick={toggle}>{s.enabled ? 'أطفئ اللجنة' : 'فعّل اللجنة'}</button></div>}
-      {s.enabled && form && (
-        <form className="stack" onSubmit={save} data-testid="panel-settings">
-          <div className="la-row">
-            <label>مقاعد المجمع <input className="la-input" type="number" min={1} max={6} value={form.seats} disabled={!canWrite} onChange={(e) => setForm({ ...form, seats: e.target.value })} /></label>
-            <label>المحكّمون لكل مبادرة <input className="la-input" type="number" min={1} max={6} value={form.per_initiative} disabled={!canWrite} onChange={(e) => setForm({ ...form, per_initiative: e.target.value })} /></label>
-            <label>مهلة كل مبادرة (أيام) <input className="la-input" type="number" min={1} max={60} value={form.review_days} disabled={!canWrite} onChange={(e) => setForm({ ...form, review_days: e.target.value })} /></label>
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const lanes = s.enabled ? panelLanes(d, PANEL_STATE_AR) : [];
+  const left = Math.max(0, (d.initiatives || 0) - (d.items || 0));
+  // ذهبي واحد: تطبيق المعاينة المفتوحة، وإلا أول ما ينقص اللجنة (تفعيل، فمحكّمون، فإسناد). ومن ينتظر القبول يُقبل أو يُرفض في سطره
+  const waits = d.members.some((m) => m.status === 'volunteered');
+  const first = !canWrite || plan?.plan.length ? '' : !s.enabled ? 'on' : waits ? '' : !d.accepted ? (d.call_allowed ? 'call' : '') : left ? 'dry' : '';
+  const go = quiet ? 'stg-act' : 'stg-go';
+  const callBtn = canWrite && <button type="button" className={first === 'call' ? go : 'stg-act'} data-testid="panel-call" disabled={!!busy || !d.call_allowed}
+    onClick={() => run('call', 'admin.panel-call', {}, 'أُعلنت الدعوة لفريق الدفعة')}>{d.call_allowed ? 'أعلن الدعوة' : 'أُعلنت اليوم'}</button>;
+  const dryBtn = s.enabled && canWrite && <button type="button" className={first === 'dry' ? go : 'stg-act'} data-testid="panel-dry" disabled={!!busy || !d.accepted} onClick={dry}>{busy === 'dry' ? 'لحظة…' : 'عاين التوزيع الآلي'}</button>;
+  const num = (k, label, max) => (
+    <label className="tm-num"><span>{label}</span><input type="number" inputMode="numeric" required min={1} max={max} value={form[k]} disabled={!canWrite} onChange={set(k)} /></label>
+  );
+  const side = s.enabled && form && (
+    <>
+      <section aria-labelledby="ct-call">
+        <h2 id="ct-call">الدعوة إلى التحكيم</h2>
+        {CALL_AR[d.call] && <p className="tm-val">{CALL_AR[d.call]}</p>}
+        <p className="stg-m">{seatsLeftAr(d.seats_left, s.seats)}{s.call_announced_at ? `، وأُعلنت ${dateOnly(s.call_announced_at)}` : ''}</p>
+        {first !== 'call' && callBtn}
+        {canWrite && d.pool?.length > 0 && (
+          <div className="tm-pool">
+            <PickList label="رشّح خبيرًا من فريق الدفعة" value={pick} onChange={setPick}>
+              <option value="">رشّح خبيرًا من الفريق</option>
+              {d.pool.map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
+            </PickList>
+            {pick && <button type="button" className="stg-act" disabled={!!busy} onClick={() => { run('invite', 'admin.panel-member', { member_action: 'invite', expert_id: pick }, 'رُشّح الخبير'); setPick(''); }}>رشّح</button>}
           </div>
-          {d.warnings?.includes('per_initiative_over_seats') && <p className="small" role="status">تنبيه: المحكّمون لكل مبادرة أكثر من المقاعد، فتُسند كل مبادرة لمن هو موجود.</p>}
-          <label>ملاحظة الدفعة في الموجز <textarea className="la-input" rows={2} maxLength={2000} value={form.brief_note} disabled={!canWrite} onChange={(e) => setForm({ ...form, brief_note: e.target.value })} /></label>
-          <details className="small la-muted"><summary>متقدم</summary>
-            النصاب 1 · التجميع بالمتوسط · مهلة إضافية {PANEL_DEFAULTS.grace_days} يومان · عتبة التباين {PANEL_DEFAULTS.spread_threshold} من 100 · طاقة المحكّم المشتقة الآن {d.capacity}
+        )}
+      </section>
+      <section className="stg-sec" aria-labelledby="ct-pset">
+        <h2 id="ct-pset">الإعدادات</h2>
+        <form onSubmit={save} data-testid="panel-settings">
+          {num('seats', 'مقاعد اللجنة', 6)}
+          {num('per_initiative', 'المحكّمون لكل مبادرة', 6)}
+          {num('review_days', 'مهلة كل مبادرة بالأيام', 60)}
+          {d.warnings?.includes('per_initiative_over_seats') && <p className="tm-warn" role="status">المحكّمون لكل مبادرة أكثر من المقاعد، فتُسند كل مبادرة لمن هو موجود.</p>}
+          <label className="tm-brief"><span>ملاحظة الدفعة في الموجز</span><textarea rows={2} maxLength={2000} value={form.brief_note} disabled={!canWrite} onChange={set('brief_note')} /></label>
+          {canWrite && <button type="submit" className="stg-act" disabled={!!busy}>{busy === 'save' ? 'لحظة…' : 'احفظ الإعدادات'}</button>}
+          <details className="tm-adv"><summary>القواعد الثابتة</summary>
+            <p>يكفي {countAr(PANEL_QUORUM, 'محكّم واحد', 'محكّمان', 'محكّمين', 'محكّمًا')} لتُحسب النتيجة، وهي متوسط الدرجات. بعد المهلة {countAr(PANEL_DEFAULTS.grace_days, 'يوم إضافي واحد', 'يومان إضافيان', 'أيام إضافية', 'يومًا إضافيًا')}، ويُنبَّه إلى تباين الدرجات من {PANEL_DEFAULTS.spread_threshold} من 100.</p>
           </details>
-          {canWrite && <div className="la-row"><button type="submit" className="btn-sm" disabled={!!busy}>{busy === 'save' ? 'لحظة…' : 'احفظ الإعدادات'}</button></div>}
         </form>
-      )}
-      {s.enabled && (
-        <section className="stack" aria-label="الدعوة">
-          <p className="small">{CALL_AR[d.call]} · بقي {d.seats_left} من {s.seats} مقاعد{s.call_announced_at ? ` · أُعلنت ${String(s.call_announced_at).slice(0, 10)}` : ''}</p>
-          {canWrite && (
-            <div className="la-row">
-              <button type="button" className="btn-sm" data-testid="panel-call" disabled={!!busy || !d.call_allowed} title={d.call_allowed ? '' : 'أُعلنت اليوم'}
-                onClick={() => run('call', 'admin.panel-call', {}, 'أُعلنت الدعوة لفريق الدفعة')}>{d.call_allowed ? 'أعلن الدعوة' : 'أُعلنت اليوم'}</button>
-              {d.pool?.length > 0 && (
-                <>
-                  <select className="la-input" aria-label="رشّح خبيرًا من فريق الدفعة" value={pick} onChange={(e) => setPick(e.target.value)}>
-                    <option value="">رشّح خبيرًا من فريق الدفعة…</option>
-                    {d.pool.map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
-                  </select>
-                  <button type="button" className="btn-sm ghost" disabled={!pick || !!busy} onClick={() => { run('invite', 'admin.panel-member', { member_action: 'invite', expert_id: pick }, 'رُشّح الخبير'); setPick(''); }}>رشّح</button>
-                </>
-              )}
+      </section>
+      {canWrite && <section className="stg-sec"><button type="button" className="stg-act quiet" disabled={!!busy} onClick={toggle}>أطفئ اللجنة</button></section>}
+    </>
+  );
+  return (
+    <Sheet tabs={tabs} tab="panel" side={side} sideLabel="دعوة اللجنة وإعداداتها">
+      <div data-testid="cohort-panel" data-enabled={s.enabled ? '1' : '0'}>
+        <Lead {...panelSay(d)} data-testid="panel-line">
+          {first === 'on' && <button type="button" className={go} disabled={!!busy} onClick={toggle}>فعّل اللجنة</button>}
+          {first === 'call' && callBtn}
+          {first === 'dry' && dryBtn}
+        </Lead>
+        {lanes.length > 0 && <Lanes lanes={lanes} label="المبادرات بحال تحكيمها" data-testid="panel-states" />}
+        {plan && (
+          <section className="stg-sec" data-testid="panel-plan" aria-labelledby="ct-plan">
+            <h2 id="ct-plan">معاينة التوزيع</h2>
+            <p className="stg-m">{plan.plan.length ? `${tasksAr(plan.plan.length)} على ${countAr(plan.docs, 'مبادرة واحدة', 'مبادرتين', 'مبادرات', 'مبادرة')}. لم يُطبَّق شيء بعد.` : 'لا مبادرة تنتظر الإسناد.'}</p>
+            {plan.short > 0 && <p className="tm-warn">{initiativesAr(plan.short)} ينقصها محكّمون، فتُقيَّم بمن هو موجود.</p>}
+            {plan.plan.length > 0 && <ul className="tm-plan">{plan.plan.slice(0, PLAN_MAX).map((p) => <li key={`${p.version_id}:${p.expert_id}`}><b>{p.participant}</b><span>يحكّمه {p.expert}</span></li>)}</ul>}
+            {plan.plan.length > PLAN_MAX && <p className="stg-m">وبعدها {tasksAr(plan.plan.length - PLAN_MAX)} أخرى.</p>}
+            <div className="stg-line-acts tm-save">
+              {plan.plan.length > 0 && <button type="button" className={go} disabled={!!busy} onClick={apply}>{busy === 'apply' ? 'لحظة…' : 'طبّق التوزيع'}</button>}
+              <button type="button" className="stg-act quiet" onClick={() => setPlan(null)}>{plan.plan.length ? 'ألغِ المعاينة' : 'أغلق المعاينة'}</button>
             </div>
-          )}
-        </section>
-      )}
-      {d.members.length > 0 && (
-        <TableWrap><table className="la-table" data-testid="panel-members">
-          <thead><tr><th>الخبير</th><th>الحالة</th><th>مسند</th><th>مسلَّم</th><th>متأخر</th><th>لم يُفتح</th><th /></tr></thead>
-          <tbody>{d.members.map((m) => (
-            <tr key={m.expert_id}>
-              <td>{m.expert?.full_name || '—'}{m.chair ? ' (رئيس اللجنة)' : ''}</td>
-              <td>{m.waiting ? MEMBER_STATUS_AR.waiting : MEMBER_STATUS_AR[m.status] || m.status}</td>
-              <td>{m.assigned}</td><td>{m.submitted}</td><td>{m.late}</td><td>{m.unopened}</td>
-              <td>{canWrite && (
-                <span className="la-row">
-                  {['volunteered', 'invited'].includes(m.status) && <button type="button" className="btn-sm" disabled={!!busy || d.seats_left < 1} onClick={() => member('accept', m.expert_id)}>اقبل</button>}
-                  {m.status === 'volunteered' && <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={() => member('decline', m.expert_id)}>ارفض</button>}
-                  {m.status === 'accepted' && !m.chair && <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={() => member('chair', m.expert_id)}>اجعله الرئيس</button>}
-                  {m.status === 'accepted' && <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={() => member('remove', m.expert_id)}>أزل</button>}
-                </span>
-              )}</td>
-            </tr>
-          ))}</tbody>
-        </table></TableWrap>
-      )}
-      {d.accepted > 0 && <p className="la-muted small" data-testid="panel-load">عدالة الحمل: أعلى {d.load.max} · أدنى {d.load.min} · الطاقة المشتقة {d.capacity}</p>}
-      {s.enabled && canWrite && (
-        <div className="la-row">
-          <button type="button" className="btn-sm" data-testid="panel-dry" disabled={!!busy || d.accepted < 1} onClick={dry}>{busy === 'dry' ? 'لحظة…' : 'وزّع آليًا (معاينة)'}</button>
-          {ex ? <ExportButton scope="panel" meta={{ kind: 'PNL', title: `لجنة التحكيم: ${cohort.name}`, sheet: 'الإسنادات', file: 'Panel' }} columns={EXPORT_COLS} contact={false} all={ex} noun="إسناد" />
-            : <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={prepare}>حضّر التصدير</button>}
-        </div>
-      )}
-      {plan && (
-        <section className="stack" data-testid="panel-plan" aria-label="معاينة التوزيع">
-          <p className="small">معاينة: {plan.plan.length} إسنادًا على {plan.docs} مبادرة{plan.short ? ` · ${plan.short} تنقصها محكّمون فتُقيَّم بمن هو موجود` : ''}</p>
-          {plan.plan.length > 0 && <ul className="small">{plan.plan.slice(0, 50).map((p) => <li key={`${p.version_id}:${p.expert_id}`}>{p.participant} ← {p.expert}</li>)}</ul>}
-          <div className="la-row">
-            {plan.plan.length > 0 && <button type="button" className="btn-sm primary" disabled={!!busy} onClick={apply}>{busy === 'apply' ? 'لحظة…' : 'طبّق التوزيع'}</button>}
-            <button type="button" className="btn-sm ghost" onClick={() => setPlan(null)}>إلغاء</button>
-          </div>
-        </section>
-      )}
-    </div>
+          </section>
+        )}
+        {(s.enabled || d.members.length > 0) && (
+          <section className="stg-sec" aria-labelledby="ct-judges">
+            <div className="stg-h"><h2 id="ct-judges">المحكّمون <b className="tm-c">{d.members.length || ''}</b></h2>
+              {s.enabled && canWrite && (
+                <div className="stg-line-acts">
+                  {first !== 'dry' && d.accepted > 0 && dryBtn}
+                  {ex ? <ExportButton scope="panel" meta={{ kind: 'PNL', title: `لجنة التحكيم: ${cohort.name}`, sheet: 'الإسنادات', file: 'Panel' }} columns={EXPORT_COLS} contact={false} all={ex} noun="إسناد" className="stg-act" />
+                    : d.items !== 0 && <button type="button" className="stg-act" disabled={!!busy} onClick={prepare}>حضّر التصدير</button>}
+                </div>
+              )}</div>
+            {d.members.length > 0
+              ? <ul className="tm-rows" data-testid="panel-members">{d.members.map((m) => <Judge key={m.expert_id} m={m} canWrite={canWrite} busy={!!busy} full={d.seats_left < 1} onAct={member} />)}</ul>
+              : <p className="stg-m">يظهر هنا من تطوّع أو رُشّح من فريق الدفعة.</p>}
+            {d.accepted > 0 && d.load && d.items > 0 && <p className="stg-m tm-fair" data-testid="panel-load">أكثرهم حملًا عليه {initiativesAr(d.load.max)}، وأقلهم {d.load.min ? initiativesAr(d.load.min) : 'بلا إسناد'}، والمتوقع لكل محكّم {d.capacity}.</p>}
+          </section>
+        )}
+      </div>
+    </Sheet>
   );
 }

@@ -78,7 +78,11 @@ test('صفحة الجهة تلخّص فرق دفعاتها، ومنها يُضا
 
   const dlg = page.getByRole('dialog', { name: `الفريق والمجموعات: ${cohort.name}` });
   await expect(dlg.getByRole('tab', { name: 'الفريق' })).toHaveAttribute('aria-selected', 'true');
-  await expect(dlg).toContainText('يخدم هنا 30 مشاركًا');
+  // الرسم يسمّي المستشار بعدد من يتولاهم، وتفصيل كل عضو خلف ⋯ باسمه
+  await expect(dlg.getByTestId('ct-coverage').getByRole('listitem').first()).toHaveText('30د. سارة العليمستشار الدفعة');
+  await dlg.getByRole('button', { name: 'إجراءات د. سارة العلي' }).click();
+  await expect(dlg.locator('.tm-row').first()).toContainText('يخدم هنا30 مشاركًا');
+  await expect(dlg.getByText('مدة التكليف').first()).toBeVisible();
   await expect(dlg).toContainText('خبير المجموعة 1');
   await expect(dlg).toContainText('مدعو، لم يُعتمد بعد');
   await expect(dlg).toContainText('1 مارس 2026 إلى 30 يونيو 2026');
@@ -126,6 +130,7 @@ test('الإزالة تقول ما يُزال معها، وتغيير المست
   const calls = await setup(page);
   await page.getByRole('region', { name: 'الفريق والمجموعات' }).getByRole('button', { name: 'افتح فريق الدفعة' }).click();
   const dlg = page.getByRole('dialog', { name: /الفريق والمجموعات:/ });
+  await dlg.getByRole('button', { name: 'إجراءات د. سارة العلي' }).click();
   await dlg.getByRole('button', { name: 'إزالة د. سارة العلي من الفريق' }).click();
   const ask = page.getByRole('alertdialog');
   await expect(ask).toContainText('يُزال معه بصفته مستشار الدفعة');
@@ -153,7 +158,7 @@ test('390px ولوحة المفاتيح: لا تمرير أفقي، والأسه
   await expect(dlg).toContainText('أ. خالد ن.');
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(await overflow()).toBeLessThanOrEqual(1);
-  const box = await dlg.locator('.ct-row').first().boundingBox();
+  const box = await dlg.locator('.tm-row').first().boundingBox();
   expect(box.width).toBeLessThanOrEqual(390);
 
   const tab = dlg.getByRole('tab', { name: 'الفريق' });
