@@ -67,7 +67,7 @@ test('من قائمة المشاركين ثم من الجدول: كل فتح ي�
   await expect(page).toHaveURL(/#\/leaders\/participants(\?|$)/);
   // ثم من الجدول: يحل طابوره محل طابور المشاركين
   await page.evaluate(() => { window.location.hash = '#/leaders/progress'; });
-  await page.getByTestId('pt-cohort').selectOption('c1');
+  await page.getByTestId('pt-pick').getByRole('button', { name: 'دفعة نوفمبر' }).click();
   await page.getByTestId('progress-table').getByRole('button', { name: 'قائد 3' }).first().click();
   await expect(nav(page)).toContainText('3 من 3 · تقدم الدفعات');
   // ملف في الطابور نفسه يُفتح من خارجه (بحث أو رابط مباشر: تغيير الرابط وحده بلا openPerson): لا تنقل ولا رجوع إلى الجدول

@@ -184,7 +184,11 @@ test('الإدارة: تقرير الأثر قبل وبعد', async ({ page }) =
   await goSection(page, 'الأثر والتحليل');
   await expect(page.getByText(/القياس البعدي غير مفعّل بعد/)).toBeVisible();
   await expect(page.getByText(/أقل من 20/)).toBeVisible();
-  await expect(page.getByText('تغير مؤكد').first()).toBeVisible();
+  // حكم كل إطار في تفصيل المشارك، بمصدريه
+  await page.getByRole('button', { name: 'تفصيل سارة الأحمد' }).click();
+  const person = page.getByRole('list', { name: 'أثر كل مشارك' }).getByRole('listitem').filter({ hasText: 'سارة الأحمد' });
+  await expect(person.getByText('تغير مؤكد', { exact: true })).toHaveCount(3);
+  await expect(person.getByText(/الاختبار، المدير/).first()).toBeVisible();
   // انتقال التعلم في «آراء المشاركين»، وإعدادات الحكم برابطها من الرأس
   await page.getByRole('group', { name: 'أقسام الأثر والتحليل' }).getByRole('button', { name: 'آراء المشاركين' }).click();
   await expect(page.getByText('دعمني مديري المباشر في تطبيق ما تعلمته.')).toBeVisible();

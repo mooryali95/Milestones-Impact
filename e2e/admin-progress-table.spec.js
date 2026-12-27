@@ -17,7 +17,7 @@ const R = (i, more = {}) => ({
   completeness: { done: i % 10, total: 10, pct: (i % 10) * 10 }, fully_complete: false, last_active_at: '2026-12-10T08:00:00Z', ...more,
 });
 const ALL = Array.from({ length: 60 }, (_, i) => R(i + 1));
-const cohorts = [{ id: 'c1', name: 'دفعة نوفمبر', is_default: false, status: 'running' }, { id: 'c0', name: 'الدفعة المفتوحة', is_default: true }];
+const cohorts = [{ id: 'c1', name: 'دفعة نوفمبر', is_default: false, status: 'running', members: 60 }, { id: 'c0', name: 'الدفعة المفتوحة', is_default: true }];
 
 async function setup(page, { width = 1280, phoneUi = false } = {}) {
   const calls = [];
@@ -33,7 +33,7 @@ async function setup(page, { width = 1280, phoneUi = false } = {}) {
       const from = b.cursor ? parseInt(b.cursor, 36) : 0;
       const rows = b.export ? hits.map((r) => ({ ...r, email: `${r.participant_id}@example.sa`, phone: null })) : hits.slice(from, from + 50);
       return route.fulfill({ json: { success: true, cohort: { id: 'c1', name: 'دفعة نوفمبر' }, rows, total: hits.length, members: 60, per: 50,
-        next_cursor: !b.export && from + 50 < hits.length ? (from + 50).toString(36) : null, derived: !!b.export, counts: { card_ok: 40, doc_ok: 12, card_ok_doc_not: 40, late: 15, ready_unsent: null, complete_waiting: null, idle: 0 } } });
+        next_cursor: !b.export && from + 50 < hits.length ? (from + 50).toString(36) : null, derived: !!b.export, counts: { card_ok: 40, doc_ok: 12, card_ok_doc_not: 28, late: 15, ready_unsent: null, complete_waiting: null, idle: 0 } } });
     }
     if (b.action === 'admin.progress-readiness') {
       return route.fulfill({ json: { success: true, participant_id: b.participant_id, status: 'draft', readiness: 51, ready_min: 80,
@@ -51,6 +51,7 @@ async function setup(page, { width = 1280, phoneUi = false } = {}) {
   return calls;
 }
 const shot = async (page, name) => { if (!SHOTS) return; await page.mouse.move(2, 2); await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
+const pickCohort = (box) => box.getByTestId('pt-pick').getByRole('button', { name: /^دفعة نوفمبر/ }).click();
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
 test('يفتح من البحث، ويعرض الدفعة بصفحات من 50، والعرض الجاهز في الرابط، والتنزيل من النقطة نفسها', async ({ page }) => {
@@ -63,7 +64,7 @@ test('يفتح من البحث، ويعرض الدفعة بصفحات من 50، 
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/leaders\/progress/);
   const box = page.getByTestId('progress-table');
-  await box.getByTestId('pt-cohort').selectOption('c1');
+  await pickCohort(box);
   await expect(page).toHaveURL(/cohort=c1/);
   await expect(box.locator('tbody tr')).toHaveCount(50);
   await expect(box.getByTestId('pt-count')).toHaveText('50 من 60');
@@ -109,7 +110,7 @@ test('البند في «المتابعة» بعد «مواضع التعثر»، 
     await follow.getByRole('button', { name: 'تقدم الدفعات' }).click();
     await expect(page).toHaveURL(/#\/leaders\/progress/);
     const box = page.getByTestId('progress-table');
-    await box.getByTestId('pt-cohort').selectOption('c1');
+    await pickCohort(box);
     await expect(box.locator('tbody tr')).toHaveCount(50);
     const toggle = box.getByTestId('pt-ready-toggle').first();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -130,53 +131,93 @@ test('البند في «المتابعة» بعد «مواضع التعثر»، 
   }
 });
 
-test('تصميم الجدول على 1280: صف بسطر واحد، ورأس ثابت، والاسم ثابت، والتمرير داخل الحاوية، والملخص يصفي', async ({ page }) => {
+test('تصميم الجدول: صف بسطرين، ورأس ثابت مع تمرير الصفحة، وبلا تمرير أفقي بأي عرض، والعروض تصفي', async ({ page }) => {
   const calls = await setup(page);
   await page.goto(`${BASE}#/leaders/progress?cohort=c1`);
   await page.reload();
   const box = page.getByTestId('progress-table');
   await expect(box.locator('tbody tr')).toHaveCount(50);
-  // صف بسطر واحد في المضغوط الافتراضي (حوالي 40) ولا يتجاوز 52 في المريح
-  const h = async () => (await box.locator('tbody tr').nth(3).boundingBox()).height;
-  expect(await h()).toBeLessThanOrEqual(44);
+  // العضو الثالث بلا مسار: جهة تحت الاسم وسطران في كل خلية. المضغوط الافتراضي أقصر من المريح
+  const h = async () => (await box.locator('tbody tr').nth(2).boundingBox()).height;
+  const tight = await h();
+  expect(tight).toBeLessThanOrEqual(74);
   await box.getByTestId('pt-density-comfy').click();
-  expect(await h()).toBeLessThanOrEqual(52);
+  await expect.poll(h).toBeGreaterThan(tight);
+  expect(await h()).toBeLessThanOrEqual(86);
   await box.getByTestId('pt-density-compact').click();
-  const css = await box.evaluate((el) => {
-    const th = el.querySelector('thead th');
-    const name = el.querySelector('tbody td.prg-c-name');
-    const sc = el.querySelector('[data-testid="pt-scroll"]');
-    return { th: getComputedStyle(th).position, name: getComputedStyle(name).position, scroll: getComputedStyle(sc).overflowX, wraps: [...el.querySelectorAll('tbody td')].some((td) => getComputedStyle(td).whiteSpace !== 'nowrap') };
-  });
-  expect(css).toEqual({ th: 'sticky', name: 'sticky', scroll: 'auto', wraps: false });
-  // الرأس يبقى في مكانه بعد التمرير داخل الحاوية
-  const sc = box.getByTestId('pt-scroll');
-  const before = (await box.locator('thead th').first().boundingBox()).y;
-  await sc.evaluate((el) => { el.scrollTop = 600; });
-  expect(Math.abs((await box.locator('thead th').first().boundingBox()).y - before)).toBeLessThan(2);
-  expect(await noOverflow(page)).toBe(true);
-  // الملخص: النقر على عدد يطبق عرضه
+  await expect.poll(h).toBe(tight);
+  // الجدول كله داخل عرضه عند كل عرض مكتب، ولا كلمة تخرج من خليتها
+  for (const width of [1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => noOverflow(page)).toBe(true);
+    const out = () => box.evaluate((el) => {
+      const sc = el.querySelector('[data-testid="pt-scroll"]').getBoundingClientRect();
+      const inner = [...el.querySelectorAll('.prt-table th, .prt-table td')].filter((c) => { const b = c.getBoundingClientRect(); return b.left < sc.left - 1 || b.right > sc.right + 1 || c.scrollWidth > c.clientWidth + 1; });
+      return inner.map((c) => c.textContent).slice(0, 3);
+    });
+    await expect.poll(out, `عند ${width}`).toEqual([]);
+    // العروض الثمانية سطر واحد، فلا ينزل آخرها وحده
+    await expect.poll(async () => (await box.getByTestId('pt-summary').boundingBox()).height, `عند ${width}`).toBeLessThanOrEqual(60);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // الرأس يلتصق بأعلى الشاشة حين تُمرر الصفحة
+  const th = box.locator('thead th').first();
+  await box.locator('tbody tr').nth(30).scrollIntoViewIfNeeded();
+  await expect.poll(async () => Math.round((await th.boundingBox()).y)).toBeLessThanOrEqual(1);
+  expect((await th.boundingBox()).y).toBeGreaterThanOrEqual(-1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  // خلية الاسم كلها تفتح ملف صاحبها هو، وما سواها من السطر لا يفتح شيئًا
+  const hit = () => box.locator('tbody tr').nth(2).evaluate((tr) => [...tr.children].map((td) => { const b = td.getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.bottom - 6)?.closest('[data-pid]')?.dataset.pid || ''; }));
+  await expect.poll(hit).toEqual(['p3', '', '', '', '', '']);
+  // العروض: النقر على عدد يطبق عرضه
   await box.getByTestId('pt-preset-late').click();
   await expect(page).toHaveURL(/preset=late/);
   await expect(box.locator('tbody tr')).toHaveCount(15);
   expect(calls.filter((b) => b.action === 'admin.progress-table').at(-1)).toMatchObject({ cohort_id: 'c1', preset: 'late' });
-  // إخفاء عمود محفوظ بعد إعادة التحميل
+  // إخفاء حقل محفوظ بعد إعادة التحميل، وEscape يغلق القائمة ويعيد التركيز إلى زرها
+  await expect(box.locator('tbody')).toContainText('وزارة المثال');
   await box.getByTestId('pt-cols').click();
+  await expect(box.getByTestId('pt-col-org')).toBeFocused();
   await box.getByTestId('pt-col-org').uncheck();
-  await expect(box.locator('th.prg-c-org')).toHaveCount(0);
+  await box.getByTestId('pt-col-seen').uncheck();
+  await expect(box.locator('tbody')).not.toContainText('وزارة المثال');
+  await expect(box.locator('th.prt-c-seen')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(box.getByTestId('pt-cols')).toBeFocused();
   await page.reload();
   await expect(page.getByTestId('progress-table').locator('tbody tr')).toHaveCount(15);
-  await expect(page.getByTestId('progress-table').locator('th.prg-c-org')).toHaveCount(0);
+  await expect(page.getByTestId('progress-table').locator('tbody')).not.toContainText('وزارة المثال');
+  await expect(page.getByTestId('progress-table').locator('th.prt-c-seen')).toHaveCount(0);
 });
 
-test('الهاتف بطبقة الهاتف: بطاقة لكل عضو بلا جدول، وبلا تمرير أفقي للصفحة', async ({ page }) => {
+test('المشهد: الأعمدة تجمع عدة أعضاء في الدفعة الكبيرة ويُقال ذلك، و«اعرض المتأخرين» يفتح عرضهم، والدفعة تُبدل من مكانها', async ({ page }) => {
+  await setup(page);
+  await page.goto(`${BASE}#/leaders/progress?cohort=c1`);
+  await page.reload();
+  const box = page.getByTestId('progress-table');
+  const fig = box.getByTestId('pt-fig');
+  await expect(fig.getByRole('listitem')).toHaveText([/20\s*لم تُعتمد بطاقتهم/, /28\s*اعتُمدت بطاقتهم وحدها/, /12\s*اعتُمدت وثيقتهم/]);
+  await expect(fig).toContainText('كل عمود حتى 5 أعضاء');
+  // أصغر عمود جزئي ما زال مرئيًا
+  const thin = await fig.locator('i').evaluateAll((els) => Math.min(...els.map((e) => e.getBoundingClientRect().width)));
+  expect(thin).toBeGreaterThanOrEqual(3);
+  await box.getByTestId('pt-late').click();
+  await expect(page).toHaveURL(/preset=late/);
+  await expect(box.getByTestId('pt-preset-late')).toBeFocused();
+  await expect(box.getByTestId('pt-late')).toHaveCount(0);
+  await box.getByTestId('pt-cohort').selectOption('');
+  await expect(box.getByTestId('pt-pick')).toBeVisible();
+  await expect(page).not.toHaveURL(/cohort=/);
+});
+
+test('الهاتف بطبقة الهاتف: سطر لكل عضو بلا جدول، وبلا تمرير أفقي للصفحة', async ({ page }) => {
   await setup(page, { width: 390, phoneUi: true });
   await page.goto(`${BASE}#/leaders/progress?cohort=c1`);
   await page.reload();
   const box = page.getByTestId('progress-table');
   await expect(box.getByTestId('pt-card')).toHaveCount(50);
   await expect(box.locator('table')).toHaveCount(0);
-  await expect(box.getByTestId('pt-card').first()).toContainText('حالة البطاقة');
+  await expect(box.getByTestId('pt-card').first()).toContainText('البطاقة معتمدة');
   expect(await noOverflow(page)).toBe(true);
 });
 
@@ -194,10 +235,9 @@ test('الملخص: «بطاقة معتمدة» و«وثيقة معتمدة» ب
   await expect(box.getByTestId('pt-preset-card_ok')).toHaveAttribute('aria-pressed', 'true');
   await expect(box.locator('tbody tr')).toHaveCount(40);
   expect(calls.filter((b) => b.action === 'admin.progress-table').at(-1)).toMatchObject({ cohort_id: 'c1', preset: 'card_ok' });
-  // الشريط أسمك ويبقى الصف بسطر واحد
-  const bar = await box.locator('.prg-bar').first().boundingBox();
+  // الشريط أسمك من خيط
+  const bar = await box.locator('.prt-line').first().boundingBox();
   expect(bar.height).toBeGreaterThanOrEqual(6);
-  expect((await box.locator('tbody tr').nth(1).boundingBox()).height).toBeLessThanOrEqual(44);
 });
 
 test('الهاتف بطبقة الهاتف: التصفية خلف زر «تصفية» بعددها، واسم العضو مقروء في الداكن', async ({ page }) => {
@@ -210,19 +250,19 @@ test('الهاتف بطبقة الهاتف: التصفية خلف زر «تصف�
   const btn = box.getByTestId('pt-filter-toggle');
   await expect(btn).toHaveText('تصفية (1)');
   await expect(btn).toHaveAttribute('aria-expanded', 'false');
-  await expect(box.getByTestId('pt-filters')).toBeHidden();
+  await expect(box.getByTestId('pt-filters')).toHaveCount(0);
   await btn.click();
   await expect(btn).toHaveAttribute('aria-expanded', 'true');
   await expect(box.getByTestId('pt-filters')).toBeVisible();
   await expect(box.getByTestId('pt-f-late')).toHaveValue('1');
   expect(await noOverflow(page)).toBe(true);
-  // تباين الاسم على سطح البطاقة 4.5:1 على الأقل
+  // تباين الاسم على سطح الصفحة 4.5:1 على الأقل
   const ratio = await box.getByTestId('pt-card').first().evaluate((card) => {
     const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
     const lum = (c) => { const v = rgb(c).map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
     let el = card, bg = 'rgba(0, 0, 0, 0)';
     while (el && /rgba\(0, 0, 0, 0\)|transparent/.test(bg)) { bg = getComputedStyle(el).backgroundColor; el = el.parentElement; }
-    const fg = getComputedStyle(card.querySelector('.prg-name')).color;
+    const fg = getComputedStyle(card.querySelector('.stg-open, .stg-n')).color;
     const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
     return (a + 0.05) / (b + 0.05);
   });

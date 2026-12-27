@@ -65,25 +65,7 @@
 .co-setup .pg-dm { width: var(--c-dm); height: var(--c-dm); box-sizing: border-box; border: 1px solid var(--brand-gold); transform: rotate(45deg) scale(.82); }
 .co-setup .pg-dm.is-full { background: var(--brand-gold); }
 
-/* ── الفريق والرحلة: الشاشتان القائمتان بلغة الورقة. رأس الرحلة سطر لا لوح داكن تحت الرأس، وفعل الإضافة نصي ── */
-/* الذهبي واحد: في «الفريق» و«الرحلة» فعل الورقة هو الذهبي، وفعل الرأس نص (CohortPage.jsx) */
-.dash-body.calm .co-in :is(.ct-inline, .cj-planbar, .cj-savebar) .btn-sm.primary:not(.mid-ov .btn-sm) { min-height: 48px; margin-block-end: var(--s2); padding: 0 var(--p26); border: 0; background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); font-weight: 600; }
-.dash-body.calm .co-in .cj-hero { padding: 0; margin: 0; background: none; color: inherit; }
-.co-in .cj-hero::before { display: none; }
-.co-in .cj .cj-eyebrow { color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
-.co-in .cj .cj-title, .co-in .cj .cj-title b { color: var(--ui-text-graphite); }
-.co-in .cj .cj-title b { font-weight: 600; }
-.co-in .cj-total { color: var(--brand-muted); }
-.co-in .cj-now { padding: 0; }
-.co-in .cj-now-dot { display: none; }
-.co-in .cj-now small { color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
-.co-in .cj-now b { color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
-.dash-body.calm .co-in .cj-hero-btn { padding: 0; min-height: var(--s-tap); color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
-.dash-body.calm .co-in .cj-day { padding-inline: 0; }
-.dash-body.calm .co-in .cj-day-add { min-height: var(--s-tap); padding: 0; border: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
-.dash-body.calm .co-in .cj-day-acts .btn-sm { padding-inline: 0; }
-/* خريطة الرحلة لوحها داكن: تنبيهها بالذهبي الفاتح لا بذهبي الورقة، وأرقامها بلا إطار */
-.co-in .cj-day-acts { gap: 0 var(--p22); }
+/* ── الرحلة: روابطها نص بلغة الورقة ── */
 .dash-body.calm .co-in :is(.cj, .cr) .la-link { text-decoration: none; font-weight: 600; }
 .dash-body.calm .co-in :is(.cj, .cr) .la-link:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
 
@@ -91,8 +73,6 @@
 @media (pointer: coarse) {
   .cohort-page :is(.la-link, .stg-in-link, .stg-open) { display: inline-flex; align-items: center; min-block-size: var(--s-tap); min-inline-size: var(--s-tap); }
   .cohort-page :is(p, small, span) > :is(.la-link, .stg-in-link) { justify-content: center; margin-block: calc(var(--s3) * -1); }
-  .co-in .cj-day-acts { gap: var(--s1) var(--p22); }
-  .cj-day-acts > .la-link.danger { margin-inline-start: var(--s3); }
 }
 
 @media (max-width: 1240px) {
@@ -122,7 +102,5 @@
   .co-days .stg-rows > li > :is(p, .co-acts) { grid-column: 2; justify-content: flex-start; }
   .co-days .stg-rows > li > p:empty { display: none; }
   .co-setup .cohort-setup li > div { grid-template-columns: minmax(0, 1fr); }
-  .co-in .cj-days-head .cj-day-add { inline-size: auto; }
   .dash-body.calm .co-in .cj :is(.la-row, header) > .btn-sm { inline-size: auto; }
-  .co-in .cj .ja-add { justify-content: flex-start; inline-size: auto; }
 }

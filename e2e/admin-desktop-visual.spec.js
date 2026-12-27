@@ -17,6 +17,20 @@ const ROUTES = [
 ];
 // ردّ واحد ثابت لكل نداء: قوائم فارغة وأعداد صفرية، فلا يعتمد الشكل على بيانات حقيقية
 const EMPTY = { success: true, contacts: [], orgs: [], unassigned: { total: 0, typed: [] }, participants: [], pending_approval: [], submitted: [], total: 0, late: 0, skipped: [], counts: {}, by_tab: {}, items: [], programs: [], cohorts: [], rows: [], flags: {}, metrics: { registered: 0, approved: 0, started: 0, in_program: 0, awaiting_approval: 0, awaiting_admin: 0 } };
+// «مواضع التعثر» لا تُعرض برد بلا محطات، فلها رد ثابت: جهتان ودفعة
+const stop = (key, name, o, metrics) => {
+  const stages = { profile: 0, assessment_todo: 0, assessment_doing: 0, approval: 0, placed: 0, enrolled: 0, completed: 0, out: 0, ...o };
+  const total = Object.values(stages).reduce((a, b) => a + b, 0);
+  return { key, name, total, stages, stuck: stages.profile + stages.assessment_todo + stages.assessment_doing, waiting: stages.approval + stages.placed, approved_pct: 75, active_pct: 60, completed_pct: 0, metrics: { registered: total, awaiting_admin: stages.approval + stages.placed, ...metrics } };
+};
+const STOPS = { profile: 4, assessment_todo: 2, assessment_doing: 1, approval: 6, placed: 2, enrolled: 36, completed: 1, out: 1 };
+const FIXED = {
+  'admin.insight': {
+    success: true, experts: [],
+    by_org: { groups: [stop('o1', 'هيئة المثال', { ...STOPS, enrolled: 20 }), stop('o2', 'وزارة المثال', { enrolled: 16 })], total: stop('all', 'الإجمالي', STOPS) },
+    by_cohort: { groups: [stop('c1', 'دفعة نوفمبر', STOPS)], total: stop('all', 'الإجمالي', STOPS) },
+  },
+};
 // يثبّت ما يتحرك وحده: المؤشر، والانتقالات، وأشرطة التمرير
 const FREEZE = '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;scroll-behavior:auto!important}';
 
@@ -29,7 +43,7 @@ test.describe('حارس الحاسوب البصري 1440×900', () => {
     test(r, async ({ page }) => {
       await page.clock.setFixedTime(NOW);
       // لا يخرج طلب من الاختبار: الخلفية مُحاكاة وما سواها من خارج الخادم المحلي يُقطع
-      await page.route(/^https?:\/\/(?!localhost)/, (route) => (/functions\/v1\//.test(route.request().url()) ? route.fulfill({ json: EMPTY }) : route.abort()));
+      await page.route(/^https?:\/\/(?!localhost)/, (route) => (/functions\/v1\//.test(route.request().url()) ? route.fulfill({ json: FIXED[JSON.parse(route.request().postData() || '{}').action] ?? EMPTY }) : route.abort()));
       await page.goto(BASE);
       await page.evaluate(() => {
         localStorage.clear();

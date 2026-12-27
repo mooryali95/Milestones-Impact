@@ -153,7 +153,7 @@ for (const invite of [false, true]) {
   });
 }
 
-test('الإدارة: شاشة الأثر بشارة «مخفي عن المستخدمين» على عمودي المدير والمقيّمين حين يُطفأ 360، وبلا شارة حين يُظهَر', async ({ page }) => {
+test('الإدارة: شاشة الأثر بشارة «مخفي عن المستخدمين» على سطر المدير وتفصيل المقيّمين حين يُطفأ 360، وبلا شارة حين يُظهَر', async ({ page }) => {
   let f360 = false;
   const cohort = (n) => ({ n, pre: 45, post: 70, diff: 25, sd: 8, dz: 3.1, t: 5, effect: 'كبير', reliable_up: n, reliable_down: 0, level_up: n, verdicts: { confirmed: n }, rater: { n: 1, pre: 2.1, post: 3.2 }, response_shift: 12 });
   const dim = (d) => ({ dimension: d, pre: { level: 'beginner' }, post: { level: 'intermediate' }, composite_pre: 45, composite_post: 70, change: 25, rci: 2.36, direction: 'up', verdict: { key: 'confirmed', label: 'تغير مؤكد', sources: ['test', 'evidence'] } });
@@ -182,7 +182,9 @@ test('الإدارة: شاشة الأثر بشارة «مخفي عن المست�
     await goSection(page, 'الأثر والتحليل');
     await expect(page.getByText('سارة الأحمد').first()).toBeVisible();
     // الأرقام القائمة باقية في الحالتين
-    await expect(page.getByText('1/2')).toBeVisible();
+    await page.getByText('الأرقام الإحصائية', { exact: true }).click();
+    await page.getByRole('button', { name: 'اعرض أدلة الحكم' }).click();
+    await expect(page.getByText('أجاب 1 من 2')).toBeVisible();
     await expect(page.getByText('2.1 ← 3.2 (1)').first()).toBeVisible();
     await expect(page.getByTestId('rater-hidden')).toHaveCount(on ? 0 : 2);
     await expect(page.getByText(/لا دعوات ولا روابط تقدير جديدة الآن/)).toHaveCount(on ? 0 : 1);

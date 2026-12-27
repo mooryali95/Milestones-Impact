@@ -7,9 +7,8 @@
 import { countAr, LEVEL_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { SPRINT_CAP_DEFAULT } from '../../supabase/functions/leaders-api/sprint.js';
 import { SPRINT_DAYS, SPRINT_TEMPLATES } from '../../supabase/functions/leaders-api/sprint-template.js';
-import { cohortReadiness } from '../../supabase/functions/leaders-api/cohort-readiness.js';
 import { itemMissing } from '../../supabase/functions/leaders-api/cohort-setup.js';
-import { wizardBody } from './cohort-hub.js';
+import { cohortHub, wizardBody } from './cohort-hub.js';
 
 const sprintsAr = (n) => countAr(n, 'سبرنت واحد', 'سبرنتان', 'سبرنتات', 'سبرنتًا');
 export const weeksAr = (n) => countAr(n, 'أسبوع واحد', 'أسبوعان', 'أسابيع', 'أسبوعًا');
@@ -90,12 +89,12 @@ export function programAdvice(a, programs = []) {
   };
 }
 
-/** ما يبقى على الدفعة بعد إنشائها، من قائمة جاهزيتها نفسها (cohortReadiness) على ما اختاره المدير، قبل أن تُحفظ.
+/** ما يبقى على الدفعة بعد إنشائها، من قائمة جاهزيتها نفسها وبأسمائها (cohortHub) على ما اختاره المدير، قبل أن تُحفظ.
  * البرنامج ونسخته يثبتهما الإنشاء نفسه، والالتحاق تقوله تنبيهات المعالج (wizardNotes) في الخطوة نفسها، والجلسات تُفحص بعده لأنها تُقرأ من الخادم
  * @param {{ v: any, cohorts?: any[], orgs?: any[], programs?: any[] }} d @returns {{ key: string, title: string, detail: string }[]} */
 export function leftAfterCreate({ v, cohorts = [], orgs = [], programs = [] }) {
   const adv = v.kind === 'org' ? orgs.find((o) => o.id === v.organization_id)?.default_advisor : null;
   const draft = { ...wizardBody(v), id: 'new', created_at: new Date().toISOString(), members: 0, pending_approval: 0, advisor_expert_id: adv?.id || null, advisor_name: adv?.full_name || null };
-  return cohortReadiness({ cohort: draft, cohorts: [draft, ...cohorts], orgs, programs }).items
+  return cohortHub({ cohort: draft, cohorts: [draft, ...cohorts], orgs, programs }).items
     .filter((x) => itemMissing(x) && !['program', 'intake'].includes(x.key)).map(({ key, title, detail }) => ({ key, title, detail }));
 }
