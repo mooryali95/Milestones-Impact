@@ -213,7 +213,7 @@ export default function Track({ k, catalog, canWrite, onBack, onPerson, onSaved 
   const late = (key, what) => <StagePage className="trk-pg"><div role="tabpanel" id={`trk-panel-${key}`} aria-labelledby={`trk-tab-${key}`}><LoadError message={what} onRetry={() => { setR(null); load(); }} /></div></StagePage>;
   return (
     <>
-      <Stage title="المسار" back={back} say={name} sub={pf?.title_ar ? `يراه المشارك باسم «${pf.title_ar}»` : t.title_ar ? 'يراه المشارك بهذا الاسم' : null}
+      <Stage title="المسار" back={back} say={name} sub={<span title={k}>{pf?.title_ar ? `يراه المشارك باسم «${pf.title_ar}»` : t.title_ar ? 'يراه المشارك بهذا الاسم' : came ? 'لا اسم له بعد' : 'لم يصل اسمه'}</span>}
         className="trk-one" brief={tab !== 'seen'} fig={<Levels k={k} />} aria="trk" tabs={tabs} on={tab} onTab={go} tabsLabel="صفحة المسار"
         act={edit ? <button type="button" className="stg-go" onClick={edit}>{t.title_ar ? 'حرّر هوية المسار' : 'أنشئ هوية المسار'}</button> : null} />
       {tab === 'seen' && (came ? <Seen r={r} t={t} pf={pf} onIdentity={edit} /> : late('seen', 'لم تصل هوية المسار'))}
