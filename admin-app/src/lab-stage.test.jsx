@@ -94,4 +94,17 @@ describe('ما يُعرض', () => {
     expect(host.querySelector('.lx-sel select')?.disabled ?? true).toBe(true);
     expect(btn('عاين خريطة كمشارك')).toBeTruthy(); expect(btn('حلّل بطاقات خريطة')).toBeTruthy();
   });
+  it('مستوى المعاينة بالأسهم، والتركيز معه، ويُسأل الخادم عن المستوى المختار', async () => {
+    srv.L['admin.lab'] = LAB;
+    srv.L['admin.lab-preview'] = { success: true, spec: { steps: [] } };
+    await show();
+    await click('عاين خريطة كمشارك');
+    const on = () => host.querySelector('[role="radio"][aria-checked="true"]');
+    expect(on().textContent).toBe('تأسيسي');
+    act(() => on().focus());
+    await act(async () => { on().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); }); await tick();
+    expect(on().textContent).toBe('متوسط');
+    expect(document.activeElement).toBe(on());
+    expect(srv.sent.filter(([a]) => a === 'admin.lab-preview').map(([, b]) => b.level)).toEqual(['beginner', 'intermediate']);
+  });
 });
