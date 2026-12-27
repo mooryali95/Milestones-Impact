@@ -7,14 +7,15 @@ import React from 'react';
 import './calm.css';
 
 /** رأس الصفحة. name: اسم ما في الصفحة (h1)، وnote: حاله بجانبه. title: الخطوة أو الحال بخط كبير.
- *  main: العنوان الكبير هو عنوان الصفحة (h1)، حين لا اسم فوقه */
-export function StepHead({ picture, name, note, title, titleId, main = false, children, ...rest }) {
+ *  main: العنوان الكبير هو عنوان الصفحة (h1)، حين لا اسم فوقه.
+ *  titleRef: لمن ينقل التركيز إلى العنوان بعد تبدل الشاشة */
+export function StepHead({ picture, name, note, title, titleId, titleRef, main = false, children, ...rest }) {
   const Title = main ? 'h1' : 'h2';
   return (
     <header className="stp-head" {...rest}>
       {picture && <div className="stp-pic">{picture}</div>}
       {(name || note) && <div className="stp-name">{name}{note}</div>}
-      <Title id={titleId} className="stp-title">{title}</Title>
+      <Title id={titleId} ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="stp-title">{title}</Title>
       {children}
     </header>
   );

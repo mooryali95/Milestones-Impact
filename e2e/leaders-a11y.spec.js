@@ -30,6 +30,17 @@ async function mount(page, state, session = true) {
 }
 
 const READY = { named: true, profileDone: true, assessed: true, approved: true };
+// نموذج المقيّم سؤال في كل شاشة، فيُفحص كل نوع منها: الصلة، والتقديران، والسؤال المكتوب، والختام بإشعار الخصوصية
+const RATER_STEPS = [
+  ['الصلة', async (page) => { await page.getByRole('button', { name: 'ابدأ' }).click(); await expect(page.getByRole('radiogroup', { name: 'كم مرة ترى عمله؟' })).toBeVisible(); }],
+  ['الآن', async (page) => { await page.getByRole('radio', { name: 'أسبوعيًا' }).click(); await expect(page.getByRole('radiogroup', { name: /الآن$/ })).toBeVisible(); }],
+  ['قبل البرنامج', async (page) => { await page.getByRole('radio', { name: 'في أغلب المرات' }).click(); await expect(page.getByRole('radiogroup', { name: /قبل البرنامج$/ })).toBeVisible(); }],
+  ['سؤال مكتوب', async (page) => { await page.getByRole('radio', { name: 'في نحو نصف المرات' }).click(); await expect(page.getByRole('textbox')).toBeVisible(); }],
+  ['الختام', async (page) => {
+    for (const n of [1, 2, 3]) { await expect(page.getByTestId('quiz-pos')).toContainText(`سؤال ${n} من 3`); await page.getByRole('button', { name: 'تخطَّ' }).click(); }
+    await expect(page.getByRole('button', { name: 'أرسل التقدير' })).toBeVisible();
+  }],
+];
 const SCREENS = [
   ['الدخول', async (page) => { await mount(page, {}, false); await page.goto(APP); await expect(page.locator('input[type="email"]').first()).toBeVisible(); }],
   ['الرحلة', async (page) => { await mount(page, READY); await page.goto(APP); await expect(page.locator('[data-tour^="nav-"]').filter({ visible: true }).first()).toBeVisible(); }],
@@ -37,15 +48,16 @@ const SCREENS = [
     await page.getByRole('button', { name: 'ابدأ', exact: true }).click();
     await expect(page.getByText('أراجع المعالم مع فريقي', { exact: false }).first()).toBeVisible();
   }],
-  ['المقيّم', async (page) => {
+  ...RATER_STEPS.map(([step], i) => /** @type {const} */ ([`المقيّم: ${step}`, async (page) => {
     await mount(page, {}, false); await page.goto(`${APP}rate?t=abcdefghijklmnopqrstuvwxyz`);
-    await page.getByRole('button', { name: 'ابدأ' }).click();
     await expect(page.getByRole('heading', { name: /سارة الأحمد/ })).toBeVisible();
-  }],
+    for (const [, go] of RATER_STEPS.slice(0, i + 1)) await go(page);
+  }])),
   ['360', async (page) => {
     await mount(page, READY); await page.goto(APP);
     await page.locator('[data-tour="nav-profile"]').filter({ visible: true }).first().click();
     await page.getByRole('region', { name: 'تقييم 360 للتطوير' }).getByRole('button', { name: 'افتح تقييم 360' }).click();
+    await page.getByRole('button', { name: 'ابدأ تقديرك لنفسك' }).click();
     await expect(page.getByRole('radiogroup', { name: /ما المطلوب في المرحلة القادمة/ })).toBeVisible();
   }],
 ];

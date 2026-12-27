@@ -25,6 +25,7 @@ const { labKey } = await import('./lab-key.js');
 const { consultShown } = await import('./consult.js');
 const { demoBarState } = await import('./DemoBar.jsx');
 const { sprintMap } = await import('./sprint-view.js');
+const { dimOf } = await import('./labels.js');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root, host;
@@ -213,12 +214,23 @@ describe('المسودة', () => {
 describe('شاشة الأسئلة', () => {
   const open = async (r, props = {}) => { reply = { 'proof.mine': r, 'proof.save': { success: true }, me: meOf(), ...reply }; return mount(<LevelProof me={meOf()} onUpdate={() => {}} onBack={() => {}} {...props} />); };
   const area = (d) => host.querySelector(`textarea[data-dimension="${d}"]`);
-  it('سؤال لكل إطار بحقل مسمّى، والتبديل يعرض الحالة الموحدة ويبقي ما كُتب', async () => {
+  const until = async (fn) => { for (let i = 0; i < 100; i += 1) { const x = fn(); if (x) return x; await act(async () => { await new Promise((r) => setTimeout(r, 10)); }); } throw new Error(`لم يتحقق: ${fn}`); };
+  // زر الشاشة التالية لا يعمل أول لحظة (calm.jsx)، فالنقر بعد أن يُفتح
+  const press = async (text) => click(await until(() => [...host.querySelectorAll('button')].find((b) => b.textContent.includes(text) && !b.hasAttribute('data-held'))));
+  /** يمر على الأسئلة بالترتيب ويكتب ما أُعطي لكل إطار، ثم يقف عند المراجعة */
+  const walk = async (text) => { for (const d of DIMS) { if (text[d]) await type(area(d), text[d]); await press(d === DIMS.at(-1) ? 'راجع ما كتبته' : 'التالي'); } };
+  const full = Object.fromEntries(DIMS.map((d) => [d, long(d)]));
+  const golds = () => [...host.querySelectorAll('.btn.gold')].map((b) => b.textContent);
+  it('سؤال في كل شاشة بحقل مسمّى، والتبديل يعرض الحالة الموحدة ويبقي ما كُتب', async () => {
     await open(mine('open', ALL_OPEN));
-    for (const d of DIMS) {
+    for (const [i, d] of DIMS.entries()) {
+      expect([...host.querySelectorAll('textarea')]).toEqual([area(d)]);
+      expect(host.querySelector('[data-testid="step-at"]').textContent).toBe(`السؤال ${i + 1} من 3 · ${dimOf(d).title}`);
       expect(host.querySelector(`label[for="${area(d).id}"]`).textContent).toBe(PROOF_ASKS[d].own);
       expect(document.getElementById(area(d).getAttribute('aria-describedby')).textContent).toContain(`الحد الأدنى ${PROOF_MIN}`);
+      if (i < 2) await press('التالي');
     }
+    await press('السابق');
     await type(area('impact'), 'ما كتبته');
     const sw = host.querySelector('[data-testid="proof-ask-impact"] input[role="switch"]');
     expect(host.querySelector(`label[for="${sw.id}"]`).textContent).toBe('لم يمر بي هذا الموقف');
@@ -227,44 +239,81 @@ describe('شاشة الأسئلة', () => {
     expect(host.querySelector(`label[for="${area('impact').id}"]`).textContent).toBe(PROOF_ASKS.impact.case);
     expect(area('impact').value).toBe('ما كتبته');
   });
-  it('الناقص يُسمّى في حقله ويأخذ التركيز، ولا يُرسل شيء', async () => {
+  it('«التالي» لا يُمنع، والناقص تسمّيه المراجعة ويأخذ حقله التركيز عند الإرسال، ولا يُرسل شيء', async () => {
     await open(mine('open', ALL_OPEN));
-    await type(area('milestone'), long());
-    await click(btn('أرسل إجاباتك'));
-    await act(async () => { await new Promise((r) => requestAnimationFrame(r)); });
+    await walk({ milestone: long() });
+    const short = [...host.querySelectorAll('section')].filter((x) => x.querySelector('.wr-warn')).map((x) => [x.querySelector('h3').textContent, x.querySelector('.wr-warn').textContent]);
+    expect(short).toEqual(['impact', 'leadership'].map((d) => [dimOf(d).title, `أكمل إجابتك إلى ${PROOF_MIN} حرفًا على الأقل.`]));
+    await press('أرسل إجاباتك');
     expect(calls.some(([a]) => a === 'proof.submit')).toBe(false);
-    expect([...host.querySelectorAll('[aria-invalid="true"]')].map((x) => x.dataset.dimension)).toEqual(['impact', 'leadership']);
+    expect([...host.querySelectorAll('[aria-invalid="true"]')]).toEqual([area('impact')]);
     expect(document.activeElement).toBe(area('impact'));
+    const said = area('impact').getAttribute('aria-describedby').split(' ').map((id) => document.getElementById(id).textContent);
+    expect(said.at(-1)).toContain(`أكمل إجابتك إلى ${PROOF_MIN}`);
+    // اكتمل فزالت علامته والحقل مكانه، والناقص الثاني معلّم في شاشته
+    await type(area('impact'), long());
+    expect(area('impact').hasAttribute('aria-invalid')).toBe(false);
+    expect(document.activeElement).toBe(area('impact'));
+    await press('التالي');
+    expect(area('leadership').getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(area('leadership'));
+  });
+  it('المراجعة: كل سؤال وما كُتب فيه، ومن يقرؤه، و«عدّل» يعود إلى سؤاله بنصه', async () => {
+    await open(mine('open', ALL_OPEN, '2999-01-20T00:00:00Z'));
+    expect(host.textContent).toContain('رحلتك مستمرة، ولا يوقفها شيء هنا.');
+    expect(host.textContent).toContain('أرسل إجابتك قبل');
+    await walk(full);
+    for (const d of DIMS) expect(host.textContent).toContain(PROOF_ASKS[d].own);
+    expect([...host.querySelectorAll('.wr-text')].map((x) => x.textContent)).toEqual(DIMS.map(long));
+    expect(host.querySelector('.wr-warn')).toBeNull();
+    expect(host.textContent).toContain('بعد الإرسال لا تُعدَّل الإجابات. يقرؤها من لم يطلع على نتيجة قياسك.');
+    expect(golds()).toEqual(['أرسل إجاباتك']);
+    await click(host.querySelector(`button[aria-label="عدّل: ${dimOf('impact').title}"]`));
+    expect(area('impact').value).toBe(long('impact'));
+    expect(document.activeElement.textContent).toBe(PROOF_ASKS.impact.own);
   });
   it('الإرسال يحمل إجاباته كلها، ثم حالة كل إطار، ويُقرأ الحساب من جديد', async () => {
     const onUpdate = vi.fn();
     await open(mine('open', ALL_OPEN), { onUpdate });
-    for (const d of DIMS) await type(area(d), long(d));
+    await walk(full);
     reply['proof.submit'] = mine('sent', DIMS.map((d) => row(d, 'submitted', { answer: long(d) })));
-    await click(btn('أرسل إجاباتك'));
-    expect(calls.find(([a]) => a === 'proof.submit')[1].answers.impact).toEqual({ variant: 'own', answer: long('impact') });
-    expect([...host.querySelectorAll('[data-status="submitted"] .chip')].map((c) => c.textContent)).toEqual(['قيد القراءة', 'قيد القراءة', 'قيد القراءة']);
-    expect(host.querySelector('[role="status"]').textContent).toContain('وصلت إجاباتك');
+    await press('أرسل إجاباتك');
+    expect(calls.find(([a]) => a === 'proof.submit')[1].answers).toEqual(Object.fromEntries(DIMS.map((d) => [d, { variant: 'own', answer: long(d) }])));
+    expect([...host.querySelectorAll('[data-status="submitted"] [data-state-word]')].map((c) => c.textContent)).toEqual(['قيد القراءة', 'قيد القراءة', 'قيد القراءة']);
+    await until(() => host.querySelector('[role="status"]').textContent.includes('وصلت إجاباتك'));
     expect(onUpdate).toHaveBeenCalledTimes(1);
     expect(document.activeElement.tagName).toBe('H1');
   });
   it('رفض الإرسال: ما كتبه باقٍ والرسالة ظاهرة', async () => {
     await open(mine('open', ALL_OPEN));
-    for (const d of DIMS) await type(area(d), long(d));
+    await walk(full);
     reply['proof.submit'] = { success: false, code: 'network', message: 'لا اتصال' };
-    await click(btn('أرسل إجاباتك'));
-    expect(host.querySelector('.banner.warn[role="alert"]').textContent).toContain('لا اتصال');
+    await press('أرسل إجاباتك');
+    expect(host.querySelector('.calm-note[role="alert"]').textContent).toContain('لا اتصال');
+    expect([...host.querySelectorAll('.wr-text')].map((x) => x.textContent)).toEqual(DIMS.map(long));
+    await click(host.querySelector(`button[aria-label="عدّل: ${dimOf('impact').title}"]`));
     expect(area('impact').value).toBe(long('impact'));
   });
   it('غادر قبل الحفظ: يُرسل ما كتبه، وإن لم يصل عاد من نسخته', async () => {
     reply['proof.save'] = { success: false, code: 'network' };
     await open(mine('open', ALL_OPEN));
+    await press('التالي');
     await type(area('impact'), 'لم يصل بعد');
     drop();
     const [, body, opts] = calls.findLast(([a]) => a === 'proof.save');
     expect([body.answers.impact.answer, opts]).toEqual(['لم يصل بعد', { keepalive: true }]);
     await open(mine('open', ALL_OPEN));
+    await press('التالي');
     expect(area('impact').value).toBe('لم يصل بعد');
+  });
+  it('يعود إلى أول سؤال لم يكتمل، ومن أكمل كلها إلى المراجعة', async () => {
+    await open(mine('open', [row('milestone', 'open', { answer: long() }), row('impact', 'open'), row('leadership', 'open')]));
+    expect(area('impact')).toBeTruthy();
+    drop();
+    reply = {};
+    await open(mine('open', DIMS.map((d) => row(d, 'open', { answer: long(d) }))));
+    expect(host.querySelector('textarea')).toBeNull();
+    expect(btn('أرسل إجاباتك')).toBeTruthy();
   });
   it('لم تُفتح بعد: يعرف متى، ولا حقل', async () => {
     await open(mine('later', ALL_OPEN));
@@ -287,18 +336,57 @@ describe('شاشة الأسئلة', () => {
     await click(btn('أبقِ مستواي كما هو'));
     expect(calls.find(([a]) => a === 'proof.offer')[1].accept).toBe(false);
   });
+  it('زر بارز واحد مع عروض عدة، وأسئلته المفتوحة سطر تحته لا زر ثانٍ', async () => {
+    const offers = ['milestone', 'impact'].map((d) => row(d, 'offer', { offer_level: 'intermediate' }));
+    await open(mine('offer', [...offers, row('leadership', 'open')], '2999-01-20T00:00:00Z'));
+    expect([...host.querySelectorAll('button')].filter((b) => b.textContent === 'اقبل المستوى الأعلى')).toHaveLength(2);
+    expect(golds()).toEqual(['اقبل المستوى الأعلى']);
+    await click(btn('أجب عن الأسئلة'));
+    expect(area('leadership')).toBeTruthy();
+    expect(golds()).toEqual(['راجع ما كتبته']);
+  });
   it('اعتراض واحد بسبب، ثم لا يُعرض زره', async () => {
     await open(mine('done', [row('milestone', 'confirmed', { final_level: 'beginner' })]));
     await click(btn('أعترض على هذا المستوى'));
     expect(btn('أرسل الاعتراض').disabled).toBe(true);
     const box = host.querySelector('textarea');
     expect(document.activeElement).toBe(box);
+    await type(box, 'قصير');
+    await until(() => !host.querySelector('[data-held]'));
+    expect(btn('أرسل الاعتراض').disabled).toBe(true);
     await type(box, 'أدرت ثلاثة مشاريع كبيرة');
     reply['proof.object'] = mine('done', [row('milestone', 'confirmed', { final_level: 'beginner', objected_at: '2027-01-10T00:00:00Z' })]);
-    await click(btn('أرسل الاعتراض'));
+    await press('أرسل الاعتراض');
     expect(calls.find(([a]) => a === 'proof.object')[1]).toEqual({ dimension: 'milestone', text: 'أدرت ثلاثة مشاريع كبيرة' });
     expect(host.querySelector('[data-testid="proof-objecting"]')).toBeTruthy();
     expect(btn('أعترض')).toBeUndefined();
+    await until(() => host.querySelector('[role="status"]').textContent.includes('وصل اعتراضك'));
+    expect(document.activeElement.tagName).toBe('H1');
+  });
+  it('إلغاء الاعتراض: لا يُرسل شيء، والتركيز إلى زر إطاره، وما كُتب لا يبقى', async () => {
+    await open(mine('done', ['milestone', 'impact'].map((d) => row(d, 'confirmed', { final_level: 'beginner' }))));
+    const opener = () => host.querySelector('[data-testid="proof-state-impact"] [data-object]');
+    await click(opener());
+    await type(host.querySelector('textarea'), 'أدرت ثلاثة مشاريع كبيرة');
+    await press('إلغاء');
+    expect(host.querySelector('textarea')).toBeNull();
+    expect(document.activeElement).toBe(opener());
+    expect(calls.some(([a]) => a === 'proof.object')).toBe(false);
+    await click(opener());
+    expect(host.querySelector('textarea').value).toBe('');
+  });
+  it('اعترض وله أسئلة مفتوحة: يعود إلى الحالات ويُقال له إنه وصل', async () => {
+    const at = (extra) => mine('open', [row('milestone', 'confirmed', { final_level: 'beginner', ...extra }), row('impact', 'open')], '2999-01-20T00:00:00Z');
+    await open(at());
+    await press('راجع ما كتبته');
+    await press('حالة بقية الأطر');
+    await press('أعترض على هذا المستوى');
+    await type(host.querySelector('textarea'), 'أدرت ثلاثة مشاريع كبيرة');
+    reply['proof.object'] = at({ objected_at: '2027-01-10T00:00:00Z' });
+    await press('أرسل الاعتراض');
+    await until(() => [...host.querySelectorAll('[role="status"]')].some((x) => x.textContent.includes('وصل اعتراضك')));
+    expect(host.querySelector('[data-testid="proof-objecting"]')).toBeTruthy();
+    expect(document.activeElement.tagName).toBe('H1');
   });
   it('قرر غيره قبله: الرسالة ثم الحال الجديد', async () => {
     await open(mine('offer', [row('milestone', 'offer', { offer_level: 'intermediate' })]));
@@ -308,19 +396,30 @@ describe('شاشة الأسئلة', () => {
     expect(host.querySelector('[role="alert"]').textContent).toContain('تغيّرت الحالة');
     expect(host.querySelector('[data-status="confirmed"]')).toBeTruthy();
   });
-  it('أُرسلت من جهاز آخر وهو يكتب: السبب ظاهر، ونصه الذي لم يُحفظ باقٍ لينسخه', async () => {
+  // رد الحفظ أثناء التنقل يكشف الحال الجديد، أو رد الإرسال إن لم يصل الحفظ قبله
+  it.each([['عند الحفظ', false], ['عند الإرسال', true]])('أُرسلت من جهاز آخر وهو يكتب، %s: السبب ظاهر، ونصه الذي لم يُحفظ باقٍ لينسخه', async (_, onSend) => {
     await open(mine('open', [row('milestone', 'open')], '2999-01-01T00:00:00Z'));
     const text = 'نص كتبته ولم يُحفظ بعد '.repeat(12);
+    const stale = { success: false, code: 'stale', message: 'تغيّرت الحالة قبل حفظك.' };
     await type(host.querySelector('textarea'), text);
-    reply['proof.save'] = reply['proof.submit'] = { success: false, code: 'stale', message: 'تغيّرت الحالة قبل حفظك.' };
+    reply['proof.save'] = onSend ? { success: false, code: 'network' } : stale;
+    reply['proof.submit'] = stale;
     reply['proof.mine'] = mine('sent', [row('milestone', 'submitted', { answer: 'ما أُرسل من هناك' })]);
-    await click(btn('أرسل إجاباتك'));
+    await press('راجع ما كتبته');
+    if (onSend) {
+      expect(host.querySelector('.calm-note[role="alert"]').textContent).toContain('ما كتبته باقٍ في هذه الصفحة');
+      await press('أرسل إجاباتك');
+    }
+    expect(calls.some(([x]) => x === 'proof.submit')).toBe(onSend);
     expect(host.querySelector('[role="alert"]').textContent).toContain('تغيّرت الحالة');
     expect(host.querySelector('[data-testid="proof-lost"]').textContent).toContain(text.trim());
     expect(host.querySelector('textarea')).toBeNull();
   });
   it('لا شرطة ولا «معتمد» في نصوص الشاشة قبل القرار', async () => {
     await open(mine('open', ALL_OPEN, '2999-01-01T00:00:00Z'));
-    expect(host.textContent).not.toMatch(/[–—]| - |معتمد/);
+    for (const next of ['التالي', 'التالي', 'راجع ما كتبته', '']) {
+      expect(host.textContent).not.toMatch(/[–—]| - |معتمد/);
+      if (next) await press(next);
+    }
   });
 });

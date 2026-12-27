@@ -103,7 +103,9 @@ describe('المرحلة 1: نموذج المقيّم', () => {
   });
   it('نموذج المقيّم: دليل قبل البدء، وسؤال الصلة، والأسئلة الثلاثة', () => {
     const ui = read('leaders-app/src/screens/Rater.jsx');
-    expect(ui).toContain('قبل أن تبدأ');
+    // الدليل في البداية قبل أول سؤال: ما يُقيَّم وكم يستغرق و«لا أستطيع الحكم»، ثم زر البدء
+    const intro = ui.slice(ui.indexOf("if (at === 'intro')"), ui.indexOf("if (at === 'contact')"));
+    for (const t of ['قدّر ما رأيته فعلًا في الأشهر الثلاثة الأخيرة', 'لا انطباعك العام عنه', 'يستغرق التقدير نحو', 'فهو أصدق من تقدير بالتخمين', "'ابدأ'"]) expect(intro).toContain(t);
     expect(ui).toContain('كم مرة ترى عمله؟');
     expect(ui).toMatch(/FEEDBACK_OPEN_AR/);
     expect(ui).toMatch(/contact_freq: contact, open/);

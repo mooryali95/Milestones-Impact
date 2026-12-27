@@ -68,7 +68,13 @@ describe('ما يُقال بدلها يطابق الكود', () => {
     const rater = read('leaders-app/src/screens/Rater.jsx');
     expect(rater).toContain('data.promise || RATER_SEES_AR');            // وعد 360 من الخادم يسبق
     expect(rater).toContain("{f360 ? '' : `${RATER_SEES_AR} `}");        // ولا يُقال لمقيّم 360 ما ليس له
-    expect(rater).toMatch(/f360\s*\? `[^`]*\$\{data\.promise \|\| ''\}`/);
+    // الوعد في البداية قبل زر البدء، ويعود عند أول سؤال مكتوب قبل أن يكتب، وإشعار الخصوصية كاملًا في الختام فوق زر الإرسال
+    const at = (t) => { const i = rater.indexOf(t); expect(i, t).toBeGreaterThan(-1); return i; };
+    expect(at("if (at === 'intro')")).toBeLessThan(at('<p>{data.promise || RATER_SEES_AR}</p>'));
+    expect(at('<p>{data.promise || RATER_SEES_AR}</p>')).toBeLessThan(at('onClick={begin}'));
+    expect(at("if (at.startsWith('o:'))")).toBeLessThan(at('{n === 0 && data.promise && <p className="q-help">{data.promise}</p>}'));
+    expect(at('data-run="review"')).toBeLessThan(at('<p className="rater-privacy">نحفظ اسمك وبريدك وصلتك بالمشارك وتقديرك'));
+    expect(at('بإرسالك التقدير توافق على ذلك وفق')).toBeLessThan(at('onClick={submit}'));
   });
   it('الجهة: لا إجابات ولا تأملات، وما أُرسل من الوثيقة وحده، بلا شرطة', () => {
     for (const t of [ORG_SEES_AR, ORG_SEES_COORD_AR]) {

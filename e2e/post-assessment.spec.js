@@ -53,6 +53,10 @@ test('المشارك: القياس البعدي بتقديرين ثم دعوة �
   const before = page.getByRole('radiogroup', { name: /قبل البرنامج/ });
   await expect(before).toBeVisible();
   await expect(before.getByRole('radio')).toHaveCount(5);
+  // «الآن» مطوي بإجابته، ولا حفظ مكتمل ولا انتقال قبل التقدير الثاني
+  await expect(page.getByRole('radiogroup')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /الآن.*دائمًا/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'التالي' })).toHaveCount(0);
   await before.getByRole('radio', { name: /نادرًا جدًا/ }).click();
   await expect(page.getByRole('heading', { name: /أنهيت/ })).toBeVisible();
   await expect(page.getByText(/تجربتك في البرنامج/).first()).toBeVisible();
@@ -86,18 +90,37 @@ test('المقيّم: تقديران لكل عبارة من رابط البري�
     await route.fulfill({ json: replies[b.action] ?? { success: false, message: 'غير متوقع' } });
   });
   await page.goto('http://localhost:4304/rate?t=abcdefghijklmnopqrstuvwxyz');
-  // تقييم 360، المرحلة 1: دليل قصير قبل البدء، ثم سؤال الصلة، ثم العبارات، ثم ثلاثة أسئلة مفتوحة اختيارية
-  await expect(page.getByRole('heading', { name: 'قبل أن تبدأ' })).toBeVisible();
+  // تقييم 360، المرحلة 1: دليل قصير قبل البدء، ثم سؤال الصلة، ثم العبارات، ثم ثلاثة أسئلة مفتوحة اختيارية، كل منها في شاشة
+  await expect(page.getByRole('heading', { name: 'كيف تغيّرت ممارسة سارة الأحمد؟' })).toBeVisible();
+  await expect(page.getByText('قدّر ما رأيته فعلًا في الأشهر الثلاثة الأخيرة، ثم كما كان قبل البرنامج، لا انطباعك العام عنه.')).toBeVisible();
   await expect(page.getByText('يرى المشارك متوسط تقديرك لكل إطار، ولا يرى إجاباتك.')).toBeVisible();
   await page.getByRole('button', { name: 'ابدأ' }).click();
-  await expect(page.getByRole('heading', { name: /سارة الأحمد/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'بقي 2' })).toBeDisabled();
-  await page.getByRole('radiogroup', { name: 'كم مرة ترى عمله؟' }).getByRole('radio', { name: 'أسبوعيًا' }).click();
+  // اسم المشارك فوق كل سؤال، ولا إرسال ولا تخطٍّ لسؤال لازم قبل إجابته
+  const who = page.locator('.quiz-who');
+  const next = page.getByRole('button', { name: 'التالي' });
+  const send = page.getByRole('button', { name: 'أرسل التقدير' });
+  const contact = page.getByRole('radiogroup', { name: 'كم مرة ترى عمله؟' });
+  await expect(contact).toBeVisible();
+  await expect(who).toHaveText('سارة الأحمد');
+  await expect(next).toHaveCount(0);
+  await expect(send).toHaveCount(0);
+  await contact.getByRole('radio', { name: 'أسبوعيًا' }).click();
   await page.getByRole('radiogroup', { name: /بقرار موثق\. الآن/ }).getByRole('radio', { name: 'غالبًا' }).click();
-  await expect(page.getByRole('button', { name: 'بقي 1' })).toBeDisabled();
-  await page.getByRole('radiogroup', { name: /بقرار موثق\. قبل البرنامج/ }).getByRole('radio', { name: 'نادرًا', exact: true }).click();
+  const before = page.getByRole('radiogroup', { name: /بقرار موثق\. قبل البرنامج/ });
+  await expect(before).toBeVisible();
+  await expect(who).toHaveText('سارة الأحمد');
+  await expect(next).toHaveCount(0);
+  await expect(send).toHaveCount(0);
+  await before.getByRole('radio', { name: 'نادرًا', exact: true }).click();
   await page.getByLabel('ما الذي يفعله وتريده أن يستمر عليه؟').fill('يلخص المواقف في اجتماع المراجعة');
-  await page.getByRole('button', { name: 'أرسل التقدير' }).click();
+  await next.click();
+  for (const q of ['ما الذي لو بدأه أو زاد منه لصار أكثر أثرًا؟', 'ما الذي لو قلّل منه لصار أكثر أثرًا؟']) {
+    await expect(page.getByLabel(q)).toBeVisible();
+    await page.getByRole('button', { name: 'تخطَّ' }).click();
+  }
+  await expect(page.locator('.rater-privacy')).toContainText('يرى المشارك متوسط تقديرك لكل إطار، ولا يرى إجاباتك.');
+  await expect(page.locator('.rater-privacy')).toContainText('بإرسالك التقدير توافق على ذلك وفق سياسة الخصوصية');
+  await send.click();
   await expect(page.getByRole('heading', { name: 'شكرًا لك' })).toBeVisible();
   expect(sent).toMatchObject({ t: 'abcdefghijklmnopqrstuvwxyz', answers: { q1: { now: 3, before: 1 } }, contact_freq: 'weekly', open: { continue: 'يلخص المواقف في اجتماع المراجعة' } });
 });
@@ -115,10 +138,19 @@ test('المقيّم على الجوال: الدليل والنموذج بلوح
   await page.getByRole('button', { name: 'ابدأ' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('radiogroup', { name: 'كم مرة ترى عمله؟' })).toBeVisible();
-  await page.getByRole('radio', { name: 'شهريًا' }).focus();
+  const flat = () => expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await flat();
+  // السهم ينقل التركيز وحده، والمسافة تختار وتنقل إلى العبارة وتركيزها على نصها
+  await page.getByRole('radio', { name: 'أسبوعيًا' }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('radio', { name: 'شهريًا' })).toBeFocused();
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
   await page.keyboard.press('Space');
+  await expect(page.getByRole('heading', { level: 1, name: 'يطلب رأي الفريق قبل القرار حين يمسهم.' })).toBeFocused();
+  await flat();
+  // العودة تجد ما اختاره محفوظًا
+  await page.getByRole('button', { name: 'السابق' }).click();
   await expect(page.getByRole('radio', { name: 'شهريًا' })).toHaveAttribute('aria-checked', 'true');
-  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
 test('الإدارة: تقرير الأثر قبل وبعد', async ({ page }) => {

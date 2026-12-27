@@ -59,17 +59,28 @@ async function mount(page, { state = {}, session = null, extra = {} } = {}) {
   }, session);
 }
 
+// نموذج المقيّم سؤال في كل شاشة، فيُفحص كل نوع منها: الصلة، والتقديران، والسؤال المكتوب، والختام بإشعار الخصوصية
+const RATER_STEPS = [
+  ['الصلة', async (page) => { await page.getByRole('button', { name: 'ابدأ' }).click(); await expect(page.getByRole('radiogroup', { name: 'كم مرة ترى عمله؟' })).toBeVisible(); }],
+  ['الآن', async (page) => { await page.getByRole('radio', { name: 'أسبوعيًا' }).click(); await expect(page.getByRole('radiogroup', { name: /الآن$/ })).toBeVisible(); }],
+  ['قبل البرنامج', async (page) => { await page.getByRole('radio', { name: 'في أغلب المرات' }).click(); await expect(page.getByRole('radiogroup', { name: /قبل البرنامج$/ })).toBeVisible(); }],
+  ['سؤال مكتوب', async (page) => { await page.getByRole('radio', { name: 'في نحو نصف المرات' }).click(); await expect(page.getByRole('textbox')).toBeVisible(); }],
+  ['الختام', async (page) => {
+    for (const n of [1, 2, 3]) { await expect(page.getByTestId('quiz-pos')).toContainText(`سؤال ${n} من 3`); await page.getByRole('button', { name: 'تخطَّ' }).click(); }
+    await expect(page.getByRole('button', { name: 'أرسل التقدير' })).toBeVisible();
+  }],
+];
 const ROLES = [
   ['الزائر', async (page) => { await mount(page); await page.goto(`${BASE}/`); await expect(page.locator('input[type="email"]').first()).toBeVisible(); }],
   ['المشارك', async (page) => {
     await mount(page, { state: { named: true, profileDone: true, assessed: true, approved: true }, session: ['mi_leaders_session', 'tok-demo-recording-000000000000'] });
     await page.goto(`${BASE}/`); await expect(page.locator('[data-tour^="nav-"]').filter({ visible: true }).first()).toBeVisible();
   }],
-  ['المقيّم', async (page) => {
+  ...RATER_STEPS.map(([step], i) => /** @type {const} */ ([`المقيّم: ${step}`, async (page) => {
     await mount(page); await page.goto(`${BASE}/rate?t=${T}`);
-    await page.getByRole('button', { name: 'ابدأ' }).click();
     await expect(page.getByRole('heading', { name: /سارة الأحمد/ })).toBeVisible();
-  }],
+    for (const [, go] of RATER_STEPS.slice(0, i + 1)) await go(page);
+  }])),
   ['الخبير', async (page) => {
     await mount(page, { session: ['mi_leaders_expert_session', 'x'.repeat(40)] }); await page.goto(`${BASE}/x`);
     await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();

@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 describe('إجابات التسليم على الهاتف', () => {
   const css = readFileSync(`${process.cwd()}/leaders-app/src/styles.css`, 'utf8');
   it('تتكدس في عمود واحد تحت 560px', () => {
-    const blocks = [...css.matchAll(/@media \(max-width:\s*(\d+)px\)\s*\{([\s\S]*?)\n\}/g)].filter((m) => +m[1] <= 560);
+    // كل كتلة بأقواسها هي: كتلة في سطر واحد قبلها لا تبتلعها
+    const blocks = [...css.matchAll(/@media \(max-width:\s*(\d+)px\)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].filter((m) => +m[1] <= 560);
     const hit = blocks.some((m) => /\.adv-answers\s*\{[^}]*grid-template-columns:\s*(minmax\(0,\s*)?1fr\)?\s*;/.test(m[2]));
     expect(hit).toBe(true);
   });
