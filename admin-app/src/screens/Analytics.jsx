@@ -45,7 +45,7 @@ function TrendSection() {
 /** جملة بعددها وفعلها: ما يستحق أن يُفتح من هذه الأرقام */
 function Say({ k, text, sub, href, act }) {
   return (
-    <li data-metric={k}><p className="im-say">{text}{k && <MetricInfo k={k} />}</p>{sub && <p className="stg-m">{sub}</p>}<a className="stg-act" href={href}>{act}</a></li>
+    <li data-metric={k}><div><p className="im-say">{text}{k && <MetricInfo k={k} />}</p>{sub && <p className="stg-m">{sub}</p>}</div><a className="stg-act" href={href}>{act}</a></li>
   );
 }
 
@@ -54,6 +54,7 @@ function Path({ o, reviews, org, orgs, onStatus, onOrg, onTab }) {
   const mv = (k) => metricValue(o.metrics, k) ?? '·';
   // توزيع الحالات المخزنة في «الحالات» وحده (لكل حالة عددها)، لا رقم من القاموس
   const st = (k) => o.by_status?.[k] || 0;
+  const nobody = Object.entries(STATUS).filter(([k]) => !st(k));
   const bk = o.book;
   // عدد المتطلبات المنتظرة من قائمة المراجعة نفسها بالجهة نفسها، فلا يختلف عن طابور المكتب
   // (مثبت في admin-next-methodology: القائمة لا pending_reviews)، وpending_reviews لخادم بلا القائمة وحده
@@ -68,7 +69,7 @@ function Path({ o, reviews, org, orgs, onStatus, onOrg, onTab }) {
         <p className="stg-m" data-metric="registered"><b>{mv('registered')}</b> مسجلًا<MetricInfo k="registered" />{o.new_week > 0 && `، منهم ${o.new_week} هذا الأسبوع`}{f?.withdrawn > 0 && `، وخرج ${f.withdrawn}`}</p>
       </div>
       {f && <Steps f={f} names={FUNNEL} />}
-      <ul className="im-says stg-sec" role="list">
+      <ul className="stg-rows im-says stg-sec" role="list">
         {early > 0 && <Say text={countAr(early, 'مشارك واحد سجّل ولم يكمل القياس', 'مشاركان سجّلا ولم يكملا القياس', 'مشاركين سجّلوا ولم يكملوا القياس', 'مشاركًا سجّلوا ولم يكملوا القياس')} href={people('view=stuck', org)} act="اعرضهم وذكّرهم" />}
         {wait !== 0 && <Say k="awaiting_approval" text={countAr(wait, 'مشارك واحد أنهى القياس وينتظر الاعتماد', 'مشاركان أنهيا القياس وينتظران الاعتماد', 'أنهوا القياس وينتظرون الاعتماد', 'أنهوا القياس وينتظرون الاعتماد')} href={people('view=approval', org)} act="راجعهم" />}
         <Say k="in_program" text={countAr(inside, 'مشارك واحد في البرنامج الآن', 'مشاركان في البرنامج الآن', 'في البرنامج الآن', 'في البرنامج الآن')} sub={o.active_week != null ? `النشطون هذا الأسبوع ${o.active_week}` : null} href={people(`view=${PROGRAM_VIEW}`, org)} act="اعرضهم" />
@@ -78,9 +79,11 @@ function Path({ o, reviews, org, orgs, onStatus, onOrg, onTab }) {
       <div className="im-two stg-sec">
         <section>
           <h2>الحالات</h2>
-          <ul className="im-list" role="list">{Object.entries(STATUS).map(([k, l]) => (
+          <ul className="im-list" role="list">{Object.entries(STATUS).filter(([k]) => st(k)).map(([k, l]) => (
             <li key={k}><button type="button" onClick={() => onStatus(k)}>{l}</button><b>{st(k)}</b></li>
           ))}</ul>
+          {/* الحالة الخالية لا تأخذ سطرًا، وبابها باقٍ */}
+          {nobody.length > 0 && <p className="im-none">لا أحد الآن: {nobody.map(([k, l]) => <button key={k} type="button" onClick={() => onStatus(k)}>{l}</button>)}</p>}
         </section>
         <section>
           <h2>الجهات</h2>

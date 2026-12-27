@@ -65,12 +65,13 @@ function Slope({ cohort }) {
   );
 }
 
+const pairsAr = (n, two = 'مشاركان') => countAr(n, 'مشارك واحد أكمل القياسين', `${two} أكملا القياسين`, 'مشاركين أكملوا القياسين', 'مشاركًا أكملوا القياسين');
 /** الجملة من حال القياس: فرق المؤشر الكلي حين توجد أزواج، وإلا أين وصل القياس وما ينقصه */
 export function ImpactHead({ r, postOff, orgs, org, setOrg, on, onTab, onReport, onRetry, onGlossary, onAssessment }) {
   const failed = r && !r.success;
   const c = r?.counts || {}, o = r?.overall;
   const paired = c.paired || 0, moved = paired > 0 && isNum(o?.diff);
-  const pairs = countAr(paired, 'مشارك واحد أكمل القياسين', 'مشاركان أكملا القياسين', 'مشاركين أكملوا القياسين', 'مشاركًا أكملوا القياسين');
+  const pairs = pairsAr(paired);
   const base = c.baseline ? countAr(c.baseline, 'مشارك واحد أجرى القياس المبدئي', 'مشاركان أجريا القياس المبدئي', 'مشاركين أجروا القياس المبدئي', 'مشاركًا أجروا القياس المبدئي') : 'لم يُجرِ أحد القياس المبدئي بعد';
   const report = <button type="button" className="stg-go" onClick={onReport}>اعرض التقرير</button>;
   const n = Math.abs(Number(o?.diff));
@@ -78,7 +79,7 @@ export function ImpactHead({ r, postOff, orgs, org, setOrg, on, onTab, onReport,
     <Stage title="الأثر والتحليل" className="im" id="im-h" busy={!r}
       num={moved ? sign(o.diff) : undefined} unit={moved ? `${n >= 3 && n <= 10 ? 'نقاط' : 'نقطة'} بعد البرنامج` : undefined}
       say={!r ? 'نقرأ القياس' : failed ? 'تعذّر حساب قياس الأثر' : paired ? pairs : 'لا مقارنة بعد'}
-      sub={failed ? r.message : !r ? undefined : moved ? `متوسط ${pairs}` : paired ? undefined : postOff ? `${base}، والقياس البعدي غير مفعّل` : `${base}، وتظهر المقارنة حين يُكمل مشارك القياسين`}
+      sub={failed ? r.message : !r ? undefined : moved ? `متوسط ${pairsAr(o.n || paired, 'مشاركَين')}` : paired ? undefined : postOff ? `${base}، والقياس البعدي غير مفعّل` : `${base}، وتظهر المقارنة حين يُكمل مشارك القياسين`}
       more={<div className="im-scope"><OrgSelect orgs={orgs} value={org} onChange={setOrg} /></div>}
       act={!r ? null : failed ? <button type="button" className="stg-go" onClick={onRetry}>أعد المحاولة</button>
         : paired ? report : postOff ? <button type="button" className="stg-go" onClick={onAssessment}>راجع القياس البعدي وفعّله</button> : null}

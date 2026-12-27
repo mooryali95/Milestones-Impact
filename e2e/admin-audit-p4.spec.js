@@ -131,19 +131,22 @@ test('المشاركون على 390: سطر لكل مشارك برحلته وح�
 
 test('الأثر والتحليل على 390: جدول الدفعة بطاقات، وجداول الأرقام الأخرى تمرر داخلها لا الصفحة', async ({ page }) => {
   await setup(page, '#/leaders/impact', { size: { width: 390, height: 844 } });
-  await expect(page.getByRole('heading', { name: 'قبل البرنامج وبعده' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'أين ظهر التغير' })).toBeVisible();
+  // الأرقام الإحصائية كاملة لمن يطلبها، وهي على الهاتف بلا رؤوس أعمدة: اسم الإطار فوق رقمه
+  await page.getByText('الأرقام الإحصائية', { exact: true }).click();
+  await expect(page.getByRole('table', { name: 'قبل وبعد لكل إطار' })).toBeVisible();
   await expect(page.getByRole('table', { name: 'قبل وبعد لكل إطار' }).locator('thead')).toBeHidden();
   expect(await noHScroll(page)).toBeLessThanOrEqual(1);
 });
 
 test('الأثر والتحليل ببيانات كاملة وناقصة: لا انهيار، ولا undefined ولا NaN ولا null في النص', async ({ page }) => {
   let errors = await setup(page, '#/leaders/impact');
-  await expect(page.getByRole('heading', { name: 'قبل البرنامج وبعده' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'أين ظهر التغير' })).toBeVisible();
   await expect(page.getByText('سارة الأحمد')).toBeVisible();
   expect(await leaks(page)).toEqual([]);
   expect(errors).toEqual([]);
   errors = await setup(page, '#/leaders/impact', { impact: IMPACT_SPARSE });
-  await expect(page.getByRole('heading', { name: 'قبل البرنامج وبعده' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'أين ظهر التغير' })).toBeVisible();
   await expect(page.getByText('منى')).toBeVisible();
   expect(await leaks(page)).toEqual([]);
   expect(errors).toEqual([]);
@@ -163,13 +166,15 @@ test('التوجيه ببيانات كاملة ولوحة أول يوم: لا ا
 
 for (const [name, hash, ready] of [
   ['المشاركون', '#/leaders/participants', 'مشارك رقم 1'],
-  ['الأثر والتحليل', '#/leaders/impact', 'قبل البرنامج وبعده'],
+  ['الأثر والتحليل', '#/leaders/impact', 'أين ظهر التغير'],
   ['التوجيه', '#/leaders/ai/guidance', 'هيئة المثال'],
   ['الجهات', '#/leaders/orgs', 'هيئة المثال'],
 ]) {
   test(`axe على «${name}»: لا مخالفات WCAG 2 A/AA، ولا نص دون نسبة التباين، ولا تمرير أفقي على 390`, async ({ page }) => {
     await setup(page, hash);
     await expect(page.getByText(ready, { exact: true }).first()).toBeVisible();
+    // المطوي يُفحص مفتوحًا: الأرقام الإحصائية وتفصيل المشاركين
+    if (hash === '#/leaders/impact') { await page.getByText('الأرقام الإحصائية', { exact: true }).click(); await page.getByRole('button', { name: 'اعرض أدلة الحكم' }).click(); }
     expect(await axe(page)).toEqual([]);
     expect(await lowContrast(page)).toEqual([]);
     // والشاشة نفسها على الهاتف: لا تمرير أفقي للصفحة، ولا نص باهت
