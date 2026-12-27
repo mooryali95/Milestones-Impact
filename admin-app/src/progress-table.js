@@ -75,7 +75,7 @@ export function stayAr(r, parts) {
   const on = (k) => parts.includes(k);
   const late = (on('late') && !!r.late) || (on('state') && r.state === 'late');
   const state = on('state') && r.state !== 'late' ? STATE_AR[r.state] || '' : '';
-  const days = !on('days') || r.days == null ? '' : r.days === 0 ? 'المرحلة بدأت اليوم' : `${daysAr(r.days)} في المرحلة`;
+  const days = !on('days') || r.days == null ? '' : r.days === 0 ? 'أول يوم في المرحلة' : `${daysAr(r.days)} في المرحلة`;
   return { late, state, quiet: r.state === 'ontime', days };
 }
 

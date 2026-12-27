@@ -142,19 +142,22 @@ test('تصميم الجدول: صف بسطرين، ورأس ثابت مع تمر
   const tight = await h();
   expect(tight).toBeLessThanOrEqual(74);
   await box.getByTestId('pt-density-comfy').click();
-  expect(await h()).toBeGreaterThan(tight);
+  await expect.poll(h).toBeGreaterThan(tight);
   expect(await h()).toBeLessThanOrEqual(86);
   await box.getByTestId('pt-density-compact').click();
+  await expect.poll(h).toBe(tight);
   // الجدول كله داخل عرضه عند كل عرض مكتب، ولا كلمة تخرج من خليتها
   for (const width of [1440, 1280, 1024]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await noOverflow(page)).toBe(true);
-    const out = await box.evaluate((el) => {
+    await expect.poll(() => noOverflow(page)).toBe(true);
+    const out = () => box.evaluate((el) => {
       const sc = el.querySelector('[data-testid="pt-scroll"]').getBoundingClientRect();
       const inner = [...el.querySelectorAll('.prt-table th, .prt-table td')].filter((c) => { const b = c.getBoundingClientRect(); return b.left < sc.left - 1 || b.right > sc.right + 1 || c.scrollWidth > c.clientWidth + 1; });
       return inner.map((c) => c.textContent).slice(0, 3);
     });
-    expect(out, `عند ${width}`).toEqual([]);
+    await expect.poll(out, `عند ${width}`).toEqual([]);
+    // العروض الثمانية سطر واحد، فلا ينزل آخرها وحده
+    await expect.poll(async () => (await box.getByTestId('pt-summary').boundingBox()).height, `عند ${width}`).toBeLessThanOrEqual(60);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   // الرأس يلتصق بأعلى الشاشة حين تُمرر الصفحة
@@ -163,6 +166,9 @@ test('تصميم الجدول: صف بسطرين، ورأس ثابت مع تمر
   await expect.poll(async () => Math.round((await th.boundingBox()).y)).toBeLessThanOrEqual(1);
   expect((await th.boundingBox()).y).toBeGreaterThanOrEqual(-1);
   await page.evaluate(() => window.scrollTo(0, 0));
+  // خلية الاسم كلها تفتح ملف صاحبها هو، وما سواها من السطر لا يفتح شيئًا
+  const hit = () => box.locator('tbody tr').nth(2).evaluate((tr) => [...tr.children].map((td) => { const b = td.getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.bottom - 6)?.closest('[data-pid]')?.dataset.pid || ''; }));
+  await expect.poll(hit).toEqual(['p3', '', '', '', '', '']);
   // العروض: النقر على عدد يطبق عرضه
   await box.getByTestId('pt-preset-late').click();
   await expect(page).toHaveURL(/preset=late/);

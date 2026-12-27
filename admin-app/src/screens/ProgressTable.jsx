@@ -95,7 +95,7 @@ function Checks({ name, checks: { got, panel } }) {
   );
 }
 
-// الاسم يفتح الملف (والسطر كله معه)، وتحته ما يميز العضو: جهته حين تتعدد الجهات، ومساره
+// الاسم يفتح الملف (وخليته كلها معه، وعلى الهاتف السطر كله)، وتحته ما يميز العضو: جهته حين تتعدد الجهات، ومساره
 function Who({ r, parts, org, onPerson }) {
   const sub = [parts.includes('org') && !org && r.organization, parts.includes('track') && r.track].filter(Boolean);
   return (
@@ -136,7 +136,7 @@ function cellOf(c, r, { org, onPerson, checks, label }) {
   if (c.key === 'card') return <Word tone={toneOf('card', r)}>{label.card(r)}</Word>;
   if (c.key === 'doc') return <Doc r={r} parts={c.parts} label={label.doc(r)} />;
   if (c.key === 'ready') return <Ready r={r} checks={checks} />;
-  return seenAr(r, date);
+  return <span title={date(r.last_active_at) || undefined}>{seenAr(r, date)}</span>;
 }
 
 function Row({ r, cols, ...rest }) {
@@ -235,6 +235,9 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterBtn = useRef(null);
   const top = useRef(null);
+  const headRef = useRef(null);
+  // رقم القراءة الجارية: صفحة «المزيد» التي تصل بعد تغيّر التصفية ليست من صفوفها فتُترك
+  const run = useRef(0);
   // كل من وصل من أعضاء الدفعة في أي قراءة: خيارات الجهات والحالات لا تضيق بالتصفية المفعّلة، والجهة الواحدة تُعرف منهم
   const pool = useRef({ cohort: '', by: new Map() });
   const set = (k, v) => setState((s) => ({ ...s, [k]: v }));
@@ -245,6 +248,12 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
       if (x?.success) setCohorts((x.cohorts || []).filter((c) => !c.is_default)); else setCohortsErr(x?.message || OFFLINE);
     });
   }, [tryCohorts]);
+  // الدخول إلى دفعة أو العودة إلى قائمتها يزيل الزر المضغوط: التركيز إلى جملة الصفحة. والتبديل بين دفعتين يُبقيه على قائمته
+  const inside = useRef(!!state.cohort);
+  useEffect(() => {
+    if (inside.current !== !!state.cohort) headRef.current?.focus();
+    inside.current = !!state.cohort;
+  }, [state.cohort]);
   const body = useMemo(() => requestOf(state), [state]);
   // تغيير التصفية أو الترتيب يُبقي صفوف الدفعة نفسها ظاهرة حتى يصل الرد (waiting)، فلا يومض الجدول بدوّار
   const [waiting, setWaiting] = useState(false);
@@ -252,7 +261,8 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
     if (!state.cohort) { setRes(null); setWaiting(false); return undefined; }
     let live = true;
     setRes((p) => (p?.success && p.cohort?.id === state.cohort ? p : { loading: true }));
-    setWaiting(true); setMoreErr('');
+    run.current += 1;
+    setWaiting(true); setMore(false); setMoreErr('');
     // كتابة من اللوحة منذ آخر قراءة: الخادم يحسب من القاعدة لا من ذاكرته (query-cache.js)
     const fresh = takeProgressWritten();
     L('admin.progress-table', fresh ? { ...body, fresh: 1 } : body).then((r) => {
@@ -262,13 +272,15 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
     return () => { live = false; };
   }, [body, state.cohort, tryTable]);
   const loadMore = useCallback(async () => {
-    if (!res?.next_cursor) return;
+    if (!res?.next_cursor || waiting) return;
+    const at = run.current;
     setMore(true);
     const r = await L('admin.progress-table', { ...body, cursor: res.next_cursor });
+    if (at !== run.current) return;
     setMore(false);
     setMoreErr(r?.success ? '' : r?.message || OFFLINE);
     if (r?.success) setRes((p) => ({ ...r, rows: [...(p?.rows || []), ...r.rows] }));
-  }, [res, body]);
+  }, [res, body, waiting]);
   const download = async () => {
     setBusy(true);
     try {
@@ -288,11 +300,12 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
   const openP = onPerson && ((id) => { openFromList(id, { ids: rows.map((x) => x.participant_id), label: PERSON_QUEUE_AR.progress }); onPerson(id); });
   const cohort = state.cohort;
   // مسح التصفية يمسح العرض الجاهز معها، ويبقي الترتيب: ليس تصفية
-  const clear = () => setState({ cohort, ...(state.sort ? { sort: state.sort } : {}) });
+  // والزر الذي مسحها يغيب، فالتركيز إلى زر التصفية
+  const clear = () => { setState({ cohort, ...(state.sort ? { sort: state.sort } : {}) }); filterBtn.current?.focus(); };
   if (!cohort) {
     return (
-      <div data-testid="progress-table">
-        <Stage title={T.title} say={cohorts && !cohorts.length ? 'لا دفعات بعد' : 'أي دفعة تريد؟'} low />
+      <div className="prt" data-testid="progress-table">
+        <Stage title={T.title} say={cohorts && !cohorts.length ? 'لا دفعات بعد' : 'أي دفعة تريد؟'} low headRef={headRef} />
         <StagePage>
           {cohortsErr ? <LoadError message={cohortsErr} onRetry={() => setTryCohorts((n) => n + 1)} />
             : !cohorts ? <Spinner />
@@ -325,7 +338,7 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
     <div className="prt" data-testid="progress-table" ref={top}>
       {dump && <ExportDialog scope="progress-table" meta={{ title: T.title, subtitle: dump.cohort?.name || '', file: 'Progress' }} columns={progressCols({ date })} contact={canWrite}
         sets={{ filtered: dump.rows, all: dump.rows }} noun={T.rowsNoun} onClose={() => setDump(null)} />}
-      <Stage title={T.title} className="prt-stg" busy={!res || !!res.loading}
+      <Stage title={T.title} className="prt-stg" headRef={headRef} busy={!res || !!res.loading}
         say={!res || res.loading ? 'جارٍ حساب تقدم الدفعة' : !ok ? 'لم يصل تقدم هذه الدفعة' : headAr(res.members, res.counts?.late)}
         more={<div className="dy prt-scope">
           <PickList label={T.cohort} value={cohort} onChange={(v) => setState({ cohort: v })} title={options.find((c) => c.id === cohort)?.name} data-testid="pt-cohort">
@@ -345,7 +358,7 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
             <PickList label={T.sort} value={state.sort || ''} onChange={(v) => set('sort', v)} data-testid="pt-sort">
               {Object.entries(T.sorts).map(([v, l]) => <option key={v} value={v === 'name' ? '' : v}>{T.sort}: {l}</option>)}
             </PickList>
-            {active > 0 && <button type="button" className="stg-act" onClick={clear}>{T.clear}</button>}
+            {active > 0 && rows.length > 0 && <button type="button" className="stg-act" onClick={clear}>{T.clear}</button>}
             {!phone && <span className="dy-end">
               <ColumnMenu cols={hideableCols({ date })} hidden={prefs.hidden} onChange={(hidden) => setPrefs({ ...prefs, hidden })} />
               <button type="button" className="prt-tool" data-testid={`pt-density-${compact ? 'comfy' : 'compact'}`} onClick={() => setPrefs({ ...prefs, density: compact ? 'comfy' : 'compact' })}>عرض {T.density[compact ? 'comfy' : 'compact']}</button>
@@ -353,8 +366,8 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
           </div>
           {filtersOpen && <FilterPanel fields={fields} state={state} set={set} onClose={() => { setFiltersOpen(false); filterBtn.current?.focus(); }} />}
           {/* العدد يُقال حين لا يكون المعروض كل الأعضاء، وموضعه قائم ليُقرأ حين يتغير */}
-          <p className="prt-count" role="status" data-testid="pt-count">{filtered || rows.length < res.total ? T.shown(rows.length, res.total) : ''}</p>
-          {!rows.length ? <p className="prt-none">{T.noMatch}. <button type="button" className="stg-act" onClick={clear}>{T.clear}</button></p> : phone ? (
+          <p className="prt-count" role="status" data-testid="pt-count">{rows.length > 0 && (filtered || rows.length < res.total) ? T.shown(rows.length, res.total) : ''}</p>
+          {!rows.length ? <p className="prt-none" role="status">{T.noMatch}. <button type="button" className="stg-act" onClick={clear}>{T.clear}</button></p> : phone ? (
             <ul className="prt-cards" aria-label={T.cardsAria} aria-busy={waiting} data-testid="pt-cards">
               {rows.map((r) => <PhoneRow key={r.participant_id} r={r} {...cell} />)}
             </ul>
@@ -365,7 +378,7 @@ export default function ProgressTable({ canWrite = false, onPerson }) {
             </table></TableWrap></div>
           )}
           <ActionError lead="تعذّر تحميل المزيد" message={moreErr} onRetry={loadMore} busy={more} />
-          {res.next_cursor && !moreErr && <button type="button" className="stg-act" disabled={more} onClick={loadMore} data-testid="pt-more">{T.more}</button>}
+          {res.next_cursor && !moreErr && <button type="button" className="stg-act" disabled={more || waiting} onClick={loadMore} data-testid="pt-more">{T.more}</button>}
         </>}
       </StagePage>
     </div>

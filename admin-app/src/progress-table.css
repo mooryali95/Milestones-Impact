@@ -1,8 +1,9 @@
 /* تقدم الدفعات (ProgressTable.jsx، اعتماد المالك 2026-12-26): عمود لكل عضو بما اعتُمد له، والعروض الجاهزة تبويبات المشهد، ثم جدول
    من ستة أعمدة بلا تمرير أفقي. الألوان رموز، والمقاسات خصائص هنا */
-.prt { --t-high: 150px; --t-w: 14px; --t-gap: 7px; --t-n: 30px; --t-line: 6px; --c-card: 132px; --c-doc: 132px; --c-ready: 126px; --c-seen: 96px; --c-gap: 26px; --r-pad: 14px; }
+.prt { --t-high: 150px; --t-w: 14px; --t-gap: 7px; --t-n: 30px; --t-line: 6px; --t-bar: var(--brand-teal); --c-card: 132px; --c-doc: 132px; --c-ready: 126px; --c-seen: 96px; --c-gap: 26px; --r-pad: 14px; }
 
 /* ── المشهد ── */
+.prt .stg-line:focus { outline: none; }
 .prt-scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s5); margin-top: var(--s1); color: var(--brand-mist-dark); }
 .prt-scope .dy-sel { border-bottom: 1px solid color-mix(in srgb, var(--ui-on-fill) 30%, transparent); }
 .prt-scope .dy-sel select { color: var(--ui-on-fill); font-size: var(--fs-md); font-weight: 400; }
@@ -15,10 +16,15 @@
 .prt-un { flex: none; min-height: 54px; align-content: center; line-height: 1.5; white-space: nowrap; }
 .prt-un span { display: block; color: var(--brand-muted-ghost); }
 @media (min-width: 821px) { .prt-stg .stg-tabs { flex-wrap: wrap; row-gap: 0; } }
-@media (min-width: 821px) and (max-width: 1380px) { .prt-stg .stg-tabs { column-gap: var(--s3); } }
+/* الشاشة الأضيق: العدد تحت اسم العرض، فتبقى العروض الثمانية سطرًا واحدًا ولو كبرت أعدادها */
+@media (min-width: 821px) and (max-width: 1380px) {
+  .prt-stg .stg-tabs { column-gap: var(--p22); }
+  .prt-stg .stg-tabs button { line-height: 1.5; text-align: start; }
+  .prt-stg .stg-tabs button b { display: block; margin: 0; }
+}
 
 .prt-fig { min-width: 0; align-self: end; color: var(--brand-mist-dark); }
-.prt-fig ul { display: flex; gap: var(--p22); }
+.prt-fig ul { display: flex; justify-content: space-between; gap: var(--p22); }
 .prt-fig li { flex: 0 1 auto; min-width: 0; }
 .prt-ticks { display: flex; align-items: flex-end; gap: var(--t-gap); height: var(--t-high); border-bottom: 1px solid color-mix(in srgb, var(--ui-on-fill) 18%, transparent); }
 .prt-ticks i { flex: 0 1 auto; width: calc(var(--v) * var(--t-w)); min-width: 3px; height: 16%; background: color-mix(in srgb, var(--ui-on-fill) 22%, transparent); }
@@ -62,9 +68,11 @@
 .prt-table .prt-c-ready { width: var(--c-ready); }
 .prt-table .prt-c-seen { width: var(--c-seen); }
 .prt-table td.prt-c-seen { color: var(--brand-muted); }
-.prt-table tbody tr { position: relative; border-bottom: 1px solid var(--s-hair); }
+.prt-table tbody tr { border-bottom: 1px solid var(--s-hair); }
 .prt-table tbody tr:last-child, .prt-table tbody tr.is-open { border-bottom: 0; }
-.prt-table tbody tr:hover .stg-open { color: var(--brand-gold-deep); }
+/* ما يُضغط لفتح الملف خلية الاسم: صف الجدول لا يحدّ ما يمتد فوقه في كل متصفح، فقد يفتح سطرًا غير المضغوط */
+.prt-table td.prt-c-name { position: relative; }
+.prt-table td.prt-c-name:hover .stg-open { color: var(--brand-gold-deep); }
 .prt-table.is-compact .stg-n { line-height: 1.45; }
 :is(.prt-table, .prt-cards) small { display: block; color: var(--brand-muted); font-size: var(--fs-md); }
 :is(.prt-table, .prt-cards) .stg-act { position: relative; z-index: 1; white-space: nowrap; }
@@ -74,7 +82,7 @@
 .prt-trip > p { grid-column: 1 / -1; color: var(--brand-muted); }
 .prt-trip em { font-style: normal; font-weight: 600; color: var(--st-bad); }
 .prt-line { height: var(--t-line); background: var(--s-hair); }
-.prt-line i { display: block; height: 100%; background: var(--ui-bar); }
+.prt-line i { display: block; height: 100%; background: var(--t-bar); }
 .is-late > .prt-line i { background: var(--st-bad-fill); }
 .prt-w { color: var(--ui-text-graphite); }
 .prt-w[data-tone="ok"] { color: var(--st-ok-text); }
@@ -82,7 +90,7 @@
 .prt-w[data-tone="bad"] { color: var(--st-bad); }
 .prt-w[data-tone="none"] { color: var(--brand-muted); }
 
-.prt-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4) var(--p40); padding-bottom: var(--s4); }
+.prt-checks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); gap: var(--s4) var(--p40); padding-bottom: var(--s4); }
 .prt-checks b { font-weight: 600; color: var(--ui-text-graphite); }
 
 /* ── أي دفعة تريد؟ ── */
@@ -91,6 +99,7 @@
 .prt-pick button:hover { color: var(--brand-gold-deep); }
 .prt-pick small { flex: none; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
 
+@media (min-width: 821px) and (max-width: 1240px) { .prt-stg .stg-tabs { column-gap: var(--s3); } }
 @media (max-width: 1240px) { .prt { --c-gap: 18px; --c-card: 124px; --c-doc: 122px; --c-ready: 120px; --c-seen: 86px; } }
 @media (max-width: 820px) {
   .prt { --t-high: 108px; --t-w: 7px; --t-gap: 3px; --t-n: 26px; }
@@ -102,6 +111,7 @@
   .prt-table, .prt-table > tbody, .prt-table td { display: block; }
   .prt-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .prt-table tbody tr, .prt-cards > li { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s4); padding: var(--p14) 0; border-bottom: 1px solid var(--s-hair); }
+  .prt-table td.prt-c-name { position: static; }
   .prt-table tbody tr.prt-more { padding-top: 0; }
   .prt-table tbody td, .prt-table.is-compact tbody td { width: auto; padding: 0; }
   .prt-table tbody td:empty { display: none; }
@@ -113,4 +123,10 @@
   .prt-c-doc .prt-w + small::before { content: '، '; }
   .prt-c-ready small { margin-inline-start: var(--s1); }
   .prt-checks { grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding: var(--s2) 0; }
+}
+/* الجهاز اللوحي: عرضه يسع الأعمدة بمقاسها على الحاسوب */
+@media (min-width: 600px) and (max-width: 820px) { .prt { --t-w: 14px; --t-gap: 7px; } }
+/* الهاتف الداكن: شريط الرحلة بلون يُرى على سطحه */
+@media (max-width: 640px), (max-device-width: 640px) {
+  @media screen and (prefers-color-scheme: dark) { :root[data-mobile-ui="on"] .prt { --t-bar: var(--ui-bar); } }
 }

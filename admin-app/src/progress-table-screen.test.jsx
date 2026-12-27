@@ -96,8 +96,11 @@ describe('جدول التقدم الموحد', () => {
     expect(calls.at(-1)).toEqual(['admin.progress-table', { cohort_id: 'c2' }]);
     const sel = host.querySelector('[data-testid="pt-cohort"]');
     expect([sel.getAttribute('aria-label'), sel.value]).toEqual(['الدفعة', 'c2']);
+    // الزر المضغوط غاب: التركيز إلى جملة الصفحة لا إلى أول المستند
+    expect(document.activeElement).toBe(host.querySelector('.stg-line'));
     await act(async () => { sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(host.querySelector('[data-testid="pt-pick"]')).toBeTruthy();
+    expect(document.activeElement.textContent).toBe('أي دفعة تريد؟');
   });
   it('الترتيب في سطر الأدوات لا بين المرشحات', async () => {
     reply['admin.programs'] = { success: true, cohorts: [] };
@@ -195,8 +198,10 @@ describe('جدول التقدم الموحد', () => {
     await act(async () => root.render(<ProgressTable />));
     await flush();
     const text = [...host.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((x) => x.textContent));
+    // المدة النسبية لا تخفي تاريخها
+    expect(host.querySelectorAll('td.prt-c-seen')[1].firstChild.title).toBe('2026-12-01');
     expect(text[0]).toEqual(['قائد p1جهة أمسار القائد', '40%متأخر، 5 أيام في المرحلة', 'معتمدة', 'مسودة8 من 18 فصلًا', 'غير جاهزة 60%', 'لم يدخل']);
-    expect(text[1].slice(0, 5)).toEqual(['قائد p2جهة ب', '40%أتم الرحلة، المرحلة بدأت اليوم', 'لم تبدأ', 'لم تبدأ', '']);
+    expect(text[1].slice(0, 5)).toEqual(['قائد p2جهة ب', '40%أتم الرحلة، أول يوم في المرحلة', 'لم تبدأ', 'لم تبدأ', '']);
     expect(text[2].slice(1, 5)).toEqual(['40%على الموعد، 5 أيام في المرحلة', 'معتمدة', 'قيد المراجعة', '94%بعد التقديم']);
   });
   it('منتقي الأعمدة يخفي ويظهر، والكثافة تتبدل، وكلاهما محفوظ لهذا المدير ويعود عند الفتح', async () => {
@@ -316,6 +321,21 @@ describe('جدول التقدم الموحد', () => {
     expect(calls.at(-1)[1]).toEqual({ cohort_id: 'c1', sort: '-progress' });
     expect(host.querySelector('[data-testid="pt-count"]').textContent).toBe('');
     expect(host.querySelector('[data-testid="pt-preset-all"]').getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(host.querySelector('[data-testid="pt-filter-toggle"]'));
+  });
+  it('لا أحد بهذه التصفية: جملة مسموعة وفعل واحد يمسحها، بلا «0 من 0»', async () => {
+    window.location.hash = '#/leaders/progress?cohort=c1&card=returned';
+    reply['admin.programs'] = { success: true, cohorts: [] };
+    reply['admin.progress-table'] = (b) => (b.card ? { ...page(b), rows: [], total: 0, next_cursor: null } : page(b));
+    await act(async () => root.render(<ProgressTable />));
+    await flush();
+    expect([...host.querySelectorAll('[role="status"]')].map((x) => x.textContent)).toEqual(['', 'لا أحد بهذه التصفية. امسح التصفية']);
+    const clears = [...host.querySelectorAll('button')].filter((b) => b.textContent === 'امسح التصفية');
+    expect(clears).toHaveLength(1);
+    await act(async () => clears[0].click());
+    await flush();
+    expect(calls.at(-1)[1]).toEqual({ cohort_id: 'c1' });
+    expect(host.querySelectorAll('tbody tr')).toHaveLength(1);
   });
   it('الرسم: عدد كل مجموعة مكتوب بجوار أعمدتها، والأعمدة زخرف لقارئ الشاشة، والأعداد التي لا تجتمع لا تُرسم والعروض تبقى', async () => {
     reply['admin.programs'] = { success: true, cohorts: [] };
@@ -352,6 +372,25 @@ describe('جدول التقدم الموحد', () => {
     await act(async () => host.querySelector('[role="alert"] button').click());
     await flush();
     expect(host.querySelectorAll('tbody tr')).toHaveLength(2);
+  });
+  it('صفحة «المزيد» التي تصل بعد تغيّر التصفية لا تختلط بصفوفها، و«المزيد» لا يُطلب والجدول ينتظر', async () => {
+    reply['admin.programs'] = { success: true, cohorts: [] };
+    reply['admin.progress-table'] = page;
+    await act(async () => root.render(<ProgressTable />));
+    await flush();
+    let late, filtered;
+    reply['admin.progress-table'] = (b) => new Promise((ok) => { if (b.cursor) late = () => ok(page(b)); else filtered = () => ok({ ...page(b), rows: [R('p7')], total: 60 }); });
+    const more = () => host.querySelector('[data-testid="pt-more"]');
+    await act(async () => more().click());
+    await act(async () => host.querySelector('[data-testid="pt-preset-late"]').click());
+    await flush();
+    expect(more().disabled).toBe(true);
+    await act(async () => filtered());
+    await flush();
+    await act(async () => late());
+    await flush();
+    expect([...host.querySelectorAll('tbody tr .stg-n')].map((x) => x.firstChild.textContent)).toEqual(['قائد p7']);
+    expect([more().disabled, host.querySelector('[data-testid="pt-count"]').textContent]).toEqual([false, '1 من 60']);
   });
   it('تغيير التصفية يُبقي الصفوف ظاهرة حتى يصل الرد، وكتابة من اللوحة تجعل القراءة التالية fresh مرة واحدة', async () => {
     const { noteWrite, takeProgressWritten } = await import('./query-cache.js');
