@@ -39,7 +39,9 @@ test('المجموعات: عدد بحقل ومعاينة الحجم، وتواز
   await count.fill('10');
   await expect(dlg).toContainText('نحو 5 في المجموعة');
   // توازن المستويات في كل مجموعة قائمة
-  await expect(dlg.locator('.la-group').first()).toContainText('تأسيسي 2 · متوسط 2 · احترافي 2');
+  await expect(dlg.locator('.tm-group').first()).toContainText('تأسيسي 2، متوسط 2، احترافي 2');
+  // دفعة كبيرة: خط المجموعة شريط متصل بحصة كل مستوى، لا علامة لكل عضو
+  await expect(dlg.locator('.tm-group').first().locator('.tm-marks i')).toHaveCount(3);
   await dlg.getByRole('button', { name: 'توزيع متنوع المستويات' }).click();
   await page.getByRole('button', { name: 'أعد التوزيع', exact: true }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-groups-auto')).toMatchObject({ count: 10, by: 'mixed' });
@@ -73,7 +75,7 @@ test('نمط العمل: شرائح بافتراضي من نوع المرحلة�
   await dlg.getByRole('tab', { name: 'المجموعات ونمط العمل' }).click();
   // المجموعات قبل نمط العمل
   const top = async (loc) => (await loc.boundingBox()).y;
-  expect(await top(dlg.locator('.la-groups'))).toBeLessThan(await top(dlg.getByTestId('work-modes')));
+  expect(await top(dlg.locator('.tm-groups'))).toBeLessThan(await top(dlg.getByTestId('work-modes')));
   await expect(dlg.getByTestId('groups-no-expert')).toHaveText('بلا خبير: المجموعة 2، فيتابع أعضاءها مستشار الدفعة.');
   await expect(dlg.getByTestId('mode-training')).toHaveAttribute('data-mode', 'shared');
   await expect(dlg.getByTestId('mode-ojt')).toHaveAttribute('data-mode', 'groups');
