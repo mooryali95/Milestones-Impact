@@ -410,7 +410,7 @@ function EvalSection({ s, writable, reload, onRuns }) {
 }
 
 // ════════ الشاشة ════════
-export default function Agent({ isSuper = false }) {
+export default function Agent({ isSuper = false, nav }) {
   const [s, setS] = useState(null);
   const [u, setU] = useState(null);
   const [conv, setConv] = useState(null);
@@ -446,6 +446,7 @@ export default function Agent({ isSuper = false }) {
   const sp = u?.success ? ringLevel(u.today.spent_micros, u.today.cap_micros) : null;
   return (
     <div className="ag">
+      {nav}
       <TabIntro text="مساعد الموقع العام: التفعيل والمفتاح والتكلفة والمحادثات والتقييم." readOnly={!writable} />
       {!writable && <p className="la-muted small ag-ro">{isSuper ? 'الكتابة تتطلب الدخول بمفتاح المرور أو تطبيق المصادقة.' : 'الكتابة للمدير الأعلى وحده، وأنت ترى كل شيء للاطلاع.'}</p>}
       <Kpis label="مؤشرات مساعد الموقع" items={[

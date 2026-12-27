@@ -1,0 +1,5 @@
+/* تنقل «المساعد الذكي» في سطر المشهد الأول */
+.ai-nav { display: flex; gap: 0 var(--s6); }
+.ai-nav button { min-height: var(--s-tap); margin-block: calc(var(--s1) * -1); padding: 0; border: 0; background: none; color: var(--brand-mist-dark); font-size: var(--fs-md); white-space: nowrap; }
+.ai-nav button:hover { color: var(--ui-on-fill); }
+.ai-nav [aria-selected="true"] { color: var(--ui-on-fill); font-weight: 600; }

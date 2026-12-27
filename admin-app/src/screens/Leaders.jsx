@@ -62,7 +62,7 @@ export { TABS };
 // لغة الصفحات الداخلية (calm.css): كل قسم إلا ما له تصميمه: الرئيسية وما بابه منها، وقائمة المشاركين، ولوحة السبرنتات
 const FILE_TABS = new Set(['participants', 'orgs', 'capstones', 'experts', 'payments', 'programs', 'tracks']);
 // ما صُمِّم رأسه مشهدًا (Stage.jsx) يأخذ عرض الشاشة كله
-const STAGE_TABS = new Set(['overview', 'journey', 'payments', 'experts', 'orgs', 'activities', 'certs', 'impact', 'analytics', 'insight', 'progress', 'mailcenter', 'mail', 'health', 'settings', 'tracks', 'content', 'assessment', 'levels', WAITING_TAB, STUCK_TAB]);
+const STAGE_TABS = new Set(['overview', 'journey', 'payments', 'experts', 'orgs', 'activities', 'certs', 'impact', 'analytics', 'insight', 'progress', 'mailcenter', 'mail', 'health', 'settings', 'tracks', 'content', 'assessment', 'levels', 'ai', 'lab', 'proofs', 'f360', 'katon', 'hall', WAITING_TAB, STUCK_TAB]);
 // قائمة المبادرات وحدها بالمشهد، والمبادرة المفتوحة بتخطيطها
 const calmBody = (tab, person, board) => !board && !['overview', 'payments', WAITING_TAB, STUCK_TAB].includes(tab) && (tab !== 'participants' || !!person);
 // تحتاج كتالوج المنهجية (admin.catalog)، فيُحمَّل عند أول فتح لأحدها
