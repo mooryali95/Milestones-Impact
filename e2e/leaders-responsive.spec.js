@@ -43,7 +43,7 @@ for (const [name, viewport, touch] of DEVICES) {
     await page.locator('button.toc-ch').nth(1).click();
     await expect(page.locator('.bt-x')).toBeVisible();
     expect(await overflow(), 'صفحة الباب').toBeLessThanOrEqual(1);
-    await page.getByRole('button', { name: 'الفهرس' }).click();
+    await page.getByRole('button', { name: 'المحتويات' }).click();
     await expect(page.locator('.toc-ch.on')).toHaveCount(1);
     // رقم الباب المفتوح مقروء على خلفيته (4.5 إلى 1)
     const ratio = await page.evaluate(() => {

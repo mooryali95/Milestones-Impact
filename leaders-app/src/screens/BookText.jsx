@@ -19,13 +19,16 @@ export function bookText(md) {
 }
 
 // موضع قسم بعينه: مفتاح سجل الهويات قد يحمل وسم مستوى أو رقم ظهور فوق عنوانه
-export function sectionTop(heads, key) {
+export function sectionAt(heads, key) {
   const k = String(key || '').trim();
   if (!k) return null;
-  const base = k.replace(/\s+\(\d+\)$/, '').replace(/\s+·\s+.*$/, '').trim();
-  const hit = heads.find((h) => h.text === k) || heads.find((h) => h.text === base);
-  return hit ? hit.top : null;
+  const base = sectionLabel(k);
+  return heads.find((h) => h.text === k) || heads.find((h) => h.text === base) || null;
 }
+export const sectionTop = (heads, key) => sectionAt(heads, key)?.top ?? null;
+
+/** اسم القسم كما يُعرض: بلا وسم المستوى ورقم الظهور اللذين يميزان المفتاح المكرر */
+export const sectionLabel = (key) => String(key || '').replace(/\s+\(\d+\)$/, '').replace(/\s+·\s+.*$/, '').trim();
 
 // رسم أيقونة الملاحظة والسؤال في هامش الفقرة
 const NOTE_D = 'M6 4h12v10l-6 6H6zM18 14h-6v6', ASK_D = 'M4 5h16v11H11l-4 4v-4H4z';
@@ -68,14 +71,18 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
 
   // آخر هبوط بلا حركة، ما دام القارئ لم يغادره: خط يصل بعده يغيّر طول النص فيُعاد الهبوط على القسم نفسه
   const rest = useRef(null);
+  // القسم الحالي ما اختاره القارئ حتى يقلب أو يمرر: قد يبدأ قسمان في صفحتين متقابلتين، أو يقصر المختار على شاشة طويلة فيعلو تاليه خط القياس
+  const chosen = useRef(null);
   const land = useCallback((m, key, smooth) => {
     const list = heads(m.step);
     const top = sectionTop(list, key);
-    if (spread) { const at = Math.min(m.n - 1, top ?? 0); setPg({ ...m, at }); return top != null; }
+    if (spread) { const at = Math.min(m.n - 1, top ?? 0); chosen.current = top == null ? null : { at, text: sectionAt(list, key).text }; setPg({ ...m, at }); return top != null; }
     setPg({ ...m, at: 0 });
     const y = top == null ? box.current.getBoundingClientRect().top : txt.current.getBoundingClientRect().top + top;
     const off = parseFloat(getComputedStyle(box.current).scrollMarginTop) || 0;
-    window.scrollTo({ top: Math.max(0, y + window.scrollY - off), behavior: smooth ? 'smooth' : 'auto' });
+    const to = Math.min(Math.max(0, y + window.scrollY - off), document.documentElement.scrollHeight - window.innerHeight);
+    chosen.current = top == null ? null : { y: to, text: sectionAt(list, key).text };
+    window.scrollTo({ top: to, behavior: smooth ? 'smooth' : 'auto' });
     rest.current = smooth ? null : { y: window.scrollY, key };
     return top != null;
   }, [heads, spread]);
@@ -115,10 +122,10 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
   // علامة القسم المحال إليه على عنوانه نفسه، وتخفت بعد ثوانٍ
   useEffect(() => {
     if (!mark) return undefined;
-    const hit = heads(pgRef.current.step).find((h) => h.top === sectionTop(heads(pgRef.current.step), mark));
+    const hit = sectionAt(heads(pgRef.current.step), mark);
     hit?.el.setAttribute('data-seek-mark', '');
     const t = setTimeout(() => { hit?.el.removeAttribute('data-seek-mark'); setMark(null); }, 6000);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); hit?.el.removeAttribute('data-seek-mark'); };
   }, [mark]);
 
   // ── التمييز والملاحظات والأسئلة على النص (book-anchor.js). بلا notes: كتاب يُقرأ كما كان ──
@@ -219,10 +226,15 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
   const tell = useCallback(() => {
     if (landed.current !== id || !txt.current) return;
     const { step, at } = pgRef.current;
-    const y = step ? at : window.innerHeight * TOP - txt.current.getBoundingClientRect().top;
+    // شاشة قصيرة (هاتف بالعرض، أو تكبير 400%): العنوان يهبط تحت الشريط الثابت، وهو أدنى من ثلثها، فيُحسب من هناك
+    const line = Math.max(window.innerHeight * TOP, (parseFloat(getComputedStyle(box.current).scrollMarginTop) || 0) + 8);
+    const y = step ? at : line - txt.current.getBoundingClientRect().top;
     let cur = '';
     for (const h of heads(step)) if (h.top <= y) cur = h.text;
-    onSpot?.(cur);
+    if (chosen.current && (step ? chosen.current.at === at : Math.abs(window.scrollY - chosen.current.y) < 4)) cur = chosen.current.text;
+    // وكم مضى من الباب بين 0 و1، لخط التقدم تحت الشريط
+    const t = txt.current.getBoundingClientRect();
+    onSpot?.(cur, step ? (at + 1) / pgRef.current.n : Math.min(1, Math.max(0, (window.innerHeight * 0.85 - t.top) / (t.height || 1))));
   }, [id, heads, onSpot]);
   useEffect(() => { tell(); }, [pg.at, pg.step, tell]);
   useEffect(() => {
@@ -236,11 +248,12 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
   const turn = useCallback((d) => {
     const { at, n } = pgRef.current;
     if (at + d < 0 || at + d >= n) { onMove?.(d); return; }
+    chosen.current = null;
     setPg((p) => ({ ...p, at: p.at + d }));
   }, [onMove]);
   useImperativeHandle(ref, () => ({
     turn,
-    goto: (key) => { const m = { ...pgRef.current }; land(m, key, true); setMark(key || null); },
+    goto: (key) => { const m = measure() || { ...pgRef.current }; land(m, key, true); setMark(key || null); tell(); },
     // موضع ملاحظة بعينها: يفتح صفحتها ويعيد true، أو false إن تغيّر نصها
     find: (a) => {
       const hit = findAnchor(blocks.current, a);
@@ -264,7 +277,7 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
       if (!r.height || bottom < r.top || top > r.bottom) return null;
       return [Math.max(0, (top - r.top) / r.height), Math.min(1, (bottom - r.top) / r.height)];
     },
-  }), [turn, land, id]);
+  }), [turn, land, id, measure, tell]);
 
   // لوحة المفاتيح والسحب يقلبان الصفحة في الكتاب المفتوح: اليسار إلى الأمام كما في الكتاب العربي
   useEffect(() => {

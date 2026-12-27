@@ -11,6 +11,7 @@ import { dimOf } from '../labels.js';
 import { ErrorBox } from '../ui.jsx';
 import { CYCLE_STATUS_AR, nominationCheck } from '../../../supabase/functions/leaders-api/feedback360.js';
 import Report360 from '../../../src/lib/Report360.jsx';
+import '../reading.css';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { firstMissing, jumpTo, leftHintAr } from '../form-guide.js';
 
@@ -172,6 +173,23 @@ export default function Feedback360({ onBack }) {
     setBusy(false);
     if (r.success) setData(r); else setError(r.message);
   };
+  const again = data.enabled && (!cycle || ['closed', 'released'].includes(cycle.status)) && data.next?.ok && (
+    <div className="card stack">
+      <p className="small muted">{data.next.wave === 't2' ? 'حان وقت الموجة الثانية: المقيّمون أنفسهم مرشحون سلفًا، فتقيس التغير.' : 'ابدأ بتقديرك لنفسك، ثم رشّح مقيّميك.'}</p>
+      <div className="row"><button className={cycle?.status === 'released' ? 'btn ghost sm' : 'btn gold sm'} disabled={busy} onClick={start}>{data.next.wave === 't2' ? 'ابدأ الموجة الثانية' : 'ابدأ تقييم 360'}</button></div>
+    </div>
+  );
+  // سُلّم التقرير: الصفحة تقريره وخطته وحدهما، وما قبلهما انتهى وقته
+  if (cycle?.status === 'released') {
+    return (
+      <div className="page narrow stack my360">
+        <div className="row"><button className="link small" onClick={onBack}>→ ملفي</button></div>
+        <div><p className="small muted">تقييم 360 للتطوير · {WAVE_AR[cycle.wave]}</p><h1 id="f360-report">تقريرك</h1></div>
+        <Report360Section cycle={cycle} />
+        {again}
+      </div>
+    );
+  }
   return (
     <div className="page narrow stack">
       <div className="row"><button className="link small" onClick={onBack}>→ ملفي</button></div>
@@ -182,12 +200,7 @@ export default function Feedback360({ onBack }) {
         {cycle && <p className="small"><span className="chip">{CYCLE_STATUS_AR[cycle.status]}</span></p>}
       </div>
       {!data.enabled && !cycle && <div className="card"><p className="muted">تقييم 360 غير متاح بعد في برنامجك.</p></div>}
-      {data.enabled && (!cycle || ['closed', 'released'].includes(cycle.status)) && data.next?.ok && (
-        <div className="card stack">
-          <p className="small muted">{data.next.wave === 't2' ? 'حان وقت الموجة الثانية: المقيّمون أنفسهم مرشحون سلفًا، فتقيس التغير.' : 'ابدأ بتقديرك لنفسك، ثم رشّح مقيّميك.'}</p>
-          <div className="row"><button className="btn gold sm" disabled={busy} onClick={start}>{data.next.wave === 't2' ? 'ابدأ الموجة الثانية' : 'ابدأ تقييم 360'}</button></div>
-        </div>
-      )}
+      {again}
       {cycle && ['nominating', 'approval'].includes(cycle.status) && (
         <>
           {cycle.status === 'nominating' && <SelfForm items={data.self_items} initial={data.self_answers} cycle={cycle} onSaved={setData} />}
@@ -196,7 +209,6 @@ export default function Feedback360({ onBack }) {
       )}
       {cycle && ['open', 'closed'].includes(cycle.status) && <Counts data={data} cycle={cycle} />}
       {cycle?.status === 'closed' && <div className="card"><p className="small muted" role="status">أُغلقت النافذة. يسلّمك مستشارك تقريرك في جلسة توجيه، فتقرؤه معه أول مرة.</p></div>}
-      {cycle?.status === 'released' && <Report360Section cycle={cycle} />}
     </div>
   );
 }
@@ -210,7 +222,7 @@ function Report360Section({ cycle }) {
   if (!r.success) return <div className="card"><div className="alert err" role="alert">{r.message}</div></div>;
   return (
     <>
-      <section className="card stack" aria-labelledby="f360-report"><h2 className="as-h3" id="f360-report">تقريرك</h2><Report360 data={r} audience="participant" /></section>
+      <section aria-labelledby="f360-report"><Report360 data={r} audience="participant" /></section>
       {r.report.releasable && <Plan cycle={cycle} initial={r.cycle?.plan} />}
     </>
   );
@@ -229,9 +241,9 @@ function Plan({ cycle, initial }) {
     setMsg(r.success ? 'حُفظت خطتك.' : r.message);
   };
   return (
-    <section className="card stack" aria-labelledby="f360-plan">
-      <h2 className="as-h3" id="f360-plan">خطتك</h2>
-      <p className="small muted">اختر سلوكين أو ثلاثة من التقرير تعمل عليها، وما ستفعله في كل منها حتى الموجة الثانية.</p>
+    <section className="stack" aria-labelledby="f360-plan">
+      <h2 id="f360-plan">خطتك</h2>
+      <p className="muted">اختر سلوكين أو ثلاثة من التقرير، واكتب ما ستفعله في كل منها.</p>
       {items.map((x, i) => (
         <div key={i} className="grid2">
           <label className="field"><span>السلوك {i + 1}</span><input className="input" maxLength={300} value={x.behavior} onChange={(e) => set(i, 'behavior', e.target.value)} /></label>
@@ -240,7 +252,7 @@ function Plan({ cycle, initial }) {
       ))}
       <div className="row">
         {items.length < 3 && <button className="link small" onClick={() => setItems([...items, blank])}>أضف سلوكًا ثالثًا</button>}
-        <button className="btn gold sm" disabled={busy || !items.some((x) => x.behavior.trim())} onClick={save}>احفظ خطتي</button>
+        <button className="btn gold" disabled={busy || !items.some((x) => x.behavior.trim())} onClick={save}>احفظ خطتي</button>
       </div>
       {msg && <div className="alert" role="status">{msg}</div>}
     </section>

@@ -177,9 +177,12 @@ test('رحلة المشارك: بعد الاعتماد يفتح الكتاب، �
   await expect(page.getByRole('article', { name: 'المعالم نقاط قرار' })).toBeVisible();
   // بعد صفحات الباب ختامه
   for (let i = 0; i < 12 && !(await page.getByRole('heading', { name: 'ختام الباب' }).count()); i++) await page.keyboard.press('ArrowLeft');
-  const done = page.getByRole('button', { name: 'أتممت الباب' });
-  await expect(done).toBeDisabled();
+  // السؤال أولًا ثم التأمل: لا يُنتقل قبل الجواب
+  const next = page.getByRole('button', { name: 'إلى التأمل' });
+  await expect(next).toBeDisabled();
   await page.getByRole('button', { name: 'نقطة قرار' }).click();
+  await next.click();
+  const done = page.getByRole('button', { name: 'أتممت الباب' });
   await page.getByPlaceholder('اكتب تأملك على عملك الحقيقي. سطران يكفيان.').fill('معلم التسليم الأول مر دون قرار بالإيقاف أو الاستمرار.');
   await done.click();
   await expect(page.getByText('+20 نقطة أضيفت إلى رصيدك')).toBeVisible();
@@ -189,7 +192,7 @@ test('رحلة المشارك: بعد الاعتماد يفتح الكتاب، �
   expect(complete).toMatchObject({ id: 'c1', answers: [1] });
   expect(complete.reflection).toContain('معلم التسليم');
 
-  await page.getByRole('button', { name: 'الفهرس' }).click();
+  await page.getByRole('button', { name: 'المحتويات' }).click();
   await page.getByRole('tab', { name: /النماذج التعليمية/ }).click();
   await expect(page.getByText('مصفوفة المسؤوليات')).toBeVisible();
 });

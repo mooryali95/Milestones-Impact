@@ -34,6 +34,87 @@ function Lines({ title, hint, list, mark }) {
   );
 }
 
+// ── تقرير المشارك (تصور «شكل يناسب كل صفحة»): ما يهمه أولًا، والمقارنة أسطر تُقرأ لا جدول يُمرَّر، وطريقة الحساب مطوية ──
+const MINE = { manager: 'مديرك', peer: 'زملاؤك', report: 'فريقك', all: 'الجميع' };
+const short = (v) => String(Number(Number(v).toFixed(1)));
+const nameOf = (c) => (c.merged ? c.label_ar : MINE[c.key] || c.label_ar);
+
+function Beside({ self, cells, cols }) {
+  return (
+    <p className="r3-beside">
+      {self != null && <span className="me">أنت <b>{short(self)}</b></span>}
+      {cols.filter((c) => cells[c.key]).map((c) => <span key={c.key}>{nameOf(c)} <b>{short(cells[c.key].avg)}</b></span>)}
+    </p>
+  );
+}
+
+function Says({ title, hint, list }) {
+  if (!list?.length) return null;
+  return (
+    <section className="r3-sec" aria-label={title}>
+      <h2>{title}</h2>
+      {hint && <p className="r3-muted">{hint}</p>}
+      <ul className="r3-says">
+        {list.map((x) => (
+          <li key={x.id}>{x.text}
+            <p className="r3-beside">{x.self != null && <span className="me">أنت <b>{short(x.self)}</b></span>}<span>الآخرون <b>{short(x.others)}</b></span>{x.spread ? <span className="r3-muted">{SPREAD_AR[x.spread.key]}</span> : null}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function MyReport({ r }) {
+  const cols = r.columns;
+  const soft = r.gap_firm === false;
+  const merged = cols.flatMap((c) => c.merged || []);
+  return (
+    <div className="r3 r3-mine">
+      {soft && (r.strengths?.length > 0 || r.blind?.length > 0) && <p className="r3-muted" role="note">عدد المقيّمين دون {r.gap_firm_min}، ففروق التقدير أدناه مادة للنقاش مع مستشارك لا نتيجة مؤكدة.</p>}
+      <Says title={soft ? 'فرق يستحق النقاش: الآخرون أعلى' : 'قوة قد لا تراها'} hint={`قدّرك الآخرون أعلى مما قدّرت نفسك بـ${r.gap_points} فأكثر`} list={r.strengths} />
+      <Says title={soft ? 'فرق يستحق النقاش: تقديرك أعلى' : 'نقطة عمياء محتملة'} hint={`قدّرت نفسك أعلى من الآخرين بـ${r.gap_points} فأكثر`} list={r.blind} />
+      <Says title="الأعلى عند الآخرين" list={r.top} />
+      <Says title="الأدنى عند الآخرين" list={r.bottom} />
+      <section className="r3-sec" aria-label="أنت والآخرون">
+        <h2>أنت والآخرون</h2>
+        <p className="r3-muted">من 1 «{r.scale[0]}» إلى 5 «{r.scale[4]}»</p>
+        <ul className="r3-says">
+          {r.dims.map((d) => (
+            <li key={d.dimension}><b>{DIM_AR[d.dimension] || d.dimension}</b>
+              <Beside self={d.self} cells={d.cells} cols={cols} />
+              {d.prev && <p className="r3-muted">في الموجة الأولى:{d.prev.self == null ? '' : ` أنت ${short(d.prev.self)}`}{d.prev.all == null ? '' : ` · الجميع ${short(d.prev.all)}`}</p>}
+            </li>
+          ))}
+        </ul>
+        <details>
+          <summary>كل العبارات<small>{r.items.length}</small></summary>
+          <ul className="r3-says">
+            {r.items.map((it) => <li key={it.id}>{it.text}<Beside self={it.self} cells={it.cells} cols={cols} />{it.na ? <p className="r3-muted">لم يستطع الحكم: {it.na}</p> : null}</li>)}
+          </ul>
+        </details>
+      </section>
+      <section className="r3-sec" aria-label="ما قالوه">
+        <h2>ما قالوه</h2>
+        {Object.entries(FEEDBACK_OPEN_AR).map(([k, q]) => (
+          <div key={k}>
+            <h3>{q}</h3>
+            {r.comments[k]?.length ? <ul className="r3-quotes">{r.comments[k].map((t, i) => <li key={i}>«{t}»</li>)}</ul> : <p className="r3-muted">لا ملاحظات.</p>}
+          </div>
+        ))}
+      </section>
+      <details>
+        <summary>كيف تقرأ هذا التقرير؟<small>أرسل {r.response.submitted} من {r.response.invited}</small></summary>
+        <p>{cols.filter((c) => c.key !== 'all').map((c) => `${c.label_ar} ${c.n}`).join(' · ')}{merged.length ? ` · ضُمّ «${merged.join('، ')}» لأنه دون حد الإخفاء` : ''}</p>
+        <p>المجموعة التي لا تظهر في سطر لم يبلغ من أجابوا عنه فيها حد الإخفاء.</p>
+        <p>الفرق بين المجموعات معلومة لا خطأ: كل مجموعة ترى جانبًا من عملك. ولا ترتيب بينك وبين غيرك.</p>
+        <p>الملاحظات حرفية، بترتيب ثابت لا يتبع الإرسال، وبلا نسبة إلى أحد.</p>
+        <p>التقرير للتطوير وحده: لا يدخل التقييم الختامي ولا الشهادة ولا ما تراه الجهة عن الفرد.</p>
+      </details>
+    </div>
+  );
+}
+
 export default function Report360({ data, audience = 'participant' }) {
   const r = data?.report;
   if (!r) return null;
@@ -48,6 +129,7 @@ export default function Report360({ data, audience = 'participant' }) {
       </div>
     );
   }
+  if (audience === 'participant') return <MyReport r={r} />;
   const cols = r.columns;
   return (
     <div className="r3">
@@ -57,7 +139,7 @@ export default function Report360({ data, audience = 'participant' }) {
         <h3>الأطر الثلاثة</h3>
         <div className="r3-scroll">
           <table className="r3-table">
-            <thead><tr><th scope="col">الإطار</th><th scope="col">{audience === 'participant' ? 'أنت' : 'الذات'}</th>{cols.map((c) => <th scope="col" key={c.key}>{c.label_ar}</th>)}</tr></thead>
+            <thead><tr><th scope="col">الإطار</th><th scope="col">الذات</th>{cols.map((c) => <th scope="col" key={c.key}>{c.label_ar}</th>)}</tr></thead>
             <tbody>
               {r.dims.map((d) => (
                 <tr key={d.dimension}>
@@ -84,7 +166,7 @@ export default function Report360({ data, audience = 'participant' }) {
         <summary>كل العبارات</summary>
         <div className="r3-scroll">
           <table className="r3-table">
-            <thead><tr><th scope="col">العبارة</th><th scope="col">{audience === 'participant' ? 'أنت' : 'الذات'}</th>{cols.map((c) => <th scope="col" key={c.key}>{c.label_ar}</th>)}<th scope="col">لا أستطيع الحكم</th></tr></thead>
+            <thead><tr><th scope="col">العبارة</th><th scope="col">الذات</th>{cols.map((c) => <th scope="col" key={c.key}>{c.label_ar}</th>)}<th scope="col">لا أستطيع الحكم</th></tr></thead>
             <tbody>
               {r.items.map((it) => (
                 <tr key={it.id}><th scope="row">{it.text}</th><td>{fmt(it.self)}</td>{cols.map((c) => <Cell key={c.key} c={it.cells[c.key]} />)}<td>{it.na || ''}</td></tr>

@@ -8,6 +8,7 @@
 //   • لا طباعة ولا قائمة سياق ولا سحب، وتُحجب الصفحة حين تفقد التركيز
 //     (أغلب أدوات التصوير تسرق التركيز) أو عند مفاتيح التصوير والطباعة
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import FirstOpen from '../FirstOpen.jsx';
 import { call, lastRead } from '../api.js';
 import { BookSkeleton, ErrorBox, POPUP_BLOCKED } from '../ui.jsx';
@@ -24,7 +25,7 @@ import { cleanPrefs, isMarked, readerKey, toggleMark } from '../../../shared/mas
 import { bookShelf } from '../api.js';
 import ToolReader from './ToolReader.jsx';
 import BookCopy from './BookCopy.jsx';
-import BookText, { bookText } from './BookText.jsx';
+import BookText, { bookText, sectionLabel } from './BookText.jsx';
 import BookPanel from './BookPanel.jsx';
 import ChapterNotes from './BookNotes.jsx';
 import MyNotes from './MyNotes.jsx';
@@ -106,9 +107,15 @@ function Review({ data, point, onDone }) {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const n = data.quiz.length;
   const ready = answers.every((x) => x !== null);
-  const [step, setStep] = useState(0);   // سؤال بعد سؤال، وبعد التصحيح تظهر كلها بتعليلها
-  const last = step >= data.quiz.length - 1;
+  const [step, setStep] = useState(0);   // سؤال بعد سؤال ثم التأمل، وبعد التصحيح تظهر الأسئلة كلها بتعليلها
+  const steps = n + (data.reflection ? 1 : 0);
+  const thinking = !!data.reflection && step === n;
+  const last = step >= steps - 1;
+  const ask = useRef(null);
+  // الخطوة التالية تحل محل هذه، فينتقل إليها التركيز ولا يبقى على زر اختفى
+  const to = (i) => { setStep(i); requestAnimationFrame(() => ask.current?.focus()); };
   const potential = POINTS.chapter + data.quiz.length * POINTS.perCorrect + (data.reflection ? POINTS.reflection + POINTS.reflectionApplied : 0);
 
   const submit = async () => {
@@ -117,7 +124,8 @@ function Review({ data, point, onDone }) {
     setBusy(false);
     if (!r.success) return setError(r.message);
     setResult(r);
-    onDone(r);
+    // المحاولة الأولى هي التي تُحتسب، والتأمل آخر ما أُرسل
+    onDone(r, { ...(data.done || { score: r.score, total: r.total }), reflection, apply });
   };
 
   return (
@@ -128,32 +136,18 @@ function Review({ data, point, onDone }) {
           ? (data.reading && data.reading.state !== 'read'
             ? <span className="chip warn" title="الباب يكتمل بالقراءة والاختبار معًا، كما في رحلتك">اختبرته · {data.done.score}/{data.done.total} · بقيت القراءة</span>
             : <span className="chip ok">أتممته · {data.done.score}/{data.done.total}</span>)
-          : <span className="chip gold">حتى {potential} نقطة</span>}
+          : null}
       </header>
 
-      <div className="rv-say">
-        {point && <p className="rv-key"><small>الفكرة المحورية</small><span dangerouslySetInnerHTML={{ __html: inlineHtml(point) }} /></p>}
-      {data.reflection && (
-        <label className="reflect">
-          <span className="reflect-q"><b>سؤال للتأمل</b>{data.reflection}</span>
-          <textarea className="input" rows={3} value={reflection} onChange={(e) => setReflection(e.target.value)}
-            placeholder="اكتب تأملك على عملك الحقيقي. سطران يكفيان." />
-          <small className="muted">التأمل يمنحك {countAr(POINTS.reflection, 'نقطة إضافية', 'نقطتين إضافيتين', 'نقاط إضافية', 'نقطة إضافية')}، ويبقى بينك وبين مستشارك.</small>
-          <span className="reflect-q"><b>أين ستطبقه؟</b>موقف من عملك وما ستفعله فيه</span>
-          <input className="input" value={apply} onChange={(e) => setApply(e.target.value)} maxLength={1000}
-            placeholder="مثال: في اجتماع الفريق يوم الأحد سأبدأ بسؤال عن الأثر" />
-          <small className="muted">جوابك مع التأمل يضيف {countAr(POINTS.reflectionApplied, 'نقطة', 'نقطتين', 'نقاط', 'نقطة')}.</small>
-        </label>
-      )}
-      </div>
+      {point && <p className="rv-key"><small>الفكرة المحورية</small><span dangerouslySetInnerHTML={{ __html: inlineHtml(point) }} /></p>}
 
-      <div className="rv-ask">
+      <div className="rv-ask" ref={ask} tabIndex={-1}>
       {data.quiz.map((q, i) => {
         const res = result?.results?.[i];
         if (!result && i !== step) return null;
         return (
           <fieldset key={i} className="quiz-q">
-            <legend><small>{data.quiz.length > 1 ? `سؤال ${i + 1} من ${data.quiz.length}` : 'سؤال'}</small>{q.q}</legend>
+            <legend><small>{n > 1 ? `سؤال ${i + 1} من ${n}` : 'سؤال'}</small>{q.q}</legend>
             <div className="quiz-opts">
               {q.options.map((o, j) => {
                 const cls = res ? (j === res.answer ? ' right' : answers[i] === j ? ' wrong' : '') : answers[i] === j ? ' on' : '';
@@ -167,20 +161,43 @@ function Review({ data, point, onDone }) {
           </fieldset>
         );
       })}
+      {thinking && !result && (
+        <div className="reflect">
+          <label>
+            <span className="reflect-q"><b>سؤال للتأمل</b>{data.reflection}</span>
+            <textarea className="input" rows={3} value={reflection} onChange={(e) => setReflection(e.target.value)}
+              placeholder="اكتب تأملك على عملك الحقيقي. سطران يكفيان." />
+          </label>
+          <small className="muted">التأمل يمنحك {countAr(POINTS.reflection, 'نقطة إضافية', 'نقطتين إضافيتين', 'نقاط إضافية', 'نقطة إضافية')}، ويبقى بينك وبين مستشارك.</small>
+          <label>
+            <span className="reflect-q"><b>أين ستطبقه؟</b>موقف من عملك وما ستفعله فيه</span>
+            <input className="input" value={apply} onChange={(e) => setApply(e.target.value)} maxLength={1000}
+              placeholder="مثال: أبدأ اجتماع الأحد بسؤال عن الأثر" />
+          </label>
+          <small className="muted">جوابك مع التأمل يضيف {countAr(POINTS.reflectionApplied, 'نقطة', 'نقطتين', 'نقاط', 'نقطة')}.</small>
+        </div>
+      )}
 
       {error && <div className="alert err" role="alert">{error}</div>}
       {result ? (
-        <div className={`review-out${result.gained ? ' win' : ''}`}>
+        <div className={`review-out${result.gained ? ' win' : ''}`} role="status">
           <b>{result.score} من {result.total}</b>
           <span>{result.gained ? `+${result.gained} نقطة أضيفت إلى رصيدك` : 'المحاولة الأولى هي التي تُحتسب، وهذه للتعلم.'}</span>
         </div>
       ) : (
         <div className="rv-go">
-          {step > 0 && <button type="button" className="br-lk" onClick={() => setStep(step - 1)}>السؤال السابق</button>}
           {last
-            ? <button className="br-bt" disabled={busy || (data.quiz.length > 0 && !ready)} onClick={submit}>{busy ? 'لحظة…' : data.done ? 'أعد الاختبار وحدّث تأملك' : 'أتممت الباب'}</button>
-            : <button type="button" className="br-bt" disabled={answers[step] === null} onClick={() => setStep(step + 1)}>السؤال التالي</button>}
-          {data.quiz.length > 0 && answers[step] === null && <small>اختر جوابًا لتكمل</small>}
+            ? <button className="br-bt" disabled={busy || (n > 0 && !ready)} onClick={submit}>{busy ? 'لحظة…' : data.done ? 'أعد الاختبار وحدّث تأملك' : 'أتممت الباب'}</button>
+            : <button type="button" className="br-bt" disabled={answers[step] === null} onClick={() => to(step + 1)}>{step + 1 < n ? 'السؤال التالي' : 'إلى التأمل'}</button>}
+          {step < n && answers[step] === null ? <small>اختر جوابًا لتكمل</small> : last && !data.done && <small>حتى {potential} نقطة</small>}
+          {step > 0 && <button type="button" className="br-lk" onClick={() => to(step - 1)}>السابق</button>}
+        </div>
+      )}
+      {/* ما حُفظ يبقى مقروءًا بلا إعادة الاختبار: في باب أتمه، وبعد الإرسال. وما عدّله ولم يرسله لا يظهر هنا */}
+      {(result || !thinking) && (data.done?.reflection || data.done?.apply) && (
+        <div className="rv-kept">
+          {data.done.reflection && <p><b>تأملك</b>{data.done.reflection}</p>}
+          {data.done.apply && <p><b>أين ستطبقه</b>{data.done.apply}</p>}
         </div>
       )}
       </div>
@@ -190,17 +207,20 @@ function Review({ data, point, onDone }) {
 
 // صفحتان مفتوحتان حيث تتسع الشاشة لهما عرضًا وارتفاعًا، وإلا فتمرير متصل
 const WIDE = '(min-width: 1080px) and (min-height: 620px)';
-function useSpread() {
-  const [on, setOn] = useState(() => typeof matchMedia === 'function' && matchMedia(WIDE).matches);
+function useMedia(query) {
+  const [on, setOn] = useState(() => typeof matchMedia === 'function' && matchMedia(query).matches);
   useEffect(() => {
     if (typeof matchMedia !== 'function') return undefined;
-    const m = matchMedia(WIDE);
+    const m = matchMedia(query);
     const f = () => setOn(m.matches);
     m.addEventListener?.('change', f);
     return () => m.removeEventListener?.('change', f);
-  }, []);
+  }, [query]);
   return on;
 }
+
+// الهاتف: الصورة وموضعه قبل تبويبات الأطر، والحاسوب كتاب مفتوح تقابل فيه الصورةُ المحتويات
+const PHONE = '(max-width: 759px)';
 
 // الباب مكتمل بتعريف الرحلة نفسه: قراءة فعلية ثم الاختبار (complete من الخادم). خادم أقدم لا يرسله فيُعدّ بالاختبار كما كان
 const complete = (c) => (c.complete ?? !!c.done);
@@ -299,12 +319,14 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const [part, setPart] = useState(null);         // الجزء المعروض في الفهرس، وافتراضيه جزء موضعه
   const [appendix, setAppendix] = useState(false);
   const [panel, setPanel] = useState(null);       // البحث والعلامات وشكل النص: لوحة واحدة
-  const spread = useSpread();
+  const spread = useMedia(WIDE);
+  const phone = useMedia(PHONE);
   // التفضيلات والموضع والعلامات على جهاز صاحبها وحده، بمفتاح لكل مشارك
   const shelf = useMemo(() => bookShelf(readerKey({ kind: 'participant', email: me.participant.id })), [me.participant.id]);
   const [prefs, setPrefs] = useState(() => cleanPrefs(shelf.get()));
   const keep = useCallback((patch) => setPrefs((p) => { const n = cleanPrefs({ ...p, ...(typeof patch === 'function' ? patch(p) : patch) }); shelf.set(n); return n; }), [shelf]);
   const [spot, setSpot] = useState('');           // القسم المفتوح الآن
+  const line = useRef(null);                      // خط التقدم في الباب تحت الشريط الثابت
   // الكتاب التفاعلي: التمييز والملاحظات والأسئلة (book-notes.js). notes.items فارغة null قبل جدولها، فلا تظهر أدواتها
   const notes = useBookNotes();
   const box = useRef(null);
@@ -356,6 +378,8 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
 
   useEffect(() => {
     setEnded(false); setSpot('');
+    // المحتويات والكتاب المفتوح يبدآن من أعلى الصفحة وشريطها ظاهر، أيًا كان ما وصل إليه التمرير قبلهما
+    if (current && (current === COVER || spread) && tab === 'read') window.scrollTo({ top: 0 });
     if (!current || current === COVER || tab !== 'read') return;
     (async () => {
       setLoading(true);
@@ -378,7 +402,8 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   }, [toast]);
 
   // موضعه يُحفظ وهو يقرأ، باسم القسم لا برقم الصفحة
-  const onSpot = useCallback((section) => {
+  const onSpot = useCallback((section, part = 0) => {
+    line.current?.style.setProperty('--br-at', String(part));
     if (!data || data.chapter.id !== current) return;
     setSpot(section);
     keep((p) => (p.pos?.id === data.chapter.id && p.pos.section === section ? {} : { pos: { id: data.chapter.id, section } }));
@@ -421,7 +446,8 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const idx = list.findIndex((c) => c.id === current);
   const doneN = list.filter(complete).length;
   const open = (id, section = '') => {
-    setPanel(null); setTab('read'); setEnded(false);
+    // من صفحة الختام: المتن مخفي ولا موضع لأقسامه حتى يظهر، فيُظهر أولًا ثم يُهبط على القسم
+    flushSync(() => { setPanel(null); setTab('read'); setEnded(false); });
     if (id === current && data) { textRef.current?.goto(section); return; }
     land.current = section; setCurrent(id);
   };
@@ -446,9 +472,11 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const parts = DIMENSIONS.map((d) => ({ key: d.key, roman: ROMAN[d.key], label: `${PART[d.key]} · ${d.short}`, title: d.title, short: d.short }));
   if (copyOpen) return <BookCopy parts={parts} chapters={list} name={toc.name || me.participant.full_name} owner={me.participant.id} onBack={() => setCopyOpen(false)} />;
 
+  // أدوات البيت أسفل صفحته، وما تفتحه يبدأ من رأسه
+  const show = (t) => { setTab(t); window.scrollTo({ top: 0 }); };
   const openPlace = (x) => { goNote.current = x; land.current = x.section; setEnded(false); setTab('read'); setCurrent(x.chapter); };
   const notesBtn = !!notes.items && ((reading) => (
-    <button type="button" className={reading ? (notes.fresh ? 'br-new' : undefined) : `br-lk${notes.fresh ? ' br-gold' : ''}`} onClick={() => { setNoteId(null); setTab('notes'); }}>
+    <button type="button" className={reading ? (notes.fresh ? 'br-new' : 'br-x') : `br-lk${notes.fresh ? ' br-gold' : ''}`} onClick={() => { setNoteId(null); show('notes'); }}>
       {reading && <Ic d="M6 4h12v10l-6 6H6zM18 14h-6v6" />}<span>{BOOK_NOTES_AR.title}{notes.fresh ? `، ${BOOK_NOTES_AR.state.new}` : ''}</span>{!reading && !notes.fresh && notes.items.length > 0 && <em>{notes.items.length}</em>}
     </button>
   ));
@@ -470,37 +498,44 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   );
   const reading_ = tab === 'read' && current !== COVER;
 
+  const tabs = !reading_ && tab !== 'notes' && (
+    <div className="br-tabs" role="tablist" aria-label="أقسام الكتاب">
+      {orderedDims(toc.card).filter((d) => list.some((c) => c.dimension === d.key)).map((d) => (
+        <button key={d.key} type="button" role="tab" aria-selected={tab === 'read' && !appendix && partKey === d.key} onClick={() => { setTab('read'); setAppendix(false); setPart(d.key); }}>{d.title}</button>
+      ))}
+      <button type="button" role="tab" aria-selected={tab === 'models'} onClick={() => show('models')}>النماذج التعليمية{toc.models?.total ? <em> {toc.models.submitted} من {toc.models.total}</em> : null}</button>
+      {/* ملحق الأدوات (تصور استقبال الأدوات v2، T4): للدفعات المفعّل لها par_tools_book وحدها، والخادم يرسله فارغًا لغيرها */}
+      {(toc.tool_pages || []).length > 0 && <button type="button" role="tab" aria-selected={tab === 'read' && appendix} onClick={() => { setTab('read'); setAppendix(true); }}>ملحق الأدوات</button>}
+    </div>
+  );
+  const art = (
+    <section className="br-art" style={{ backgroundImage: `url("${kept ? chapterImage(kept.id) || partImage(kept.dimension) : coverImage}")` }}>
+      {resume && (
+        <div className="br-cap">
+          <small>{kept ? `توقفت عند ${chapterNo(kept)}${prefs.pos?.id === kept.id && prefs.pos.section ? `، قسم ${sectionLabel(prefs.pos.section)}` : ''}` : doneN ? `التالي ${chapterNo(resume)}` : `نبدأ من ${chapterNo(resume)}`}</small>
+          <h2>{resume.title}</h2>
+          <button type="button" className="br-bt br-go" onClick={() => open(resume.id, prefs.pos?.id === resume.id ? prefs.pos.section : '')}>{kept ? 'تابع القراءة' : 'ابدأ القراءة'}</button>
+        </div>
+      )}
+    </section>
+  );
+  const heads = body?.keys || [];
+  const sec = Math.max(0, heads.indexOf(spot));   // قبل أول عنوان يُعدّ القارئ في القسم الأول
+  const markHere = () => { keep((p) => ({ marks: toggleMark(p.marks, here) })); setToast(marked ? 'أزيلت العلامة' : 'وُضعت علامة هنا'); };
+  const terms = (data && toc.card?.frameworks?.[data.chapter.dimension]?.terms?.length) || 0;
+  const chapterDone = !!list[idx] && complete(list[idx]);
+
   return (
     <div className={`page book br${reading_ ? ' br-r' : ''}`}>
       {tab === 'notes' && notes.items && <MyNotes api={notes} chapters={list} name={toc.name || me.participant.full_name} picked={noteId} onPicked={setNoteId} onOpen={openPlace} onBack={() => setTab('read')} say={setToast} />}
       {!reading_ && tab !== 'notes' && (
         <header className="book-hero br-hd">
-          <div>
-            <h1>{TERMS.handbook}</h1>
-            <p>نسخة شخصية مرخصة باسم <b>{toc.name || me.participant.full_name}</b>{toc.code ? <> · <span dir="ltr" className="nowrap">{toc.code}</span></> : ''}</p>
-          </div>
-          <nav aria-label="أدوات الكتاب">
-            <button type="button" className="br-lk" onClick={() => setPanel('find')}>ابحث في الكتاب</button>
-            {marks.length > 0 && <button type="button" className="br-lk" onClick={() => setPanel('marks')}>علاماتي <em>{marks.length}</em></button>}
-            {notesBtn && notesBtn(false)}
-            <button type="button" className="br-lk" onClick={() => setTab('wins')} title={pts.rank.next ? `${pts.rank.title}. ${pts.rank.next.left} نقطة إلى ${pts.rank.next.title}` : pts.rank.title}>إنجازاتي <em>{countAr(pts.total, 'نقطة', 'نقطتان', 'نقاط', 'نقطة')}</em></button>
-            {consult}
-            <button type="button" className="br-lk br-gold" onClick={() => setCopyOpen(true)}>{BOOK_FILE_AR.open}</button>
-            <button type="button" className="br-lk br-out" onClick={onBack}>→ رحلتي</button>
-          </nav>
+          <h1>{TERMS.handbook}</h1>
+          <button type="button" className="br-lk br-out" onClick={onBack}>→ رحلتي</button>
         </header>
       )}
-
-      {!reading_ && tab !== 'notes' && (
-        <div className="br-tabs" role="tablist" aria-label="أقسام الكتاب">
-          {orderedDims(toc.card).filter((d) => list.some((c) => c.dimension === d.key)).map((d) => (
-            <button key={d.key} type="button" role="tab" aria-selected={tab === 'read' && !appendix && partKey === d.key} onClick={() => { setTab('read'); setAppendix(false); setPart(d.key); }}>{d.title}</button>
-          ))}
-          <button type="button" role="tab" aria-selected={tab === 'models'} onClick={() => setTab('models')}>النماذج التعليمية{toc.models?.total ? <em> {toc.models.submitted} من {toc.models.total}</em> : null}</button>
-          {/* ملحق الأدوات (تصور استقبال الأدوات v2، T4): للدفعات المفعّل لها par_tools_book وحدها، والخادم يرسله فارغًا لغيرها */}
-          {(toc.tool_pages || []).length > 0 && <button type="button" role="tab" aria-selected={tab === 'read' && appendix} onClick={() => { setTab('read'); setAppendix(true); }}>ملحق الأدوات</button>}
-        </div>
-      )}
+      {phone && tab === 'read' && !reading_ && !appendix && art}
+      {tabs}
 
       {tab === 'models' && <div className="br-in"><Models name={toc.name || me.participant.full_name} owner={me.participant.id} onPoints={onPoints} openKey={modelKey} onCapstone={onCapstone} /></div>}
       {tab === 'wins' && <div className="br-in"><button type="button" className="br-lk br-ink" onClick={() => setTab('read')}>→ عد إلى الكتاب</button><Wins /></div>}
@@ -508,33 +543,19 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
       {tab === 'read' && seek && (
         <div className={`br-seek${seek.found ? '' : ' miss'}`} role="status" data-seek={seek.found ? 'found' : 'missing'}>
           <div className="grow">
-            <small>{seek.via === 'guide' ? 'من جواب المساعد' : `من فصل «${seek.from}» في وثيقة مبادرتك`}</small>
             {seek.found
               ? (seek.look_for ? <b>اقرأ في هذا الباب قسم «{seek.look_for}»</b> : <b>اقرأ هذا الباب</b>)
               : <b>{seek.via === 'guide' ? 'هذا الباب ليس في كتابك في مستواك الحالي.' : 'الباب الذي يشرح هذا الفصل ليس في كتابك في مستواك الحالي. اسأل خبيرًا من صفحة مبادرتك.'}</b>}
           </div>
-          {onReturn && <button type="button" className="br-lk br-gold" onClick={onReturn}>عد إلى «{seek.from}»</button>}
+          {onReturn && <button type="button" className="br-lk br-gold" onClick={onReturn}>{seek.via === 'guide' ? `عد إلى «${seek.from}»` : 'عد إلى وثيقتك'}</button>}
           <button type="button" className="br-lk" aria-label="إخفاء" onClick={() => setSeek(null)}>×</button>
         </div>
       )}
 
       {tab === 'read' && !reading_ && (
         <>
-          <div className="br-help"><FirstOpen id="handbook" icon="book" title="كتابك على مستواك" me={{ chaptersRead: doneN }} lines={[
-            'الأبواب مرتبة بمستواك في كل إطار، والكتاب يفتح لك الباب التالي منها.',
-            'في نهاية كل باب سؤال تأمل واختبار قصير يوثّقان قراءتك في رحلتك تلقائيًا.',
-            'يحفظ الكتاب موضعك، فتعود إليه على هذا الجهاز من حيث توقفت.',
-          ]} /></div>
-          <div className={`br-bk br-home${appendix || partKey !== resume?.dimension ? ' pick' : ''}`}>
-            <section className="br-art" style={{ backgroundImage: `url("${kept ? chapterImage(kept.id) || partImage(kept.dimension) : coverImage}")` }}>
-              {resume && (
-                <div className="br-cap">
-                  <small>{kept ? `توقفت عند ${chapterNo(kept)}${prefs.pos?.id === kept.id && prefs.pos.section ? `، قسم ${prefs.pos.section}` : ''}` : doneN ? `التالي ${chapterNo(resume)}` : `نبدأ من ${chapterNo(resume)}`}</small>
-                  <h2>{resume.title}</h2>
-                  <button type="button" className="br-bt br-go" onClick={() => open(resume.id, prefs.pos?.id === resume.id ? prefs.pos.section : '')}>{kept ? 'تابع القراءة' : 'ابدأ القراءة'}</button>
-                </div>
-              )}
-            </section>
+          <div className="br-bk br-home">
+            {!phone && art}
             <nav className="br-toc" data-tour="handbook-toc" aria-label="فهرس الكتاب">
               {appendix ? (
                 <div data-tools-appendix>
@@ -560,20 +581,36 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
               )}
             </nav>
           </div>
-          <div className="br-foot"><span>أتممت {doneN} من {countAr(list.length, 'باب', 'بابين', 'أبواب', 'بابًا')}</span>{spine}</div>
+          <div className="br-foot"><span>أتممت {doneN} من {countAr(list.length, 'باب', 'بابين', 'أبواب', 'بابًا')} في الكتاب كله</span>{spine}</div>
+          <nav className="br-tools" aria-label="أدوات الكتاب">
+            <button type="button" className="br-lk" onClick={() => setPanel('find')}>ابحث في الكتاب</button>
+            {marks.length > 0 && <button type="button" className="br-lk" onClick={() => setPanel('marks')}>علاماتي <em>{marks.length}</em></button>}
+            {notesBtn && notesBtn(false)}
+            <button type="button" className="br-lk" onClick={() => setCopyOpen(true)}>{BOOK_FILE_AR.open}</button>
+            <button type="button" className="br-lk" onClick={() => show('wins')} title={pts.rank.next ? `${pts.rank.title}. ${pts.rank.next.left} نقطة إلى ${pts.rank.next.title}` : pts.rank.title}>إنجازاتي <em>{countAr(pts.total, 'نقطة', 'نقطتان', 'نقاط', 'نقطة')}</em></button>
+            {consult}
+          </nav>
+          <p className="br-own">نسخة شخصية مرخصة باسم <b>{toc.name || me.participant.full_name}</b>{toc.code ? <> · <span dir="ltr" className="nowrap">{toc.code}</span></> : ''}</p>
+          <div className="br-help"><FirstOpen id="handbook" icon="book" title="كتابك على مستواك" me={{ chaptersRead: doneN }} lines={[
+            'الأبواب مرتبة بمستواك في كل إطار، والكتاب يفتح لك الباب التالي منها.',
+            'في نهاية كل باب اختبار قصير وسؤال تأمل يوثّقان قراءتك في رحلتك تلقائيًا.',
+            'يحفظ الكتاب موضعك، فتعود إليه على هذا الجهاز من حيث توقفت.',
+          ]} /></div>
         </>
       )}
 
       {reading_ && (
         <>
           <header className="br-bar">
-            <button type="button" onClick={() => setCurrent(COVER)}><Ic d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1" />الفهرس</button>
-            <button type="button" onClick={() => setPanel('find')}><Ic d="M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM16 16l5 5" />ابحث</button>
-            <h1>{list[idx]?.title}</h1>
-            <button type="button" aria-pressed={marked} disabled={!here} onClick={() => { keep((p) => ({ marks: toggleMark(p.marks, here) })); setToast(marked ? 'أزيلت العلامة' : 'وُضعت علامة هنا'); }}><Ic d="M7 4h10v16l-5-4-5 4z" />{marked ? 'أزل العلامة' : 'ضع علامة'}</button>
+            <button type="button" className="br-toc-go" onClick={() => setCurrent(COVER)}>→ المحتويات</button>
+            <button type="button" className="br-x" onClick={() => setPanel('find')}><Ic d="M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM16 16l5 5" />ابحث</button>
+            <h1 className="sr-only">{list[idx]?.title}</h1>
+            <button type="button" className="br-now" aria-haspopup="dialog" aria-disabled={!here} onClick={() => here && setPanel('here')}><span>{sectionLabel(spot) || list[idx]?.title}</span></button>
+            <button type="button" className="br-x" aria-pressed={marked} disabled={!here} onClick={markHere}><Ic d="M7 4h10v16l-5-4-5 4z" />{marked ? 'أزل العلامة' : 'ضع علامة'}</button>
             <button type="button" onClick={() => setPanel('text')} aria-label="شكل النص"><span className="br-aa" aria-hidden="true"><small>أ</small>أ</span></button>
             {notesBtn && notesBtn(true)}
             {consult}
+            {!spread && <i ref={line} className="br-line" aria-hidden="true" />}
           </header>
           {error && <div className="br-err"><ErrorBox message={error} onRetry={() => { setError(''); setAttempt((n) => n + 1); }} /></div>}
           {loading && !data && <BookSkeleton />}
@@ -586,7 +623,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
                 onMove={(d) => (d > 0 ? setEnded(true) : go(-1))}
                 opening={(
                   <header className="br-op" style={{ backgroundImage: `url("${chapterImage(data.chapter.id) || partImage(data.chapter.dimension)}")` }}>
-                    <small>{dimOf(data.chapter.dimension).title}، {idx >= 0 ? chapterNo(list[idx]) : ''}</small><h2>{data.chapter.title}</h2>
+                    <small>{dimOf(data.chapter.dimension).title}، {idx >= 0 ? chapterNo(list[idx]) : ''}</small><h2>{data.chapter.title}</h2>{heads.length > 1 && <small>{countAr(heads.length, 'قسم', 'قسمان', 'أقسام', 'قسمًا')}</small>}
                   </header>
                 )}
                 foot={(pg) => <footer className="br-pg"><span>{pg.at + 1} من {pg.n}</span><ReadMeter v={reading} /></footer>} />
@@ -599,20 +636,21 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
           {data && !loading && (!spread || ended) && (
             <div className="br-bk br-end">
               {spread && <button type="button" className="br-lk br-ink br-back" onClick={() => setEnded(false)}>→ عد إلى صفحات الباب</button>}
-              <Review key={data.chapter.id} data={data} point={body.key} onDone={onPoints} />
-              <ChapterLab items={chapterLab} onOpen={onLab} />
-              <TermsBlock card={toc.card} dimension={data.chapter.dimension} />
+              <Review key={data.chapter.id} data={data} point={body.key} onDone={(r, done) => { setData((d) => (d?.chapter.id === data.chapter.id ? { ...d, done } : d)); onPoints(r); }} />
+              {chapterLab?.length > 0 && <details className="br-more"><summary>جرّب في المختبر<small>{countAr(chapterLab.length, 'أداة', 'أداتان', 'أدوات', 'أداة')}</small></summary><ChapterLab items={chapterLab} onOpen={onLab} /></details>}
+              {terms > 0 && <details className="br-more"><summary>مصطلحات هذا الباب<small>{countAr(terms, 'مصطلح', 'مصطلحان', 'مصطلحات', 'مصطلحًا')}</small></summary><TermsBlock card={toc.card} dimension={data.chapter.dimension} /></details>}
             </div>
           )}
           <div className="br-foot">
             <button type="button" className="br-lk" onClick={() => (idx <= 0 ? setCurrent(COVER) : go(-1))}>{idx <= 0 ? 'غلاف الكتاب' : <>السابق<span>{list[idx - 1].title}</span></>}</button>
             {spine}
             {inSprint && <button className="br-bt" data-testid="sprint-next-chapter" onClick={() => (nextMine ? open(nextMine.id) : onBack())}>{nextMine ? `التالي في «${target.from}»` : 'عد إلى رحلتي'}</button>}
-            {!inSprint && idx < list.length - 1 && <button type="button" className="br-lk" aria-label="الباب التالي" onClick={() => go(1)}>التالي<span>{list[idx + 1]?.title}</span></button>}
+            {!inSprint && idx < list.length - 1 && <button type="button" className={chapterDone ? 'br-bt br-nx' : 'br-lk br-nx'} aria-label={`الباب التالي: ${list[idx + 1].title}`} onClick={() => go(1)}>التالي<span>{list[idx + 1].title}</span></button>}
           </div>
         </>
       )}
-      {panel && <BookPanel kind={panel} list={list} marks={marks} prefs={prefs} onPrefs={keep} onOpen={open} onClose={() => setPanel(null)} />}
+      {panel && <BookPanel kind={panel} list={list} marks={marks} prefs={prefs} onPrefs={keep} onOpen={open} onClose={() => setPanel(null)}
+        here={here && { id: current, at: sec, heads, marked, onMark: () => { markHere(); setPanel(null); }, onFind: () => setPanel('find'), onNotes: notes.items ? () => { setPanel(null); setNoteId(null); show('notes'); } : null }} />}
       {toast && <div className="toast pts-toast" role="status">{toast}</div>}
     </div>
   );
