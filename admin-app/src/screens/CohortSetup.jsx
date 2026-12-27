@@ -56,7 +56,7 @@ function Done({ list, on, can }) {
   );
 }
 
-// [الاسم، شرحه تلميحًا، ما يفتحه، للكاتب وحده]
+// [الاسم، شرحه، ما يفتحه، للكاتب وحده]. الشرح مكتوب تحت الاسم لا تلميحًا، فيُقرأ باللمس، والاسم وحده اسم الزر لقارئ الشاشة
 function Settings({ groups, canWrite }) {
   const shown = groups.map(([name, rows]) => [name, rows.filter(([, , fn, write]) => fn && (canWrite || !write))]).filter(([, rows]) => rows.length);
   if (!shown.length) return null;
@@ -64,9 +64,11 @@ function Settings({ groups, canWrite }) {
     <section className="stg-sec" aria-labelledby="su-all-h">
       <h2 id="su-all-h">إعداداتها</h2>
       <div className="su-cols">
-        {shown.map(([name, rows]) => (
+        {shown.map(([name, rows], g) => (
           <div key={name}><h3>{name}</h3>
-            <ul>{rows.map(([t, hint, fn]) => <li key={t}><button type="button" title={hint} onClick={() => fn()}>{t}</button></li>)}</ul>
+            <ul>{rows.map(([t, hint, fn], i) => { const id = `su-set-${g}-${i}`; return (
+              <li key={t}><button type="button" aria-labelledby={id} aria-describedby={`${id}-d`} onClick={() => fn()}><span><b id={id}>{t}</b><small id={`${id}-d`}>{hint}</small></span></button></li>
+            ); })}</ul>
           </div>
         ))}
       </div>
@@ -109,17 +111,17 @@ export default function CohortSetup({ c, hub, canWrite, on, orgName, progName, p
   const org = hub.kind === 'org';
   const groups = [
     ['لهذه الدفعة وحدها', [
-      ['الأساسيات', 'الاسم والجهة والبرنامج والمدة والحالة، والرحلة بندًا بندًا (الظاهر والمخفي)، وصيغة كل نشاط، والنسخة والمستويات', on.edit, true],
+      ['الأساسيات', 'الاسم والجهة والبرنامج والمدة والحالة، وبنود الرحلة وما يخفى منها وصيغها، والنسخة والمستويات', on.edit, true],
       [VIS_AR, 'ما يراه مستشار الدفعة والخبير المسند من مشاركيها', on.vis, true],
       [IDENT_AR, 'ما يظهر على وثيقة مبادرات هذه الدفعة', on.ident, true],
       // الأصل: التحديث الآمن يصل تلقائيًا (قرار المالك 2026-11-23)، وهذا خيار الدفعة أن تبقى على نسختها
-      ...(c.program_version_id && c.status !== 'closed' && 'version_locked' in c ? [[c.version_locked ? VERSION_LOCK_AR.unlock : VERSION_LOCK_AR.lock, c.version_locked ? VERSION_LOCK_AR.on : VERSION_LOCK_AR.off, on.lock, true]] : []),
+      ...(c.program_version_id && c.status !== 'closed' && 'version_locked' in c ? [[c.version_locked ? VERSION_LOCK_AR.unlock : VERSION_LOCK_AR.lock, (c.version_locked ? VERSION_LOCK_AR.on : VERSION_LOCK_AR.off).replace(/\.$/, ''), on.lock, true]] : []),
     ]],
     [org ? 'من البرنامج والجهة' : 'من البرنامج', [
-      ['رحلة البرنامج', `مراحل «${name}» ومتطلباته. ${c.program_version_id ? 'تعديلها مسودة لا تصل هذه الدفعة حتى تُنشر نسخة.' : 'تعديلها يصل إلى هذه الدفعة فورًا لأنها غير مثبتة على نسخة'}`, on.journey, false],
+      ['رحلة البرنامج', `مراحل «${name}» ومتطلباته. ${c.program_version_id ? 'تعديلها مسودة لا تصل هذه الدفعة حتى تُنشر نسخة' : 'تعديلها يصل إلى هذه الدفعة فورًا لأنها غير مثبتة على نسخة'}`, on.journey, false],
       ['الشهادة', 'شهادة البرنامج، وتضيف الجهة شعارها فوقها', on.cert, true],
       ['التقييم الختامي', 'معايير الحكم على المشروع والاجتياز في البرنامج', on.final, true],
-      ['وثيقة المبادرة', 'حد الجاهزية والتحسينات والراعي والفحوص المانعة والمهلة في البرنامج، والوقت المحسوب لكل مستوى', on.capstone, true],
+      ['وثيقة المبادرة', 'حد الجاهزية والتحسينات والراعي والفحوص المانعة والمهلة، ووقت كل مستوى', on.capstone, true],
       ...(org ? [['الجهة', `بيانات «${orgName(c.organization_id)}» ورابطها ومسؤولها وعقدها`, on.org, false]] : []),
     ]],
   ];

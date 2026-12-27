@@ -423,12 +423,12 @@ a { text-decoration: none; color: inherit; }
   :root:not([data-mobile-ui="on"]) .la-tscroll { display: block; max-width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   :root:not([data-mobile-ui="on"]) .la-tscroll > table { display: table; }
   /* حاوية داخل حاوية تمرير لشاشتها (رأس ثابت عموديًا مثل جدول التقدم): تبقى بلا صندوق فلا تكسر الثبات */
-  :root:not([data-mobile-ui="on"]) :is(.prg-scroll, .table-wrap, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) > .la-tscroll { display: contents; }
+  :root:not([data-mobile-ui="on"]) :is(.table-wrap, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) > .la-tscroll { display: contents; }
 }
 /* والهاتف بلا علم الطبقة (الآيفون): الجدول العريض يتمرر في حاويته ولا يوسّع الصفحة. وشكل الجدول لشاشته، فبعضها بطاقات */
 @media (max-width: 720px) {
   :root:not([data-mobile-ui="on"]) .la-tscroll { display: block; max-width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
-  :root:not([data-mobile-ui="on"]) :is(.prg-scroll, .table-wrap, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) > .la-tscroll { display: contents; }
+  :root:not([data-mobile-ui="on"]) :is(.table-wrap, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) > .la-tscroll { display: contents; }
 }
 /* جسم أعرض لصفحات البيانات الكثيفة (WIDE_TABS في leaders-tabs.js، مصدر واحد)، وصفحات القراءة تبقى 1360px */
 .dash-body.wide { max-width: min(1760px, 100%); }
@@ -1230,9 +1230,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .la-err-app { max-width: 640px; margin: 48px auto; padding: 16px 18px; }
 .la-err-app .btn-sm { margin-inline-start: 6px; }
 
-/* «أين توقفوا» من ملف الدفعة (#/leaders/insight?cohort=): شريط الدفعة المختارة وزر العودة إلى كل الدفعات */
-.ins-focus { margin-bottom: 8px; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-radius: 6px; background: var(--brand-surface-soft, rgba(var(--rgb-000000), .03)); }
-.ins-focus p { margin: 0; }
 
 /* الميزات قيد البناء (مفاتيح الميزات P2): ثلاثة مفاتيح متجاورة، وشارة على القسم المخفي، وشريط في أعلى شاشته */
 /* القسم المخفي عن المستخدمين في الشريط الجانبي: نقطة بتلميح ونص مسموع، لا شارة عريضة تكسر سطر الاسم (تدقيق 2026-11-23) */

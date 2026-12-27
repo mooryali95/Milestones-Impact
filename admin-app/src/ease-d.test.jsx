@@ -170,7 +170,7 @@ describe('«المشاركون» في ملف الدفعة', () => {
 });
 
 describe('مدد الرحلة غير المحفوظة', () => {
-  const HUB = { kind: 'org', link: 'https://x.sa/j', items: [{ key: 'intake', title: 'الالتحاق', ok: true, detail: '', action: null }, { key: 'approval', title: 'اعتماد المشاركين', ok: false, detail: '', action: 'approve' }], missing: 1 };
+  const HUB = { kind: 'org', link: 'https://x.sa/j', items: [{ key: 'intake', title: 'التسجيل', ok: true, detail: '', action: null }, { key: 'approval', title: 'اعتماد المشاركين', ok: false, detail: '', action: 'approve' }], missing: 1 };
   const stages = [{ key: 'a', title_ar: 'القياس', sort: 1, active: true, default_days: 10 }, { key: 'b', title_ar: 'التدريب', sort: 2, active: true, default_days: 20 }];
   const page = async (over = {}) => {
     net.reply = { 'admin.cohort-journey': journey, 'admin.milestones': { success: true, milestones: [] }, 'admin.cohort-workshops': { success: true, sessions: [], trainers: [] }, 'admin.days-grid': { success: false, message: 'لا' },
@@ -209,7 +209,8 @@ describe('مدد الرحلة غير المحفوظة', () => {
     await press(button('إلغاء', document.querySelector('.mid-box')));
     await tab('dates');
     await press(button('متابعة دون حفظ'));
-    expect(host.querySelector('.cj-savebar')).toBeNull();
+    expect(host.querySelector('[aria-label="حفظ الخطة"]')).toBeNull();
+    expect(host.querySelector('#cohort-tab-dates').getAttribute('aria-selected')).toBe('true');
     await press(host.querySelector('.stg-back'));
     expect(back).toHaveBeenCalledOnce();
   });

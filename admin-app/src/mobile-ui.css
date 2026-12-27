@@ -36,14 +36,6 @@
   :root[data-mobile-ui="on"] .modal-close,
   :root[data-mobile-ui="on"] .drawer-close,
   :root[data-mobile-ui="on"] .dash-settings-btn { min-width: var(--adm-tap); min-height: var(--adm-tap); }
-  /* خط الحقول 16 يوسّع القوائم بنصها، فتنكمش بطاقات الرحلة والقائمة داخل عرضها بدل أن تفيض جانبًا */
-  :root[data-mobile-ui="on"] .cj-step,
-  :root[data-mobile-ui="on"] .cj-card,
-  :root[data-mobile-ui="on"] .cj-plan,
-  :root[data-mobile-ui="on"] .cj-par-with { max-inline-size: 100%; min-inline-size: 0; }
-  :root[data-mobile-ui="on"] .cj-par-with select { inline-size: 100%; }
-  :root[data-mobile-ui="on"] .cj-step select,
-  :root[data-mobile-ui="on"] .cj-step input { min-inline-size: 0; flex: 0 1 auto; }
 
   /* نموذج الجهة: الأقسام النادرة مطوية بملخص قيمتها، والبرنامج والدفعة للقراءة */
   :root[data-mobile-ui="on"] .of-fold > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--adm-gap-xs) var(--adm-gap-m); min-height: var(--adm-tap); }
@@ -60,8 +52,7 @@
   :root[data-mobile-ui="on"] body { --adm-nav-h: calc(64px + env(safe-area-inset-bottom)); --lb-sticky-bottom: var(--adm-nav-h); }
   :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) { padding-bottom: calc(var(--adm-nav-h) + var(--adm-pad-2xl)); }
   :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .hall-person { bottom: calc(var(--adm-nav-h) + var(--adm-gap-m)); }
-  /* شريط الحفظ يقف فوق الشريط السفلي، ولوحة تفاصيل النشاط تعلوه */
-  :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .cj-savebar { inset-block-end: calc(var(--adm-nav-h) + var(--adm-gap-m)); }
+  /* لوحة تفاصيل النشاط تعلو الشريط السفلي */
   :root[data-mobile-ui="on"] #screen-dashboard:has(.side-bottom) .dy-dock { inset-block-end: var(--adm-nav-h); }
   :root[data-mobile-ui="on"] .jt-popmode .jt-pop { z-index: 29; }
   :root[data-mobile-ui="on"] .adm-side > .dash-header { border-bottom: 1px solid rgba(var(--rgb-brand-gold-pale), .16); }
@@ -319,9 +310,7 @@
     :root[data-mobile-ui="on"] .ats-chip.gone,
     :root[data-mobile-ui="on"] .ats-row.is-remove label { background: var(--adm-dk-bad-tint); }
     :root[data-mobile-ui="on"] .ats-result.warn { background: var(--adm-dk-raised); }
-    :root[data-mobile-ui="on"] .prg-card .prg-name { color: var(--adm-dk-fg); text-decoration-color: var(--adm-dk-fg-soft); }
-    :root[data-mobile-ui="on"] .jt,
-    :root[data-mobile-ui="on"] .ja { --jt-surface: var(--adm-dk-raised); --jt-soft: var(--adm-dk-band); --jt-line: var(--adm-dk-line-strong); }
+    :root[data-mobile-ui="on"] .jt { --jt-surface: var(--adm-dk-raised); --jt-soft: var(--adm-dk-band); --jt-line: var(--adm-dk-line-strong); }
     :root[data-mobile-ui="on"] .jm { --mist: var(--adm-dk-fg); }
     :root[data-mobile-ui="on"] .dash-body .table-wrap,
     :root[data-mobile-ui="on"] .dash-body .la-tscroll,
@@ -351,23 +340,6 @@
   :root[data-mobile-ui="on"] .db-sample > button { min-height: var(--adm-tap); }
 }
 
-/* جدول التقدم الموحد على الهاتف (ProgressTable.jsx خلف usePhoneUi): بطاقة لكل عضو بالاسم والحالات الثلاث والجاهزية، بلا جدول */
-@media (max-width: 640px), (max-device-width: 640px) {
-  :root[data-mobile-ui="on"] .prg-cards { list-style: none; margin: 0; padding: 0; }
-  :root[data-mobile-ui="on"] .prg-card { border-block-end: 1px solid var(--line); padding: var(--adm-pad-m) 0; min-inline-size: 0; }
-  :root[data-mobile-ui="on"] .prg-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--adm-gap-m); margin-block-end: var(--adm-gap-s); font-weight: 600; }
-  :root[data-mobile-ui="on"] .prg-card-head .prg-name { min-inline-size: 0; overflow-wrap: anywhere; min-block-size: 44px; text-align: start; }
-  :root[data-mobile-ui="on"] .prg-card-states { display: grid; grid-template-columns: 1fr 1fr; gap: var(--adm-gap-s) var(--adm-pad-m); margin: 0; }
-  :root[data-mobile-ui="on"] .prg-card-states div { min-inline-size: 0; }
-  :root[data-mobile-ui="on"] .prg-card-states dt { font-size: var(--fs-sm); color: var(--ink-light); margin-block-end: var(--adm-gap-xs); }
-  :root[data-mobile-ui="on"] .prg-card-states dd { margin: 0; overflow-wrap: anywhere; }
-  :root[data-mobile-ui="on"] .prg-card .pt-ready .la-link { min-block-size: 44px; }
-  :root[data-mobile-ui="on"] .prg-summary { grid-template-columns: 1fr 1fr; }
-  :root[data-mobile-ui="on"] .prg-phone-filters { display: grid; gap: var(--adm-gap-s); margin-block-end: var(--adm-gap-s); }
-  :root[data-mobile-ui="on"] .prg-phone-filters > button { justify-self: start; min-block-size: var(--adm-tap); }
-  :root[data-mobile-ui="on"] .prg-phone-filters .flt-row { display: grid; grid-template-columns: 1fr; gap: var(--adm-gap-s); }
-  :root[data-mobile-ui="on"] .prg-phone-filters .flt-row select { inline-size: 100%; min-block-size: var(--adm-tap); }
-}
 
 /* قارئ الفصول على الهاتف (المرحلة 4): لوح بعرض الشاشة، والأزرار تلتف فلا تمرير أفقي */
 @media (max-width: 640px), (max-device-width: 640px) {

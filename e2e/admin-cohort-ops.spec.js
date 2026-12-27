@@ -240,7 +240,7 @@ for (const width of [1440, 390]) {
     const calls = await admin(page, width);
     await open(page, '#/leaders/insight');
     await page.getByRole('tab', { name: 'ماذا تغيّر' }).click();
-    const log = page.locator('.ins-log li');
+    const log = page.locator('.ins-day li');
     await expect(log).toHaveCount(3);
     const changes = () => calls.filter((c) => c.action === 'admin.changes');
     expect(changes().at(-1).cohort_id).toBeUndefined();
@@ -254,7 +254,7 @@ for (const width of [1440, 390]) {
     await expect(log.first()).toContainText('تعطل الرمز');
     await expect(page.locator('.flt-chip')).toContainText(['الدفعات: دفعة نوفمبر']);
     expect(await noOverflow(page)).toBe(true);
-    await shot(page, 'changes-cohort-filter', page.locator('.ins > section.la-card'));
+    await shot(page, 'changes-cohort-filter', page.locator('.ins-pg'));
     // مجال «الحضور والجلسات» مع الدفعة
     await page.getByLabel('المجال', { exact: true }).selectOption('workshop');
     await expect.poll(() => changes().at(-1)).toMatchObject({ cohort_id: 'c1', area: 'workshop' });

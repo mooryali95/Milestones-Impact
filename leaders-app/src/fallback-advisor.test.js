@@ -59,7 +59,15 @@ describe('التغطية: مغطى بالمشرف الافتراضي وبلا أ
     const cv = teamCoverage({ advisor_expert_id: null }, members, groups, ['g', FB], FB);
     expect(cv).toMatchObject({ without_advisor: 2, fallback_covered: 2, uncovered: 0 });
     expect(coverageBadge(cv)).toEqual({ tone: 'warn', text: 'مغطى بالمشرف الافتراضي' });
-    expect(coverageNotes(cv)[0]).toContain('مغطى بالمشرف الافتراضي');
+    expect(coverageNotes(cv)[0]).toBe('مشاركان يغطيهما المشرف الافتراضي حتى يُعيَّن مستشار');
+  });
+  it('من يغطيه المشرف الافتراضي: الضمير يتبع العدد، والصفر بلا سطر', () => {
+    const note = (n) => coverageNotes({ uncovered: 0, fallback_covered: n });
+    expect(note(0)).toEqual([]);
+    expect([1, 2, 3, 10, 11, 99].map((n) => note(n)[0].replace(' المشرف الافتراضي حتى يُعيَّن مستشار', ''))).toEqual(['مشارك واحد يغطيه', 'مشاركان يغطيهما', '3 مشاركين يغطيهم', '10 مشاركين يغطيهم', '11 مشاركًا يغطيهم', '99 مشاركًا يغطيهم']);
+    // الرد الأقدم بلا الحقلين، والمجموعات بلا خبير: الضمير نفسه يتبع عددها
+    expect([0, 1, 2, 3, 11].map((n) => coverageNotes({ without_advisor: n })[0])).toEqual([undefined, ...['مشارك واحد بلا مستشار فعلي (تراجع الإدارة أعماله)', 'مشاركان بلا مستشار فعلي (تراجع الإدارة أعمالهما)', '3 مشاركين بلا مستشار فعلي (تراجع الإدارة أعمالهم)', '11 مشاركًا بلا مستشار فعلي (تراجع الإدارة أعمالهم)']]);
+    expect([1, 2, 3, 11].map((n) => coverageNotes({ groups_without_expert: n })[0])).toEqual(['مجموعة واحدة بلا خبير، فيتبع أعضاؤها مستشار الدفعة', 'مجموعتان بلا خبير، فيتبع أعضاؤهما مستشار الدفعة', '3 مجموعات بلا خبير، فيتبع أعضاؤها مستشار الدفعة', '11 مجموعة بلا خبير، فيتبع أعضاؤها مستشار الدفعة']);
   });
   it('بلا احتياطي معتمد: بلا أحد، أحمر', () => {
     const cv = teamCoverage({ advisor_expert_id: null }, members, groups, ['g'], FB);

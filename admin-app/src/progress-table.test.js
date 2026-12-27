@@ -2,12 +2,15 @@
 // وأعمدة التنزيل هي أعمدة الشاشة ومعها التواصل وحده، ووسوم الحالات من مصادرها (قائمة الدفعة والبطاقة)، ولا شرطات في النصوص
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { progressCols, PRESETS, readyAr, requestOf, screenCols, filterFields } from './progress-table.js';
+import {
+  approvedSplit, chaptersAr, filterFields, headAr, hideableCols, LAYOUT, layoutOf, progressCols, PRESETS, readyAr, requestOf, screenCols, soleOrg, stayAr, summaryOf, tickUnit, ticksOf, toneOf, unitAr,
+} from './progress-table.js';
 import { rosterExportCols, STATE_AR } from './cohort-roster.js';
 import { cleanQuery, matcher, needsDerived, presetCounts, PROGRESS_IDLE_DAYS, PROGRESS_PRESETS, progressRow, sortProgress, withDerived } from '../../supabase/functions/leaders-api/progress-table.js';
 import { readinessHeadAr } from '../../supabase/functions/leaders-api/capstone.js';
 import { CARD_STATE_AR, PROGRESS_TABLE_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { initiativeTracks } from '../../supabase/functions/leaders-api/capstone-stage.js';
+import { docCompleteness } from '../../supabase/functions/leaders-api/doc-summary.js';
 
 const NOW = Date.parse('2026-12-13T09:00:00Z');
 const DAY = 864e5;
@@ -116,21 +119,98 @@ describe('الأعمدة', () => {
   });
 });
 
+describe('المشهد', () => {
+  it('جملة الدفعة من أعداد الخادم متفقة نحويًا، والعدد الغائب بلا حكم', () => {
+    expect([headAr(24, 3), headAr(24, 1), headAr(24, 2), headAr(60, 15)]).toEqual(['3 من 24 متأخرون عن موعدهم', 'عضو واحد من 24 متأخر عن موعده', 'عضوان من 24 متأخران عن موعدهما', '15 من 60 متأخرون عن موعدهم']);
+    expect([headAr(1, 1), headAr(2, 2), headAr(5, 5), headAr(24, 0)]).toEqual(['عضوها الوحيد متأخر عن موعده', 'العضوان متأخران عن موعدهما', 'كل أعضائها متأخرون عن موعدهم', 'لا أحد متأخر عن موعده']);
+    expect([headAr(24, undefined), headAr(0, 0)]).toEqual(['24 عضوًا في الدفعة', 'لا أعضاء في هذه الدفعة']);
+  });
+  const split = (rows) => approvedSplit(presetCounts(rows, false, NOW), rows.length);
+  const rows = [row('a'), row('b', {}, init('draft', 'draft')), row('c', {}, init('draft', 'approved')), row('d', {}, init('submitted', 'approved')), row('e', {}, init('approved', 'approved'))];
+  it('كل عضو في مجموعة واحدة ومجموعها عدد الأعضاء', () => {
+    expect(split(rows).map((g) => [g.key, g.n, g.label])).toEqual([['none', 2, 'لم تُعتمد بطاقتهم'], ['card', 2, 'اعتُمدت بطاقتهم وحدها'], ['doc', 1, 'اعتُمدت وثيقتهم']]);
+  });
+  it('حارس: وثيقة معتمدة بلا بطاقة معتمدة تُعد مع الوثائق مرة واحدة، ولا يُقال عن الباقي إن بطاقتهم وحدها لم تُعتمد', () => {
+    const g = split([...rows, row('f', {}, init('approved', 'draft')), row('g', {}, init('approved', null))]);
+    expect(g.map((x) => x.n)).toEqual([2, 2, 3]);
+    expect(g.reduce((s, x) => s + x.n, 0)).toBe(7);
+    expect(g[0].label).toBe('لم يُعتمد لهم شيء بعد');
+  });
+  it('حارس: ما غاب من الأعداد أو لا يجمعه عدد الأعضاء لا يُرسم', () => {
+    expect(approvedSplit({ card_ok: 9, doc_ok: 2, card_ok_doc_not: 7 }, 5)).toBeNull();
+    expect(approvedSplit({ card_ok: 9, doc_ok: 0, card_ok_doc_not: 7 }, 24)).toBeNull();
+    expect(approvedSplit({ card_ok: 9, doc_ok: 2 }, 24)).toBeNull();
+    expect(approvedSplit({}, 24)).toBeNull();
+    expect(approvedSplit({ card_ok: 0, doc_ok: 0, card_ok_doc_not: 0 }, 0)).toBeNull();
+  });
+  it('عمود لكل عضو في الدفعة المعتادة، ولعدة أعضاء في الكبيرة ويُقال ذلك، والصفر بلا عمود، ولا يختفي عدد', () => {
+    const g = (...n) => n.map((x) => ({ n: x }));
+    expect([tickUnit(g(15, 7, 2)), tickUnit(g(28, 1, 1)), unitAr(1)]).toEqual([1, 1, '']);
+    expect([tickUnit(g(40, 15, 5)), unitAr(5), unitAr(20)]).toEqual([5, 'كل عمود حتى 5 أعضاء', 'كل عمود حتى 20 عضوًا']);
+    for (const n of [[195, 91, 26], [498, 1, 1], [0, 0, 5000]]) {
+      const u = tickUnit(g(...n));
+      expect(n.reduce((s, x) => s + ticksOf(x, u).length, 0)).toBeLessThanOrEqual(30);
+      for (const x of n) expect(ticksOf(x, u).reduce((s, v) => s + v, 0) * u).toBeCloseTo(x);
+    }
+    expect([ticksOf(0, 1), ticksOf(1, 20)]).toEqual([[], [0.05]]);
+  });
+  it('العروض السبعة كلها تبويبات باسمها الكامل في title، وما لم يُحسب بلا عدد', () => {
+    const v = summaryOf({ late: 3, idle: 0 });
+    expect(v.map((x) => x.key).sort()).toEqual(PROGRESS_PRESETS.map((x) => x.key).sort());
+    expect(v.map((x) => x.label)).toEqual(['متأخر', 'بطاقة معتمدة', 'البطاقة دون الوثيقة', 'وثيقة معتمدة', 'جاهز ولم يُرسل', 'ينتظر الاعتماد', 'بلا نشاط 14 يومًا']);
+    expect(v.every((x) => x.title === PROGRESS_TABLE_AR.presets[x.key])).toBe(true);
+    expect([v[0].count, v[4].count, v[6].count]).toEqual([3, null, 0]);
+  });
+});
+
+describe('خلايا الجدول', () => {
+  const fmt = { date: (d) => String(d || '') };
+  it('حقول الشاشة كلها في الأعمدة الستة مرة واحدة، والمخفي يغيب من خليته', () => {
+    expect(LAYOUT.flatMap((c) => c.parts).sort()).toEqual(screenCols(fmt).map((c) => c.key).sort());
+    expect(layoutOf(['org', 'seen']).map((c) => c.key)).toEqual(['name', 'journey', 'card', 'doc', 'ready']);
+    expect(layoutOf(['org'])[0].parts).toEqual(['name', 'track']);
+    expect(layoutOf(hideableCols(fmt).map((c) => c.key)).map((c) => c.key)).toEqual(['name']);
+  });
+  it('سطر الرحلة: المتأخر وحده مُعلَّم، والموعد يُسمع ولا يُكتب، والمخفي لا يُقال', () => {
+    const all = LAYOUT[1].parts;
+    expect(stayAr({ state: 'late', late: true, days: 21 }, all)).toEqual({ late: true, state: '', quiet: false, days: '21 يومًا في المرحلة' });
+    expect(stayAr({ state: 'ontime', late: false, days: 1 }, all)).toEqual({ late: false, state: STATE_AR.ontime, quiet: true, days: 'يوم واحد في المرحلة' });
+    expect(stayAr({ state: 'out', late: false, days: null }, all)).toMatchObject({ state: STATE_AR.out, quiet: false, days: '' });
+    expect(stayAr({ state: 'late', late: true, days: 3 }, ['progress'])).toMatchObject({ late: false, state: '', days: '' });
+  });
+  it('وحدة الاكتمال «فصل» كما يعدّه الخادم (docCompleteness على فصول الوثيقة)، بعددها ومعدودها', () => {
+    const c = docCompleteness([...Array.from({ length: 11 }, (_, i) => ({ key: `k${i}`, required: true, complete: i < 8 }))]);
+    expect(chaptersAr(c)).toBe(`${c.done} من 11 فصلًا`);
+    expect([chaptersAr({ done: 1, total: 10 }), chaptersAr({ done: 0, total: 2 }), chaptersAr(null), chaptersAr({ done: 0, total: 0 })]).toEqual(['1 من 10 فصول', '0 من فصلين', '', '']);
+  });
+  it('لون الحالة: ما لم يبدأ خافت، والمسودة بلا لون، وما ينتظر قرارًا واحد في البطاقة والوثيقة', () => {
+    expect([toneOf('card', {}), toneOf('card', { card_state: 'draft' }), toneOf('card', { card_state: 'waiting' }), toneOf('doc', { doc_state: 'submitted' }), toneOf('doc', { doc_state: 'returned' }), toneOf('doc', { doc_state: 'approved' })]).toEqual(['none', '', 'wait', 'wait', 'bad', 'ok']);
+  });
+  it('الجهة الواحدة لا تُقال إلا بوصول الأعضاء كلهم واتفاقهم', () => {
+    const a = { organization: 'جهة أ' };
+    expect([soleOrg([a, a], 2), soleOrg([a, a], 3), soleOrg([a, { organization: 'جهة ب' }], 2), soleOrg([a, { organization: null }], 2), soleOrg([], 0)]).toEqual(['جهة أ', '', '', '', '']);
+  });
+  it('المختار في التصفية يبقى خيارًا ظاهرًا ولو لم يطابقه أحد', () => {
+    const f = Object.fromEntries(filterFields([], { org: 'جهة ج', doc: 'rated' }).map((x) => [x.key, x.options]));
+    expect(f.org).toEqual([['جهة ج', 'جهة ج']]);
+    expect(f.doc[0]).toEqual(['rated', initiativeTracks({ doc: { status: 'accepted' } })[0].label]);
+  });
+});
+
 describe('أنماط الجدول', () => {
   const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
-  it('شريط التقدم أسمك برمزين محصورين في الجدول، وما زال صغيرًا بسطر واحد', () => {
-    const css = read('./leaders-admin.css');
-    const scope = /\.pt-progress \{[^}]*--prg-bar-w: (\d+)px; --prg-bar-h: (\d+)px;/.exec(css);
+  it('شريط التقدم أسمك من خيط برمز محصور في الجدول، وما زال صغيرًا', () => {
+    const css = read('./progress-table.css');
+    const scope = /\.prt \{[^}]*--t-line: (\d+)px;/.exec(css);
     expect(scope).not.toBeNull();
-    expect(Number(scope[2])).toBeGreaterThanOrEqual(6);
-    expect(Number(scope[2])).toBeLessThanOrEqual(10);
-    expect(css).toMatch(/\.prg-bar \{[^}]*inline-size: var\(--prg-bar-w\); block-size: var\(--prg-bar-h\);/);
-    // الرمزان لا يُعرَّفان خارج الجدول
-    expect(css.match(/--prg-bar-h:/g)).toHaveLength(1);
+    expect(Number(scope[1])).toBeGreaterThanOrEqual(6);
+    expect(Number(scope[1])).toBeLessThanOrEqual(10);
+    expect(css).toMatch(/\.prt-line \{[^}]*height: var\(--t-line\);/);
+    // الرمز لا يُعرَّف خارج الجدول
+    expect(css.match(/--t-line:/g)).toHaveLength(1);
   });
-  it('الهاتف الداكن: اسم العضو بلون النص الأساسي، وطيّ التصفية تحت علم الهاتف', () => {
-    const css = read('./mobile-ui.css');
-    expect(css).toContain(':root[data-mobile-ui="on"] .prg-card .prg-name { color: var(--adm-dk-fg);');
-    expect(css).toMatch(/:root\[data-mobile-ui="on"\] \.prg-phone-filters \{/);
+  it('ألوان الملف رموز تنقلب في الهاتف الداكن: مسجل بين مصادر كتلته', () => {
+    expect(read('../../scripts/brand/admin-phone-dark.mjs')).toContain("'admin-app/src/progress-table.css'");
+    expect(read('./progress-table.css')).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
   });
 });
