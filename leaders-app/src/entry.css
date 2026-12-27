@@ -14,9 +14,6 @@
 .retake-card h2 { margin: 0; font-size: var(--fs-lead); line-height: 1.6; } .retake-card p { margin: 0; } .retake-card .btn { min-height: 44px; margin-top: var(--nav-s0); }
 .pay-notice { padding-block: var(--e-2); border-block: 1px solid var(--line); }
 
-/* فوق رحلة السبرنتات لا إيقاع يفصله عن الصورة تحته */
-.spr-page > .retake-card { margin-bottom: var(--nav-s0); padding-block: var(--nav-s0); border-block: 1px solid var(--line); }
-
 /* الترحيب */
 .onb-welcome video { display: block; width: 100%; }
 .onb-list { list-style: none; margin: var(--e-3) 0 0; padding: 0; } .onb-list li { padding-block: var(--e-2); border-top: 1px solid var(--line); line-height: 1.7; }

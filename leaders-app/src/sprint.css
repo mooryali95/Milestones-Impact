@@ -170,3 +170,6 @@
 .stp .spr-map { padding-top: 0; } .stp .spr-map > h2 { display: none; }
 /* طي يوم الختام في رحلة السبرنتات: سطر بلا إطار  */
 .spr-page .j-main > .j-fold > summary { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding-inline: 0; }
+
+/* طلب إعادة القياس فوق الرأس: لا إيقاع في هذه الصفحة يفصله عن الصورة تحته */
+.spr-page > .retake-card { margin-bottom: var(--nav-s0); padding-block: var(--nav-s0); border-block: 1px solid var(--line); }
