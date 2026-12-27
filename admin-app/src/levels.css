@@ -16,7 +16,7 @@
 .lv-sc { display: grid; grid-template-rows: var(--h-res); margin-top: var(--s3); }
 .lv-out { display: contents; }
 .lv-res { grid-row: 1; margin-inline-start: var(--v) !important; color: var(--brand-copper); white-space: nowrap; }
-.lv-res.is-far { justify-self: end; margin-inline: 0 calc(100% - var(--v)) !important; }
+.lv-res.is-far { justify-self: end; margin-inline: 0 calc(100% - var(--v) + var(--s2)) !important; }
 .lv-res b { font-size: var(--p26); font-weight: 300; }
 .lv-bar { position: relative; grid-row: 2; display: flex; height: var(--h-bar); }
 .lv-bar i { background: color-mix(in srgb, var(--ui-on-fill) 16%, transparent); }
