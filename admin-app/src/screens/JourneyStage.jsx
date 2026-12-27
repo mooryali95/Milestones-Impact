@@ -111,7 +111,7 @@ export function StageOptions({ s, row, plan, foldOf, rules }) {
             )}
             {row.track && (
               <div><dt><label htmlFor={`cj-until-${s.key}`}>يمتد</label></dt>
-                <dd><select id={`cj-until-${s.key}`} aria-label={`نهاية ${s.title}`} value={row.until} onChange={(e) => plan.onUntil(s.key, e.target.value)}>
+                <dd><select id={`cj-until-${s.key}`} aria-label={`يمتد ${s.title}`} value={row.until} onChange={(e) => plan.onUntil(s.key, e.target.value)}>
                   {Object.entries(row.until_options).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
                 </select></dd></div>
             )}

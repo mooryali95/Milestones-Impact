@@ -491,9 +491,13 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
     ...(lanes.services?.length ? [{ key: 'services', title: 'الخدمات', note: 'يطلبها من يريد حتى نهاية الرحلة', testid: 'cj-services', zone: 'services', rows: lanes.services }] : []),
   ];
   const milestones = journeyMilestones(lanes);
+  // الخدمة ليست مرحلة، فإيقافها يُقال باسمها لا في عدد المراحل الموقوفة
+  const offServices = (lanes.services || []).filter((x) => x.off).length;
+  const offStages = draft.off - offServices;
   const planAr = lock ? lock.msg : `${version ? `النسخة ${version.number} (${version.label})` : 'البرنامج كما هو الآن'}، ${draft.changed || draft.off ? [
     draft.changed ? `${countAr(draft.changed, 'مرحلة واحدة', 'مرحلتان', 'مراحل', 'مرحلة')} بمدة خاصة بهذه الدفعة` : '',
-    draft.off ? `${countAr(draft.off, 'مرحلة واحدة موقوفة', 'مرحلتان موقوفتان', 'مراحل موقوفة', 'مرحلة موقوفة')} لهذه الدفعة` : '',
+    offStages ? `${countAr(offStages, 'مرحلة واحدة موقوفة', 'مرحلتان موقوفتان', 'مراحل موقوفة', 'مرحلة موقوفة')} لهذه الدفعة` : '',
+    offServices ? `${countAr(offServices, 'خدمة واحدة موقوفة', 'خدمتان موقوفتان', 'خدمات موقوفة', 'خدمة موقوفة')} لهذه الدفعة` : '',
   ].filter(Boolean).join('، و') + '، والباقي من البرنامج' : 'وكل المدد من البرنامج'}.`;
   const panel = (s) => {
     const row = draft.rows[s.key];

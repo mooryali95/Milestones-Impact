@@ -99,6 +99,9 @@ const openJourney = async (page) => {
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   return page.getByRole('tabpanel', { name: 'الرحلة' });
 };
+// سطر المرحلة على المحور (وفي المسارات والخدمات تحته)، وتفاصيله تُفتح باسمه
+const rowOf = (within, name) => within.getByRole('listitem', { name });
+const openRow = async (row) => { const b = row.locator('h3 > button'); if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click(); return row; };
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
 for (const width of [1440, 390]) {
@@ -106,32 +109,29 @@ for (const width of [1440, 390]) {
     await setup(page, width);
     const panel = await openJourney(page);
     // الدعم يبدأ اليوم التالي لنهاية التدريب (التوجيه لا يأخذ من السلسلة يومًا)
-    await expect(panel.getByRole('article', { name: 'التدريب' }).locator('.cj-window')).toContainText('5 نوفمبر إلى 18 نوفمبر');
-    await expect(panel.getByRole('article', { name: 'الدعم والتمكين' }).locator('.cj-window')).toContainText('19 نوفمبر إلى 17 يناير');
+    await expect(rowOf(panel, 'التدريب').locator('h3')).toContainText('5 إلى 18 نوفمبر');
+    await expect(rowOf(panel, 'الدعم والتمكين').locator('h3')).toContainText('19 نوفمبر إلى 17 يناير');
     const tracks = panel.getByTestId('cj-tracks');
     await expect(tracks.getByRole('heading', { name: 'مسارات مستمرة' })).toBeVisible();
-    const card = tracks.getByRole('article', { name: 'التوجيه على رأس العمل' });
-    await expect(card.locator('.cj-lane')).toHaveText('مسار مستمر');
-    await expect(card.locator('.cj-window')).toContainText('6 نوفمبر إلى 28 فبراير');
+    const card = rowOf(tracks, 'التوجيه على رأس العمل');
+    // في قسم المسارات وحده، لا بين المراحل
+    await expect(panel.getByRole('list', { name: 'مراحل الرحلة' })).not.toContainText('التوجيه على رأس العمل');
+    await openRow(card);
+    await expect(card.locator('h3')).toContainText('6 نوفمبر إلى 28 فبراير');
     await expect(card).toContainText('يبدأ بعد يوم واحد من بداية «التدريب»');
     await expect(card).toContainText('يمتد حتى نهاية الرحلة، ولا يؤخر ما بعده');
     await expect(card).toContainText('بنوده الإلزامية مطلوبة قبل «التقرير النهائي» وحدها');
-    await expect(card.locator('.cj-ms')).toContainText('28 فبراير');
-    // لا يُعد في المراحل، ومؤشره وحده
-    await expect(panel.locator('.cj-kpis')).toContainText('7 مراحل');
-    await expect(panel.locator('.cj-kpis')).toContainText('مسارات مستمرة');
+    await expect(panel.getByRole('region', { name: 'المعالم' })).toContainText('28 فبراير');
+    // لا يُعد في المراحل السبع، وقسمه وحده
+    await expect(panel.getByRole('list', { name: 'مراحل الرحلة' }).locator(':scope > li')).toHaveCount(7);
+    await expect(tracks.getByRole('listitem').and(tracks.locator('[data-row]'))).toHaveCount(1);
     // تنتهي السلسلة قبل نهاية الدفعة: تنبيه واحد
     await expect(panel.getByTestId('chain-gap')).toContainText('والمسار المستمر يمتد إلى نهايتها');
-    const tl = panel.getByRole('region', { name: 'الخط الزمني للدفعة' });
+    // شريطه على المحور نفسه: يبدأ بعد بداية التدريب ويمتد إلى آخر الزمن
     if (width > 640) {
-      const row = tl.getByRole('group', { name: 'مسارات مستمرة' });
-      await expect(row.locator('[data-track="ojt"]')).toContainText('التوجيه على رأس العمل');
-      await expect(row.locator('[data-track="ojt"]')).toContainText('6 نوفمبر إلى 28 فبراير');
-      await expect(tl.locator('.jt-slots [data-act]')).not.toHaveCount(0);
-      await expect(tl.locator('.jt-slots')).not.toContainText('التوجيه على رأس العمل');
-    } else {
-      await expect(tl.getByRole('list', { name: 'مسارات مستمرة' })).toContainText('يبدأ بعد يوم واحد من بداية «التدريب»');
-      await expect(tl.getByRole('list', { name: 'مراحل الرحلة' })).not.toContainText('التوجيه على رأس العمل');
+      const bar = (r) => r.locator('.jx-bar').evaluate((el) => [parseFloat(el.style.insetInlineStart), parseFloat(el.style.width)]);
+      const [ta, tw] = await bar(rowOf(panel, 'التدريب')); const [oa, ow] = await bar(card);
+      expect(oa).toBeGreaterThan(ta); expect(oa + ow).toBeGreaterThan(ta + tw); expect(oa + ow).toBeCloseTo(100, 0);
     }
     expect(await noOverflow(page)).toBe(true);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/admin-cohort-track-${width}.png`, fullPage: true });
@@ -142,18 +142,19 @@ test('نهاية المسار لهذه الدفعة: «يمتد حتى» في ب
   const calls = await setup(page, 1440);
   const panel = await openJourney(page);
   await panel.getByRole('button', { name: 'عدّل المدد' }).click();
-  const card = panel.getByTestId('cj-tracks').getByRole('article', { name: 'التوجيه على رأس العمل' });
+  const card = rowOf(panel.getByTestId('cj-tracks'), 'التوجيه على رأس العمل');
+  await openRow(card);
   // لا عداد مدة لمسار ينتهي بنهاية الرحلة، و«تسير مع» بلا «لا شيء»
   await expect(card.getByRole('group', { name: 'مدة التوجيه على رأس العمل' })).toHaveCount(0);
-  await expect(card.getByRole('combobox', { name: 'يبدأ مع' }).locator('option')).toHaveText(['التدريب']);
-  const until = card.getByRole('combobox', { name: 'يمتد حتى' });
+  await expect(card.getByRole('combobox', { name: 'يبدأ التوجيه على رأس العمل' }).locator('option')).toHaveText(['مع التدريب']);
+  const until = card.getByRole('combobox', { name: 'يمتد التوجيه على رأس العمل' });
   await expect(until).toHaveValue('journey_end');
   await until.selectOption('stage:support');
-  await expect(card.locator('.cj-window')).toContainText('6 نوفمبر إلى 17 يناير');
-  await expect(card.getByRole('group', { name: 'نهاية التوجيه على رأس العمل' })).toContainText('معدّلة لهذه الدفعة');
+  await expect(card.locator('h3')).toContainText('6 نوفمبر إلى 17 يناير');
+  await expect(card.getByRole('button', { name: /^ارجع لنهاية البرنامج/ })).toBeVisible();
   // الدعم كما هو
-  await expect(panel.getByRole('article', { name: 'الدعم والتمكين' }).locator('.cj-window')).toContainText('19 نوفمبر إلى 17 يناير');
-  await expect(panel.locator('.cj-savebar')).toContainText('تعديل واحد غير محفوظ');
+  await expect(rowOf(panel, 'الدعم والتمكين').locator('h3')).toContainText('19 نوفمبر إلى 17 يناير');
+  await expect(panel.getByRole('region', { name: 'حفظ الخطة' })).toContainText('تعديل واحد غير محفوظ');
   await panel.getByRole('button', { name: 'راجع واحفظ' }).click();
   const dlg = page.getByRole('dialog', { name: 'راجع أثر التعديل قبل الحفظ' });
   await expect(dlg).toContainText('التوجيه على رأس العمل (مسار مستمر): يمتد حتى نهاية «الدعم والتمكين»، فيصير من 6 نوفمبر 2026 إلى 17 يناير 2027، بدل «يمتد حتى نهاية الرحلة». لا يؤخر ما بعده');
@@ -165,7 +166,7 @@ test('نهاية المسار لهذه الدفعة: «يمتد حتى» في ب
   await expect(dlg).toBeHidden();
   expect(calls.plan.schedule).toEqual({ ojt: { until: 'stage:support' } });
   await panel.getByRole('button', { name: 'سجل الخطة' }).click();
-  await expect(panel.locator('.cj-history')).toContainText('مسار مستمر واحد تغيّر امتداده');
+  await expect(panel.getByTestId('cj-history')).toContainText('مسار مستمر واحد تغيّر امتداده');
 });
 
 test('البرنامج: نموذج المرحلة يضبط «مسار مستمر» ومرجعه ونهايته وما يشترطه، والخط يرسمه بجانب المراحل', async ({ page }) => {

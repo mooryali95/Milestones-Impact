@@ -187,7 +187,7 @@ export default function JourneyAxis({ groups, axis, model, open, onToggle, panel
 
 /** عدد الواقفين في المرحلة: زر يفتح «المشاركون» مفلترًا بها. بلا خريطة مقروءة لا رقم */
 export function HereCount({ s, onPeople }) {
-  if (s.lane === 'service') return <p className="jx-n is-use">{s.off ? '' : s.usage ? <><b>{s.usage.used}</b><small>{s.usage.text}</small></> : ''}</p>;
+  if (s.lane === 'service') return <p className="jx-n is-use">{!s.off && s.usage && <small>{s.usage.text}</small>}</p>;
   if (!s.people) return <p className="jx-n" />;
   const inner = <><b>{s.people.here}</b>{s.people.late > 0 && <small>{lateAr(s.people.late)}</small>}</>;
   return <p className="jx-n">{onPeople ? <button type="button" aria-label={hereAria(s.title, s.people)} onClick={() => onPeople(s.key)}>{inner}</button> : inner}</p>;

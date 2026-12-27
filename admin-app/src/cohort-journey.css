@@ -226,7 +226,7 @@
   /* على كل شريط علامة اليوم، بدل الخط الواحد الذي يمر بها كلها */
   .jx[style] .jx-rows .jx-ax::after { content: ''; position: absolute; inset-inline-start: var(--now); top: 0; height: 100%; width: 1.5px; background: var(--brand-gold); pointer-events: none; }
   .jx-len { z-index: 1; }
-  .jx-grip { pointer-events: none; }
+  .jx-grip, .jx-bar.is-drag { pointer-events: none; }
   .jx-grip::before { height: var(--p26); margin-block: 9px; }
   .jx-hint { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .jx-ends { flex: 0 0 auto; min-height: var(--s-tap); }

@@ -113,6 +113,10 @@ async function setup(page, width = 1440, queue = {}, plan = { schedule: {}, upda
   return Object.assign(calls, { plan });
 }
 const openCohort = (page, name = 'دفعة نوفمبر') => page.locator('[data-cohort]', { hasText: name }).getByRole('button', { name, exact: true }).click();
+// سطر المرحلة على المحور، وفتحه باسمه، وجملة الصدر
+const rowOf = (panel, name) => panel.getByRole('list', { name: 'مراحل الرحلة' }).getByRole('listitem', { name });
+const openRow = async (row) => { const b = row.locator('h3 > button'); if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click(); return row; };
+const leadOf = (panel) => panel.locator('.jx-lead');
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
 test('التبويب: المتابعة أولًا والرحلة بالأسهم، والعنوان يحفظ المختار، والقراءة بإجراءات قائمة وحدها', async ({ page }) => {
@@ -145,71 +149,50 @@ test('التبويب: المتابعة أولًا والرحلة بالأسهم�
   await expect(page.getByRole('tab', { name: 'الرحلة' })).toHaveAttribute('aria-selected', 'true');
 });
 
-test('الحاسوب 1440: الرأس والمؤشرات والخط والبطاقات بالمحاور، والمتوازية ممرات، والمعالم بمصدرها', async ({ page }) => {
+test('الحاسوب 1440: جملة الصدر ومحور واحد بالمراحل ومحاورها وناسها، والمتوازية تقول مع من، والمعالم بمواعيدها', async ({ page }) => {
   await setup(page, 1440);
   await openCohort(page);
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
-  // الرأس: البداية بيومها، والنهاية من الخط نفسه، والمدة، واليوم
-  const hero = panel.locator('.cj-hero');
-  await expect(hero).toContainText('تبدأ الدفعة الاثنين، 2 نوفمبر 2026');
-  await expect(hero).toContainText('وتنتهي الرحلة');
-  await expect(hero).toContainText('النسخة 1 المثبتة (الإطلاق)');
-  await expect(hero.getByRole('status')).toContainText('اليوم 16 نوفمبر');
-  await expect(hero.getByRole('status')).toContainText('الأسبوع 3، 3 مراحل تسير معًا');
-  // نهاية الرحلة المحسوبة بعد نهاية الدفعة المسجلة: تنبيه لا تعديل
-  await expect(panel.locator('.cj-alert')).toContainText('نهاية الرحلة المحسوبة تتجاوز نهاية الدفعة المسجلة (15 فبراير 2027)');
-  await expect(panel.locator('.cj-kpis')).toContainText('8 مراحل في 3 محاور');
-  await expect(panel.locator('.cj-kpis')).toContainText('مجموعة واحدة');
-  await expect(panel.locator('.cj-kpis')).toContainText('3 معالم');
-  await expect(panel.locator('.cj-kpis .tone-warn')).toContainText('12 عضوًا، منهم 2 تجاوز موعده');
-  // الخط الزمني نفسه، والنقر على اسم مرحلة ينقل إلى بطاقتها
-  const tl = panel.getByRole('region', { name: 'الخط الزمني للدفعة' });
-  await expect(tl.locator('.jt-today')).toContainText('اليوم 16 نوفمبر');
-  await tl.getByRole('button', { name: 'الاستشارة: انتقل إلى بطاقتها' }).click();
-  await expect(panel.locator('#cj-stage-consult')).toBeFocused();
-  // النقر بالفأرة لا يُظهر :focus-visible، فإبراز قصير يدل على البطاقة ثم يزول
-  await expect(panel.locator('#cj-stage-consult')).toHaveClass(/\bflash\b/);
-  await expect(panel.locator('#cj-stage-consult')).not.toHaveClass(/\bflash\b/, { timeout: 4000 });
-  // لا تكرار: المدة والنافذة والآن في الرأس والمؤشرات وحدها، ويبقى في الخط ما لا يقوله غيره
-  await expect(tl.locator('.jt-cards')).not.toContainText('النافذة');
-  await expect(tl.locator('.jt-cards')).not.toContainText('الأسبوع 3');
-  await expect(tl.locator('.jt-cards')).toContainText('ينقص');
-  // المخطط: أقسام التبويب بجوار الخط (h3)، والمحاور تحتها (h4)، والبطاقات (h5)
-  await expect(panel.getByRole('heading', { level: 3, name: 'المراحل', exact: true })).toBeVisible();
-  await expect(panel.getByRole('heading', { level: 3, name: 'خريطة الرحلة', exact: true })).toBeVisible();
-  await expect(panel.getByRole('heading', { level: 5, name: 'التدريب', exact: true })).toBeVisible();
-  // المحاور الثلاثة، والتأهيل مجموعة واحدة بثلاثة ممرات
-  const stagesSec = panel.getByRole('region', { name: 'المراحل' });
-  await expect(stagesSec.getByRole('heading', { level: 4 })).toHaveText(['القبول', 'التأهيل', 'الأثر', 'معالم الدفعة']);
-  const group = stagesSec.getByRole('group', { name: /^مراحل تسير معًا/ });
-  await expect(group).toHaveCount(1);
-  await expect(group.locator('.cj-card')).toHaveCount(3);
-  await expect(group).toContainText('«التدريب»، ومعها «التوجيه على رأس العمل» و«الاستشارة»، في الأسابيع نفسها');
-  // بطاقة التدريب: النافذة ومصدرها والمدة والحال والأنشطة الظاهرة والناس والمعلم بموعده المحسوب
-  const training = stagesSec.getByRole('article', { name: 'التدريب' });
-  await expect(training.locator('.cj-dur')).toHaveText('أسبوعان');
+  // الصدر: ماذا الآن وكم بقي، والأسبوع، ونهاية الرحلة من الخط نفسه، وتجاوز نهاية الدفعة بفارقه، بلا تعديل
+  const lead = panel.getByRole('region', { name: 'رحلة الدفعة' });
+  await expect(lead.getByRole('heading', { level: 2 })).toHaveText('تنتهي مرحلة التدريب بعد يومين');
+  await expect(lead).toContainText('الأسبوع 3 من');
+  await expect(lead).toContainText('ومعها الآن مرحلتان');
+  await expect(lead).toContainText(/وتنتهي الرحلة \d+ \S+، بعد نهاية الدفعة بـ/);
+  await expect(panel).toContainText('النسخة 1 (الإطلاق)، وكل المدد من البرنامج.');
+  // المحور: المراحل الثماني بترتيبها، ومحاورها الثلاثة، واليوم عليه
+  const axis = panel.getByRole('list', { name: 'مراحل الرحلة' });
+  await expect(axis.locator(':scope > li')).toHaveCount(8);
+  await expect(axis.locator('.jx-ph')).toHaveText(['القبول', '', '', 'التأهيل', '', '', 'الأثر', '']);
+  await expect(panel.locator('.jx-now')).toContainText('اليوم');
+  // المخطط: الصدر والأقسام (h2)، والمراحل تحتها (h3)
+  await expect(panel.getByRole('heading', { level: 3, name: 'التدريب', exact: true })).toBeVisible();
+  await expect(panel.getByRole('heading', { level: 2, name: 'المعالم', exact: true })).toBeVisible();
+  await expect(panel.getByRole('heading', { level: 2, name: 'خريطة الرحلة', exact: true })).toBeVisible();
+  // سطر التدريب: النافذة والمدة والحال والناس ومتأخروهم، ومفتوح لأنه الجاري
+  const training = rowOf(panel, 'التدريب');
+  await expect(training.locator('.jx-len')).toHaveText('أسبوعان');
   // النهاية شاملة (القرار 18، R2a): أسبوعان من 5 نوفمبر ينتهيان 18 نوفمبر
-  await expect(training.locator('.cj-window')).toContainText('5 نوفمبر إلى 18 نوفمبر');
-  await expect(training.locator('.cj-window')).toContainText('محسوبة من بداية الدفعة ومدد المراحل');
-  await expect(training.locator('.cj-state')).toHaveText('جارية');
+  await expect(training.locator('h3')).toContainText('5 إلى 18 نوفمبر');
+  await expect(training.locator('h3')).toContainText('جارية');
+  await expect(training.getByRole('button', { name: /^المشاركون في مرحلة التدريب الآن: 7، منهم متأخران/ })).toBeVisible();
+  await expect(training.locator('h3 > button')).toHaveAttribute('aria-expanded', 'true');
   await expect(training).toContainText('نشاطان، الظاهر منها 1');
   await expect(training).toContainText('موعد يُحدد لاحقًا');
-  await expect(training).toContainText('7 الآن');
-  await expect(training).toContainText('2 تجاوز موعدها');
-  const ms = training.getByRole('list', { name: 'معالم التدريب' });
-  await expect(ms).toContainText('نهاية التدريب');
-  await expect(ms).toContainText('18 نوفمبر 2026');
-  await expect(ms).toContainText('محسوب من مدد المراحل');
-  const ojt = stagesSec.getByRole('article', { name: 'التوجيه على رأس العمل' });
-  await expect(ojt).toContainText('تبدأ مع «التدريب»');
-  await expect(stagesSec.getByRole('article', { name: 'الاستشارة' })).toContainText('اختيارية');
-  await expect(stagesSec.getByRole('article', { name: 'اعتماد المستوى' }).locator('.cj-state')).toHaveText('انتهت');
-  // معالم الدفعة: المرتبط بنهاية الدفعة
-  await expect(stagesSec.locator('.cj-cohort-ms')).toContainText('التقرير الختامي');
-  await expect(stagesSec.locator('.cj-cohort-ms')).toContainText('15 فبراير 2027');
-  await expect(stagesSec.locator('.cj-cohort-ms')).toContainText('من تاريخ الدفعة');
+  // المتوازية تقول مع من تسير، والاختيارية بنوعها، والمنتهية بحالها
+  await expect(training).toContainText('«التدريب»، ومعها «التوجيه على رأس العمل» و«الاستشارة»، في الأسابيع نفسها');
+  await expect(await openRow(rowOf(panel, 'التوجيه على رأس العمل'))).toContainText('تبدأ مع «التدريب»');
+  await expect(rowOf(panel, 'الاستشارة').locator('h3')).toContainText('اختيارية');
+  await expect(rowOf(panel, 'اعتماد المستوى').locator('h3')).toContainText('انتهت');
+  // المعالم كلها في مكان واحد بمواعيدها المحسوبة وما ترتبط به
+  const ms = panel.getByRole('region', { name: 'المعالم' });
+  await expect(ms.locator('dl > div')).toHaveCount(3);
+  await expect(ms.locator('dl > div', { hasText: 'نهاية التدريب' })).toContainText('18 نوفمبر');
+  await expect(ms.locator('dl > div', { hasText: 'التقرير الختامي' })).toContainText('15 فبراير');
+  await expect(ms.locator('dl > div', { hasText: 'التقرير الختامي' })).toContainText('نهاية الدفعة');
   // خريطة الرحلة (R0) في التبويب نفسه
+  await panel.getByRole('button', { name: 'اعرض خريطة الرحلة' }).click();
   await expect(panel.getByRole('region', { name: 'خريطة الرحلة', exact: true }).locator('.jm')).toBeVisible();
   expect(await noOverflow(page)).toBe(true);
   if (SHOTS) {
@@ -218,17 +201,28 @@ test('الحاسوب 1440: الرأس والمؤشرات والخط والبطا
   }
 });
 
-test('الهاتف 390: لا تمرير أفقي، والخط رأسي، والممرات تحت بعضها', async ({ page }) => {
+test('عدد الواقفين في المرحلة يفتح «المشاركون» مفلترًا بها', async ({ page }) => {
+  await setup(page, 1440);
+  await openCohort(page);
+  await page.getByRole('tab', { name: 'الرحلة' }).click();
+  await rowOf(page.getByRole('tabpanel', { name: 'الرحلة' }), 'التدريب').getByRole('button', { name: /^المشاركون في مرحلة التدريب الآن: 7/ }).click();
+  await expect(page).toHaveURL(/view=follow&stage=training/);
+  await expect(page.getByRole('tab', { name: 'المشاركون' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('الهاتف 390: لا تمرير أفقي، ولكل مرحلة شريط عليه علامة اليوم، والمتوازية تحت بعضها', async ({ page }) => {
   await setup(page, 390);
   await openCohort(page);
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
-  await expect(panel.locator('.jt-desk')).toBeHidden();
-  await expect(panel.getByRole('list', { name: 'مراحل الرحلة' })).toBeVisible();
-  const lanes = panel.locator('.cj-group.together .cj-card');
-  await expect(lanes).toHaveCount(3);
-  const [a, b] = [await lanes.nth(0).boundingBox(), await lanes.nth(1).boundingBox()];
+  await expect(panel.locator('.jx-now')).toBeHidden();
+  const rows = panel.getByRole('list', { name: 'مراحل الرحلة' }).locator(':scope > li');
+  await expect(rows).toHaveCount(8);
+  // المتوازية تحت بعضها، ولكل مرحلة شريطها وعليه علامة اليوم
+  const [a, b] = [await rowOf(panel, 'التدريب').boundingBox(), await rowOf(panel, 'التوجيه على رأس العمل').boundingBox()];
   expect(b.y).toBeGreaterThan(a.y + a.height - 1);
+  const mark = await rowOf(panel, 'التدريب').locator('.jx-ax').evaluate((el) => { const c = getComputedStyle(el, '::after'); return [c.content, parseFloat(c.width)]; });
+  expect(mark[0]).toBe('""'); expect(mark[1]).toBeGreaterThan(0);
   expect(await noOverflow(page)).toBe(true);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/cohort-journey-390.png`, fullPage: true });
 });
@@ -238,9 +232,10 @@ test('الدفعة المفتوحة: بلا تواريخ مطلقة، والخر
   await openCohort(page, 'الدفعة المفتوحة');
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
-  await expect(panel.locator('.cj-hero')).toContainText('دفعة مفتوحة: المدد نسبية من دخول كل مشارك، ولا تواريخ مطلقة.');
-  await expect(panel.locator('.jt-today')).toHaveCount(0);
-  await expect(panel.getByRole('article', { name: 'التدريب' })).toContainText('بلا تواريخ');
+  await expect(leadOf(panel)).toContainText('المدد تبدأ من يوم دخول كل مشارك');
+  await expect(leadOf(panel)).toContainText('دفعة مفتوحة بلا تواريخ');
+  await expect(panel.locator('.jx-now')).toHaveCount(0);
+  await expect(rowOf(panel, 'التدريب').locator('h3')).toContainText(/الأسابيع \d+ إلى \d+/);
   await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-journey').length).toBe(0);
   await panel.getByRole('button', { name: 'اعرض خريطة الرحلة' }).click();
   await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-journey').length).toBe(1);
@@ -258,19 +253,19 @@ test('فشل القراءة يُقال صراحة: المعالم وأعداد �
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
   await expect(page.getByRole('tab', { name: 'المتابعة' })).not.toHaveAttribute('aria-controls', /.+/);
-  await expect(panel.locator('.cj-kpis div', { hasText: 'المعالم' }).locator('dd')).toHaveText('تعذّرت القراءة');
   const msAlert = panel.getByRole('alert').filter({ hasText: 'تعذّرت قراءة معالم البرنامج' });
   await expect(msAlert).toBeVisible();
-  await expect(panel.getByText('تعذّرت قراءة أعداد الناس، فلا تظهر في البطاقات.')).toBeVisible();
-  await expect(panel.getByRole('article', { name: 'التدريب' })).not.toContainText('الناس');
+  await expect(panel.getByText('تعذّرت قراءة أعداد المشاركين، فلا تظهر على المحور.')).toBeVisible();
+  await expect(rowOf(panel, 'التدريب').locator('.jx-n')).toHaveText('');
   const mapSec = panel.getByRole('region', { name: 'خريطة الرحلة', exact: true });
+  await mapSec.getByRole('button', { name: 'اعرض خريطة الرحلة' }).click();
   await expect(mapSec.getByRole('alert')).toContainText('تعذّرت قراءة خريطة الرحلة');
   // إعادة الخريطة وحدها، ثم المعالم
   await mapSec.getByRole('button', { name: 'أعد المحاولة' }).click();
   await expect(mapSec.locator('.jm')).toBeVisible();
-  await expect(panel.getByRole('article', { name: 'التدريب' })).toContainText('7 الآن');
+  await expect(rowOf(panel, 'التدريب').locator('.jx-n b')).toHaveText('7');
   await msAlert.getByRole('button', { name: 'أعد المحاولة' }).click();
-  await expect(panel.locator('.cj-kpis')).toContainText('3 معالم');
+  await expect(panel.getByRole('region', { name: 'المعالم' }).locator('dl > div')).toHaveCount(3);
   await expect(panel.getByRole('alert')).toHaveCount(0);
   await expect.poll(() => calls.filter((c) => c.action === 'admin.milestones').length).toBe(2);
 });
@@ -284,25 +279,27 @@ for (const width of [1440, 390]) {
     await openCohort(page);
     await page.getByRole('tab', { name: 'الرحلة' }).click();
     const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
-    await expect(panel.locator('.cj-planbar')).toContainText('كل المدد من البرنامج');
+    await expect(panel.getByRole('region', { name: 'الخطة', exact: true })).toContainText('كل المدد من البرنامج');
     await panel.getByRole('button', { name: 'عدّل المدد' }).click();
-    const training = panel.getByRole('article', { name: 'التدريب' });
+    const training = rowOf(panel, 'التدريب');
     const ctl = training.getByRole('group', { name: 'مدة التدريب' });
-    // الوحدة أسابيع لأن المدة أسبوعان تامان، والزيادة أسبوع تام (القرار 9)
-    await expect(ctl.getByRole('combobox', { name: 'وحدة مدة التدريب' })).toHaveValue('weeks');
-    await expect(ctl.getByRole('textbox')).toHaveValue('2');
+    // الوحدة للصفحة كلها: بالأسابيع تصير المدة أسبوعين، والزيادة أسبوع تام (القرار 9)
+    await expect(ctl.getByRole('textbox')).toHaveValue('14');
+    await panel.getByRole('button', { name: 'اعرضها بالأسابيع' }).click();
+    await expect(ctl.getByRole('textbox', { name: 'مدة التدريب بالأسابيع' })).toHaveValue('2');
     await ctl.getByRole('button', { name: 'زد مدة التدريب' }).click();
-    await expect(ctl).toContainText('3 أسابيع');
-    await expect(ctl).toContainText('معدّلة: البرنامج أسبوعان');
+    await expect(ctl.getByRole('textbox')).toHaveValue('3');
+    await expect(ctl).toHaveClass(/\bis-edited\b/);
+    await expect(training).toContainText('مدة البرنامج أسبوعان');
     // المعاينة الحية قبل الحفظ: نافذة التدريب الجديدة شاملة، والدعم بعد أطول المجموعة (التوجيه 28 يومًا) كما هو
-    await expect(training.locator('.cj-window')).toContainText('5 نوفمبر إلى 25 نوفمبر');
-    await expect(panel.locator('.cj-savebar')).toContainText('تعديل واحد غير محفوظ');
+    await expect(training.locator('h3')).toContainText('5 إلى 25 نوفمبر');
+    await expect(panel.getByRole('region', { name: 'حفظ الخطة' })).toContainText('تعديل واحد غير محفوظ');
     await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-plan').length).toBe(0);
     // التوجيه أطول من التدريب: نزيده أسبوعًا فيُزاح الدعم وتتأخر نهاية الرحلة
-    const ojt = panel.getByRole('article', { name: 'التوجيه على رأس العمل' }).getByRole('group', { name: 'مدة التوجيه على رأس العمل' });
+    const ojt = rowOf(panel, 'التوجيه على رأس العمل').getByRole('group', { name: 'مدة التوجيه على رأس العمل' });
     await ojt.getByRole('button', { name: 'زد مدة التوجيه على رأس العمل' }).click();
-    await expect(panel.getByRole('article', { name: 'الدعم والتمكين' }).locator('.cj-window')).toContainText('10 ديسمبر');
-    await expect(panel.locator('.cj-savebar')).toContainText('تعديلان غير محفوظين');
+    await expect(rowOf(panel, 'الدعم والتمكين').locator('h3')).toContainText('10 ديسمبر');
+    await expect(panel.getByRole('region', { name: 'حفظ الخطة' })).toContainText('تعديلان غير محفوظين');
     expect(await noOverflow(page)).toBe(true);
     if (R2A) {
       await training.scrollIntoViewIfNeeded();
@@ -323,18 +320,18 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('status').getByText('حُفظت خطة الدفعة')).toBeVisible();
     expect(calls.plan.schedule).toEqual({ training: { days: 21 }, ojt: { days: 35 } });
     expect(calls.find((c) => c.op === 'save')).toMatchObject({ base_updated_at: 'u0' });
-    await expect(panel.locator('.cj-savebar')).toHaveCount(0);
-    await expect(panel.locator('.cj-planbar')).toContainText('مرحلتان بمدة خاصة بهذه الدفعة');
-    await expect(training.locator('.cj-tag.own')).toHaveText('معدّلة لهذه الدفعة');
-    await expect(training.locator('.cj-window')).toContainText('5 نوفمبر إلى 25 نوفمبر');
+    await expect(panel.getByRole('region', { name: 'حفظ الخطة' })).toHaveCount(0);
+    await expect(panel.getByRole('region', { name: 'الخطة', exact: true })).toContainText('مرحلتان بمدة خاصة بهذه الدفعة');
+    await expect(training.locator('.jx-len')).toHaveText('3 أسابيع، معدّلة');
+    await expect(training.locator('h3')).toContainText('5 إلى 25 نوفمبر');
     // السجل ثم التراجع: الخطة كما كانت قبل الحفظ
     await panel.getByRole('button', { name: 'سجل الخطة' }).click();
-    await expect(panel.locator('.cj-history')).toContainText('مرحلتان تغيّرت مدتهما');
-    await panel.locator('.cj-saved').getByRole('button', { name: 'تراجع' }).click();
+    await expect(panel.getByTestId('cj-history')).toContainText('مرحلتان تغيّرت مدتهما');
+    await panel.getByRole('status').filter({ hasText: 'حُفظ' }).getByRole('button', { name: 'تراجع' }).click();
     await expect(page.getByRole('status').getByText('تراجعت الخطة')).toBeVisible();
     expect(calls.plan.schedule).toEqual({});
-    await expect(training.locator('.cj-window')).toContainText('5 نوفمبر إلى 18 نوفمبر');
-    await expect(panel.locator('.cj-planbar')).toContainText('كل المدد من البرنامج');
+    await expect(training.locator('h3')).toContainText('5 إلى 18 نوفمبر');
+    await expect(panel.getByRole('region', { name: 'الخطة', exact: true })).toContainText('كل المدد من البرنامج');
   });
 }
 
@@ -345,16 +342,17 @@ test('العداد بالأيام، و«ارجع لمدة البرنامج»، �
   const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
   await panel.getByRole('button', { name: 'عدّل المدد' }).click();
   const ctl = panel.getByRole('group', { name: 'مدة اعتماد المستوى' });
-  await expect(ctl.getByRole('combobox')).toHaveValue('days');
-  await ctl.getByRole('textbox').fill('5');
-  await expect(ctl).toContainText('5 أيام');
-  await expect(panel.getByRole('article', { name: 'التدريب' }).locator('.cj-window')).toContainText('7 نوفمبر');
-  await ctl.getByRole('button', { name: 'ارجع لمدة البرنامج' }).click();
-  await expect(ctl).toContainText('من البرنامج');
+  await openRow(rowOf(panel, 'اعتماد المستوى'));
+  await ctl.getByRole('textbox', { name: 'مدة اعتماد المستوى بالأيام' }).fill('5');
+  await expect(ctl.getByRole('textbox')).toHaveValue('5');
+  await expect(rowOf(panel, 'التدريب').locator('h3')).toContainText('7 إلى 20 نوفمبر');
+  await panel.getByRole('button', { name: 'ارجع إلى مدة البرنامج: اعتماد المستوى' }).click();
+  await expect(ctl.getByRole('textbox')).toHaveValue('3');
+  await expect(ctl).not.toHaveClass(/\bis-edited\b/);
   await ctl.getByRole('button', { name: 'زد مدة اعتماد المستوى' }).click();
-  await panel.locator('.cj-savebar').getByRole('button', { name: 'ألغِ' }).click();
-  await expect(panel.getByRole('article', { name: 'التدريب' }).locator('.cj-window')).toContainText('5 نوفمبر إلى 18 نوفمبر');
-  await expect(panel.locator('.cj-plan')).toHaveCount(0);
+  await panel.getByRole('region', { name: 'حفظ الخطة' }).getByRole('button', { name: 'ألغِ التعديل' }).click();
+  await expect(rowOf(panel, 'التدريب').locator('h3')).toContainText('5 إلى 18 نوفمبر');
+  await expect(panel.locator('.jx-step')).toHaveCount(0);
   await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-plan').length).toBe(0);
 });
 
@@ -363,7 +361,7 @@ test('الدفعة المفتوحة غير المثبتة: لا تحرير، و�
   await openCohort(page, 'الدفعة المفتوحة');
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
-  await expect(panel.locator('.cj-planbar')).toContainText('لا تُعدَّل قبل تثبيتها على نسخة من برنامجها');
+  await expect(panel.getByRole('region', { name: 'الخطة', exact: true })).toContainText('لا تُعدَّل قبل تثبيتها على نسخة من برنامجها');
   await expect(panel.getByRole('button', { name: 'عدّل المدد' })).toHaveCount(0);
 });
 
@@ -373,12 +371,12 @@ test('الدفعة الموزعة سابقًا: «حرّر التواريخ لت
   await openCohort(page);
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
-  await expect(panel.locator('.cj-pinned')).toContainText('مرحلتان مثبتتان بتاريخ');
+  await expect(panel.getByTestId('cj-pinned')).toContainText('مرحلتان مثبتتان بتاريخ');
   await panel.getByRole('button', { name: 'حرّر التواريخ لتتبع المدد' }).click();
   // التدريب مثبت 17 يومًا فيصير مدة 17 يومًا خاصة بالدفعة، والاعتماد بطول البرنامج فيعود إليه، والتواريخ لا تتحرك
-  const training = panel.getByRole('article', { name: 'التدريب' });
-  await expect(training.getByRole('group', { name: 'مدة التدريب' })).toContainText('17 يومًا');
-  await expect(training.locator('.cj-window')).toContainText('5 نوفمبر إلى 21 نوفمبر');
+  const training = rowOf(panel, 'التدريب');
+  await expect(training.getByRole('group', { name: 'مدة التدريب' }).getByRole('textbox')).toHaveValue('17');
+  await expect(training.locator('h3')).toContainText('5 إلى 21 نوفمبر');
   await panel.getByRole('button', { name: 'راجع واحفظ' }).click();
   const dlg = page.getByRole('dialog', { name: 'راجع أثر التعديل قبل الحفظ' });
   await expect(dlg).toContainText('لا تغيير في المدد أو التواريخ');
@@ -412,20 +410,23 @@ test('تاريخ البداية من التبويب نفسه: بعد حفظه ف
   await openCohort(page, 'دفعة بلا تاريخ');
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
-  await expect(panel.locator('.cj-hero')).toContainText('لم يُحدد تاريخ بداية الدفعة بعد');
-  await panel.getByRole('button', { name: 'حدد تاريخ البداية' }).click();
+  await expect(leadOf(panel)).toContainText('الدفعة بلا تاريخ بداية');
+  await panel.getByRole('button', { name: 'حدّد تاريخ البداية' }).click();
   const ed = page.getByRole('dialog').filter({ has: page.getByLabel('تبدأ') });
   await ed.getByLabel('تبدأ').fill('2026-11-02');
   await ed.getByRole('button', { name: 'حفظ', exact: true }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-save')).toMatchObject({ id: 'c2', starts_on: '2026-11-02' });
   await expect(ed).toBeHidden();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
-  await expect(page.getByRole('tabpanel', { name: 'الرحلة' }).locator('.cj-hero')).toContainText('تبدأ الدفعة');
+  await expect(leadOf(page.getByRole('tabpanel', { name: 'الرحلة' }))).toContainText('تنتهي مرحلة التدريب بعد يومين');
+  await expect(rowOf(page.getByRole('tabpanel', { name: 'الرحلة' }), 'التدريب').locator('h3')).toContainText('5 إلى 18 نوفمبر');
 });
 
 // ══ R2b: إيقاف مرحلة لهذه الدفعة، بمفتاح في البطاقة ونافذة أثر ثم حفظ وتراجع ══
 // R2B_SHOTS: مجلد تُحفظ فيه لقطتا وضع التحرير بمرحلة موقوفة ونافذة الأثر بعرضي 1440 و390 (حدود الشاشة وحدها)
 const R2B = process.env.R2B_SHOTS || '';
+// زر الإيقاف في المرحلة المفتوحة: «أوقفها» ثم «أعدها» بعد إيقافها في المسودة
+const offBtn = async (panel, name) => (await openRow(rowOf(panel, name))).getByRole('button', { name: /^(أوقفها|أعدها) لهذه الدفعة: / });
 for (const width of [1440, 390]) {
   test(`إيقاف مرحلة (${width}): المفتاح ومنعه بسببه، والمعاينة تزيح ما بعدها، ونافذة الأثر و«أبلغ المشاركين»، ثم الحفظ والتراجع`, async ({ page }) => {
     const calls = await setup(page, width);
@@ -434,25 +435,26 @@ for (const width of [1440, 390]) {
     const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
     await panel.getByRole('button', { name: 'عدّل المدد' }).click();
     // المحمية: بوابة القبول، ومرجع «تبدأ مع»: المفتاح مقفل وسببه مكتوب ومربوط به
-    const profile = panel.getByRole('article', { name: 'الملف الشخصي' }).getByRole('switch', { name: 'أوقف لهذه الدفعة' });
+    const profile = await offBtn(panel, 'الملف الشخصي');
     await expect(profile).toBeDisabled();
     await expect(profile).toHaveAccessibleDescription(/من بوابات القبول/);
-    const training = panel.getByRole('article', { name: 'التدريب' }).getByRole('switch', { name: 'أوقف لهذه الدفعة' });
+    const training = await offBtn(panel, 'التدريب');
     await expect(training).toBeDisabled();
     await expect(training).toHaveAccessibleDescription(/أوقف أولًا ما يسير معها أو انقله/);
     // الدعم يُوقف: البطاقة باهتة بعلامتها، ومعلمها مستبعد، والتقرير النهائي يبدأ في مكانه
-    const support = panel.getByRole('article', { name: 'الدعم والتمكين' });
-    const sw = support.getByRole('switch', { name: 'أوقف لهذه الدفعة' });
-    await expect(sw).toHaveAttribute('aria-checked', 'false');
+    const support = rowOf(panel, 'الدعم والتمكين');
+    const sw = await offBtn(panel, 'الدعم والتمكين');
+    await expect(sw).toHaveAccessibleName('أوقفها لهذه الدفعة: الدعم والتمكين');
     await sw.click();
-    await expect(sw).toHaveAttribute('aria-checked', 'true');
-    await expect(support).toHaveClass(/\boff\b/);
+    await expect(sw).toHaveAccessibleName('أعدها لهذه الدفعة: الدعم والتمكين');
+    await expect(support).toHaveClass(/\bis-off\b/);
     await expect(support).toContainText('موقوفة لهذه الدفعة');
     await expect(support.getByRole('group', { name: 'مدة الدعم والتمكين' })).toHaveCount(0);
-    await expect(support.locator('.cj-ms li.excluded')).toContainText('مستبعد لهذه الدفعة');
-    await expect(panel.getByRole('article', { name: 'التقرير النهائي' }).locator('.cj-window')).toContainText('3 ديسمبر إلى 9 ديسمبر');
-    await expect(panel.locator('section.jt')).not.toContainText('الدعم والتمكين');
-    await expect(panel.locator('.cj-savebar')).toContainText('تعديل واحد غير محفوظ');
+    await expect(panel.getByRole('region', { name: 'المعالم' }).locator('.is-off')).toContainText('خطة الأثر');
+    await expect(panel.getByRole('region', { name: 'المعالم' }).locator('.is-off')).toContainText('مستبعد لهذه الدفعة');
+    await expect(rowOf(panel, 'التقرير النهائي').locator('h3')).toContainText('3 إلى 9 ديسمبر');
+    await expect(support.locator('.jx-bar')).toHaveCount(0);
+    await expect(panel.getByRole('region', { name: 'حفظ الخطة' })).toContainText('تعديل واحد غير محفوظ');
     await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-plan').length).toBe(0);
     expect(await noOverflow(page)).toBe(true);
     if (R2B) {
@@ -479,15 +481,15 @@ for (const width of [1440, 390]) {
     expect(calls.find((c) => c.op === 'save')).toMatchObject({ off: { support: true }, notify: true, base_updated_at: 'u0' });
     expect(calls.plan.schedule).toEqual({ support: { off: true } });
     // للقراءة بعد الحفظ: باهتة بعلامتها، والشريط يقولها
-    await expect(support.locator('.cj-state.off')).toHaveText('موقوفة لهذه الدفعة');
-    await expect(panel.locator('.cj-planbar')).toContainText('مرحلة واحدة موقوفة لهذه الدفعة');
+    await expect(support.locator('h3 small')).toHaveText('موقوفة لهذه الدفعة');
+    await expect(panel.getByRole('region', { name: 'الخطة', exact: true })).toContainText('مرحلة واحدة موقوفة لهذه الدفعة');
     await panel.getByRole('button', { name: 'سجل الخطة' }).click();
-    await expect(panel.locator('.cj-history')).toContainText('أُوقفت مرحلة');
-    await panel.locator('.cj-saved').getByRole('button', { name: 'تراجع' }).click();
+    await expect(panel.getByTestId('cj-history')).toContainText('أُوقفت مرحلة');
+    await panel.getByRole('status').filter({ hasText: 'حُفظ' }).getByRole('button', { name: 'تراجع' }).click();
     await expect(page.getByRole('status').getByText('تراجعت الخطة')).toBeVisible();
     expect(calls.plan.schedule).toEqual({});
-    await expect(support).not.toHaveClass(/\boff\b/);
-    await expect(panel.getByRole('article', { name: 'التقرير النهائي' }).locator('.cj-window')).not.toContainText('3 ديسمبر إلى 9 ديسمبر');
+    await expect(support).not.toHaveClass(/\bis-off\b/);
+    await expect(rowOf(panel, 'التقرير النهائي').locator('h3')).not.toContainText('3 إلى 9 ديسمبر');
   });
 }
 
@@ -497,16 +499,15 @@ test('إيقاف التابع يفتح مفتاح مرجعه، وإعادة ال
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
   await panel.getByRole('button', { name: 'عدّل المدد' }).click();
-  const sw = (name) => panel.getByRole('article', { name }).getByRole('switch', { name: 'أوقف لهذه الدفعة' });
-  await expect(sw('التدريب')).toBeDisabled();
-  await sw('التوجيه على رأس العمل').click();
-  await expect(sw('التدريب')).toBeDisabled();
-  await sw('الاستشارة').click();
-  await expect(sw('التدريب')).toBeEnabled();
-  await expect(panel.locator('.cj-savebar')).toContainText('تعديلان غير محفوظين');
-  await sw('الاستشارة').click();
-  await sw('التوجيه على رأس العمل').click();
-  await expect(panel.locator('.cj-savebar')).toContainText('لا تعديل بعد');
+  await expect(await offBtn(panel, 'التدريب')).toBeDisabled();
+  await (await offBtn(panel, 'التوجيه على رأس العمل')).click();
+  await expect(await offBtn(panel, 'التدريب')).toBeDisabled();
+  await (await offBtn(panel, 'الاستشارة')).click();
+  await expect(await offBtn(panel, 'التدريب')).toBeEnabled();
+  await expect(panel.getByRole('region', { name: 'حفظ الخطة' })).toContainText('تعديلان غير محفوظين');
+  await (await offBtn(panel, 'الاستشارة')).click();
+  await (await offBtn(panel, 'التوجيه على رأس العمل')).click();
+  await expect(panel.getByRole('region', { name: 'حفظ الخطة' })).toContainText('لا تعديل بعد');
   await expect(panel.getByRole('button', { name: 'راجع واحفظ' })).toBeDisabled();
 });
 
@@ -520,40 +521,37 @@ for (const width of [1440, 390]) {
     await page.getByRole('tab', { name: 'الرحلة' }).click();
     const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
     await panel.getByRole('button', { name: 'عدّل المدد' }).click();
-    const card = panel.getByRole('article', { name: 'التوجيه على رأس العمل' });
-    const par = card.getByRole('group', { name: 'توازي التوجيه على رأس العمل' });
+    const card = rowOf(panel, 'التوجيه على رأس العمل');
+    await openRow(card);
+    const pick = card.getByRole('combobox', { name: 'تسير التوجيه على رأس العمل' });
     // من البرنامج: يسير مع التدريب من بدايته
-    await expect(par.getByLabel('تسير مع')).toHaveValue('training');
-    await expect(par).toContainText('من البرنامج');
+    await expect(pick).toHaveValue('training');
+    await expect(card.getByRole('button', { name: /^ارجع لقاعدة البرنامج/ })).toHaveCount(0);
     // بوابات القبول وما قبله لا شيء في محوره: لا قائمة
-    await expect(panel.getByRole('article', { name: 'التدريب' }).getByRole('group', { name: 'توازي التدريب' })).toHaveCount(0);
-    await expect(panel.getByRole('article', { name: 'اعتماد المستوى' }).getByRole('group', { name: /توازي/ })).toHaveCount(0);
+    await expect((await openRow(rowOf(panel, 'التدريب'))).getByRole('combobox')).toHaveCount(0);
+    await expect((await openRow(rowOf(panel, 'اعتماد المستوى'))).getByRole('combobox')).toHaveCount(0);
     // الإزاحة أسبوع: تُفتح مع التدريب ومخطط من بعده بأسبوع
-    const off = par.getByRole('textbox', { name: /إزاحة التوجيه على رأس العمل/ });
+    const off = card.getByRole('textbox', { name: /إزاحة التوجيه على رأس العمل/ });
     await expect(off).toHaveValue('0');
     await off.fill('7');
     await off.blur();
-    await expect(par).toContainText('معدّل لهذه الدفعة');
-    await expect(card.locator('.cj-offset')).toHaveText('تُفتح مع «التدريب» في 5 نوفمبر، ومخطط من 12 نوفمبر');
-    // سطر واحد يقول الموعدين، فلا «تبدأ مع … بعد» معه تقول فتحًا متأخرًا
-    await expect(card.locator('.cj-with')).toHaveCount(0);
-    await expect(card.locator('.cj-window')).toContainText('12 نوفمبر إلى 9 ديسمبر');
+    await expect(card.getByRole('button', { name: 'ارجع لقاعدة البرنامج: التوجيه على رأس العمل' })).toBeVisible();
+    await expect(card).toContainText('تُفتح مع بداية «التدريب»، والمدة بعدها للتواريخ وحدها.');
+    await expect(card.locator('h3')).toContainText('12 نوفمبر إلى 9 ديسمبر');
     // تنبيه التجاوز: مسموح، ويطول المحور بالأسبوع نفسه، فيُزاح الدعم
-    await expect(card.locator('.cj-over')).toContainText('«التوجيه على رأس العمل» تنتهي بعد «التدريب» بـ21 يومًا، فيطول محور «التأهيل» 21 يومًا');
-    await expect(panel.getByRole('article', { name: 'الدعم والتمكين' }).locator('.cj-window')).toContainText('10 ديسمبر');
-    // الممر في الخط يبدأ بعد إزاحته داخل خانته
-    const lane = panel.locator('section.jt .jt-stage.lane', { hasText: 'التوجيه على رأس العمل' }).first();
-    // بدايته نسبة من خانته محصورة بحد العمود المقروء: min(N%, ...)
-    if (width > 500) expect(await lane.evaluate((el) => parseFloat(el.style.marginInlineStart.replace(/^min\(/, '')))).toBeGreaterThan(0);
-    await expect(lane).toContainText('تُفتح مع «التدريب»، ومخطط بعد سبعة أيام من بدايتها');
-    await expect(lane).not.toContainText('تبدأ مع «التدريب» بعد');
-    await expect(panel.locator('.cj-savebar')).toContainText('تعديل واحد غير محفوظ');
+    await expect(card.getByRole('note')).toContainText('«التوجيه على رأس العمل» تنتهي بعد «التدريب» بـ21 يومًا، فيطول محور «التأهيل» 21 يومًا');
+    await expect(rowOf(panel, 'الدعم والتمكين').locator('h3')).toContainText('10 ديسمبر');
+    // شريطها على المحور يبدأ بعد شريط مرجعها بإزاحته
+    const startOf = (r) => r.locator('.jx-bar').evaluate((el) => parseFloat(el.style.insetInlineStart));
+    expect(await startOf(card)).toBeGreaterThan(await startOf(rowOf(panel, 'التدريب')));
+    await expect(card).not.toContainText('تبدأ مع «التدريب» بعد');
+    await expect(panel.getByRole('region', { name: 'حفظ الخطة' })).toContainText('تعديل واحد غير محفوظ');
     await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-plan').length).toBe(0);
     expect(await noOverflow(page)).toBe(true);
     if (R3A) {
       await card.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${R3A}/r3a-edit-${width}.png` });
-      await panel.locator('section.jt').scrollIntoViewIfNeeded();
+      await panel.getByTestId('cj-axis').scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${R3A}/r3a-timeline-${width}.png` });
     }
     await panel.getByRole('button', { name: 'راجع واحفظ' }).click();
@@ -567,42 +565,45 @@ for (const width of [1440, 390]) {
     await expect(dlg).toBeHidden();
     await expect(page.getByRole('status').getByText('حُفظت خطة الدفعة')).toBeVisible();
     expect(calls.plan.schedule).toEqual({ ojt: { offset: 7 } });
-    await expect(card.locator('.cj-offset')).toHaveText('تُفتح مع «التدريب» في 5 نوفمبر، ومخطط من 12 نوفمبر');
+    await expect(await openRow(card)).toContainText('تُفتح مع «التدريب» في 5 نوفمبر، ومخطط من 12 نوفمبر');
+    // سطر واحد يقول الموعدين، فلا «تبدأ مع … بعد» معه تقول فتحًا متأخرًا
+    await expect(card).not.toContainText('تبدأ مع «التدريب» بعد');
     await panel.getByRole('button', { name: 'سجل الخطة' }).click();
-    await expect(panel.locator('.cj-history')).toContainText('مرحلة واحدة تغيّر توازيها');
-    await panel.locator('.cj-saved').getByRole('button', { name: 'تراجع' }).click();
+    await expect(panel.getByTestId('cj-history')).toContainText('مرحلة واحدة تغيّر توازيها');
+    await panel.getByRole('status').filter({ hasText: 'حُفظ' }).getByRole('button', { name: 'تراجع' }).click();
     await expect(page.getByRole('status').getByText('تراجعت الخطة')).toBeVisible();
     expect(calls.plan.schedule).toEqual({});
-    await expect(card.locator('.cj-offset')).toHaveCount(0);
-    await expect(card.locator('.cj-window')).toContainText('5 نوفمبر إلى 2 ديسمبر');
+    await expect(card).not.toContainText('ومخطط من');
+    await expect(card.locator('h3')).toContainText('5 نوفمبر إلى 2 ديسمبر');
   });
 }
 
-test('«لا شيء» يخرج المرحلة من مجموعتها، و«ارجع لقاعدة البرنامج» يعيدها، والإزاحة لا تتجاوز مدة المرجع', async ({ page }) => {
+test('«بعد ما قبلها» يخرج المرحلة من مجموعتها، و«ارجع لقاعدة البرنامج» يعيدها، والإزاحة لا تتجاوز مدة المرجع', async ({ page }) => {
   const calls = await setup(page, 1440);
   await openCohort(page);
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const panel = page.getByRole('tabpanel', { name: 'الرحلة' });
   await panel.getByRole('button', { name: 'عدّل المدد' }).click();
-  const card = panel.getByRole('article', { name: 'الاستشارة' });
-  const par = card.getByRole('group', { name: 'توازي الاستشارة' });
+  const card = rowOf(panel, 'الاستشارة');
+  await openRow(card);
+  const pick = card.getByRole('combobox', { name: 'تسير الاستشارة' });
   // القائمة: التدريب والتوجيه قبلها في محورها (التوجيه يسير مع التدريب فلا يفصل)
-  await expect(par.getByLabel('تسير مع').locator('option')).toHaveText(['لا شيء (تبدأ بعد ما قبلها)', 'التدريب', 'التوجيه على رأس العمل']);
-  await par.getByLabel('تسير مع').selectOption('');
-  await expect(par.getByRole('textbox')).toHaveCount(0);
-  await expect(card.locator('.cj-window')).toContainText('3 ديسمبر إلى 16 ديسمبر');
-  await expect(panel.locator('.cj-savebar')).toContainText('تعديل واحد غير محفوظ');
-  await par.getByRole('button', { name: 'ارجع لقاعدة البرنامج' }).click();
-  await expect(par.getByLabel('تسير مع')).toHaveValue('training');
-  await expect(panel.locator('.cj-savebar')).toContainText('لا تعديل بعد');
+  await expect(pick.locator('option')).toHaveText(['بعد ما قبلها', 'مع التدريب', 'مع التوجيه على رأس العمل']);
+  await pick.selectOption('');
+  await expect(card.getByRole('textbox', { name: /إزاحة/ })).toHaveCount(0);
+  await expect(card.locator('h3')).toContainText('3 إلى 16 ديسمبر');
+  await expect(panel.getByRole('region', { name: 'حفظ الخطة' })).toContainText('تعديل واحد غير محفوظ');
+  await card.getByRole('button', { name: 'ارجع لقاعدة البرنامج: الاستشارة' }).click();
+  await expect(pick).toHaveValue('training');
+  await expect(panel.getByRole('region', { name: 'حفظ الخطة' })).toContainText('لا تعديل بعد');
   // الإزاحة لا تتجاوز مدة المرجع (التدريب 14 يومًا)
-  const off = par.getByRole('textbox', { name: /إزاحة الاستشارة/ });
+  const off = card.getByRole('textbox', { name: /إزاحة الاستشارة/ });
   // الحد مكتوب بجانب الحقل ومربوط به، وما فوقه يُحصر ويظهر في الحقل فورًا لا بعد مغادرته
-  await expect(off).toHaveAccessibleDescription('أقصاها مدة «التدريب»: أسبوعان');
+  await expect(off).toHaveAccessibleDescription('بعد بدايتها، حتى أسبوعان');
   await off.fill('40');
   await expect(off).toHaveValue('14');
   await off.blur();
   await expect(off).toHaveValue('14');
-  await expect(par.getByRole('button', { name: 'زد إزاحة الاستشارة' })).toBeDisabled();
+  await expect(card.getByRole('button', { name: 'زد إزاحة الاستشارة' })).toBeDisabled();
   await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-plan').length).toBe(0);
 });
