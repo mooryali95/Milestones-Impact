@@ -15,7 +15,7 @@ import '../tracks.css';
 export const CARDS_ROUTE = 'cards';
 const WAITING = formatRoute({ ctx: 'leaders', tab: 'participants', query: 'view=approval' });
 
-function TracksMap({ cols, stats, onOpen }) {
+function TracksMap({ cols, stats, mine, onOpen }) {
   const max = Math.max(0, ...cols.flatMap((c) => c.groups.flatMap((g) => g.rows.map((r) => r.x?.total || 0))));
   return (
     <div className="trk-map-w">
@@ -29,7 +29,7 @@ function TracksMap({ cols, stats, onOpen }) {
               <div key={c.level}>{c.groups[gi].rows.map((r) => {
                 const n = r.x?.total || 0, d = n ? dotOf(n, max) : null;
                 return (
-                  <button key={r.k} type="button" tabIndex={-1} className={`trk-n${n ? ' on' : ''}${r.x?.pending > 0 ? ' wait' : ''}`} title={tipOf(r.k, r.name, r.x)} onClick={() => onOpen(r.k)}>
+                  <button key={r.k} type="button" tabIndex={-1} className={`trk-n${n ? ' on' : ''}${r.x?.pending > 0 ? ' wait' : ''}`} title={tipOf(r.k, r.name, r.x, mine)} onClick={() => onOpen(r.k)}>
                     {n > 0 && <b style={{ '--d': `${d.d}px`, '--ds': `${d.s}px` }}>{n}</b>}
                   </button>
                 );
@@ -42,13 +42,13 @@ function TracksMap({ cols, stats, onOpen }) {
       <div className="trk-key">
         {stats && <p>من لا مسار له بعد ليس في هذا العدد</p>}
         {max > 0 && <span aria-hidden="true"><i className="k1" />عدد المشاركين</span>}
-        {cols.some((c) => c.groups.some((g) => g.rows.some((r) => r.x?.pending > 0))) && <span aria-hidden="true"><i className="k2" />فيه من ينتظر اعتمادك</span>}
+        {cols.some((c) => c.groups.some((g) => g.rows.some((r) => r.x?.pending > 0))) && <span aria-hidden="true"><i className="k2" />فيه من ينتظر {mine ? 'اعتمادك' : 'الاعتماد'}</span>}
       </div>
     </div>
   );
 }
 
-function Index({ cols, onOpen }) {
+function Index({ cols, mine, onOpen }) {
   // على الهاتف تُطوى المسارات بلا مشاركين خلف زر، إلا إن خلت كلها أو لم تصل أعدادها فتظهر
   const fold = cols.some((c) => c.total > 0);
   const [all, setAll] = useState(() => new Set());
@@ -65,10 +65,10 @@ function Index({ cols, onOpen }) {
             <React.Fragment key={g.impact}>
               <h3 className={g.rows.some((r) => r.x?.total) ? '' : 'is-none'}>الأثر {LVL[g.impact]}</h3>
               <ul>{g.rows.map((r) => {
-                const note = noteOf(r.x);
+                const note = noteOf(r.x, mine);
                 return (
                   <li key={r.k} className={r.x?.total ? 'on' : 'no'}>
-                    <button type="button" title={tipOf(r.k, r.name, r.x)} onClick={() => onOpen(r.k)}>{r.name}{r.x?.total > 0 && <span className="sr-only">، {r.x.total} {unitPeople(r.x.total)}</span>}</button>
+                    <button type="button" title={tipOf(r.k, r.name, r.x, mine)} onClick={() => onOpen(r.k)}>{r.name}{r.x?.total > 0 && <span className="sr-only">، {r.x.total} {unitPeople(r.x.total)}</span>}</button>
                     {note && <small className={note.wait ? 'wait' : ''}>{note.text}</small>}
                   </li>
                 );
@@ -82,7 +82,7 @@ function Index({ cols, onOpen }) {
   );
 }
 
-function Home({ catalog, cards, onOpen }) {
+function Home({ catalog, cards, canWrite: mine, onOpen }) {
   const tracks = catalog.tracks;
   const stats = catalog.track_stats && typeof catalog.track_stats === 'object' ? catalog.track_stats : null;
   const cols = indexOf(tracks, stats);
@@ -95,19 +95,20 @@ function Home({ catalog, cards, onOpen }) {
   const tabs = [{ key: 'names', label: 'الأسماء', n: ALL_TRACKS.length }, { key: 'cards', label: 'ما يصل كل مسار' }];
   const on = cards ? 'cards' : 'names';
   const rest = restAr(t);
-  const sub = none ? (tracks ? 'تظهر الخريطة حين تُضاف المسارات إلى القاعدة.' : 'حدّث الصفحة لقراءتها من جديد.')
-    : t && <>{t.pending > 0 && <em>{waitAr(t.pending)}</em>}{!cards && rest && (t.pending > 0 ? `، و${rest}` : rest)}</>;
-  const say = none ? (tracks ? 'لا مسارات في القاعدة بعد' : 'لم تصل قائمة المسارات')
-    : cards ? `من ${hoursAr(span.lo)} إلى ${span.hi}، بحسب المسار` : sayTracks(t, ALL_TRACKS.length);
-  const figure = cards ? <HoursChart rows={rows} open={open} /> : none ? null : <TracksMap cols={cols} stats={stats} onOpen={onOpen} />;
+  const sub = none && !cards ? (tracks ? 'تظهر الخريطة حين تُضاف المسارات إلى القاعدة.' : 'حدّث الصفحة لقراءتها من جديد.')
+    : t && <>{t.pending > 0 && <em>{waitAr(t.pending, mine)}</em>}{!cards && rest && (t.pending > 0 ? `، و${rest}` : rest)}</>;
+  // بطاقات المسارات من ملفات المحتوى، فتبقى جملتها ورسمها وإن خلت القاعدة أو لم تصل قائمتها
+  const say = cards ? `من ${hoursAr(span.lo)} إلى ${span.hi}، بحسب المسار`
+    : none ? (tracks ? 'لا مسارات في القاعدة بعد' : 'لم تصل قائمة المسارات') : sayTracks(t, ALL_TRACKS.length);
+  const figure = cards ? <HoursChart rows={rows} open={open} /> : none ? null : <TracksMap cols={cols} stats={stats} mine={mine} onOpen={onOpen} />;
   return (
     <>
       <Stage title={`المسارات الـ${ALL_TRACKS.length}`} className={cards ? 'trk-hours' : 'trk-home'} low={!cards} aria="trk" tabs={tabs} on={on} onTab={(k) => onOpen(k === 'cards' ? CARDS_ROUTE : null)}
         say={say} sub={sub} fig={figure}
-        act={!none && t?.pending > 0 ? <a className="stg-go" href={WAITING}>راجع قائمة الاعتماد</a> : null} />
+        act={!none && t?.pending > 0 ? <a className="stg-go" href={WAITING}>{mine ? 'راجع' : 'اعرض'} قائمة الاعتماد</a> : null} />
       <StagePage className="trk-pg">
         <div role="tabpanel" id={`trk-panel-${on}`} aria-labelledby={`trk-tab-${on}`}>
-          {cards ? <TrackCards rows={rows} catalog={catalog} open={open} onToggle={toggle} onOpen={onOpen} /> : !none && <Index cols={cols} onOpen={onOpen} />}
+          {cards ? <TrackCards rows={rows} catalog={catalog} open={open} onToggle={toggle} onOpen={onOpen} /> : !none && <Index cols={cols} mine={mine} onOpen={onOpen} />}
         </div>
       </StagePage>
     </>
@@ -116,5 +117,5 @@ function Home({ catalog, cards, onOpen }) {
 
 export default function Tracks({ catalog, reload, canWrite, trackKey: open, onOpen, onPerson }) {
   if (open && open !== CARDS_ROUTE) return <Track key={open} k={open} catalog={catalog} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} onSaved={reload} />;
-  return <Home catalog={catalog} cards={open === CARDS_ROUTE} onOpen={onOpen} />;
+  return <Home catalog={catalog} cards={open === CARDS_ROUTE} canWrite={canWrite} onOpen={onOpen} />;
 }

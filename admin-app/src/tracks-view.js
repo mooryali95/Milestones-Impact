@@ -32,7 +32,9 @@ export function sayTracks(t, count) {
   return `${peopleAr(t.total)} في ${t.used === count ? `المسارات ال${count} كلها` : `${inTracksAr(t.used)} من ${count}`}`;
 }
 
-export const waitAr = (n) => countAr(n, 'مشارك واحد ينتظر اعتمادك', 'مشاركان ينتظران اعتمادك', 'ينتظرون اعتمادك', 'ينتظرون اعتمادك');
+// من يطّلع لا يعتمد، فلا يُقال له «اعتمادك» (mine: له الكتابة)
+export const waitAr = (n, mine = true) => { const of = mine ? 'اعتمادك' : 'الاعتماد'; return countAr(n, `مشارك واحد ينتظر ${of}`, `مشاركان ينتظران ${of}`, `ينتظرون ${of}`, `ينتظرون ${of}`); };
+const waitOf = (mine) => (mine ? 'بانتظارك' : 'بانتظار الاعتماد');
 export const tentativeAr = (n) => (n === 1 ? 'واحد بمستوى مبدئي' : n === 2 ? 'اثنان بمستوى مبدئي' : `${n} بمستوى مبدئي`);
 /** من اكتمل اعتماد مستوياته: النشطون ومن أنهى البرنامج */
 const doneOf = (x) => (x.active || 0) + (x.completed || 0);
@@ -43,14 +45,16 @@ export const doneAr = (n, all = false) => (all ? (n === 1 ? 'اكتمل اعتم
 export const restAr = (t) => (!t?.total ? '' : [doneOf(t) > 0 && doneAr(doneOf(t), doneOf(t) === t.total), t.provisional > 0 && tentativeAr(t.provisional)].filter(Boolean).join('، و'));
 
 /** ما يقال بجوار اسم المسار في الفهرس، وwait حين ينتظر أحد فيه */
-export function noteOf(x) {
+export function noteOf(x, mine = true) {
   if (!x?.total) return null;
-  const text = [x.pending > 0 && (x.total === 1 ? 'بانتظارك' : `${x.pending} بانتظارك`), x.provisional > 0 && (x.total === x.provisional ? 'بمستوى مبدئي' : `${x.provisional} بمستوى مبدئي`)].filter(Boolean).join('، ');
+  const text = [x.pending > 0 && (x.total === 1 ? waitOf(mine) : `${x.pending} ${waitOf(mine)}`), x.provisional > 0 && (x.total === x.provisional ? 'بمستوى مبدئي' : `${x.provisional} بمستوى مبدئي`)].filter(Boolean).join('، ');
+  // تفصيل لم يصل لا يُقال إنه اكتمل
+  if (!text && doneOf(x) !== x.total) return null;
   return { text: text || doneAr(x.total, true), wait: x.pending > 0 };
 }
 /** تفصيل المسار كاملًا للتلميح: اسمه ورمزه وأعداده */
-export function tipOf(k, name, x) {
-  const parts = x?.total ? [peopleAr(x.total), x.pending > 0 && `بانتظارك ${x.pending}`, x.active > 0 && `معتمدون ${x.active}`, x.completed > 0 && `أنهوا البرنامج ${x.completed}`, x.provisional > 0 && `بمستوى مبدئي ${x.provisional}`].filter(Boolean) : [];
+export function tipOf(k, name, x, mine = true) {
+  const parts = x?.total ? [peopleAr(x.total), x.pending > 0 && `${waitOf(mine)} ${x.pending}`, x.active > 0 && `معتمدون ${x.active}`, x.completed > 0 && `أنهوا البرنامج ${x.completed}`, x.provisional > 0 && `بمستوى مبدئي ${x.provisional}`].filter(Boolean) : [];
   return `${name} (${k})${parts.length ? `: ${parts.join('، ')}` : ''}`;
 }
 
@@ -86,6 +90,12 @@ export function mapText(cols, most = 5) {
 export function guideRow(line) {
   const m = /^([^:：]{2,28}):\s+(\S.*)$/.exec(line);
   return m ? { name: m[1].trim(), text: m[2] } : { name: null, text: line };
+}
+
+/** نص الباب بلا عنوانه الأول حين يكرر اسم الباب المعروض فوقه */
+export function bodyOf(c) {
+  const m = /^\s*#{2,4}\s+([^\n]*)\n?/.exec(c.md || '');
+  return m && m[1].trim() === String(c.title || '').trim() ? c.md.slice(m[0].length) : c.md;
 }
 
 export const hoursAr = (n) => countAr(n, 'ساعة', 'ساعتين', 'ساعات', 'ساعة');

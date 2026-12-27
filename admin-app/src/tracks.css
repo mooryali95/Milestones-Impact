@@ -86,6 +86,8 @@ button.trk-row:hover > span:first-child { color: var(--brand-gold-deep); }
 .trk-fw h3 small.deep { color: var(--brand-gold-deep); }
 .trk-fw h4 { margin: var(--s4) 0 var(--s1); font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
 .trk-fw li { padding: var(--s1) 0; line-height: 1.6; overflow-wrap: anywhere; }
+.trk-fw .trk-flow { line-height: 1.9; }
+.trk-fw .trk-flow li { display: inline; padding: 0; }
 .trk-fw li small { display: block; font-size: var(--fs-sm); color: var(--brand-muted); }
 .trk-fw a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--brand-line-strong); text-underline-offset: 6px; }
 .trk-fw a:hover { color: var(--brand-gold-deep); }

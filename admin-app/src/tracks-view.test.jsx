@@ -3,7 +3,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ALL_TRACKS, byDocument, dotOf, guideRow, hoursSpan, indexOf, mapText, noteOf, restAr, sayTracks, tabFromUrl, tipOf, totalsOf, waitAr } from './tracks-view.js';
+import { ALL_TRACKS, bodyOf, byDocument, dotOf, guideRow, hoursSpan, indexOf, mapText, noteOf, restAr, sayTracks, tabFromUrl, tipOf, totalsOf, waitAr } from './tracks-view.js';
 
 vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: vi.fn(() => Promise.resolve({ success: true })) }));
 const { default: Tracks, CARDS_ROUTE } = await import('./screens/Tracks.jsx');
@@ -30,6 +30,22 @@ describe('منطق المسارات', () => {
     expect(noteOf(x(3, { active: 1, provisional: 2 }))).toEqual({ text: '2 بمستوى مبدئي', wait: false });
     expect(noteOf(x(3, { active: 3 }))).toEqual({ text: 'اكتمل اعتمادهم', wait: false });
     expect(noteOf(undefined)).toBeNull();
+    // تفصيل ناقص لا يصير «اكتمل اعتمادهم»
+    expect(noteOf({ total: 3 })).toBeNull();
+    expect(noteOf({ total: 3, active: 1 })).toBeNull();
+  });
+  it('من يطّلع لا يُقال له «اعتمادك»', () => {
+    expect(waitAr(5, false)).toBe('5 ينتظرون الاعتماد');
+    expect(noteOf(x(9, { pending: 2, active: 7 }), false).text).toBe('2 بانتظار الاعتماد');
+    expect(tipOf('M2I1L2', 'اسم', STATS.M2I1L2, false)).toContain('بانتظار الاعتماد 2');
+  });
+  it('عنوان الباب المكرر في أول نصه لا يظهر مرتين، وغيره يبقى', () => {
+    expect(bodyOf({ title: 'لماذا؟', md: '## لماذا؟\n\nنص' }).trim()).toBe('نص');
+    expect(bodyOf({ title: 'لماذا؟', md: '## كيف؟\nنص' })).toBe('## كيف؟\nنص');
+    expect(bodyOf({ title: 'لماذا؟', md: 'نص\n## لماذا؟' })).toBe('نص\n## لماذا؟');
+    expect(bodyOf({ title: 'لماذا؟' })).toBeUndefined();
+  });
+  it('تلميح المسار', () => {
     expect(tipOf('M2I1L2', 'اسم', STATS.M2I1L2)).toBe('اسم (M2I1L2): 9 مشاركين، بانتظارك 2، معتمدون 7');
   });
   it('الدائرة تسع رقمها من واحد إلى الآلاف ولا تتجاوز خانتها', () => {
@@ -84,6 +100,12 @@ describe('صفحة المسارات', () => {
     expect(host.querySelector('.stg-go')).toBeNull();
     expect(host.querySelector('.trk-key .k2')).toBeNull();
   });
+  it('من يطّلع بلا كتابة: القائمة نفسها بعبارة لا تنسب الاعتماد إليه', async () => {
+    await act(async () => root.render(<Tracks catalog={{ tracks, track_stats: STATS }} canWrite={false} trackKey={null} onOpen={onOpen} onPerson={() => {}} />));
+    expect(host.querySelector('.stg-go').textContent).toBe('اعرض قائمة الاعتماد');
+    expect(host.textContent).toContain('5 ينتظرون الاعتماد');
+    expect(host.textContent).not.toMatch(/اعتمادك|بانتظارك/);
+  });
   it('طي المسارات الخالية على الهاتف يُفتح بزره، ولا طي حين تخلو كلها', async () => {
     await show({ tracks, track_stats: STATS });
     expect(host.querySelectorAll('.is-fold').length).toBe(3);
@@ -100,6 +122,8 @@ describe('صفحة المسارات', () => {
     await act(async () => rows[0].click());
     expect(host.querySelector('button.trk-row').getAttribute('aria-expanded')).toBe('true');
     expect(host.querySelectorAll('.trk-fw-row').length).toBe(3);
+    // ترتيب الأطر في كتابه كاملًا، لا أولها وحده
+    expect(host.querySelector('.trk-open').textContent).toContain('يبدأ من إدارة المشروعات ثم تحويل المشروع إلى أثر ثم تمكين القائد');
     // رمز البند والمختبر في التلميح وحده، وما لم يصل اسمه يُقال
     expect(host.textContent).toContain('لم تصل أسماؤها');
     expect(host.textContent).not.toMatch(/\b[A-Z]{1,3}-[A-Z0-9]/);
@@ -113,8 +137,11 @@ describe('صفحة المسارات', () => {
     await show({ success: true, tracks });
     expect(host.textContent).toContain('لم تصل أعداد المشاركين');
     expect(host.querySelector('.trk-big')).toBeNull();
+    // البطاقات من ملفات المحتوى: تبقى كاملة بجملتها ولا يُقال إن القائمة لم تصل
     await show({ success: true }, CARDS_ROUTE);
-    expect(host.textContent).not.toMatch(/undefined|NaN/);
+    expect(host.textContent).not.toMatch(/undefined|NaN|لم تصل قائمة المسارات/);
+    expect(host.querySelector('.stg-line').textContent).toMatch(/^من \d+ ساعات إلى \d+، بحسب المسار$/);
+    expect(host.querySelectorAll('button.trk-row').length).toBe(27);
     await show({ success: true, tracks: [] });
     expect(host.textContent).toContain('لا مسارات في القاعدة بعد');
   });

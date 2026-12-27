@@ -20,7 +20,7 @@ export function cardRow(k, catalog = null, handbook = []) {
   const c = m.card;
   return {
     key: k, profile: c.identity.title, name: c.identity.name, priority: m.priority,
-    handbook: `${HB_AR[c.handbook.type]}، يبدأ من ${DIM[c.handbook.order[0]]}`,
+    handbook: `${HB_AR[c.handbook.type]}، يبدأ من ${c.handbook.order.map((d) => DIM[d]).join(' ثم ')}`,
     form: { key: c.initiative.form, name: c.initiative.name, pages: c.initiative.pages },
     doc: `${c.initiative.name}، ${pagesAr(c.initiative.pages)}`, cap: c.initiative.required_cap,
     journey: c.journey.requirements.join(' '), labs: c.journey.labs.length,
@@ -31,16 +31,18 @@ export function cardRow(k, catalog = null, handbook = []) {
 }
 
 // ما لا اسم له في بيانات البرنامج المفتوح يُعدّ، ورموزه في التلميح وحده
-function Named({ head, rows, codeOf, empty, one, two, few, many, tail, children }) {
+function Named({ head, rows, codeOf, empty, one, two, few, many, tail, inline, children }) {
   const named = rows.filter((x) => x.title && x.title !== codeOf(x));
   const bare = rows.filter((x) => !named.includes(x));
   return (
     <>
       <h4>{head}</h4>
-      {rows.length ? <ul>{named.map(children)}{bare.length > 0 && <li className="stg-m" title={bare.map(codeOf).join(' ')}>{countAr(bare.length, one, two, few, many)} {tail}</li>}</ul> : <p className="stg-m">{empty}</p>}
+      {rows.length ? <ul className={inline ? 'trk-flow' : undefined}>{named.map((x, i) => children(x, i, bare.length ? [...named, null] : named))}{bare.length > 0 && <li className="stg-m" title={bare.map(codeOf).join(' ')}>{countAr(bare.length, one, two, few, many)} {tail}</li>}</ul> : <p className="stg-m">{empty}</p>}
     </>
   );
 }
+// أسماء قصيرة متتابعة في فقرة، وتبقى قائمة لقارئ الشاشة
+const flow = (rows, i, title) => (i < rows.length - 1 ? `${title}${/[؟!]$/.test(title) ? ' ' : '، '}` : title);
 // ما لم يصل من البرنامج يقال إنه لم يصل، ولا يُعدّ خارجه
 export function CardFrameworks({ rows, catalog }) {
   const got = (f) => Array.isArray(catalog?.[f]);
@@ -55,9 +57,9 @@ export function CardFrameworks({ rows, catalog }) {
             : <span>{it.title}</span>}
             {' '}<small>{it.stage ? `في مرحلة «${it.stage}»` : 'خارج رحلة البرنامج'}</small></li>
         )}</Named>
-        <Named head="المختبرات" rows={row.labs} codeOf={(x) => x.key} empty="لا مختبرات." one="مختبر واحد" two="مختبران" few="مختبرات" many="مختبرًا" tail={got('lab_links') ? 'بلا اسم في البرنامج' : late}>{(l) => <li key={l.key}>{l.title}</li>}</Named>
+        <Named head="المختبرات" rows={row.labs} codeOf={(x) => x.key} empty="لا مختبرات." one="مختبر واحد" two="مختبران" few="مختبرات" many="مختبرًا" tail={got('lab_links') ? 'بلا اسم في البرنامج' : late} inline>{(l, i, all) => <li key={l.key}>{flow(all, i, l.title)}</li>}</Named>
         <h4>أبوابه في الكتاب</h4>
-        {row.chapters.length ? <ul>{row.chapters.map((c) => <li key={c.id}>{c.title}</li>)}</ul> : <p className="stg-m">{got('handbook_modules') ? 'لا أبواب بمحتوى لهذا الإطار بعد.' : 'لم تصل أبواب الكتاب.'}</p>}
+        {row.chapters.length ? <ul className="trk-flow">{row.chapters.map((c, i) => <li key={c.id}>{flow(row.chapters, i, c.title)}</li>)}</ul> : <p className="stg-m">{got('handbook_modules') ? 'لا أبواب بمحتوى لهذا الإطار بعد.' : 'لم تصل أبواب الكتاب.'}</p>}
         {row.bridges.length > 0 && <><h4>{row.bridges.length === 1 ? 'الجسر' : 'الجسور'}</h4><ul>{row.bridges.map((t, i) => <li key={i}>{t}</li>)}</ul></>}
       </section>
     ))}</div>

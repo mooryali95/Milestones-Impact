@@ -141,6 +141,8 @@ describe('صفحة المسار', () => {
     expect(j.querySelector('.jt-act')).toBeNull();
     expect(j.querySelectorAll('.trk-fw-row').length).toBe(3);
     expect(j.textContent).toContain('أبوابه في الكتاب');
+    expect(j.textContent).toContain('يبدأ تعمّقه من');
+    expect(j.textContent).toContain('الإطار الأولى بالتطوير في مستوياته');
     expect(j.textContent).toContain(`الجهد التقديري ${man.card.support.estimate_hours[0]} إلى ${man.card.support.estimate_hours[1]} ساعة`);
     const link = j.querySelector('.trk-fw a');
     expect(link.getAttribute('href')).toBe('#/leaders/journey/p1?stage=s1');
@@ -188,6 +190,13 @@ describe('صفحة المسار', () => {
     await go('الكتاب'); expect(host.textContent).toContain('لم تصل أبواب الكتاب');
     await go('المشاركون'); expect(host.textContent).toContain('لم تصل قائمة المشاركين');
     expect(host.textContent).not.toMatch(/undefined|NaN/);
+  });
+  it('رمز ليس من المسارات في الرابط: رسالة الخادم وإعادة المحاولة، ولا سقوط', async () => {
+    reply = { 'admin.track': { success: false, message: 'رمز مسار غير صالح' } };
+    await page({ trackKey: 'ZZZ' });
+    expect(host.textContent).toContain('رمز مسار غير صالح');
+    expect(host.querySelector('.trk-st3')).toBeNull();
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'حاول مرة أخرى')).toBe(true);
   });
   it('مسار بلا هوية في القاعدة: زر الإنشاء، والتعذر برسالته وإعادة المحاولة', async () => {
     reply = { 'admin.track': { success: true, track: { key: K }, levels: man.levels, profile: null, participants: [], handbook: [], project: null } };

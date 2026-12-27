@@ -13,7 +13,7 @@ import { Stage, StagePage } from '../Stage.jsx';
 import { navigate, readQuery, writeQuery } from '../route.js';
 import { openFromList } from '../review-queue.js';
 import { EDIT_WHERE, sameJourney } from '../track-page.js';
-import { ALL_TRACKS, guideRow, nameOf, tabFromUrl } from '../tracks-view.js';
+import { ALL_TRACKS, bodyOf, guideRow, nameOf, tabFromUrl } from '../tracks-view.js';
 import { peopleAr } from '../cohort-now.js';
 import { countAr, participantStatusAr, PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
@@ -143,7 +143,7 @@ function BookTab({ list, levels, onEdit }) {
         <article key={c.id} id={`hb-${c.id}`} tabIndex={-1} className="trk-ch" aria-labelledby={`hb-${c.id}-h`}>
           <div className="stg-h"><h3 id={`hb-${c.id}-h`}><small>{DIM[c.dimension]}</small>{' '}{c.title}</h3>
             {onEdit && <button type="button" className="stg-act" aria-label={`تعديل الباب «${c.title}»`} onClick={() => onEdit(c.id)}>تعديل الباب</button>}</div>
-          <div className="trk-md">{c.md ? <Md text={c.md} /> : <p className="stg-m">هذا الباب بلا محتوى بعد.</p>}</div>
+          <div className="trk-md">{bodyOf(c)?.trim() ? <Md text={bodyOf(c)} /> : <p className="stg-m">هذا الباب بلا محتوى بعد.</p>}</div>
         </article>
       ))}
       {!list.length && <p className="stg-m">لا أبواب بمحتوى لهذا المسار بعد.</p>}
@@ -185,14 +185,15 @@ export default function Track({ k, catalog, canWrite, onBack, onPerson, onSaved 
   const go = (key) => { setTab(key); const p = new URLSearchParams(readQuery()); if (key === 'seen') p.delete('tab'); else p.set('tab', key); writeQuery(p.toString()); };
 
   const book = Array.isArray(r?.handbook) ? r.handbook : null;
-  const row = useMemo(() => cardRow(k, catalog, book || chaptersOf(catalog, trackLevels(k))), [k, catalog, book]);
+  // رمز ليس من المسارات (رابط قديم أو مكتوب باليد) يرده الخادم برسالته، ولا بطاقة له
+  const row = useMemo(() => (ALL_TRACKS.includes(k) ? cardRow(k, catalog, book || chaptersOf(catalog, trackLevels(k))) : null), [k, catalog, book]);
 
   const back = { label: `المسارات الـ${ALL_TRACKS.length}`, onClick: onBack };
   const known = (catalog?.tracks || []).find((x) => x.key === k)?.title_ar;
-  if (!r?.success) {
+  if (!r?.success || !row) {
     return (
       <>
-        <Stage title="المسار" back={back} say={known ? nameOf(k, known) : 'المسار'} className="trk-one" fig={<Levels k={k} />} busy={!r} />
+        <Stage title="المسار" back={back} say={known ? nameOf(k, known) : 'المسار'} className="trk-one" fig={row ? <Levels k={k} /> : null} busy={!r} />
         <StagePage className="trk-pg">{r ? <LoadError message={r.message} onRetry={() => { setR(null); load(); }} /> : <Spinner />}</StagePage>
       </>
     );
