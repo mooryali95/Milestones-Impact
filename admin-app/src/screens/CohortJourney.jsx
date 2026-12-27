@@ -536,7 +536,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
         </div>
       </section>
 
-      {addMode && <p className="jx-note" role="note" data-testid="ja-add-hint">اختر يومًا في سطر المرحلة: النقرة تفتح نموذج الورشة بمرحلتها وتاريخها، ولا يُحفظ شيء قبل تأكيدك.<span className="jx-kbd"> بلوحة المفاتيح: انتقل إلى السطر بمفتاح Tab، وغيّر اليوم بالأسهم، وافتح النموذج بمفتاح Enter، وأنهِ بمفتاح Esc.</span></p>}
+      {addMode && <p className="jx-note" role="note" data-testid="ja-add-hint">اختر يومًا في سطر المرحلة: النقرة تفتح نموذج الورشة بمرحلتها وتاريخها، ولا يُحفظ شيء قبل تأكيدك.<span className="jx-kbd"> بلوحة المفاتيح: انتقل إلى السطر، وغيّر اليوم بالأسهم، وافتح النموذج بمفتاح Enter، وأنهِ بمفتاح Esc.</span></p>}
       {savedNote && canWrite && !editing && <p className="jx-note" role="status">حُفظ. <button type="button" className="stg-act" disabled={busy} onClick={undo}>تراجع</button></p>}
       {tail && <p className="jx-note" role="note" data-testid="cj-impact-tail">{tail}</p>}
       {head.gap_ar && <p className="jx-note is-warn" role="note" data-testid="chain-gap">{head.gap_ar}</p>}
