@@ -47,3 +47,8 @@ export function revealIn(target, { focus = null, block = 'start' } = {}) {
   (focus ? document.querySelector(focus) : null)?.focus?.({ preventScroll: true });
   return el;
 }
+
+/** نتيجة فعل بجانب زره: المنطقة قائمة قبل نصها فتُعلن، والخطأ فوري */
+export function Said({ note }) {
+  return <><p className="stp-note" role="status">{note?.bad ? '' : note?.text}</p><p className="stp-note bad" role="alert">{note?.bad ? note.text : ''}</p></>;
+}

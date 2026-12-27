@@ -91,7 +91,7 @@ test('لوحة المشارك: خطأ في رسم قسم «ملفي» يبقى �
   // العودة إلى القسم وقد صلح الرد: يُرسم كاملًا، لا تبقى رسالة الخطأ عالقة
   broken = false;
   await nav.getByRole('button', { name: 'ملفي' }).click();
-  await expect(page.getByRole('region', { name: 'بياناتي' })).toBeVisible();
+  await expect(page.locator('details[data-row="my-data"] > summary')).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'تعذّر عرض هذا القسم' })).toHaveCount(0);
   expect(errors.filter((m) => !/Objects are not valid as a React child/.test(m))).toEqual([]);
 });

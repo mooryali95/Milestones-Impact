@@ -116,6 +116,7 @@ test('«اسأل عن هذا» في الفصل يفتح المدخل الواح�
   await expect(drawer).toHaveAttribute('data-consult-from', 'model');
   await expect(drawer.locator('.cs-chip')).toContainText('عن: الفصل · الموارد والتكلفة');
   await drawer.locator('[data-path="expert"]').click();
-  await expect(drawer.getByRole('radiogroup', { name: 'ما الذي تحتاجه؟' }).getByRole('radio')).toHaveCount(3);
+  // بلا مرشحين «غيّر الخبير أو الموعد» مفتوح وحده
+  await expect(drawer.getByRole('radiogroup', { name: 'نوع حاجتك' }).getByRole('radio')).toHaveCount(3);
   await expect(drawer.getByRole('textbox')).toHaveValue('فصل «الموارد والتكلفة» في وثيقة مبادرتي. سؤالي: ');
 });

@@ -83,7 +83,7 @@ for (const [label, size] of SIZES) {
       expect(calls).not.toContain('hall.state');
       // «ملفي» بلا بطاقة 360، ولا يُسأل عنها الخادم
       await page.locator('[data-tour="nav-profile"]').locator('visible=true').first().click();
-      await expect(page.getByRole('heading', { name: 'تقييم 360 للتطوير' })).toHaveCount(0);
+      await expect(page.getByTestId('f360-entry')).toHaveCount(0);
       expect(calls).not.toContain('f360.mine');
     });
 
@@ -95,7 +95,7 @@ for (const [label, size] of SIZES) {
       await page.goto(`${APP}?tab=hall`);
       await expect.poll(() => calls.includes('hall.state')).toBe(true);
       await page.locator('[data-tour="nav-profile"]').locator('visible=true').first().click();
-      await expect(page.getByRole('heading', { name: 'تقييم 360 للتطوير' })).toBeVisible();
+      await expect(page.getByTestId('f360-entry')).toBeVisible();
     });
 
     test('الخبير: بطاقتا القاعة و360 بمفتاحيهما من لوحته', async ({ page }) => {

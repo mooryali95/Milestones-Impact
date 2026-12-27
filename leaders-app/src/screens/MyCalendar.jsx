@@ -1,5 +1,5 @@
 // تقويم رحلتي (calendar-feed.ts): اشتراك واحد في تقويم المشارك يتحدث بنفسه، ويُستبدل أو يُوقف متى شاء.
-// بطاقة في «ملفي»، وفي رحلة السبرنتات سطر يُفتح تحت خريطتها (fold): لا يُقرأ الرابط قبل فتحه.
+// سطر في «ملفي» (row من step.jsx) بحاله، وفي رحلة السبرنتات سطر يُفتح تحت خريطتها (fold): لا يُقرأ الرابط قبل فتحه.
 import React, { useEffect, useRef, useState } from 'react';
 import { call } from '../api.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
@@ -47,18 +47,19 @@ function Body({ d, load, onDone }) {
     </div>
   );
 }
-// قبل الترحيل ولحساب العرض (ready=false) لا بطاقة. ومن خرج من البرنامج يراها ليوقف رابطًا قائمًا وحده
+// قبل الترحيل ولحساب العرض (ready=false) لا سطر. ومن خرج من البرنامج يراها ليوقف رابطًا قائمًا وحده
 const shown = (d) => !d || !d.success || (d.ready && (d.active || d.can_open));
 
-export default function MyCalendar({ fold = false }) {
+export default function MyCalendar({ fold = false, row: R = null }) {
   const [open, setOpen] = useState(false);
   const [d, setD] = useState(null);
+  const [known, setKnown] = useState(false);   // بعد أول رد: لا سطر يظهر ثم يختفي
   const on = useRef(true);
-  const load = () => { setD(null); call('me.calendar-link').then((r) => { if (on.current) setD(r); }); };
+  const load = () => { setD(null); call('me.calendar-link').then((r) => { if (on.current) { setD(r); setKnown(true); } }); };
   useEffect(() => { on.current = true; if (!fold || open) load(); return () => { on.current = false; }; }, [fold, open]);
   if (!shown(d)) return fold && open ? <p className="small muted spr-cal">رابط التقويم غير متاح الآن.</p> : null;
   const body = <Body d={d} load={load} onDone={setD} />;
-  if (!fold) return !d ? null : <section className="card stack" id="my-calendar" data-testid="my-calendar" aria-labelledby="my-cal-h"><h2 id="my-cal-h" className="as-h3">{T.title}</h2>{body}</section>;
+  if (R) return !known ? null : <R id="calendar" title={T.title} value={!d?.success ? null : d.active ? 'مفعّل' : 'غير مفعّل'} data-testid="my-calendar">{body}</R>;
   return (
     <details className="spr-cal" data-testid="my-calendar" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>{T.fold}</summary>

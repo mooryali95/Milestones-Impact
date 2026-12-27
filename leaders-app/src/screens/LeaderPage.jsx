@@ -2,7 +2,7 @@
 // «صفحة القائد» العامة: leaders.sunkvalue.com/p/<المعرّف> (تصور صفحة القائد، اعتمده المالك 2026-11-29)
 // ════════════════════════════════════════════════════════════════
 // PublicLeader: الصفحة للزائر بلا دخول. تعرض ما يرده الخادم وحده (public-profile.js publicView)، ولا تعليقات ولا إعجابات ولا عداد.
-// LeaderPageEditor: في الملف الشخصي. مفتاح لكل حقل ومعاينة «كما يراها الزائر» من الدالة نفسها، والنشر والإيقاف بزر واحد.
+// LeaderPageEditor: سطر في «ملفي» (row من step.jsx) قيمته حال الصفحة. مفتاح لكل حقل ومعاينة «كما يراها الزائر» من الدالة نفسها، والنشر والإيقاف بزر واحد.
 // لا متجر ولا دفع ولا حجز ولا تواصل من الصفحة. الفهرسة ممنوعة (التطبيق كله noindex).
 import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
@@ -58,7 +58,7 @@ export default function PublicLeader() {
 }
 
 // ── المحرر في الملف الشخصي ──
-export function LeaderPageEditor() {
+export function LeaderPageEditor({ row: R }) {
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -78,8 +78,7 @@ export function LeaderPageEditor() {
   };
   const url = d.slug ? `${location.origin}/p/${d.slug}` : '';
   return (
-    <section className="card stack" aria-labelledby="lp-h" data-tour="leader-page">
-      <h2 id="lp-h" className="as-h3">{T.name}</h2>
+    <R id="leader-page" title={T.name} value={!d.eligible ? 'بعد اعتماد مبادرتك' : d.hidden ? 'موقوفة' : d.enabled ? 'منشورة' : 'غير منشورة'} data-tour="leader-page">
       {!d.eligible ? <p className="muted">{T.locked}</p> : <>
         <p className="muted">{d.hidden ? `${T.hidden} ${d.hidden.contact}` : d.enabled ? T.on : T.off}. {T.noindex}.</p>
         <div className="row" style={{ alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
@@ -106,6 +105,6 @@ export function LeaderPageEditor() {
             <button type="button" className="btn ghost" onClick={() => setConfirm(false)}>تراجع</button></div>
         </div> : <div className="row"><button type="button" className="btn" onClick={() => setConfirm(true)}>انشر صفحتي</button></div>)}
       </>}
-    </section>
+    </R>
   );
 }
