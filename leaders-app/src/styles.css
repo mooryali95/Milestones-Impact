@@ -974,6 +974,8 @@ html:has(.ws-bar) { scroll-padding-bottom: calc(var(--ws-bar-h, 120px) + 16px); 
 .ck-digits { direction: ltr; flex: 1; min-width: 0; min-height: 48px; font-size: var(--fs-h3); letter-spacing: .3em; text-align: center; font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .ck-code p, .ck-sheet > p { margin: 0; }
 .ck-err { color: var(--bad); }
+.checkin-mark { width: 72px; height: 72px; border-radius: var(--r-round); display: grid; place-items: center; font-size: var(--fs-display); color: var(--brand-white); }
+.checkin-mark.ok { background: var(--ok); }
 .ck-done { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 12px 0 6px; }
 .ck-done h2 { margin: 0; }
 

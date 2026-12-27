@@ -707,7 +707,7 @@ function Participant() {
   else if (view === 'messages') screen = <Messages onBack={() => go('home')} onUnread={setUnread} onGo={(v) => go(v)} />;
   else if (!gateDone(me, 'profile') || view === 'profile') {
     screen = <>{!gateDone(me, 'profile') && rail}<Profile me={me} onSaved={(res) => { accept(res); go('home'); }} onboarding={!gateDone(me, 'profile')} onCancel={() => go('home')} />{gateDone(me, 'profile') && <div className="page narrow" style={{ paddingTop: 0 }}><MyData me={me} /></div>}{gateDone(me, 'profile') && opened && ft.f360 && <Feedback360Entry onOpen={() => go('f360')} />}</>;
-  } else if (seatHold(me) && (!paidFor('assessment') || !paidFor('program'))) screen = <SponsorshipPending onProfile={() => go('profile')} onMessages={() => go('messages')} />;   // D20: لا بوابة دفع أثناء قرار الرعاية
+  } else if (seatHold(me) && (!paidFor('assessment') || !paidFor('program'))) screen = <SponsorshipPending assessed={gateDone(me, 'assessment')} onProfile={() => go('profile')} onMessages={() => go('messages')} />;   // D20: لا بوابة دفع أثناء قرار الرعاية
   else if (!gateDone(me, 'assessment') && !paidFor('assessment')) screen = <>{rail}<Paywall item="assessment" me={me} onUpdate={accept} /></>;
   else if (!gateDone(me, 'assessment')) screen = <Assessment me={me} lead={<>{rail}<SponsorNote access={me.access} /></>} onSubmitted={accept} />;   // الرأس والرعاية فوق المقدمة وحدها، لا فوق كل سؤال
   // إعادة القياس لمن رحلته مفتوحة: قبل بوابة الدفع، فالقياس ليس وراءها

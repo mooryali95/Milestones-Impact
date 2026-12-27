@@ -62,6 +62,10 @@ describe('التاريخ بأرقام لاتينية', () => {
     for (const t of [PHONE_UI.profile, PHONE_UI.messages]) expect(html).toContain(t);
     expect(renderToStaticMarkup(<SponsorshipPending onProfile={() => {}} onMessages={() => {}} />)).toContain('data-testid="wait-links"');
     expect(renderToStaticMarkup(<SponsorshipPending />)).not.toContain('wait-links');
+    // أوقفه امتلاء المقاعد قبل قياسه: لا يُقال إن قياسه أُنجز
+    expect(renderToStaticMarkup(<SponsorshipPending />)).toContain('أنجزت 2 من 4');
+    expect(renderToStaticMarkup(<SponsorshipPending />)).not.toContain('قياسك');
+    expect(renderToStaticMarkup(<SponsorshipPending assessed />)).toContain('أنجزت 3 من 4');
   });
   it('أقسام القياس بأسماء عربية قصيرة', () => {
     expect(Object.values(SECTION_SHORT_AR).every((t) => /^[\u0600-\u06FF ]+$/.test(t))).toBe(true);

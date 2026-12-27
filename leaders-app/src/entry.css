@@ -14,6 +14,9 @@
 .retake-card h2 { margin: 0; font-size: var(--fs-lead); line-height: 1.6; } .retake-card p { margin: 0; } .retake-card .btn { min-height: 44px; margin-top: var(--nav-s0); }
 .pay-notice { padding-block: var(--e-2); border-block: 1px solid var(--line); }
 
+/* فوق رحلة السبرنتات لا إيقاع يفصله عن الصورة تحته */
+.spr-page > .retake-card { margin-bottom: var(--nav-s0); padding-block: var(--nav-s0); border-block: 1px solid var(--line); }
+
 /* الترحيب */
 .onb-welcome video { display: block; width: 100%; }
 .onb-list { list-style: none; margin: var(--e-3) 0 0; padding: 0; } .onb-list li { padding-block: var(--e-2); border-top: 1px solid var(--line); line-height: 1.7; }
@@ -21,7 +24,7 @@
 /* الملف أول مرة: الحقل بخط تحته */
 .prof-first form { display: grid; gap: var(--e-3); margin-top: var(--e-3); } .prof-first form > * { margin: 0; }
 .prof-first .input { padding-inline: 0; border: 0; border-bottom: 1.5px solid var(--gold-text); border-radius: 0; background-color: transparent; box-shadow: none; min-height: var(--e-touch); }
-.prof-first .input:focus-visible { outline: none; border-bottom-width: 3px; } .prof-first .input[aria-invalid="true"] { border-bottom-color: var(--bad); box-shadow: none; }
+.prof-first .input:focus { box-shadow: none; border-bottom-color: var(--gold-text); } .prof-first .input:focus-visible { outline: none; border-bottom-width: 3px; } .prof-first .input[aria-invalid="true"] { border-bottom-color: var(--bad); box-shadow: none; }
 .prof-first .grid2 { gap: var(--e-3); align-items: end; }
 @media (max-width: 559px) { .prof-first .grid2 { grid-template-columns: minmax(0, 1fr); } }
 
@@ -39,7 +42,7 @@
 .pay-fine { display: grid; gap: var(--e-1); margin-top: var(--e-2); } .pay-fine p { margin: 0; line-height: 1.8; overflow-wrap: anywhere; }
 .pay-claim-note, .pay-notice { margin-top: var(--e-3); } .pay-claim-note { display: grid; gap: var(--e-1); padding-block: var(--e-2); border-block: 1px solid var(--line); line-height: 1.8; }
 .pay-claim-note:focus { outline: none; } .pay-claim-note span { color: var(--muted); } .pay-claim-note .link { justify-self: start; min-height: 44px; }
-.pay-sponsor { display: grid; gap: var(--e-2); } .pay-sponsor .input { padding-inline: 0; border: 0; border-bottom: 1.5px solid var(--gold-text); border-radius: 0; background: none; box-shadow: none; } .pay-sponsor .input:focus-visible { outline: none; border-bottom-width: 3px; }
+.pay-sponsor { display: grid; gap: var(--e-2); } .pay-sponsor .input { padding-inline: 0; border: 0; border-bottom: 1.5px solid var(--gold-text); border-radius: 0; background: none; box-shadow: none; } .pay-sponsor .input:focus { box-shadow: none; border-bottom-color: var(--gold-text); } .pay-sponsor .input:focus-visible { outline: none; border-bottom-width: 3px; } .pay-sponsor .input[aria-invalid="true"] { box-shadow: none; border-bottom-color: var(--bad); }
 .pay-sponsor .btn { min-height: 44px; } .pay-sponsor .link { justify-self: start; min-height: 44px; }
 .pay-wait { display: grid; gap: var(--e-1); margin-top: var(--e-3); } .pay-wait p { margin: 0; }
 .pay-card .stp-do > .alert { margin-bottom: var(--e-2); }
@@ -59,7 +62,7 @@
 .quiz .opt, .quiz .likert .opt, .quiz .likert .opt:nth-child(6) { display: flex; flex-direction: row; justify-content: flex-start; align-items: baseline; gap: var(--e-2); width: 100%; box-sizing: border-box; min-height: var(--e-touch); padding: var(--e-2) 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--fg); font-size: var(--fs-body); line-height: 1.7; text-align: start; }
 .quiz .opt:last-child { border-bottom: 0; } .quiz .opt:active { transform: none; }
 .quiz .opt::before { content: ''; flex: none; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid var(--gold-text); transform: rotate(45deg); transition: background var(--dur-fast) ease; }
-.quiz .opt.on { font-weight: 600; } .quiz .opt.on::before { background: var(--gold-text); }
+.quiz .opt.on { font-weight: 600; background: none; border-color: var(--line); } .quiz .opt.on::before { background: var(--gold-text); }
 .quiz .opt:focus-visible { outline: 2px solid var(--gold-text); outline-offset: -2px; }
 .quiz .opt > :last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* رقم لوحة المفاتيح لمن أمامه لوحة، في آخر السطر */
@@ -71,6 +74,9 @@
 /* أثناء الأسئلة: لا استشارة ولا شريط تنقل، والخروج في رأس السؤال */
 html:has(main .quiz[data-run]) :is(.cs-fab, .cs-tab, .tabbar) { display: none; }
 main:has(.quiz[data-run]), main.with-tabbar:has(.quiz[data-run]), main.with-consult:has(.quiz[data-run]) { padding-bottom: 0; padding-inline: 0; }
+
+/* لوحة الجولة ثابتة أسفل الشاشة: يبقى ما يُمرَّر تحتها (styles.css) */
+body:has(.tour) main:has(.quiz[data-run]) { --e-tour: 260px; padding-bottom: var(--e-tour); }
 
 /* رابط التجربة، والحضور، وإعادة الاتصال */
 .checkin-page .commit-ask { margin-top: var(--e-3); }

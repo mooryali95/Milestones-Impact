@@ -243,7 +243,7 @@ export function WaitLinks({ onProfile, onMessages }) {
     </nav>
   );
 }
-const waitPicture = <CalmFacade wide n={3} next total={4} />;
+const waitPicture = (n) => <CalmFacade wide n={n} next total={4} />;
 
 // بانتظار اعتماد المسار (D04): حالة مؤرخة بموعد معلن، ولا بوابة دفع قبل الاعتماد. موعد مضى يُقال كما هو، لا وعدًا جديدًا
 export function AwaitingApproval({ me, onProfile, onMessages, now = Date.now() }) {
@@ -253,7 +253,7 @@ export function AwaitingApproval({ me, onProfile, onMessages, now = Date.now() }
   const fmt = (d) => fmtDate(d, { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <div className="page stp pay-card">
-      <StepHead main picture={waitPicture} title="مسارك قيد الاعتماد">
+      <StepHead main picture={waitPicture(3)} title="مسارك قيد الاعتماد">
         <p className="stp-line" role="status">{over
           ? `يراجع المستشار نتيجتك ليعتمد مسارك. كان الموعد ${fmt(due)}، وتأخر عنه.`
           : `يراجع المستشار نتيجتك ويعتمد مسارك خلال يومي عمل${due ? `، أي قبل نهاية ${fmt(due)}` : ''}.`}</p>
@@ -280,13 +280,14 @@ export function businessDays(from, n) {
 // رعاية بانتظار الاعتماد (D20): سجّل برعاية جهته بعد امتلاء مقاعد العقد أو خارج مدته. لا بوابة دفع،
 // ولا ما يكشف بيانات الجهة، وملفه وقياسه محفوظان حتى يُحسم القرار خلال يومي عمل.
 export { seatHold } from '../gates.js';
-export function SponsorshipPending({ onProfile, onMessages } = {}) {
+// assessed: امتلاء المقاعد يوقفه بعد ملفه وقبل قياسه، فلا يُقال إن له قياسًا
+export function SponsorshipPending({ onProfile, onMessages, assessed = false } = {}) {
   return (
     <div className="page stp pay-card">
-      <StepHead main picture={waitPicture} title="رعايتك بانتظار الاعتماد">
+      <StepHead main picture={waitPicture(assessed ? 3 : 2)} title="رعايتك بانتظار الاعتماد">
         <p className="stp-line" role="status">سجّلت برعاية جهتك، ونستكمل اعتماد رعايتك مع مسؤولها خلال يومي عمل، ونراسلك بالنتيجة.</p>
       </StepHead>
-      <div className="pay-wait"><p><b>لا يلزمك شيء الآن.</b> ملفك وقياسك محفوظان، ولا يُطلب منك دفع في هذه الأثناء.</p></div>
+      <div className="pay-wait"><p><b>لا يلزمك شيء الآن.</b> {assessed ? 'ملفك وقياسك محفوظان' : 'ملفك محفوظ'}، ولا يُطلب منك دفع في هذه الأثناء.</p></div>
       <WaitLinks onProfile={onProfile} onMessages={onMessages} />
     </div>
   );

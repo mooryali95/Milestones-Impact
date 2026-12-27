@@ -150,6 +150,12 @@ test('الأسئلة: لا استشارة ولا شريط تنقل، والمخ�
   await page.getByRole('radio', { name: /غالبًا/ }).click();
   await expect(heading(page, 'أنهيت ثلث الطريق')).toBeFocused();
   await expect(page.getByRole('progressbar', { name: 'تقدمك في القياس' })).toHaveAttribute('aria-valuetext', 'أجبت 1 من 2');
+  // المختار سطر كغيره بمعيّن ممتلئ، لا صندوق ملوّن
+  await page.getByRole('button', { name: /واصل/ }).click();
+  await page.getByRole('button', { name: 'السابق' }).click();
+  await expect(page.getByRole('radio', { checked: true })).toHaveCSS('border-top-width', '0px');
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole('radio', { checked: true })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await page.getByRole('button', { name: 'اخرج' }).click();
   await expect(page.locator('.tabbar')).toBeVisible();
 });
@@ -164,4 +170,19 @@ test('أول قياس: الرأس والرعاية في المقدمة، ثم ي
   await expect(rail).toHaveCount(0);
   await expect(page.getByRole('note')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'اخرج' })).toHaveCount(0);   // لا رحلة وراءه بعد
+});
+
+test('جولة العرض: ما تحت السؤال يُمرَّر فوق لوحتها الثابتة', async ({ page }) => {
+  await open(page, 'quiz');
+  await page.getByRole('button', { name: 'ابدأ', exact: true }).click();
+  await expect(page.locator('main')).toHaveCSS('padding-bottom', '0px');
+  await page.evaluate(() => { const d = document.createElement('div'); d.className = 'tour'; d.style.height = '0'; document.body.append(d); });
+  await expect(page.locator('main')).toHaveCSS('padding-bottom', '260px');
+});
+
+test('رعاية بانتظار الاعتماد قبل القياس: لا تقول إن القياس أُنجز', async ({ page }) => {
+  await open(page, 'fee', { patch: { access: { enabled: true, assessment: null, program: null, prices: PRICES, sponsor: null, request: { status: 'pending', kind: 'seats' } } } });
+  await expect(heading(page, 'رعايتك بانتظار الاعتماد')).toBeVisible();
+  await expect(page.getByText('ملفك محفوظ، ولا يُطلب منك دفع')).toBeVisible();
+  await expect(page.getByRole('img', { name: /أنجزت 2 من 4/ })).toBeVisible();
 });
