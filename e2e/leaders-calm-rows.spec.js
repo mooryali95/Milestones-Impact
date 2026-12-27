@@ -167,6 +167,14 @@ test('طلب خبير: تعذّر القائمة بعد الكتابة يبقي 
   await expect(cx.locator('.cx-send')).not.toHaveAttribute('aria-disabled', 'true');
 });
 
+test('درج الاستشارة: لا يعد بثلاث طرق والمساعد موقف', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-consult-entry="journey"]').click();
+  const drawer = page.getByRole('dialog', { name: 'استشارة', exact: true });
+  await expect(drawer.locator('[data-path]')).toHaveCount(2);
+  await expect(drawer).not.toContainText('ثلاث طرق');
+});
+
 test('طلب خبير: بلا مرشحين يُحفظ الطلب لدى الفريق، ورد الخادم بالرفض يُعلن والنص باقٍ', async ({ page }) => {
   let n = 0;
   await open(page, {

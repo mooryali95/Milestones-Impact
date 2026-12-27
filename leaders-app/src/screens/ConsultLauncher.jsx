@@ -241,7 +241,8 @@ export default function ConsultLauncher({ me, view, onHandbook }) {
             <div className="cs-body">
               {path === 'home' && (
                 <>
-                  {!seen && <p className="cs-first" data-consult-first>{T.first}</p>}
+                  {/* «ثلاث طرق» تصف الثلاث: حين يكون المساعد موقفًا يكفي سطر كل طريق عن نفسه */}
+                  {!seen && paths.length > 2 && <p className="cs-first" data-consult-first>{T.first}</p>}
                   {!ready && (
                     <div className="cs-start" role="status">
                       <p><b>{GUIDANCE_TEXT.start}</b></p>

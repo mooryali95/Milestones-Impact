@@ -27,7 +27,7 @@ export function MessageBody({ m, T, onOpen, full = false, quiet = false }) {
   );
 }
 export const Count = ({ n, T }) => (n > 1 ? <> <span className="la-chip msgs-count" aria-label={`${n} ${T.repeats}`}>×{n}</span></> : null);
-export const when = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+export const when = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).replace(/ (?=[صم]$)/, '\u00a0');   // «م» لا تنفرد بسطر
 // سطر البيانات: الأجزاء الحاضرة وحدها بفاصل واحد، فلا فاصل فارغ لفئة غير معروفة
 export const metaLine = (parts) => parts.filter(Boolean).join(' · ');
 

@@ -232,7 +232,7 @@ main .page:has(> .wr) > .ch-nav { border: 0; background: none; box-shadow: none;
 /* ── الرسائل (screens/MessageRows.jsx): ما ينتظره أولًا، ثم سطر لكل رسالة ── */
 .msg-count { color: var(--muted); font-size: var(--fs-md); } .msg-count .link { min-height: 44px; font-size: inherit; }
 .msgs.stp ul { list-style: none; margin: 0; padding: 0; }
-.prof fieldset:has(> .consent-check) { gap: 0; } .prof .stp-body .chip { background: none; padding: 0; color: var(--gold-text); }
+.prof fieldset > .consent-check + .consent-check { margin-top: 0; } :root[data-theme="dark"] :is(.prof, .prof-first, .cx, .quiz) .input:focus { box-shadow: none; } .prof .stp-body .chip { background: none; padding: 0; color: var(--gold-text); }
 .msg-wait > h2, .msg-rest > h2:not(.sr-only) { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--gold-text); }
 .msg-wait li { display: grid; gap: var(--s-1); padding-block: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line); } .msg-wait h3 { margin: 0; font-size: var(--fs-lead); line-height: 1.6; font-weight: 600; overflow-wrap: anywhere; }
 :is(.msgs.stp, .prof, .cx) a.btn { text-decoration: none; } .msgs.stp .msgs-pref input { accent-color: var(--gold-text); } .prof .stp-body .consent-check input { accent-color: var(--gold-text); }
