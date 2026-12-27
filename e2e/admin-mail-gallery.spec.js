@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 const BASE = 'http://localhost:4303/';
 const html = (t, n = 1) => `<!doctype html><html dir="rtl"><body style="margin:0;background:#F1EEE7">${`<p style="font-size:15px;line-height:2;margin:0 0 20px">${t}</p>`.repeat(n)}</body></html>`;
 const MAILS = [
-  { key: 'signin', family: 'access', label: 'رمز دخول المشارك', subject: 'رمز الدخول إلى رحلتك', html: html('رمزك', 40) },
+  { key: 'signin', family: 'access', label: 'رمز دخول المشارك', subject: 'رمز الدخول إلى رحلتك', html: html('رمزك وهو نص يلتف على العرض الضيق ولا يلتف على العريض في معاينة هذه الرسالة الطويلة', 40) },
   { key: 'register', family: 'access', label: 'إكمال التسجيل', subject: 'أكمل تسجيلك', html: html('سجّل الآن') },
   { key: 'approved', family: 'journey', label: 'اعتماد المستوى', subject: 'اعتُمد مستواك', html: html('مستواك') },
   { key: 'invite', family: 'sessions', label: 'دعوة الجلسة التدريبية', subject: 'دعوتك إلى الجلسة', html: html('الجلسة') },
@@ -20,6 +20,9 @@ async function open(page, reply, hash = '#/leaders/mail') {
   await page.goto(BASE + hash);
   await page.reload();
 }
+// ما يتمرر داخل الإطار، وهل الفراغ تحت الرسالة قليل
+const slack = (frame) => frame.locator('html').evaluate((e) => ({ scrolls: e.scrollHeight - innerHeight, tight: innerHeight - e.offsetHeight <= 24 }));
+const FITS = { scrolls: 0, tight: true };
 const letter = (page, name) => page.getByRole('region', { name: `معاينة: ${name}` });
 
 test('الحاسوب: البحث في كل الرسائل يفتح عائلتها، والأسهم بين التبويبات، والتالية من آخر الرسالة إلى أول التي بعدها', async ({ page }) => {
@@ -37,8 +40,16 @@ test('الحاسوب: البحث في كل الرسائل يفتح عائلته�
   // الرسالة الطويلة بطولها كله: لا تمرير داخل إطارها
   const frame = page.frameLocator('iframe[title="معاينة: رمز دخول المشارك"]');
   await expect(frame.getByText('رمزك').last()).toBeAttached();
-  await expect.poll(() => frame.locator('html').evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
-  await page.getByRole('button', { name: 'التالية: إكمال التسجيل' }).press('Enter');
+  await expect.poll(() => slack(frame)).toEqual(FITS);
+  // ويُقاس من جديد حين يضيق العرض
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect.poll(() => slack(frame)).toEqual(FITS);
+  await page.setViewportSize({ width: 1440, height: 800 });
+  // التمرير أولًا وحده: الضغط في إطار الرسم نفسه يذهب إلى الإطار المعزول الذي كان تحت المؤشر
+  const after = page.getByRole('button', { name: 'التالية: إكمال التسجيل' });
+  await after.scrollIntoViewIfNeeded();
+  await expect(after).toBeInViewport();
+  await after.click();
   await expect(page.getByRole('heading', { name: 'أكمل تسجيلك' })).toBeFocused();
   await expect(page.getByRole('heading', { name: 'أكمل تسجيلك' })).toBeInViewport();
 });
@@ -52,6 +63,7 @@ test('الهاتف: سطر اختيار واحد للعائلة وموضعه ف�
   await expect(page.getByRole('searchbox', { name: 'ابحث في كل الرسائل' })).toBeHidden();
   await pick.selectOption('signin');
   await expect(letter(page, 'رمز دخول المشارك')).toBeVisible();
+  await expect.poll(() => slack(page.frameLocator('iframe[title="معاينة: رمز دخول المشارك"]'))).toEqual(FITS);
   await page.getByRole('tab', { name: 'الرحلة 1' }).click();
   await expect(pick).toHaveValue('approved');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

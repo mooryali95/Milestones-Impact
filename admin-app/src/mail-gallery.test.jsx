@@ -10,7 +10,7 @@ vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: vi.fn((action, 
 const { UIProvider } = await import('./ui.jsx');
 const { default: MailGallery } = await import('./screens/MailGallery.jsx');
 const { familiesOf, galleryLine, nextMail, searchMails } = await import('./mail-gallery.js');
-const { letterHeight } = await import('./letter-height.js');
+const { letterHeight, outline } = await import('./letter-height.js');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const MAILS = [
@@ -46,18 +46,25 @@ describe('منطق المعرض', () => {
 });
 
 describe('ارتفاع الرسالة', () => {
-  const doc = (body) => `<!doctype html><html><body style="margin:0"><table width="100%"><tr><td style="padding:40px 12px">${body}</td></tr></table></body></html>`;
-  const p = (n) => `<p style="font-size:15px;line-height:2;margin:0 0 10px">${'كلمة '.repeat(n)}</p>`;
-  it('يزيد بطول النص وبضيق العرض، ويحسب الحشو والأسطر', () => {
-    const one = letterHeight(doc(p(1)), 520);
-    expect(one).toBe(40 + 40 + 30 + 10 + 36);
-    expect(letterHeight(doc(p(100)), 520)).toBeGreaterThan(one + 200);
-    expect(letterHeight(doc(p(100)), 360)).toBeGreaterThan(letterHeight(doc(p(100)), 520));
+  const body = (h) => new DOMParser().parseFromString(h, 'text/html').body;
+  it('مخطط القياس نص ومقاسات وحدها: لا رابط ولا صورة ولا سكربت ولا سمة حدث', () => {
+    const o = outline(body(`<table width="100%" cellpadding="0" onclick="x()"><tr><td style="padding:40px 12px;background:url(https://a.example/p.png);font-family:'Noto Kufi Arabic',Tahoma"><a href="https://a.example" style="display:inline-block;font-size:15px">ادخل<br>الآن</a><img src="https://a.example/i.png" onerror="x()"><script>x()</script><style>p{}</style></td></tr></table>`));
+    expect(o.querySelector('script, style, img, [href], [src], [onclick], [onerror]')).toBeNull();
+    expect(o.innerHTML).not.toMatch(/example|url\(|x\(\)|Kufi/);
+    expect(o.textContent).toBe('ادخلالآن');
+    const td = o.querySelector('td');
+    expect([td.style.paddingTop, td.style.paddingLeft, td.style.fontFamily]).toEqual(['40px', '12px', 'Tahoma']);
+    expect(o.querySelector('table').getAttribute('width')).toBe('100%'); expect(o.querySelector('a').style.fontSize).toBe('15px');
   });
-  it('المخفي لا يُحسب، وخلايا الصف بأطولها لا بمجموعها، ونص ناقص لا يكسر', () => {
-    expect(letterHeight(doc(`<div style="display:none">${p(200)}</div>${p(1)}`), 520)).toBe(letterHeight(doc(p(1)), 520));
-    expect(letterHeight(doc(`<table><tr><td>${p(1)}</td><td>${p(1)}</td></tr></table>`), 520)).toBe(letterHeight(doc(p(1)), 520));
-    expect(Number.isFinite(letterHeight(undefined, 360))).toBe(true);
+  it('يقيس على العرض المعطى ثم يزيل أثره، ونص ناقص أو عرض مجهول بلا قياس', () => {
+    const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    let host = '';
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get() { host = this.getRootNode().host.style.width; return 700; } });
+    const n = document.body.childElementCount;
+    expect(letterHeight('<p>رمزك</p>', 366)).toBe(716); expect(host).toBe('366px');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', was);
+    expect(document.body.childElementCount).toBe(n);
+    expect([letterHeight(undefined, 360), letterHeight('<p>رمزك</p>', 0), letterHeight('<p>رمزك</p>', undefined)]).toEqual([0, 0, 0]);
   });
 });
 
@@ -92,11 +99,10 @@ describe('الشاشة', () => {
     await act(async () => { window.history.replaceState(null, '', '#/leaders/mail?key=gone'); window.dispatchEvent(new Event('hashchange')); });
     expect(seen()).toBe('معاينة: رمز دخول المشارك');
   });
-  it('الإطار معزول كليًا: sandbox فارغ، وارتفاعه مقدّر للعرضين، وإطار جديد لكل رسالة', async () => {
+  it('الإطار معزول كليًا: sandbox فارغ، وإطار جديد لكل رسالة', async () => {
     await show(<MailGallery canWrite />);
     const f = host.querySelector('iframe');
     expect(f.getAttribute('sandbox')).toBe(''); expect(f.getAttribute('srcdoc')).toBe('<p>رمزك</p>');
-    expect(f.style.getPropertyValue('--h')).toMatch(/^\d+px$/); expect(f.style.getPropertyValue('--h-narrow')).toMatch(/^\d+px$/);
     await click('إكمال التسجيل');
     expect(host.querySelector('iframe')).not.toBe(f);
     expect(read('./screens/MailGallery.jsx')).not.toMatch(/sandbox=["{][^"]*allow|dangerouslySetInnerHTML/);
@@ -153,7 +159,7 @@ describe('الشاشة', () => {
     net.reply['admin.mail-gallery'] = { success: true, mails: [{ key: 'x', family: 'zz' }] };
     await click('حاول مرة أخرى');
     expect(host.textContent).toContain('لم يصل عنوان هذه الرسالة'); expect(host.textContent).toContain('لم يصل نص هذه الرسالة');
-    expect(host.querySelector('iframe')).toBeNull(); expect(host.textContent).not.toMatch(/undefined|NaN|zz/);
+    expect(host.querySelector('iframe')).toBeNull(); expect(host.textContent).not.toContain('هنا للتجربة'); expect(host.textContent).not.toMatch(/undefined|NaN|zz/);
   });
   it('ملف الشكل مسجل في طبقة الهاتف الداكنة، ورموز لا قيم لون', () => {
     expect(read('../../scripts/brand/admin-phone-dark.mjs')).toContain("'admin-app/src/mail-gallery.css'");

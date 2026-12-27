@@ -2,7 +2,7 @@
 // قوالب البريد: الرسالة هي الصفحة كما تصل، والعائلات تبويبات، والقائمة لعائلة واحدة، مع «أرسل نسخة لي»
 // ════════════════════════════════════════════════════════════════
 // المعاينة من الخادم بالدوال نفسها التي تُرسل (MAIL_GALLERY في core.ts)، فلا نسخة ثانية للقالب هنا.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { LoadError, Spinner, useUI } from '../ui.jsx';
 import { navigate, readQuery, writeQuery } from '../route.js';
@@ -15,6 +15,23 @@ import '../mail-gallery.css';
 
 const keyInUrl = () => new URLSearchParams(readQuery()).get('key');
 const Head = (p) => <Stage title="البريد" low className="mg" id="mg-h" back={{ label: 'البريد', onClick: () => navigate({ ctx: 'leaders', tab: 'mailcenter' }) }} {...p} />;
+
+/** إطار الرسالة بطولها على عرضه، ويُعاد قياسه حين يتغير العرض */
+function Letter({ html, title }) {
+  const box = useRef(null);
+  const [h, setH] = useState(0);
+  useLayoutEffect(() => {
+    const el = box.current;
+    let w = 0;
+    const fit = () => { if (el.clientWidth && el.clientWidth !== w) { w = el.clientWidth; setH(letterHeight(html, w)); } };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [html]);
+  return <iframe ref={box} className="mg-frame" style={h ? { height: h } : undefined} title={title} srcDoc={html} sandbox="" />;
+}
 
 export default function MailGallery({ canWrite }) {
   const { toast } = useUI();
@@ -34,8 +51,6 @@ export default function MailGallery({ canWrite }) {
   const families = useMemo(() => familiesOf(d?.success ? d.mails : []), [d]);
   const fam = families.find((f) => f.list.some((x) => x.key === pick)) || families[0];
   const m = fam?.list.find((x) => x.key === pick) || fam?.list[0];
-  // على عرضي العمود: الحاسوب، والهاتف الضيق (‎--h‎ و‎--h-narrow‎ في mail-gallery.css)
-  const tall = useMemo(() => (m?.html ? { '--h': `${letterHeight(m.html, 520)}px`, '--h-narrow': `${letterHeight(m.html, 360)}px` } : null), [m?.html]);
   // رسالة من الرابط أو من «التالية» قد تكون أسفل قائمة طويلة: تُظهرها القائمة بتمريرها وحدها
   useEffect(() => {
     const box = list.current, on = box?.querySelector('[aria-pressed="true"]');
@@ -99,9 +114,9 @@ export default function MailGallery({ canWrite }) {
             <p className="stg-m">العنوان في صندوق الوارد</p>
             <h2 ref={subject} tabIndex={-1}>{m.subject || 'لم يصل عنوان هذه الرسالة'}</h2>
           </div>
-          {m.html ? <iframe key={m.key} className="mg-frame" style={tall} title={`معاينة: ${m.label}`} srcDoc={m.html} sandbox="" /> : <p className="mg-subj mg-none">لم يصل نص هذه الرسالة</p>}
+          {m.html ? <Letter key={m.key} title={`معاينة: ${m.label}`} html={m.html} /> : <p className="mg-subj mg-none">لم يصل نص هذه الرسالة</p>}
           <div className="mg-after">
-            <p>الأسماء والمواعيد هنا للتجربة، ومع كل رسالة نسخة نصية لبرامج البريد التي لا تعرض التنسيق</p>
+            {m.html && <p>الأسماء والمواعيد هنا للتجربة، ومع كل رسالة نسخة نصية لبرامج البريد التي لا تعرض التنسيق</p>}
             {next && <button type="button" className="stg-act" onClick={() => { open(next.key); subject.current?.focus({ preventScroll: true }); }}>التالية: {next.label}</button>}
           </div>
         </section>
