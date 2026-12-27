@@ -71,7 +71,7 @@ export default function Hall({ canWrite }) {
     <>
       <Stage low className="hl-stage" title={TITLE} say={c.name} sub={[cohortStateAr(c), n > 0 && peopleAr(n)].filter(Boolean).join('، ')}
         act2={<label className="hl-switch"><span>الدفعة</span>
-          <select value={cid} onChange={(e) => pickCohort(e.target.value)}>
+          <select aria-label="الدفعة" value={cid} onChange={(e) => pickCohort(e.target.value)}>
             <option value="">اختر الدفعة</option>
             {cohorts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select></label>} />

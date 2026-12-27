@@ -49,12 +49,12 @@ test('القاعة الحية بلا دفعة مختارة: شرح وأزرار 
   const pick = page.getByRole('region', { name: 'القاعة الحية' });
   await expect(pick).toContainText('اختر الدفعة التي تدير قاعتها');
   await pick.getByRole('button', { name: 'دفعة نوفمبر' }).click();
-  await expect(page.getByLabel('الدفعة')).toHaveValue('c1');
+  await expect(page.getByRole('combobox', { name: 'الدفعة', exact: true })).toHaveValue('c1');
 });
 
 test('القاعة الحية بدفعة واحدة مفتوحة تختارها وحدها', async ({ page }) => {
   await open(page, '#/leaders/hall', [{ id: 'c9', name: 'الدفعة الوحيدة', status: 'running' }]);
-  await expect(page.getByLabel('الدفعة')).toHaveValue('c9');
+  await expect(page.getByRole('combobox', { name: 'الدفعة', exact: true })).toHaveValue('c9');
 });
 
 test('قائمة مشاركين فارغة تقول ما يظهر فيها وتعرض الإضافة والاستيراد', async ({ page }) => {

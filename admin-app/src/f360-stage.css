@@ -22,6 +22,8 @@
 .f3-groups i > i { display: block; height: 100%; background: var(--ui-text-graphite); }
 
 /* مراجعة الملاحظات داخل نافذة التقرير المشتركة، خارج ورقة المشهد فلا تصلها خصائصه */
+/* عرض التقرير مشترك ولونه الباهت ثابت لا يتبدل في داكن الهاتف، فيُؤخذ هنا من لون الإدارة */
+.ap-body > .r3 .r3-muted { color: var(--brand-muted); }
 .f3-notes { --f3-gap: 16px; --f3-row: 12px; }
 .ap-body > .f3-notes { margin-top: calc(var(--f3-gap) * 2); }
 .f3-notes h3 { margin: 0; font-size: var(--fs-lead); }
