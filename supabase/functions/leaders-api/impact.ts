@@ -711,7 +711,7 @@ export async function adminReport(b: Body) {
     reliable_up: whole.filter((x) => x.overall.direction === 'up').length,
     reliable_down: whole.filter((x) => x.overall.direction === 'down').length,
   };
-  const [transfer, reaction] = await Promise.all([transferStats(paired.map((x) => x.id)), scoped && !scoped.length ? null : reactionStats(scoped)]);
+  const [transfer, reaction] = await Promise.all([transferStats(paired.map((x) => x.id)), scoped && !scoped.length ? null : reactionStats(scoped, !!b.organization_id)]);
   return {
     success: true,
     // قاموس الأرقام (metrics.js): «المسجلون» في بطاقة الأثر من الدالة نفسها التي ترد بها النظرة العامة
@@ -733,15 +733,21 @@ const avg = (xs: (number | null)[]) => {
 
 // رد الفعل (كيركباتريك المستوى 1): استبانة «رأيك في أيام التدريب» (T-REACT) مجمّعة لكل سؤال،
 // بأسئلة المتطلب الأكثر إجابة إن تعددت نسخه بين البرامج. كانت تُحفظ ولا تُقرأ في أي تقرير.
-async function reactionStats(ids: string[] | null) {
+// org: جهة وحدها. تُقرأ إجابات الكل، فلا تُفصل خلاصة جهة تكشف بالطرح جهة أجاب منها قليل (surveySummary)
+async function reactionStats(ids: string[] | null, org = false) {
   const { data: reqs } = await db.from('stage_requirements').select('id, config').eq('code', 'T-REACT').eq('kind', 'survey');
   if (!reqs?.length) return null;
-  const rows = await allFor(ids, () => db.from('participant_requirements').select('participant_id, requirement_id, answers')
-    .in('requirement_id', reqs.map((r: any) => r.id)).not('answers', 'is', null).order('participant_id'));
+  const every = await all((f, t) => orgVisible(db.from('participant_requirements').select('participant_id, requirement_id, answers, participants!inner(is_demo, is_test, merged_into, organization_id)')
+    .in('requirement_id', reqs.map((r: any) => r.id)).not('answers', 'is', null), 'participants').order('participant_id').order('requirement_id').range(f, t));
+  const wanted = ids ? new Set(ids) : null;
+  const rows = wanted ? every.filter((r: any) => wanted.has(r.participant_id)) : every;
   const count: Record<string, number> = {};
   for (const r of rows) count[r.requirement_id] = (count[r.requirement_id] || 0) + 1;
   const main = [...reqs].sort((a: any, b: any) => (count[b.id] || 0) - (count[a.id] || 0))[0];
-  return surveySummary(main.config, rows.filter((r: any) => r.requirement_id === main.id).map((r: any) => r.answers));
+  const of = (list: any[]) => list.filter((r: any) => r.requirement_id === main.id);
+  const orgs = new Map<string, any[]>();
+  if (org) for (const r of of(every)) { const k = r.participants?.organization_id || 'none'; orgs.set(k, [...(orgs.get(k) || []), r.answers]); }
+  return surveySummary(main.config, of(rows).map((r: any) => r.answers), org ? [...orgs.values()] : null);
 }
 
 // بنود انتقال التعلم: نسبة الموافقة (أوافق وأوافق بشدة) لكل بند

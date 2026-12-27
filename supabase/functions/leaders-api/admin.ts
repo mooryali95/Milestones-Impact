@@ -16,7 +16,7 @@ import { pickCohort, enrollImpact, peopleCount, cleanConfig, cleanContentItem, c
 import { metricsOf } from './metrics.js';
 import { annotateJourney, whoEmails } from './journey-who.js';
 import { staffPeople } from './staff-people.ts';
-import { scopeJourney, scopeLedger } from './journey-scope.js';
+import { rowsWithoutAnswers, scopeJourney, scopeLedger, withoutAnswers } from './journey-scope.js';
 import { journeyLedger, ledgerEmails, LEDGER_AUDIT_ACTIONS, LEDGER_ENTITY_ACTIONS } from './journey-ledger.js';
 import { employerGaps, normCountry } from './countries.js';
 import { cardPendingRef, cardStageDue } from './participant-waiting.js';
@@ -814,10 +814,10 @@ export async function participant(b: Body) {
     ? (await db.from('assessment_answers').select('answered_at').eq('assessment_id', prog.id).order('answered_at', { ascending: false }).limit(1)).data?.[0]?.answered_at || null
     : null;
   return {
-    success: true, participant: p, effort, retake: g?.retake || null, can_retake: canRequestRetake({ ...p, placements }, prog), onboarding: { ...onboardingOf({ ...p, level_provisional: !!state.profile?.provisional }, prog), started_at: prog?.started_at || null, last_answer_at: lastAnswer }, profile: state.profile, journey: state.journey, progress: state.progress, milestones: withApprovalBlocks(state.milestones, state.journey), milestone_summary: state.milestone_summary, group: state.group, continuous: state.continuous,
+    success: true, participant: p, effort, retake: g?.retake || null, can_retake: canRequestRetake({ ...p, placements }, prog), onboarding: { ...onboardingOf({ ...p, level_provisional: !!state.profile?.provisional }, prog), started_at: prog?.started_at || null, last_answer_at: lastAnswer }, profile: state.profile, journey: withoutAnswers(state.journey), progress: state.progress, milestones: withApprovalBlocks(state.milestones, state.journey), milestone_summary: state.milestone_summary, group: state.group, continuous: state.continuous,
     org_cohort: await orgCohortOf(p.organization_id, state.program?.cohort?.id),   // هل دفعته لجهته؟ الحكم نفسه في القائمة
     program: state.program || null,   // دفعته وبرنامجه كما يراهما الخادم (للعرض والتسجيل الصريح في دفعة)
-    assessments, requirements: await readableReqTitles(reqs.data || []), last_view: views.data?.[0]?.viewed_at || null,
+    assessments, requirements: rowsWithoutAnswers(await readableReqTitles(reqs.data || [])), last_view: views.data?.[0]?.viewed_at || null,
     placement_model: model || DEFAULT_MODEL,   // حدود مقياس المؤشر في بطاقة المستوى (للعرض وحده)
     history: audits.data || [],
     // اتفاق التعلم: «أكّده مديرك» بجانب حالته حيث تظهر (تأكيد المدير الاختياري، agreement-confirm.ts)
@@ -1601,7 +1601,7 @@ export async function stageMove(a: Admin, b: Body) {
   });
   if (notify && p.email) mailLater(sendMail(p.email, 'تحديث في رحلتك', stageMoveMail(p.full_name, plan.target.title_ar), [], { category: 'journey', topic: 'stage-move' }), 'admin mail');
   const fresh: any = await journeyFor(p, { lite: true });
-  return { success: true, summary: plan.summary, direction: plan.direction, journey: fresh.journey, progress: fresh.progress ?? null };
+  return { success: true, summary: plan.summary, direction: plan.direction, journey: withoutAnswers(fresh.journey), progress: fresh.progress ?? null };
 }
 
 // مرحلة جديدة في برنامج (المرحلة 22، 4.4): أربعة حقول (الاسم والمحور والنوع والمدة)، وتُدرج آخر محورها لا آخر الرحلة.

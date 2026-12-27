@@ -154,6 +154,11 @@ test('يوم الختام: موعد ومكان وزر واحد، ثم القاع
   await expect(page.getByTestId('coach-step')).toContainText('اتفقت مع د. منى على: أعرض النتائج على مديري');
   await expect(box.getByTestId('closing-attended')).toHaveText('سُجّل حضورك.');
   await expect(box.getByRole('button', { name: 'سجّل حضوري' })).toHaveCount(0);
+  // اليوم ما زال جاريًا: لا يُطلب رأيه قبل أن ينتهي، ثم يُطلب بعد انتهائه في المكان نفسه
+  await expect(box.getByRole('button', { name: 'رأيك في أيام التدريب' })).toHaveCount(0);
+  await page.unrouteAll();
+  await open(page, M[TRACKS.four].ended);
+  await expect(box.getByTestId('closing-attended')).toHaveText('سُجّل حضورك.');
   await box.getByRole('button', { name: 'رأيك في أيام التدريب' }).click();
   await expect(page.locator('[data-fold="closing"]')).toHaveAttribute('open', '');
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/closing-in.png` });

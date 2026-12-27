@@ -261,8 +261,8 @@ describe('حراس على المصدر والأنماط لبقية البنود'
     expect(journey).toContain("!(item.code === 'E-POST' && open)");
   });
   it('البند 8: سؤال النص مربوط بحقله، والنجمة 44', () => {
-    expect(journey).toContain('<label htmlFor={`sv-${item.id}-${q.key}`}>');
-    expect(journey).toContain('<textarea id={`sv-${item.id}-${q.key}`}');
+    expect(journey).toContain('<label htmlFor={`${at}-${item.id}-${q.key}`}>');
+    expect(journey).toContain('<textarea id={`${at}-${item.id}-${q.key}`}');
     expect(css).toContain('.rx-stars button { width: 44px; height: 44px;');
   });
   it('البند 9: «اذهب إليها» تحمل البند نفسه', () => {

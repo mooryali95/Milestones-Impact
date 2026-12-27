@@ -141,12 +141,14 @@ function Transfer({ rows }) {
 function Reaction({ s }) {
   if (!s || !s.n) return null;
   const qs = s.questions || [];
-  const ratings = qs.filter((q) => q.type === 'rating'), texts = qs.filter((q) => q.type === 'text' && q.n);
+  const ratings = qs.filter((q) => q.type === 'rating'), texts = qs.filter((q) => q.type === 'text' && q.n && !q.min);
   return (
     <section className="stg-sec" aria-label="رأي المشاركين في أيام التدريب">
       <h2>رأي المشاركين في أيام التدريب</h2>
+      {s.min ? <p className="stg-m">الإجابات {s.n}. {s.split ? `أجاب من جهة أخرى أقل من ${s.min}، فلا تُعرض خلاصة كل جهة وحدها حتى لا يُعرف رأي أحد بعينه. خلاصة كل الجهات متاحة.` : `تظهر الخلاصة بعد ${s.min} إجابات، فلا يُعرف رأي أحد بعينه.`}</p> : <>
       <p className="stg-m">الإجابات {s.n}. رد الفعل (Kirkpatrick المستوى 1) يُغذّي تصميم الدفعة التالية ولا يُحكم به على أثر البرنامج.</p>
       <ul className="stg-rows im-said has-dist" role="list" aria-label="تقديرات أيام التدريب">{ratings.map((q) => {
+        if (q.min) return <li key={q.key}><b className="stg-v">·</b><p className="stg-n">{q.label}<small>أجاب {q.n}، ويظهر بعد {q.min}</small></p></li>;
         const dist = [1, 2, 3, 4, 5].map((k) => q.dist?.[k] || 0), top = Math.max(1, ...dist);
         return (
           <li key={q.key}><b className="stg-v">{q.mean ?? '·'}</b>
@@ -157,6 +159,7 @@ function Reaction({ s }) {
       {texts.map((q) => (
         <details key={q.key} className="im-how"><summary>{q.label} ({q.n})</summary><ul className="im-quotes">{(q.texts || []).map((t, i) => <li key={i}>«{t}»</li>)}</ul></details>
       ))}
+      </>}
     </section>
   );
 }

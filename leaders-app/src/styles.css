@@ -1460,7 +1460,8 @@ body.entering main { animation: mi-enter .45s ease-out both; }
 /* قيّم خبيرك (RateExpert.jsx) */
 .rx { border-inline-start: 3px solid var(--copper); }
 .rx-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--line); }
-.rx-stars { display: inline-flex; gap: 2px; direction: ltr; }
+/* تبدأ من حيث تبدأ القراءة وتمتلئ معها */
+.rx-stars { display: inline-flex; justify-self: start; }
 .rx-stars button { width: 34px; height: 34px; border: 0; background: none; font-size: var(--fs-h3); line-height: 1; color: var(--brand-line-strong); cursor: pointer; border-radius: var(--r-sm); }
 .rx-stars button.on { color: var(--copper); }
 .rx-stars button:focus-visible { outline: 2px solid var(--copper); outline-offset: 1px; }
@@ -2424,9 +2425,10 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .cx-card > .btn { margin-top: auto; align-self: stretch; }
 
 /* نجوم الاستبانة وتقييم الخبير: هدف لمس 44 (كان 34)، وخمسها تسع عمود البند على 390 */
-.rx-stars { gap: 0; }
 .rx-stars button { width: 44px; height: 44px; font-size: var(--fs-h2); }
 .survey-q > label { display: block; }
+.survey .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.survey .actions .link { min-height: 44px; }
 
 /* «اذهب إليها»: البند المقصود يُبرز لحظة ثم يهدأ */
 .item { scroll-margin-block: 96px; }
