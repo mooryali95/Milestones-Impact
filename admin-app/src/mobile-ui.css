@@ -311,8 +311,7 @@
     :root[data-mobile-ui="on"] .ats-row.is-remove label { background: var(--adm-dk-bad-tint); }
     :root[data-mobile-ui="on"] .ats-result.warn { background: var(--adm-dk-raised); }
     :root[data-mobile-ui="on"] .prg-card .prg-name { color: var(--adm-dk-fg); text-decoration-color: var(--adm-dk-fg-soft); }
-    :root[data-mobile-ui="on"] .jt,
-    :root[data-mobile-ui="on"] .ja { --jt-surface: var(--adm-dk-raised); --jt-soft: var(--adm-dk-band); --jt-line: var(--adm-dk-line-strong); }
+    :root[data-mobile-ui="on"] .jt { --jt-surface: var(--adm-dk-raised); --jt-soft: var(--adm-dk-band); --jt-line: var(--adm-dk-line-strong); }
     :root[data-mobile-ui="on"] .jm { --mist: var(--adm-dk-fg); }
     :root[data-mobile-ui="on"] .dash-body .table-wrap,
     :root[data-mobile-ui="on"] .dash-body .la-tscroll,

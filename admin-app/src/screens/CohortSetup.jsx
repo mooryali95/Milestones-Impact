@@ -115,7 +115,7 @@ export default function CohortSetup({ c, hub, canWrite, on, orgName, progName, p
       [VIS_AR, 'ما يراه مستشار الدفعة والخبير المسند من مشاركيها', on.vis, true],
       [IDENT_AR, 'ما يظهر على وثيقة مبادرات هذه الدفعة', on.ident, true],
       // الأصل: التحديث الآمن يصل تلقائيًا (قرار المالك 2026-11-23)، وهذا خيار الدفعة أن تبقى على نسختها
-      ...(c.program_version_id && c.status !== 'closed' && 'version_locked' in c ? [[c.version_locked ? VERSION_LOCK_AR.unlock : VERSION_LOCK_AR.lock, c.version_locked ? VERSION_LOCK_AR.on : VERSION_LOCK_AR.off, on.lock, true]] : []),
+      ...(c.program_version_id && c.status !== 'closed' && 'version_locked' in c ? [[c.version_locked ? VERSION_LOCK_AR.unlock : VERSION_LOCK_AR.lock, (c.version_locked ? VERSION_LOCK_AR.on : VERSION_LOCK_AR.off).replace(/\.$/, ''), on.lock, true]] : []),
     ]],
     [org ? 'من البرنامج والجهة' : 'من البرنامج', [
       ['رحلة البرنامج', `مراحل «${name}» ومتطلباته. ${c.program_version_id ? 'تعديلها مسودة لا تصل هذه الدفعة حتى تُنشر نسخة' : 'تعديلها يصل إلى هذه الدفعة فورًا لأنها غير مثبتة على نسخة'}`, on.journey, false],

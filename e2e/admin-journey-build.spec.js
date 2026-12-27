@@ -92,14 +92,14 @@ for (const width of [1280, 375]) {
   });
 }
 
-test('نوافذ التحرير على الهاتف: نص 14 فأكثر، ومربع الاختيار بمساحة الإصبع، في المرحلة والمَعلم', async ({ page }) => {
+test('نوافذ التحرير على الهاتف: نص 14 فأكثر، ومربع الاختيار بمساحة الإصبع، في المرحلة والنشاط والمَعلم', async ({ page }) => {
   await setup(page, { width: 390 });
   await page.getByRole('button', { name: 'حرّر الرحلة' }).click();
   const fits = async (form) => {
     await form.evaluate((f) => f.querySelectorAll('details').forEach((d) => { d.open = true; }));
     const got = await form.evaluate((f) => ({
       small: [...f.querySelectorAll('label, label *, legend, small')].filter((e) => e.checkVisibility() && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map((e) => e.textContent),
-      checks: [...f.querySelectorAll('label.la-check')].filter((e) => e.checkVisibility()).map((e) => Math.round(e.getBoundingClientRect().height)),
+      checks: [...f.querySelectorAll('label:is(.la-check, .la-choice-opt)')].filter((e) => e.checkVisibility()).map((e) => Math.round(e.getBoundingClientRect().height)),
     }));
     expect(got.small).toEqual([]);
     expect(got.checks.length).toBeGreaterThan(0);
@@ -107,6 +107,13 @@ test('نوافذ التحرير على الهاتف: نص 14 فأكثر، ومر
   };
   await page.locator('#j-st-training button').click();
   await fits(page.getByRole('dialog', { name: 'مرحلة: التدريب' }));
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'أضف نشاطًا' }).first().click();
+  const kind = page.getByRole('dialog', { name: 'نوع النشاط الجديد' });
+  await fits(kind);
+  await kind.getByRole('radio', { name: 'قراءة واختبار' }).check();
+  await kind.getByRole('button', { name: 'التالي' }).click();
+  await fits(page.getByRole('dialog', { name: 'نشاط جديد' }));
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'مَعلم جديد' }).click();
   await fits(page.getByRole('dialog', { name: 'مَعلم جديد' }));
