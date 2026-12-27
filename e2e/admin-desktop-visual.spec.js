@@ -58,6 +58,14 @@ const BY_ROUTE = {
     material('c3', 'milestone', 'سجل المعالم بمثال محلول', 12, { min_level: 'intermediate' }), material('c4', 'milestone', 'مقال عن بوابات القرار', null, { kind: 'link', active: false }),
     material('c5', 'impact', 'من المخرج إلى المنفعة', 90, { track_keys: ['M1I2L1'] }),
   ] } },
+  'leaders/proofs': {
+    'admin.level-opening': { success: true, mode: 'provisional', ready: true },
+    'admin.proofs': { success: true, mode: 'provisional', items: [['p1', 'سلمان القرني', '2026-11-08T08:00:00Z', ['milestone', 'impact']], ['p2', 'بدر الشهراني', '2026-11-10T08:00:00Z', ['stakeholders']]].map(([id, full_name, at, dims]) => ({
+      participant: { id, full_name }, organization_name: 'شركة الأفق', submitted_at: at, waiting_since: at, dims: dims.map((dimension) => ({ id: `${id}-${dimension}`, dimension, work: 'read' })) })) },
+  },
+  'leaders/f360': { 'admin.f360': { success: true, ready: true, totals: null, cycles: [['f1', 'هند الغامدي', 'approval', 0], ['f2', 'ماجد العنزي', 'approval', 0], ['f3', 'ريم الحربي', 'open', 3]].map(([id, participant, status, sent]) => ({
+    id, participant_id: id, participant, wave: 't1', status, status_ar: '', is_test: false, closes_at: status === 'open' ? '2026-11-24T08:00:00Z' : null, invited: 5, submitted: sent, counts: { manager: { invited: 1, submitted: sent ? 1 : 0 }, peer: { invited: 4, submitted: sent ? sent - 1 : 0 } } })) } },
+  'leaders/hall': { 'admin.programs': { success: true, programs: [], cohorts: [{ id: 'c1', name: 'دفعة نوفمبر', status: 'active', members: 24 }, { id: 'c2', name: 'دفعة الجامعة', status: 'open', members: 12 }] } },
 };
 // يثبّت ما يتحرك وحده: المؤشر، والانتقالات، وأشرطة التمرير
 const FREEZE = '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;scroll-behavior:auto!important}';
