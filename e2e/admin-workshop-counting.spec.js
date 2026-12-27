@@ -131,6 +131,9 @@ for (const width of [1440, 390]) {
     await expect(choice.getByText('هل تُحسب هذه الورشة؟')).toBeVisible();
     await expect(choice.getByRole('radio')).toHaveCount(2);
     await expect(choice.getByRole('radio', { checked: true })).toHaveCount(0);
+    // اسما الاختيارين بخط 14 فأكثر، وصفاهما بمساحة الإصبع
+    for (const x of await choice.locator('label b').all()) expect(parseFloat(await x.evaluate((e) => getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(14);
+    for (const x of await choice.locator('label').all()) expect((await x.boundingBox()).height).toBeGreaterThanOrEqual(44);
     // سطر واحد يشرح كل اختيار
     await expect(choice).toContainText('تُحسب في كل شيء: التقدم واكتمال المرحلة ونسب الحضور والتقارير والتنبيهات.');
     await expect(choice).toContainText('لا تُحسب في شيء: يُسجَّل حضورها ويُعرض، ولا يدخل في تقدم ولا اكتمال ولا نسبة ولا تنبيه.');

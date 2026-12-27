@@ -89,7 +89,7 @@ for (const width of [1440, 390]) {
     await wiz.getByRole('button', { name: 'التالي' }).click();
     const left = wiz.getByTestId('wiz-left');
     await expect(left.locator('li')).toHaveCount(4);
-    await expect(left).toContainText('المستشار والفريق');
+    await expect(left).toContainText('مستشار الدفعة');
     await expect(left).toContainText('شارك رابط تسجيل الجهة');
     await shot(page, 'help-cohort-left');
     expect(st.calls.some((c) => c.action === 'admin.cohort-save')).toBe(false);

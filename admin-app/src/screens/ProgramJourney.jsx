@@ -253,7 +253,7 @@ export function Journey({ catalog, reload, canWrite, onProgram, onPatch }) {
     onSave: (v) => save('stage_requirements', { program_id: pid, sort: reqs.filter((x) => x.stage_key === v.stage_key).length + 1 })(formToReq(v)),
   });
   const newReq = (stageKey, kind = null) => edit(kind ? reqDetails(stageKey, kind) : {
-    title: `نوع ${ACTIVITY_AR} الجديد`, panel: true, fields: [kindChoiceField()], values: {}, saveLabel: 'التالي',
+    title: `نوع ال${ACTIVITY_AR} الجديد`, panel: true, fields: [kindChoiceField()], values: {}, saveLabel: 'التالي',
     onSave: async (v) => ({ success: true, nextForm: reqDetails(stageKey, v.kind) }),
   });
   // الروابط المباشرة: ‎?stage=<المفتاح>‎ من صفحة المسار، و‎?req=<id>‎ و‎?add=workshop‎ من «الحضور والجلسات» (attendance-groups.js).

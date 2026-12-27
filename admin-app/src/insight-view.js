@@ -9,20 +9,22 @@ export const toneOf = (stage) => (STUCK_STAGES.includes(stage) ? 'stuck' : WAITI
 
 // ── المجرى ──
 /**
- * هل تُجمع المحطات إلى المسجلين؟ المحطات تعدّ قائمة المشاركين (وفيها حسابات الاختبار)، والمسجلون رقم القاموس بلاها،
- * فقد يختلفان. لا يُرسم مجرى لا يساوي مجموع فروعه أصله.
+ * هل يُرسم المجرى؟ يبدأ من مجموع محطاته نفسه، فلا يخالف أصلُه فروعه. والمحطات تعدّ قائمة المشاركين (وفيها حسابات الاختبار
+ * والمدموجة)، والمسجلون بلا هؤلاء، فقد يزيد المجموع عليهم ويُقال الفرق (flowGap). أما أن ينقص عنهم فخطأ لا يُرسم.
  */
 export function flowCheck(stages, registered) {
   const ns = PIPELINE.map((k) => stages?.[k]);
   if (!ns.every((n) => Number.isInteger(n) && n >= 0)) return { ok: false, sum: null };
   const sum = ns.reduce((a, b) => a + b, 0);
-  return { ok: sum > 0 && sum === registered, sum };
+  return { ok: sum > 0 && Number.isInteger(registered) && sum >= registered, sum };
 }
-/** سطر الفرق حين لا يُرسم المجرى، أو فارغ إن لم يكن فرق يُقال */
+/** سطر الفرق بين المحطات والمسجلين، أو فارغ إن لم يكن فرق يُقال */
 export function flowGap(sum, registered) {
   if (sum == null || registered == null || sum === registered) return '';
-  const both = `في المحطات ${sum}، والمسجلون ${registered}`;
-  return sum > registered ? `${both}. المحطات تعدّ أيضًا حسابات الاختبار والحسابات المدموجة` : `${both}، فلا يُرسم المجرى`;
+  if (sum < registered) return `في المحطات ${sum}، والمسجلون ${registered}، فلا يُرسم المجرى`;
+  const n = sum - registered;
+  const rest = n === 1 ? 'والباقي حساب واحد للاختبار أو مدموج' : n === 2 ? 'والباقي حسابان للاختبار أو مدموجان' : 'والباقي حسابات للاختبار أو مدموجة';
+  return registered ? `منهم ${registered} ${registeredAr(registered)}، ${rest}` : 'كلها حسابات للاختبار أو مدموجة';
 }
 
 /** سماكة كل فرع بنسبته: band سماكة المجرى كله، وcap أعرض فرع، وmin أدق فرع يُرى. والصفر بلا فرع */

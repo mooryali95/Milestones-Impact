@@ -17,13 +17,18 @@ const st = (o) => ({ ...Object.fromEntries(PIPELINE.map((k) => [k, 0])), ...o })
 const sample = st({ profile: 4, assessment_todo: 2, assessment_doing: 1, approval: 6, placed: 2, enrolled: 36, completed: 1, out: 1 });
 
 describe('المجرى', () => {
-  it('يُرسم إن ساوى مجموع المحطات المسجلين وحده، والفرق يُقال بعدديه', () => {
+  it('يبدأ من مجموع محطاته، ولا يُرسم إن نقص عن المسجلين أو جُهل عددهم، والفرق يُقال بعدده', () => {
     expect(flowCheck(sample, 53)).toEqual({ ok: true, sum: 53 });
-    for (const n of [51, 55, null, undefined, '53']) expect(flowCheck(sample, n).ok).toBe(false);
+    // حسابات الاختبار والمدموجة في القائمة لا في المسجلين: المجرى بمجموعه، والفرق يُقال
+    expect(flowCheck(sample, 51)).toEqual({ ok: true, sum: 53 });
+    for (const n of [55, null, undefined, '53']) expect(flowCheck(sample, n).ok).toBe(false);
     // محطة ناقصة من الرد لا تُعد صفرًا
     expect(flowCheck({ ...sample, out: undefined }, 52)).toEqual({ ok: false, sum: null });
     expect(flowCheck(st({}), 0).ok).toBe(false);
-    expect(flowGap(53, 51)).toContain('في المحطات 53، والمسجلون 51');
+    expect(flowGap(53, 51)).toBe('منهم 51 مسجلًا، والباقي حسابان للاختبار أو مدموجان');
+    expect(flowGap(53, 52)).toBe('منهم 52 مسجلًا، والباقي حساب واحد للاختبار أو مدموج');
+    expect(flowGap(53, 8)).toBe('منهم 8 مسجلين، والباقي حسابات للاختبار أو مدموجة');
+    expect(flowGap(2, 0)).toBe('كلها حسابات للاختبار أو مدموجة');
     expect(flowGap(51, 53)).toContain('في المحطات 51، والمسجلون 53');
     expect(flowGap(53, 53)).toBe('');
     expect(flowGap(53, null)).toBe('');
@@ -140,11 +145,22 @@ describe('الشاشة', () => {
     const sum = [...host.querySelectorAll('.ins-outs [data-k] b')].reduce((n, b) => n + Number(b.textContent), 0);
     expect(sum).toBe(Number(host.querySelector('[data-metric="registered"] b').textContent));
   });
-  it('المسجلون لا يساوون المحطات: لا مجرى، والأعداد وروابطها والفرق ظاهرة', async () => {
+  it('في القائمة حسابات اختبار: المجرى بمجموع محطاته، ويُقال كم منهم مسجل', async () => {
     reply['admin.insight'] = data({ metrics: { registered: 8, awaiting_admin: 1 } });
     await show();
+    expect(host.querySelectorAll('.ins-wide path')).toHaveLength(3);
+    expect(host.querySelector('.ins-src').textContent).toBe('10 في القائمة');
+    // الرقم ليس «المسجلين»، فلا يحمل اسمهم
+    expect(host.querySelector('.ins-src[data-metric]')).toBeNull();
+    expect(host.querySelector('.ins-gap').textContent).toBe('منهم 8 مسجلين، والباقي حسابان للاختبار أو مدموجان');
+    expect(host.querySelectorAll('.ins-outs a')).toHaveLength(3);
+  });
+  it('المحطات أقل من المسجلين: لا مجرى، والأعداد وروابطها والفرق ظاهرة', async () => {
+    reply['admin.insight'] = data({ metrics: { registered: 12, awaiting_admin: 1 } });
+    await show();
     expect(host.querySelector('.ins-flow svg')).toBeNull();
-    expect(host.querySelector('.ins-gap').textContent).toContain('في المحطات 10، والمسجلون 8');
+    expect(host.querySelector('.ins-src').textContent).toBe('12 مسجلًا');
+    expect(host.querySelector('.ins-gap').textContent).toContain('في المحطات 10، والمسجلون 12');
     expect(host.querySelectorAll('.ins-outs a')).toHaveLength(3);
   });
   it('كل عمود يُرتَّب به من رأسه، ومن قائمة الهاتف، والعدد معلن ترتيبًا أولًا', async () => {

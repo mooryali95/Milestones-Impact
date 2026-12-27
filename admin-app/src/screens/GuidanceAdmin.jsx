@@ -340,10 +340,11 @@ function StatusPart({ d, reload, setD, canSet }) {
 function SpendPart({ d }) {
   const spend = [...(d.report?.spend || [])].reverse();
   const max = Math.max(d.settings.cap_usd, ...spend.map((x) => x.usd), 0.01);
-  const pct = Math.round((d.today.usd / Math.max(d.settings.cap_usd, 0.01)) * 100);
+  const spent = Number(d.today?.usd) || 0;
+  const pct = Math.round((spent / Math.max(d.settings.cap_usd, 0.01)) * 100);
   return (
     <>
-      <p><b>اليوم {usd(d.today.usd)}</b> من سقف {usd(d.settings.cap_usd)} ({pct}٪)</p>
+      <p><b>اليوم {usd(spent)}</b> من سقف {usd(d.settings.cap_usd)} ({pct}٪)</p>
       {spend.length > 0 ? (
         <ol className="gd-bars" aria-label="الإنفاق اليومي آخر 30 يومًا">
           {spend.map((x) => <li key={x.day} title={`${x.day}: ${usd(x.usd)} · ${x.calls} استدعاء`}><span style={{ height: `${Math.max(2, (x.usd / max) * 100)}%` }} /><small>{x.day.slice(5)}</small></li>)}
@@ -443,7 +444,7 @@ export default function GuidanceAdmin({ canSet = false }) {
         m30 && m30.confirm_rate != null && { label: '«أريد التأكد»', value: `${m30.confirm_rate}٪`, sub: 'مؤشر الدقة، والحد 10٪', tone: m30.confirm_rate > 10 ? 'amber' : 'green' },
       ]} />
       <Section id="gd-state" title="الحالة والتحكم" level={open ? 'green' : 'amber'}><StatusPart d={d} reload={load} setD={setD} canSet={maySet} /></Section>
-      <Section id="gd-spend" title="الإنفاق" summary={`اليوم ${dollarsOf(d.today.usd, d.settings.cap_usd)}`}><SpendPart d={d} /></Section>
+      <Section id="gd-spend" title="الإنفاق" summary={`اليوم ${dollarsOf(Number(d.today?.usd) || 0, d.settings.cap_usd)}`}><SpendPart d={d} /></Section>
       <Section id="gd-usage" title="الاستعمال" summary={d.report?.windows?.[1] ? `${d.report.windows[1].asked} سؤالًا في 30 يومًا` : 'لا استعمال بعد'}><UsagePart d={d} /></Section>
       <Section id="gd-accuracy" title="الدقة"><GuidanceEval key={evalKey} canWrite={d.can_write} onEdit={(id) => setFocus({ id, n: Date.now() })} /><SetReview canWrite={d.can_write} focus={focus} onChanged={() => setEvalKey((k) => k + 1)} /><RulesEditor d={d} canWrite={maySet} draft={ruleDraft} onSaved={() => { load(); setEvalKey((k) => k + 1); }} /></Section>
       <Section id="gd-answers" title="بطاقات الإجابة" summary="أسئلة متكررة يجيبها المساعد من قسم في الكتاب بلا نموذج. لا يُنشر شيء آليًا."><GuideAnswers draft={cardDraft} /></Section>

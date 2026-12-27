@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { cohortHub, cohortKind, doneLead, intake, setupLead, setupView, wizardBlock, wizardBody, wizardNotes } from './cohort-hub.js';
+import { cohortHub, cohortKind, cohortReadiness, doneLead, intake, SETUP_TITLE_AR, setupLead, setupView, wizardBlock, wizardBody, wizardNotes } from './cohort-hub.js';
+import { leftAfterCreate } from './journey-advice.js';
+import { cohortSetup } from '../../supabase/functions/leaders-api/cohort-setup.js';
 
 const org = { id: 'o1', name: 'سفراء', status: 'active', invite_code: 'sufara' };
 const prog = { id: 'p1', name: 'إدارة المشروعات', requirements: 40, versions: [{ id: 'v2', number: 2 }, { id: 'v1', number: 1 }] };
@@ -131,6 +133,31 @@ describe('عرض تبويب «الإعداد»', () => {
     const p = miss({ ...base, starts_on: null, ends_on: null }, 'period', { state: 'مخطط لها' });
     expect([p[0].endsWith('حالها: مخطط لها.'), p[1]]).toEqual([true, 'حدّد المدة']);
     expect(miss({ ...base, members: 31, capacity: 30, enrolled: 2 }, 'members')[0]).toMatch(/اثنان أُلحقا يدويًا\.$/);
+  });
+});
+
+describe('اسم واحد لكل بند جاهزية في اللوحة كلها', () => {
+  const names = (list) => Object.fromEntries(list.map((x) => [x.key, x.title]));
+  // دفعة ينقصها كل ما يمكن أن ينقص، فتمر بنودها كلها في كل موضع
+  const bare = { ...base, organization_id: 'o1', status: 'planned', program_version_id: null, starts_on: null, ends_on: null, advisor_expert_id: null, upcoming_sessions: 0, members: 0, pending_approval: 3 };
+  it('لكل بند من الخادم اسم في اللوحة، و«المتابعة» وقائمة الدفعات و«الإعداد» تقرأ الاسم نفسه', () => {
+    for (const c of [base, bare, { ...base, is_default: true, organization_id: null }]) {
+      const h = hub(c), v = setupView(h, c, { canWrite: true });
+      expect(cohortReadiness({ cohort: c, cohorts: [c], orgs: [org], programs: [prog] }).items.map((x) => x.key).sort()).toEqual(Object.keys(SETUP_TITLE_AR).sort());
+      expect(names(h.items)).toEqual(SETUP_TITLE_AR);
+      expect(names([...v.missing, ...v.unchecked, ...v.done])).toEqual(SETUP_TITLE_AR);
+    }
+  });
+  it('مراجعة الدفعة الجديدة في المعالج تسمي ما بقي بالأسماء نفسها', () => {
+    const left = leftAfterCreate({ v: { kind: 'individuals', program_id: 'p1', status: 'open' }, programs: [prog] });
+    expect(left.length).toBeGreaterThan(2);
+    for (const x of left) expect(x.title).toBe(SETUP_TITLE_AR[x.key]);
+  });
+  // رحلة الجهة (OrgJourney.jsx) تعرض cohortSetup من الخادم كما هو: اختلاف اسمه عن «الإعداد» يُرى هنا
+  it('وما تعرضه صفحة الجهة من الخادم مباشرة يطابقها', () => {
+    const own = cohortSetup({ cohort: base });
+    expect(own.length).toBe(5);
+    for (const x of own) expect([x.key, x.title]).toEqual([x.key, SETUP_TITLE_AR[x.key]]);
   });
 });
 

@@ -358,7 +358,7 @@ test('ملف الدفعة: التثبيت على النسخة، والترقية
   await page.goto(`${BASE}#/leaders/programs/c1?view=setup`);
   await page.reload();
   const row = page.getByRole('region', { name: 'إعداداتها' }).getByRole('button', { name: 'ثبّتها على نسختها' });
-  await expect(row).toHaveAttribute('title', /تتلقى التحديث الآمن تلقائيًا/);
+  await expect(row).toHaveAccessibleDescription(/تتلقى التحديث الآمن تلقائيًا/);
   await expect(page.getByTestId('version-locked')).toHaveCount(0);
   await row.click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'ثبّتها على نسختها' }).click();
