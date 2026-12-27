@@ -2,26 +2,25 @@
 // ملف الدفعة برابطه (#/leaders/programs/<id>): المكان الواحد لكل ما يخص الدفعة (التصميم المعتمد 2026-12-24)
 // ════════════════════════════════════════════════════════════════
 // الرأس: اسمها ومحطاتها بأعداد من جاوز كلًّا منها، وفعل واحد. «المتابعة»: من لم يكمل مرحلة اليوم وأرقامها وما يأتي. «المشاركون»: صف لكل عضو
-// (CohortRoster.jsx). «المواعيد»: جلساتها. «الفريق» و«الرحلة»: الشاشتان القائمتان نفساهما. «الإعداد»: جاهزيتها بندًا بندًا مع زر الضبط
-// (cohort-hub.js)، ثم كل إعداداتها. النوافذ نفسها التي في القائمة وفي صفحة الجهة، فلا مدخل ثانٍ لأي إعداد.
+// (CohortRoster.jsx). «المواعيد»: جلساتها. «الفريق» و«الرحلة»: الشاشتان القائمتان نفساهما. «الإعداد»: ما ينقصها بفعله ثم ما اكتمل
+// وكل إعداداتها (CohortSetup.jsx). النوافذ نفسها التي في القائمة وفي صفحة الجهة، فلا مدخل ثانٍ لأي إعداد.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { dayOnly, riyadhDay, riyadhTime } from '../dates.js';
-import { cohortStateAr } from '../methodology.js';
 import { Empty, Spinner, useCopy, useUI } from '../ui.jsx';
 import { Stage, StagePage } from '../Stage.jsx';
 import { teamCount } from '../team.js';
-import { DEPUTY_PENDING_AR, hubSummary, KIND_AR } from '../cohort-hub.js';
+import { ACTION_LABEL, DEPUTY_PENDING_AR, hubSummary, KIND_AR, OPEN_TO_ALL, plain } from '../cohort-hub.js';
 import { COHORT_TABS, cohortTab, followShow, followStage, tabQuery } from '../cohort-journey.js';
 import { attention, comingUp, leftAr, mainAct, nobodyIn, peopleAr, remindable, rowAr, soFar, splitDays, stations } from '../cohort-now.js';
 import { startsIn, todayIso } from '../cohort-board.js';
 import { readQuery, useRoute, writeQuery } from '../route.js';
-import { countAr, SESSION_MODE_AR, VERSION_LOCK_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, SESSION_MODE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { checkinOpen, isUndated, SESSION_LINK_LATER_AR, SESSION_TBD_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { Attendance, QrScreen } from './Activities.jsx';
-import CohortDemo from './CohortDemo.jsx';
 import CohortJourney, { JOURNEY_AUTO_MAX } from './CohortJourney.jsx';
 import CohortRoster from './CohortRoster.jsx';
+import CohortSetup from './CohortSetup.jsx';
 import CohortTeam from './CohortTeam.jsx';
 import { NudgeSheet } from './Nudges.jsx';
 import { BULK_MAX } from '../BulkPeople.jsx';
@@ -31,8 +30,6 @@ import '../cohort-page.css';
 const IN_TEAM = 'في نمط العمل', IN_PLAN = 'في الرحلة';
 const joinAr = (xs) => xs.filter(Boolean).join('، ');
 const ROWS = 5;
-// نص بند الجاهزية من الخادم بتواريخه المخزنة (2026-09-10) وفواصله النقطية: يُعرض بتواريخ مقروءة وفاصلة
-const plain = (t) => String(t || '').replace(/\d{4}-\d{2}-\d{2}/g, (d) => dayOnly(d)).replaceAll(' · ', '، ');
 
 /** رحلة الدفعة (admin.cohort-journey) مرة واحدة للرأس و«المتابعة» و«المشاركون» و«الرحلة». تلقائيًا حتى 300 عضو، وبزر للأكبر وللمفتوحة */
 export function useCohortMap(c) {
@@ -199,13 +196,6 @@ function Days({ d, retry, canWrite, onAtt, onQr, onJourney, href }) {
   );
 }
 
-export const ACTION_LABEL = {
-  edit: 'تحرير الدفعة', plan: 'افتح الرحلة', team: 'افتح الفريق', participants: 'المشاركون', approve: 'اعتمدهم',
-  org: 'افتح الجهة', other: 'افتح الدفعة الأحدث', journey: 'حرّر الرحلة', upgrade: 'رقِّ النسخة', pin: 'اربطها بنسخة', activities: 'أضف جلسة',
-};
-// ما يفتحه من يطّلع ولا يكتب
-export const OPEN_TO_ALL = new Set(['participants', 'approve', 'org', 'other', 'journey', 'activities', 'team', 'plan']);
-
 // بنود الجاهزية: معيّن ممتلئ لما تم وفارغ لما بقي، وفعل البند من on
 function ReadyList({ items, on, canWrite }) {
   return (
@@ -222,63 +212,7 @@ function ReadyList({ items, on, canWrite }) {
   );
 }
 
-function Setup({ c, hub, canWrite, on, orgName, progName, version, copy }) {
-  const { items, link, kind } = hub;
-  // ما يُضبط للدفعة نفسها، ثم ما يُضبط في برنامجها أو جهتها ويسري عليها
-  const tiles = [
-    ['الأساسيات', 'الاسم والجهة والبرنامج والمدة والحالة، والرحلة بندًا بندًا (الظاهر والمخفي)، وصيغة كل نشاط، والنسخة والمستويات', on.edit, true],
-    ['الرؤية', 'ما يراه مستشار الدفعة والخبير المسند من مشاركيها', on.vis, true],
-    ['هويتها في الوثيقة', 'ما يظهر على وثيقة مبادرات هذه الدفعة', on.ident, true],
-    ['رحلة البرنامج', `مراحل «${progName(c.program_id)}» ومتطلباته. ${c.program_version_id ? 'تعديلها مسودة لا تصل هذه الدفعة حتى تُنشر نسخة.' : 'تعديلها يصل إلى هذه الدفعة فورًا لأنها غير مثبتة على نسخة'}`, on.journey, false],
-    // الأصل: التحديث الآمن يصل تلقائيًا (قرار المالك 2026-11-23)، وهذا خيار الدفعة أن تبقى على نسختها
-    ...(c.program_version_id && c.status !== 'closed' && 'version_locked' in c ? [[c.version_locked ? VERSION_LOCK_AR.unlock : VERSION_LOCK_AR.title, c.version_locked ? VERSION_LOCK_AR.on : VERSION_LOCK_AR.off, on.lock, true]] : []),
-    ['الشهادة', 'شهادة البرنامج، وتضيف الجهة شعارها فوقها', on.cert, true],
-    ['التقييم الختامي', 'معايير الحكم على المشروع والاجتياز في البرنامج', on.final, true],
-    ['وثيقة المبادرة', 'حد الجاهزية والتحسينات والراعي والفحوص المانعة والمهلة في البرنامج، والوقت المحسوب لكل مستوى', on.capstone, true],
-    ...(kind === 'org' ? [['الجهة', `بيانات «${orgName(c.organization_id)}» ورابطها ومسؤولها وعقدها`, on.org, false]] : []),
-  ];
-  return (
-    <div className="co-setup">
-      <section aria-labelledby="co-ready">
-        <div className="stg-h"><h2 id="co-ready">الجاهزية</h2><span className="stg-m">{hubSummary(hub)}، {items.filter((x) => x.ok).length} من {items.length}</span></div>
-        <ReadyList items={items} on={on} canWrite={canWrite} />
-      </section>
-      <section className="stg-sec" aria-labelledby="co-about">
-        <h2 id="co-about">عن الدفعة</h2>
-        {/* دخول المسجلين آليًا يقوله رابط التسجيل أدناه، فلا يُكرر هنا */}
-        {!link && <p className="cohort-kind">{KIND_AR[kind]}</p>}
-        <dl className="stg-dl co-about">
-          <div><dt>البرنامج</dt><dd>{progName(c.program_id)}</dd></div>
-          <div><dt>النسخة</dt><dd>{version ? `النسخة ${version.number}` : <span className="stg-late">{'غير مثبتة'}</span>}{c.version_locked && <span data-testid="version-locked">، {VERSION_LOCK_AR.chip}</span>}</dd></div>
-          <div><dt>الحالة</dt><dd>{cohortStateAr(c)}</dd></div>
-          <div><dt>الأعضاء</dt><dd>{joinAr([`${c.members ?? 0}${Number(c.capacity) > 0 ? ` من ${c.capacity}` : ''}`, c.enrolled ? `${c.enrolled} بإلحاق يدوي` : ''])}</dd></div>
-          {/* اتفاق التعلم مع المدير (المرحلة 3): أعداد الدفعة من admin.programs، بلا نص من الاتفاق. تعذّر العد يخفي السطر */}
-          {c.agreements && Number(c.agreements.of) > 0 && (
-            <div data-testid="cohort-agreements"><dt>اتفاق التعلم مع المدير</dt><dd>سلّمه {c.agreements.submitted} من {c.agreements.of}، وأكّده المدير لـ{c.agreements.confirmed}</dd></div>
-          )}
-        </dl>
-        {link && (
-          <div className="cohort-link">
-            <div><b>رابط التسجيل</b><span>من يسجّل به يدخل هذه الدفعة تلقائيًا، بلا إلحاق يدوي.</span></div>
-            <code dir="ltr">{link}</code>
-            <button type="button" className="stg-act" onClick={() => copy(link, 'نُسخ رابط التسجيل')}>نسخ</button>
-          </div>
-        )}
-      </section>
-      <section className="stg-sec" aria-labelledby="co-all">
-        <h2 id="co-all">كل إعداداتها</h2>
-        <div className="cohort-tiles">
-          {tiles.filter(([, , fn, write]) => fn && (canWrite || !write)).map(([t, d, fn]) => (
-            <button key={t} type="button" className="cohort-tile" onClick={() => fn()}><b>{t}</b><span>{d}</span></button>
-          ))}
-        </div>
-      </section>
-      {canWrite && <div className="stg-sec"><CohortDemo key={c.id} c={c} canWrite={canWrite} /></div>}
-    </div>
-  );
-}
-
-export default function CohortPage({ c, hub, canWrite, orgName, progName, version, onBack, on: given, notice = null }) {
+export default function CohortPage({ c, hub, canWrite, orgName, progName, program = null, version, onBack, on: given, notice = null }) {
   const copy = useCopy();
   const { confirm } = useUI();
   // المختار في العنوان ?view= فيُفتح الرابط عليه ويبقى بعد التحديث
@@ -320,15 +254,18 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, versio
     const to = e.currentTarget.getAttribute('href');
     if (await leave()) window.location.hash = to;
   };
-  const openTab = async (k, focus = false, st = '') => {
+  // adding: ما تُفتح به إضافة الفريق حين يُطلب التعيين من «الإعداد»، ويسقط بمغادرة التبويب
+  const [adding, setAdding] = useState(null);
+  const openTab = async (k, focus = false, st = '', add = null) => {
     if (k !== tab && !(await leave())) return;
+    setAdding(add);
     setTab(k); setStage(k === 'follow' ? st : ''); setShow('');
     writeQuery(tabQuery(k, st));
     if (focus) document.getElementById(`cohort-tab-${k}`)?.focus();
   };
-  const top = (k, st) => { openTab(k, true, st || ''); window.scrollTo({ top: 0 }); };
+  const top = (k, st, add) => { openTab(k, true, st || '', add); window.scrollTo({ top: 0 }); };
   // خطة المراحل في تبويب «الرحلة» (القرار 23)، والفريق في تبويبه: بنود الجاهزية تفتحهما، لا نافذة ثانية
-  const on = { ...given, plan: () => top('journey'), team: () => top('team'), follow: (st) => top('follow', st) };
+  const on = { ...given, plan: () => top('journey'), team: () => top('team'), advisor: () => top('team', '', { scope: 'advisor' }), follow: (st) => top('follow', st) };
   const { missing, link, kind } = hub;
   const today = todayIso();
   const map = jm.kept?.success ? jm.kept.journey_map : null;
@@ -339,9 +276,11 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, versio
   const wait = startsIn(c, today);
   // دفعة لم تعمل بعد وفي إعدادها نقص: ما بقي منه هو المتابعة نفسها
   const early = missing > 0 && (!members || !!wait);
-  const act = mainAct({ missing, pending: Number(c.pending_approval) || 0, members, started: !wait, focus, canWrite, max: BULK_MAX });
-  // «الفريق» و«الرحلة» لكل منهما فعله الذهبي في ورقته (cohort-page.css)، ففعل الرأس فيهما نص. وفريق الدفعة المفتوحة لا يُضاف إليه
-  const ownGold = tab === 'journey' || (tab === 'team' && !c.is_default);
+  const main = mainAct({ missing, pending: Number(c.pending_approval) || 0, members, started: !wait, focus, canWrite, max: BULK_MAX });
+  // «أكمل إعداد الدفعة» لا يفتح شيئًا لمن هو في «الإعداد»
+  const act = main?.key === 'setup' && tab === 'setup' ? null : main;
+  // «الفريق» و«الرحلة» و«الإعداد» لكل منها فعله الذهبي في ورقته، ففعل الرأس فيها نص. وفريق الدفعة المفتوحة لا يُضاف إليه
+  const ownGold = tab === 'setup' || tab === 'journey' || (tab === 'team' && !c.is_default);
   const run = () => (act.key === 'setup' ? top('setup') : act.key === 'approve' ? leaving(on.approve)() : setNudge(act.ids));
   const org = c.is_default ? 'من ليس له جهة' : orgName(c.organization_id) || 'أفراد';
   const span = [dayOnly(c.starts_on), dayOnly(c.ends_on || c.line?.end)].filter(Boolean);
@@ -380,13 +319,13 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, versio
                     : nobodyIn(roster) ? <p className="stg-m">{nobodyIn(roster)}</p>
                       : <><Behind focus={focus} canWrite={canWrite} onPerson={on.person} onRemind={setNudge} /><SoFar list={soFar(roster)} /></>}
           </StagePage>
-        ) : (
+        ) : tab === 'setup' ? <CohortSetup key={c.id} c={c} hub={hub} canWrite={canWrite} on={on} orgName={orgName} progName={progName} program={program} version={version} copy={copy} />
+        : (
           <StagePage className={`co-in is-${tab}`}>
             {tab === 'follow' ? <CohortRoster key={`${c.id}:${stage}:${show}`} c={c} canWrite={canWrite} stage={stage} show={show} src={jm} onPerson={on.person} onJourney={() => openTab('journey', true)} href={`#/leaders/participants?cohort=${encodeURIComponent(c.id)}`} />
               : tab === 'dates' ? <Days d={days} retry={retryDays} canWrite={canWrite} onAtt={setAtt} onQr={setQr} onJourney={() => top('journey')} href={`#/leaders/activities?cohort=${encodeURIComponent(c.id)}`} />
-                : tab === 'team' ? <CohortTeam key={c.id} inline cohort={c} canWrite={canWrite} onChange={on.reload} onDirty={teamDirty} />
-                  : tab === 'journey' ? <CohortJourney c={c} canWrite={canWrite} on={on} onSaved={on.reload} src={jm} onDirty={planDirty} />
-                    : <Setup c={c} hub={hub} canWrite={canWrite} on={on} orgName={orgName} progName={progName} version={version} copy={copy} />}
+                : tab === 'team' ? <CohortTeam key={c.id} inline cohort={c} canWrite={canWrite} initialAdding={adding} onChange={on.reload} onDirty={teamDirty} />
+                  : <CohortJourney c={c} canWrite={canWrite} on={on} onSaved={on.reload} src={jm} onDirty={planDirty} />}
           </StagePage>
         )}
       </div>

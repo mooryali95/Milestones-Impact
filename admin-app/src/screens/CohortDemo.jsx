@@ -1,16 +1,16 @@
 // ════════════════════════════════════════════════════════════════
-// الحساب التجريبي للدفعة (تصور الحساب التجريبي 2026-11-19، المرحلة 2): بطاقته في ملف الدفعة
+// الحساب التجريبي للدفعة (تصور الحساب التجريبي 2026-11-19، المرحلة 2): «جرّبها كمشارك» في تبويب «الإعداد»
 // ════════════════════════════════════════════════════════════════
 // لكل دفعة حسابها التجريبي: يُنشأ عند أول فتح من هنا، ويعرض رحلة هذه الدفعة كما يراها أعضاؤها (نسخة برنامجها وخطتها
-// ومواعيدها وما أُوقف من مراحلها وجلساتها). سطر الحالة: هل هو قائم، وعند أي مرحلة، ومتى استُعمل آخر مرة ومن فتحه.
+// ومواعيدها وما أُوقف من مراحلها وجلساتها). جملة الحال: أين يقف ومتى استُعمل آخر مرة، والبقية مطويتان.
 // الفتح والروابط للمدير بصلاحية الكتابة، وإعادة الضبط للمدير العام وحده (الخادم هو الحارس). الدفعة المفتوحة حسابها هو
-// الحساب التجريبي العام القائم. قبل ترحيل قاعدة البيانات تعرض البطاقة «غير مفعّلة بعد» ولا تفتح شيئًا.
+// الحساب التجريبي العام القائم. قبل ترحيل قاعدة البيانات يقول القسم إنه غير مفعّل ولا يفتح شيئًا.
 import React, { useCallback, useEffect, useState } from 'react';
 import { isSuperAdmin, L } from '../leaders.js';
-import { dateTime } from '../dates.js';
+import { dateTime, relDate } from '../dates.js';
 import { useUI } from '../ui.jsx';
 import { cohortResetConfirmAr, DemoLinks, resetConfirmAr } from '../DemoLinks.jsx';
-import { DEMO_DIM_KEYS, DEMO_LEVEL_ASK_AR, DEMO_LEVEL_NONE_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
+import { DEMO_ALL_SKIPPED_AR, DEMO_DIM_KEYS, DEMO_LEVEL_ASK_AR, DEMO_LEVEL_NONE_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
 import { DIM_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 /** خيارات قائمة بُعد كما تُعرض: مستويات الدفعة بعددها متاحة، وما ليس فيها رمادي بسببه (تصور «اعرض كما يراه»، المرحلة 1) */
@@ -18,26 +18,14 @@ export function levelChoiceRows(options, dim) {
   return (options?.[dim] || []).map((o) => ({ value: o.level, label: o.count ? `${o.title} (${o.count})` : `${o.title}، ${DEMO_LEVEL_NONE_AR}`, disabled: !o.count }));
 }
 
-/** سطر الحالة كما يُعرض، من رد admin.demo-cohort */
+/** حال الحساب بجملة، من رد admin.demo-cohort */
 export function cohortDemoLine(s) {
   if (!s || s.failed) return '';
-  if (!s.ready) return 'غير مفعّلة بعد';
-  if (s.closed) return s.exists ? 'الدفعة مغلقة وحسابها التجريبي ما زال قائمًا: يحذفه المدير العام بإعادته إلى البداية' : 'الدفعة مغلقة: حُذف حسابها التجريبي عند إغلاقها، ولا يُفتح لدفعة مغلقة';
-  if (!s.exists) return 'لم يُنشأ بعد: يُنشأ عند أول فتح';
-  return ['قائم', s.stage ? `عند: ${s.stage}` : '', s.last_used_at ? `آخر استعمال ${dateTime(s.last_used_at)}` : 'لم يُستعمل بعد',
-    s.last_opened_by ? `آخر فتح من اللوحة ${dateTime(s.last_opened_at)}` : ''].filter(Boolean).join(' · ');
-}
-
-/** الحالة شارات قصيرة: القائم ومرحلته وآخر استعمال وآخر فتح. من فتحه يُعرض «الإدارة» وبريده في التلميح وحده */
-export function cohortDemoChips(s) {
-  if (!s || s.failed) return [];
-  if (!s.ready || s.closed || !s.exists) return [{ key: 'state', text: cohortDemoLine(s), tone: s.closed ? 'warn' : '' }];
-  return [
-    { key: 'state', text: 'قائم', tone: 'ok' },
-    s.stage && { key: 'stage', text: `المرحلة: ${s.stage}` },
-    { key: 'used', text: s.last_used_at ? `آخر استعمال ${dateTime(s.last_used_at)}` : 'لم يُستعمل بعد' },
-    s.last_opened_by && { key: 'opened', text: `فتحته الإدارة ${dateTime(s.last_opened_at)}`, title: s.last_opened_by },
-  ].filter(Boolean);
+  if (!s.ready) return 'الحساب التجريبي غير مفعّل بعد.';
+  if (s.closed) return s.exists ? 'الدفعة مغلقة وحسابها التجريبي ما زال قائمًا: يحذفه المدير العام بإعادته إلى البداية.' : 'الدفعة مغلقة: حُذف حسابها التجريبي عند إغلاقها، ولا يُفتح لدفعة مغلقة.';
+  if (!s.exists) return 'لم يُنشأ حسابها التجريبي بعد: يُنشأ عند أول فتح.';
+  const at = s.stage === DEMO_ALL_SKIPPED_AR ? `حساب تجريبي ${s.stage}` : s.stage ? `حساب تجريبي يقف الآن عند ${s.stage}` : 'حساب تجريبي قائم';
+  return `${at}، ${s.last_used_at ? `وآخر استعمال له ${relDate(s.last_used_at)}` : 'ولم يُستعمل بعد'}.`;
 }
 
 export default function CohortDemo({ c, canWrite }) {
@@ -103,53 +91,50 @@ export default function CohortDemo({ c, canWrite }) {
   };
   const usable = s && !s.failed && s.ready && !s.closed;
   const levelsOn = usable && hasLevels;
+  const resets = isSuperAdmin() && s?.exists;
+  const n = s?.links?.length || 0;
   return (
-    <section className="cohort-demo" data-testid="cohort-demo" aria-label="الحساب التجريبي للدفعة">
-      <header className="cd-head">
-        <div className="cd-title">
-          <b>الحساب التجريبي لهذه الدفعة</b>
-          <p className="la-muted">{s?.general
-            ? 'الدفعة المفتوحة حسابها هو الحساب التجريبي العام: يعرض رحلتها، وهو نفسه الذي في «صحة المنصة».'
-            : 'يعرض رحلة الدفعة كما يراها أعضاؤها، لشرحها أمامهم.'}</p>
-          {!s?.general && <details className="la-more small muted"><summary>ما الذي يعرضه؟</summary><p>يعرض مراحل الدفعة وخطتها ومواعيدها وجلساتها كما يرونها، وفي أعلاه شريط «حساب تجريبي» باسم الدفعة وأدوات التخطي. ليس عضوًا فيها: لا يدخل عددها ولا مقاعدها ولا حضورها ولا تقاريرها، ولا يرى أسماء أعضائها ولا بياناتهم، ولا يصله بريد.</p></details>}
-        </div>
-        {!s && <p className="la-muted" role="status">تُقرأ حالة الحساب…</p>}
-        {s && !s.failed && (
-          <div role="status"><ul className={`cd-chips ${usable && s.exists ? 'on' : ''}`} aria-label="حالة الحساب التجريبي" data-testid="cohort-demo-status">
-            {cohortDemoChips(s).map((x) => <li key={x.key} className={`la-chip ${x.tone || ''}`} title={x.title}>{x.text}</li>)}
-          </ul></div>
-        )}
-      </header>
-      {s?.failed && <p className="la-note" role="status">تعذّرت قراءة حالة الحساب التجريبي الآن. {s.message || 'أعد المحاولة بعد قليل.'}</p>}
-      {levelsOn && (
-        <div className="cd-card cohort-demo-level" data-testid="cohort-demo-level">
-          <div className="cd-card-head">
-            <b>بأي مستوى تُعرض الرحلة؟</b>
-            {s.level && <span className="la-chip">الآن: {s.level}</span>}
-          </div>
-          <p className="la-muted small">من مستويات أعضاء الدفعة المعتمدة بعددهم. المستوى غير الموجود في الدفعة لا يُختار.</p>
-          <div className="cd-dims">
-            {DEMO_DIM_KEYS.map((d) => (
-              <label key={d} className="cd-dim">
-                <span>{DIM_AR[d]}</span>
-                <select value={chosen[d] || ''} disabled={busy} data-testid={`demo-level-${d}`} onChange={(e) => setPick({ ...chosen, [d]: e.target.value })}>
-                  {!chosen[d] && <option value="">اختر</option>}
-                  {levelChoiceRows(s.level_options, d).map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
-                </select>
-              </label>
-            ))}
-          </div>
+    <section className="stg-sec su-demo" data-testid="cohort-demo" aria-labelledby="su-demo-h">
+      <h2 id="su-demo-h">جرّبها كمشارك</h2>
+      {!s && <p className="stg-m" role="status">نقرأ حال الحساب</p>}
+      {s?.failed && <p className="stg-m" role="status">تعذّرت قراءة حالة الحساب التجريبي الآن. {s.message || 'أعد المحاولة بعد قليل.'} <button type="button" className="stg-act" onClick={load}>أعد المحاولة</button></p>}
+      {s && !s.failed && (
+        <div role="status" className="stg-m" data-testid="cohort-demo-status">
+          <p>{cohortDemoLine(s)}</p>
+          {!s.ready && <p>يُفعَّل بعد تحديث قاعدة البيانات، بلا نشر جديد. إلى ذلك الحين استعمل الحساب التجريبي العام من «صحة المنصة»: يعرض رحلة الدفعة المفتوحة.</p>}
+          {s.general && <p>الدفعة المفتوحة حسابها هو الحساب التجريبي العام، وهو نفسه الذي في «صحة المنصة».</p>}
         </div>
       )}
-      {s && !s.failed && s.ready && (usable || (isSuperAdmin() && s.exists)) && (
-        <div className="cd-actions">
-          {levelsOn && <button className="btn-sm primary" type="button" disabled={busy || !levelReady} onClick={setLevel}>اضبط المستوى وافتح</button>}
-          {usable && <button className={`btn-sm ${levelsOn ? 'ghost' : 'primary'}`} type="button" disabled={busy} onClick={open}>{levelsOn ? 'افتح الحساب كما هو' : 'افتح الحساب التجريبي'}</button>}
-          {isSuperAdmin() && s.exists && <button className="btn-sm danger cd-reset" type="button" disabled={busy} onClick={reset}>أعِده إلى البداية</button>}
-        </div>
+      {usable && <button className="stg-act" type="button" disabled={busy} onClick={open}>افتح الرحلة</button>}
+      {(resets || (usable && (levelsOn || !s.general))) && (
+        <details className="su-more" data-testid="cohort-demo-level">
+          <summary>المستوى والبداية</summary>
+          {levelsOn && (
+            <>
+              <p className="stg-m">المستويات من أعضاء الدفعة المعتمدين بعددهم.{s.level && ` الحساب الآن: ${s.level}.`}</p>
+              {DEMO_DIM_KEYS.map((d) => (
+                <label key={d} className="su-field">
+                  <span>{DIM_AR[d]}</span>
+                  <select value={chosen[d] || ''} disabled={busy} data-testid={`demo-level-${d}`} onChange={(e) => setPick({ ...chosen, [d]: e.target.value })}>
+                    {!chosen[d] && <option value="">اختر</option>}
+                    {levelChoiceRows(s.level_options, d).map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
+                  </select>
+                </label>
+              ))}
+              <button className="stg-act" type="button" disabled={busy || !levelReady} onClick={setLevel}>اضبط المستوى وافتح</button>
+            </>
+          )}
+          {!s.general && <p className="stg-m">يعرض مراحل الدفعة وخطتها ومواعيدها وجلساتها كما يراها أعضاؤها. ليس عضوًا فيها: لا يدخل عددها ولا مقاعدها ولا حضورها ولا تقاريرها، ولا يرى أسماء أعضائها ولا بياناتهم، ولا يصله بريد.</p>}
+          {s.last_opened_by && <p className="stg-m" data-testid="cohort-demo-opened" title={s.last_opened_by}>آخر فتح من الإدارة <time dateTime={s.last_opened_at}>{dateTime(s.last_opened_at)}</time></p>}
+          {resets && <button className="stg-act su-reset" type="button" disabled={busy} onClick={reset}>أعِده إلى البداية</button>}
+        </details>
       )}
-      {s && !s.failed && !s.ready && <><p className="la-note" role="status">يُفعَّل بعد تحديث قاعدة البيانات؛ استعمل الحساب العام إلى ذلك الحين.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>الحساب التجريبي لكل دفعة يُفعَّل بعد تحديث قاعدة البيانات، بلا نشر جديد. إلى ذلك الحين استعمل الحساب التجريبي العام من «صحة المنصة»: يعرض رحلة الدفعة المفتوحة.</p></details></>}
-      {usable && !s.general && <DemoLinks state={s} load={load} cohort={{ id: c.id, name: c.name }} />}
+      {usable && !s.general && (
+        <details className="su-more">
+          <summary>روابط التجربة{n > 0 && <b>{n}</b>}</summary>
+          <DemoLinks state={s} load={load} cohort={{ id: c.id, name: c.name }} />
+        </details>
+      )}
     </section>
   );
 }

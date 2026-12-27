@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cohortHub, cohortKind, intake, wizardBlock, wizardBody, wizardNotes } from './cohort-hub.js';
+import { cohortHub, cohortKind, doneLead, intake, setupLead, setupView, wizardBlock, wizardBody, wizardNotes } from './cohort-hub.js';
 
 const org = { id: 'o1', name: 'سفراء', status: 'active', invite_code: 'sufara' };
 const prog = { id: 'p1', name: 'إدارة المشروعات', requirements: 40, versions: [{ id: 'v2', number: 2 }, { id: 'v1', number: 1 }] };
@@ -89,6 +89,48 @@ describe('ملف الدفعة', () => {
 
   it('المغلقة لا تُعدّ ناقصة الالتحاق', () => {
     expect(intake({ cohort: { ...base, status: 'closed' }, cohorts: [], org }).ok).toBe(true);
+  });
+});
+
+describe('عرض تبويب «الإعداد»', () => {
+  const view = (c, d = {}, extra) => setupView(hub(c, extra), c, { canWrite: true, name: prog.name, program: prog, version: prog.versions.find((v) => v.id === c.program_version_id) || null, state: 'جارية', ...d });
+  const done = (c, k, d) => { const x = view(c, d).done.find((i) => i.key === k); return x && [x.value, x.note]; };
+  const miss = (c, k, d) => { const x = view(c, d).missing.find((i) => i.key === k); return x && [x.text, x.fix?.label, x.fix?.run]; };
+  it('العد بالعربية لكل عدد', () => {
+    expect([0, 1, 2, 3, 8].map((missing) => setupLead({ missing, unchecked: 0 }))).toEqual(['الدفعة مكتملة الإعداد', 'بقي أمر واحد لتكتمل الدفعة', 'بقي أمران لتكتمل الدفعة', 'بقيت ثلاثة أمور لتكتمل الدفعة', 'بقيت ثمانية أمور لتكتمل الدفعة']);
+    expect(setupLead({ missing: 0, unchecked: 1 })).toBe('لم تُفحص الجلسات');
+    expect([1, 2, 5].map(doneLead)).toEqual(['أمر واحد اكتمل', 'أمران اكتملا', 'خمسة أمور اكتملت']);
+  });
+  it('المكتمل بقيمته: البرنامج بنسخته، والمدة بحالها، والفريق بلا عدّ المستشار فيه', () => {
+    expect(done(base, 'program')).toEqual(['إدارة المشروعات، النسخة 2', '40 متطلبًا']);
+    const old = view({ ...base, program_version_id: 'v1', version_locked: true }).done.find((i) => i.key === 'program');
+    expect([old.note, old.locked, old.upgrade]).toEqual(['40 متطلبًا، والأحدث النسخة 2', 'مثبّتة', true]);
+    expect(done(base, 'period')[1]).toBe('جارية');
+    expect(done(base, 'advisor')).toEqual(['د. سلمان', 'ومعه خبير واحد في الفريق']);
+    expect(done({ ...base, team_expert_ids: ['e1'] }, 'advisor')).toEqual(['د. سلمان', '']);
+    expect(done(base, 'members')).toEqual(['29 مشاركًا', '']);
+    expect(done({ ...base, capacity: 30, enrolled: 1 }, 'members')).toEqual(['29 من 30 مقعدًا', 'واحد أُلحق يدويًا']);
+    expect(done(base, 'intake')[0]).toBe('مفتوح برابط الجهة');
+    expect(done({ ...base, status: 'closed' }, 'intake')[0]).toBe('مغلق');
+    expect(done({ ...base, organization_id: null }, 'intake')[0]).toBe('بإلحاق يدوي');
+  });
+  it('خطة المراحل: مدد البرنامج، والخاصة منها، والمثبتة بتاريخ', () => {
+    expect(done({ ...base, schedule: {} }, 'schedule')).toEqual(['بمدد البرنامج', '']);
+    expect(done({ ...base, schedule: { a: { days: 10 }, b: { start: '2026-12-01', end: '2026-12-09' } } }, 'schedule')).toEqual(['مرحلة واحدة بمدة خاصة', 'مرحلة واحدة مثبتة بتاريخ']);
+  });
+  it('الجلسات بعددها، وما بلا موعد منها', () => {
+    expect(done(base, 'sessions')[0]).toBe('جلستان قادمة أو حديثة');
+    expect(done({ ...base, session_plan: { total: 9, set: 9, later: ['أ'], missing: [] } }, 'sessions')).toEqual(['9 من 9 لها موعد أو طريق حجز', 'موعد واحد يُحدد لاحقًا']);
+  });
+  it('الناقص بفعل يسمي ما يفعله، وما كان في «عن الدفعة» لا يضيع معه', () => {
+    expect(miss({ ...base, pending_approval: 1 }, 'approval')).toEqual(['مشارك واحد لا يرى رحلته قبل اعتمادك.', 'اعتمده', 'approve']);
+    expect(miss({ ...base, pending_approval: 2 }, 'approval')).toEqual(['اثنان لا يريان رحلتهما قبل اعتمادك.', 'اعتمدهما', 'approve']);
+    expect(miss({ ...base, pending_approval: 14 }, 'approval', { canWrite: false })).toEqual(['14 لا يرون رحلتهم قبل اعتمادك.', 'اعرضهم', 'approve']);
+    expect(miss({ ...base, advisor_expert_id: null }, 'advisor')).toEqual(['لا أحد في هذا الدور بعد.', 'عيّن مستشارًا', 'advisor']);
+    expect(miss({ ...base, advisor_expert_id: null }, 'advisor', { canWrite: false })[1]).toBe('افتح الفريق');
+    const p = miss({ ...base, starts_on: null, ends_on: null }, 'period', { state: 'مخطط لها' });
+    expect([p[0].endsWith('حالها: مخطط لها.'), p[1]]).toEqual([true, 'حدّد المدة']);
+    expect(miss({ ...base, members: 31, capacity: 30, enrolled: 2 }, 'members')[0]).toMatch(/اثنان أُلحقا يدويًا\.$/);
   });
 });
 

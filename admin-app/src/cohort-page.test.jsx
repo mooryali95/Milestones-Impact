@@ -143,12 +143,12 @@ describe('المتابعة وكل الأعضاء خارج الرحلة', () => {
 });
 
 describe('فعل ذهبي واحد في كل تبويب', () => {
-  it('«المشاركون»: فعل الرأس ذهبي. «الفريق» و«الرحلة»: فعل الورقة هو الذهبي، وفعل الرأس نص بمكانه', async () => {
+  it('«المشاركون»: فعل الرأس ذهبي. «الفريق» و«الرحلة» و«الإعداد»: فعل الورقة هو الذهبي، وفعل الرأس نص بمكانه', async () => {
     const approve = vi.fn();
     await show({ c: C({ pending_approval: 1 }), on: { ...ON, approve } });
     await tab('follow');
     expect(host.querySelectorAll('.stg .stg-go')).toHaveLength(1);
-    for (const k of ['team', 'journey']) {
+    for (const k of ['team', 'journey', 'setup']) {
       await tab(k);
       expect(host.querySelectorAll('.stg .stg-go'), k).toHaveLength(0);
       expect(host.querySelector('.stg .stg-go2').textContent, k).toContain('اعتمد من ينتظر');
@@ -160,6 +160,82 @@ describe('فعل ذهبي واحد في كل تبويب', () => {
     await show({ c: C({ pending_approval: 1, is_default: true }), on: { ...ON, approve: () => {} } });
     await tab('team');
     expect(host.querySelectorAll('.stg .stg-go')).toHaveLength(1);
+  });
+});
+
+describe('تبويب الإعداد', () => {
+  const I = (key, x = {}) => ({ key, title: key, ok: true, detail: '', action: null, ...x });
+  const items = (over = {}) => ['intake', 'program', 'period', 'schedule', 'advisor', 'sessions', 'members', 'approval'].map((k) => I(k, over[k]));
+  const no = (action, detail = 'ينقصها') => ({ ok: false, action, detail });
+  const hubOf = (over, x = {}) => { const list = items(over); return { kind: 'org', link: 'https://leaders.sunkvalue.com/j/sufara', items: list, missing: list.filter((i) => !i.ok && !i.unchecked).length, unchecked: list.filter((i) => i.unchecked).length, ...x }; };
+  const acts = ['edit', 'vis', 'ident', 'lock', 'cert', 'final', 'capstone', 'org', 'journey', 'participants', 'activities', 'approve', 'pin', 'upgrade', 'other'];
+  const setup = async (over, props = {}) => {
+    const went = [];
+    const on = { ...ON, ...Object.fromEntries(acts.map((k) => [k, () => went.push(k)])) };
+    await show({ hub: hubOf(over), on, ...props });
+    await tab('setup');
+    return went;
+  };
+  const org = (x) => C({ organization_id: 'o1', version_locked: false, ...x });
+  const lead = () => host.querySelector('#su-lead').textContent;
+  const golds = () => [...host.querySelectorAll('.stg-go')].map((b) => b.textContent);
+  it('الناقص بفعله، والذهبي واحد لأول ما ينقص، والتعيين يفتح الفريق على إضافة مستشار', async () => {
+    net.reply['admin.cohort-team'] = { success: true, cohort: { id: 'c1', name: 'سفراء' }, rows: [], groups: [], experts: [], load: {} };
+    const went = await setup({ advisor: no('team'), approval: no('approve') }, { c: org({ pending_approval: 2 }) });
+    expect(lead()).toBe('بقي أمران لتكتمل الدفعة');
+    expect(golds()).toEqual(['عيّن مستشارًا']);
+    await press(button('اعتمدهما'));
+    expect(went).toEqual(['approve']);
+    await press(button('عيّن مستشارًا'));
+    expect(host.querySelector('#cohort-tab-team').getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('[role="dialog"]').textContent).toContain('مستشار');
+  });
+  it('المكتملة: جملة ولا ذهبي، وكل بند مكتمل يفتح مكانه', async () => {
+    const went = await setup({}, { c: org({ advisor_name: 'سلمى', capacity: 30, members: 24, enrolled: 4 }) });
+    expect(lead()).toBe('الدفعة مكتملة الإعداد');
+    expect(golds()).toEqual([]);
+    expect(host.querySelector('[data-testid="setup-missing"]')).toBeNull();
+    const done = [...host.querySelectorAll('[data-testid="setup-done"] li')];
+    expect(done).toHaveLength(8);
+    expect(done[6].textContent).toBe('الأعضاء24 من 30 مقعدًا4 أُلحقوا يدويًا');
+    for (const i of [0, 1, 2, 5, 6]) await press(done[i].querySelector('button'));
+    expect(went).toEqual(['org', 'journey', 'edit', 'activities', 'participants']);
+  });
+  it('كل ما ينقص: ثلاثة كبيرة والبقية صفوف، ولا يضيع فعل', async () => {
+    const all = { intake: no('edit'), program: no('pin'), period: no('edit'), schedule: no('edit'), advisor: no('team'), sessions: no('activities'), members: no('participants'), approval: no('approve') };
+    await setup(all, { c: org({ pending_approval: 12 }) });
+    expect(lead()).toBe('بقيت ثمانية أمور لتكتمل الدفعة');
+    expect(host.querySelectorAll('[data-testid="setup-missing"] > li')).toHaveLength(3);
+    expect([...host.querySelectorAll('[data-testid="setup-rest"] > li button')].map((b) => b.textContent)).toEqual(['حدّد تاريخ البداية', 'عيّن مستشارًا', 'أضف جلسة', 'افتح المشاركين', 'اعتمدهم']);
+    expect(golds()).toEqual(['حرّر الدفعة']);
+    expect(host.querySelector('[data-testid="setup-done"]')).toBeNull();
+  });
+  it('ما لم يُفحص يُقال ولا يُعد ناقصًا ولا مكتملًا', async () => {
+    await setup({ sessions: { ok: false, unchecked: true, detail: 'تعذّرت قراءة المواعيد الآن' } }, { c: org() });
+    expect(lead()).toBe('لم تُفحص الجلسات');
+    expect(host.querySelector('.su-un').textContent).toBe('تعذّرت قراءة المواعيد الآن');
+    expect(host.querySelectorAll('[data-testid="setup-done"] li')).toHaveLength(7);
+  });
+  it('كل الإعدادات تفتح ما كانت تفتحه، بأسمائها المعتمدة', async () => {
+    const went = await setup({}, { c: org() });
+    const rows = [...host.querySelectorAll('.su-cols button')];
+    expect(rows.map((b) => b.textContent)).toEqual(['الأساسيات', 'ما يراه المستشار والخبير', 'هويتها في وثيقة المبادرة', 'ثبّتها على نسختها', 'رحلة البرنامج', 'الشهادة', 'التقييم الختامي', 'وثيقة المبادرة', 'الجهة']);
+    for (const b of rows) { expect(b.title.length).toBeGreaterThan(10); await press(b); }
+    expect(went).toEqual(['edit', 'vis', 'ident', 'lock', 'journey', 'cert', 'final', 'capstone', 'org']);
+  });
+  it('من يطّلع: لا ذهبي ولا تجربة، ويفتح ما يفتح للجميع وحده', async () => {
+    await setup({ advisor: no('team'), schedule: no('edit') }, { c: org(), canWrite: false });
+    expect(golds()).toEqual([]);
+    expect([...host.querySelectorAll('.su-left button')].map((b) => b.textContent)).toEqual(['افتح الفريق']);
+    expect([...host.querySelectorAll('.su-cols button')].map((b) => b.textContent)).toEqual(['رحلة البرنامج', 'الجهة']);
+    expect(host.querySelector('[data-testid="cohort-demo"]')).toBeNull();
+    expect(host.querySelector('[data-item="intake"] button')).toBeTruthy();
+    expect(host.querySelector('[data-item="period"] button')).toBeNull();
+  });
+  it('الدفعة المفتوحة: لا تعيين لمستشار فيها (الخادم يرفضه)، فلا يكون الذهبي وعدًا به', async () => {
+    await setup({ advisor: no('team') }, { c: C({ is_default: true }), hub: hubOf({ advisor: no('team') }, { kind: 'open', link: null }) });
+    expect(golds()).toEqual([]);
+    expect(host.querySelector('.su-left button').textContent).toBe('افتح الفريق');
   });
 });
 

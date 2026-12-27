@@ -1,14 +1,22 @@
+// @vitest-environment jsdom
 // الحساب التجريبي لكل دفعة (المرحلة 2 من تصوره): سطر الحالة في ملف الدفعة، وتأكيد إعادة الضبط الذي يسمّي الدفعة، واسم الدفعة
 // في شريط الحساب، وربط الأفعال في الخادم. السلوك على الخادم في demo_cohort_test.ts (Deno)، والقيود في demo-cohort-schema.test.js.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import React from 'react';
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { cohortDemoLine } from './screens/CohortDemo.jsx';
-import { cohortResetConfirmAr } from './DemoLinks.jsx';
+
 import DemoBar from '../../leaders-app/src/DemoBar.jsx';
 import { DEMO_ALL_SKIPPED_AR, DEMO_ROW_KEEP, demoCohortLabel, demoStageLine } from '../../supabase/functions/leaders-api/demo-stage.js';
+
+const net = vi.hoisted(() => ({ reply: null, superAdmin: true }));
+vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), isSuperAdmin: () => net.superAdmin, L: () => Promise.resolve(net.reply) }));
+const { default: CohortDemo, cohortDemoLine } = await import('./screens/CohortDemo.jsx');
+const { cohortResetConfirmAr } = await import('./DemoLinks.jsx');
+const { UIProvider } = await import('./ui.jsx');
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const DASH = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
 const read = (p) => readFileSync(join(__dirname, '../..', p), 'utf8');
@@ -16,14 +24,15 @@ const read = (p) => readFileSync(join(__dirname, '../..', p), 'utf8');
 describe('سطر حالة الحساب التجريبي في ملف الدفعة', () => {
   const base = { success: true, ready: true, general: false, closed: false, exists: false, links: [] };
   it('غير مفعّلة بعد، ولم يُنشأ، والمغلقة، والقائم بمرحلته وآخر استعماله', () => {
-    expect(cohortDemoLine({ ...base, ready: false })).toBe('غير مفعّلة بعد');
-    expect(cohortDemoLine(base)).toBe('لم يُنشأ بعد: يُنشأ عند أول فتح');
-    expect(cohortDemoLine({ ...base, closed: true })).toBe('الدفعة مغلقة: حُذف حسابها التجريبي عند إغلاقها، ولا يُفتح لدفعة مغلقة');
+    expect(cohortDemoLine({ ...base, ready: false })).toBe('الحساب التجريبي غير مفعّل بعد.');
+    expect(cohortDemoLine(base)).toBe('لم يُنشأ حسابها التجريبي بعد: يُنشأ عند أول فتح.');
+    expect(cohortDemoLine({ ...base, closed: true })).toBe('الدفعة مغلقة: حُذف حسابها التجريبي عند إغلاقها، ولا يُفتح لدفعة مغلقة.');
     expect(cohortDemoLine({ ...base, closed: true, exists: true })).toContain('ما زال قائمًا');
     const on = cohortDemoLine({ ...base, exists: true, stage: 'التدريب', last_used_at: '2026-11-22T09:30:00Z', last_opened_at: '2026-11-22T09:00:00Z', last_opened_by: 'a@x.com' });
-    expect(on.startsWith('قائم · عند: التدريب · آخر استعمال ')).toBe(true);
-    expect(on).toContain('آخر فتح من اللوحة');
-    expect(cohortDemoLine({ ...base, exists: true, stage: 'الملف الشخصي' })).toBe('قائم · عند: الملف الشخصي · لم يُستعمل بعد');
+    expect(on.startsWith('حساب تجريبي يقف الآن عند التدريب، وآخر استعمال له ')).toBe(true);
+    expect(on).not.toMatch(/a@x\.com|undefined|·/);
+    expect(cohortDemoLine({ ...base, exists: true, stage: 'الملف الشخصي' })).toBe('حساب تجريبي يقف الآن عند الملف الشخصي، ولم يُستعمل بعد.');
+    expect(cohortDemoLine({ ...base, exists: true, stage: DEMO_ALL_SKIPPED_AR })).toBe('حساب تجريبي تخطى كل المراحل، ولم يُستعمل بعد.');
     expect(cohortDemoLine(null)).toBe('');
     expect(cohortDemoLine({ failed: true })).toBe('');
   });
@@ -75,9 +84,12 @@ describe('ربط الأفعال في الخادم وفي اللوحة', () => {
     }
   });
   it('البطاقة في ملف الدفعة للكاتب، وزر إعادة الضبط للمدير العام، وروابط الدفعة تحمل معرّفها', () => {
-    expect(read('admin-app/src/screens/CohortPage.jsx')).toContain('{canWrite && <div className="stg-sec"><CohortDemo key={c.id} c={c} canWrite={canWrite} /></div>}');
+    expect(read('admin-app/src/screens/CohortSetup.jsx')).toContain('{canWrite && <CohortDemo c={c} canWrite={canWrite} />}');
+    // دفعة أخرى تبدأ شاشة جديدة، فلا يبقى فيها حال حساب الدفعة السابقة ولا مستواه المختار
+    expect(read('admin-app/src/screens/CohortPage.jsx')).toContain('<CohortSetup key={c.id} c={c}');
     const card = read('admin-app/src/screens/CohortDemo.jsx');
-    expect(card).toContain("{isSuperAdmin() && s.exists && <button");
+    expect(card).toContain("const resets = isSuperAdmin() && s?.exists;");
+    expect(card).toContain('{resets && <button');
     expect(card).toContain("const scope = s?.general ? {} : { cohort_id: c.id };");
     expect(read('admin-app/src/DemoLinks.jsx')).toContain("L('admin.demo-link-create', { label, days, ...(cohort ? { cohort_id: cohort.id } : {}) })");
     for (const f of ['admin-app/src/screens/CohortDemo.jsx', 'leaders-app/src/DemoBar.jsx', 'supabase/functions/leaders-api/demo-cohort.ts', 'supabase/functions/leaders-api/demo.ts']) expect(read(f)).not.toMatch(DASH);
@@ -108,17 +120,47 @@ describe('قائمة مستوى الحساب التجريبي في ملف الد
   });
 });
 
-// الحالة شارات قصيرة، والبريد لا يظهر إلا في التلميح (إعادة تصميم اللوحة 2026-12-01)
-describe('شارات حالة الحساب التجريبي', () => {
-  it('القائم: قائم والمرحلة وآخر استعمال وآخر فتح باسم «الإدارة» والبريد تلميح', async () => {
-    const { cohortDemoChips } = await import('./screens/CohortDemo.jsx');
-    const chips = cohortDemoChips({ ready: true, exists: true, stage: 'التدريب', last_used_at: '2026-11-30T10:00:00Z', last_opened_at: '2026-11-30T09:00:00Z', last_opened_by: 'a@x.com' });
-    expect(chips.map((c) => c.key)).toEqual(['state', 'stage', 'used', 'opened']);
-    expect(chips[1].text).toBe('المرحلة: التدريب');
-    expect(chips[3].text).toContain('الإدارة');
-    expect(chips.map((c) => c.text).join(' ')).not.toContain('a@x.com');
-    expect(chips[3].title).toBe('a@x.com');
-    expect(cohortDemoChips({ ready: true, exists: false })).toEqual([{ key: 'state', text: 'لم يُنشأ بعد: يُنشأ عند أول فتح', tone: '' }]);
-    expect(cohortDemoChips({ failed: true })).toEqual([]);
+// القسم على ردوده: لا يضيع فعل ولا نص في أي حال، والبريد لا يظهر إلا في التلميح (كان في شارات الحالة)
+describe('«جرّبها كمشارك» على حالات الحساب', () => {
+  const lv = [{ level: 'beginner', title: 'تأسيسي', count: 2 }, { level: 'advanced', title: 'احترافي', count: 0 }];
+  const ON = { success: true, ready: true, general: false, closed: false, exists: true, stage: 'التدريب', last_used_at: '2026-11-30T10:00:00Z', last_opened_at: '2026-11-30T09:00:00Z', last_opened_by: 'a@x.com', members_approved: 2,
+    level_options: { milestone: lv, impact: lv, leadership: lv }, level_default: { milestone: 'beginner', impact: 'beginner', leadership: 'beginner' }, links: [{ id: 'l1', label: 'مدير الدفعة', created_by: 'a@x.com', created_at: '2026-11-30T09:00:00Z', expires_at: '2026-12-07T09:00:00Z' }] };
+  const draw = async (reply, superAdmin = true) => {
+    net.reply = reply; net.superAdmin = superAdmin;
+    const host = document.createElement('div'); document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => root.render(<UIProvider><CohortDemo c={{ id: 'c1', name: 'سفراء' }} canWrite /></UIProvider>));
+    await act(async () => { await Promise.resolve(); });
+    const out = { host, text: host.textContent, buttons: [...host.querySelectorAll('button')].map((b) => b.textContent), folds: [...host.querySelectorAll('.su-more > summary')].map((x) => x.textContent), title: host.querySelector('[data-testid="cohort-demo-opened"]')?.title };
+    act(() => root.unmount()); host.remove();
+    return out;
+  };
+  it('القائم: جملته وفتح الرحلة، والمستوى والبداية، والروابط بعددها، ولا بريد من فتحه ظاهرًا', async () => {
+    const d = await draw(ON);
+    expect(d.text).toContain('حساب تجريبي يقف الآن عند التدريب، وآخر استعمال له ');
+    expect(d.buttons).toEqual(['افتح الرحلة', 'اضبط المستوى وافتح', 'أعِده إلى البداية', 'أنشئ الرابط', 'ألغِ']);
+    expect(d.folds).toEqual(['المستوى والبداية', 'روابط التجربة1']);
+    expect(d.text).toContain('آخر فتح من الإدارة');
+    expect(d.title).toBe('a@x.com');
+    expect(d.text).toContain('ليس عضوًا فيها');
+    expect(d.host.querySelectorAll('.stg-go')).toHaveLength(0);
+  });
+  it('إعادة الضبط للمدير العام وحده', async () => {
+    expect((await draw(ON, false)).buttons).toEqual(['افتح الرحلة', 'اضبط المستوى وافتح', 'أنشئ الرابط', 'ألغِ']);
+  });
+  it('غير مفعّل: السبب ولا زر. والمغلقة: لا تُفتح، ويعيدها المدير العام وحده. والتعذر: إعادة القراءة', async () => {
+    const off = await draw({ ...ON, ready: false, exists: false });
+    expect([off.buttons, off.folds]).toEqual([[], []]);
+    expect(off.text).toContain('استعمل الحساب التجريبي العام من «صحة المنصة»');
+    expect((await draw({ ...ON, closed: true, links: [] })).buttons).toEqual(['أعِده إلى البداية']);
+    expect((await draw({ ...ON, closed: true, links: [] }, false)).folds).toEqual([]);
+    const bad = await draw({ success: false, message: 'انقطع الاتصال' });
+    expect(bad.text).toContain('انقطع الاتصال');
+    expect(bad.buttons).toEqual(['أعد المحاولة']);
+  });
+  it('حساب الدفعة المفتوحة هو العام: بلا روابط هنا، ولا مطوية فارغة', async () => {
+    const g = await draw({ success: true, ready: true, general: true, closed: false, exists: false, links: [] });
+    expect([g.buttons, g.folds]).toEqual([['افتح الرحلة'], []]);
+    expect(g.text).toContain('حسابها هو الحساب التجريبي العام');
   });
 });

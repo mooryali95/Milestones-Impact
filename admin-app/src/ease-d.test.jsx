@@ -170,7 +170,7 @@ describe('«المشاركون» في ملف الدفعة', () => {
 });
 
 describe('مدد الرحلة غير المحفوظة', () => {
-  const HUB = { kind: 'org', link: 'https://x.sa/j', items: [], missing: 0 };
+  const HUB = { kind: 'org', link: 'https://x.sa/j', items: [{ key: 'intake', title: 'الالتحاق', ok: true, detail: '', action: null }, { key: 'approval', title: 'اعتماد المشاركين', ok: false, detail: '', action: 'approve' }], missing: 1 };
   const stages = [{ key: 'a', title_ar: 'القياس', sort: 1, active: true, default_days: 10 }, { key: 'b', title_ar: 'التدريب', sort: 2, active: true, default_days: 20 }];
   const page = async (over = {}) => {
     net.reply = { 'admin.cohort-journey': journey, 'admin.milestones': { success: true, milestones: [] }, 'admin.cohort-workshops': { success: true, sessions: [], trainers: [] }, 'admin.days-grid': { success: false, message: 'لا' },
@@ -213,11 +213,11 @@ describe('مدد الرحلة غير المحفوظة', () => {
     await press(host.querySelector('.stg-back'));
     expect(back).toHaveBeenCalledOnce();
   });
-  it('«عن الدفعة»: لا يكرر من ينتظر الاعتماد، والدخول التلقائي يقال عند الرابط وحده', async () => {
+  it('«الإعداد»: من ينتظر الاعتماد بفعل واحد فيه، والدخول التلقائي يقال مرة واحدة', async () => {
     await page();
     await tab('setup');
-    const about = host.querySelector('[aria-labelledby="co-about"]');
-    expect(about.textContent).not.toContain('اعتمدهم');
+    const about = host.querySelector('.su');
+    expect([...about.querySelectorAll('button')].map((b) => b.textContent).filter((t) => /^اعتمده/.test(t))).toEqual(['اعتمدهما']);
     expect(about.textContent.match(/تلقائيًا/g)).toHaveLength(1);
   });
 });
@@ -383,9 +383,9 @@ describe('الحضور والجلسات', () => {
 });
 
 describe('أنماط الصفحة', () => {
-  it('أبواب الإعداد شبكة وكل عنوان فوق وصفه، والجدول العريض يتمرر في حاويته على الهاتف بلا علم الطبقة', () => {
-    expect(css('cohort-page.css')).toMatch(/\.co-setup \.cohort-tiles \{ display: grid;/);
-    expect(css('cohort-page.css')).toMatch(/\.co-setup \.cohort-tile \{ display: grid; align-content: start;[^}]*text-align: start;/);
+  it('أبواب الإعداد قائمتان بعرض الصفحة وكل اسم في أول سطره، والجدول العريض يتمرر في حاويته على الهاتف بلا علم الطبقة', () => {
+    expect(css('cohort-setup.css')).toMatch(/\.su-cols \{ display: grid; grid-template-columns: repeat\(2, /);
+    expect(css('cohort-setup.css')).toMatch(/\.su-cols li button \{[^}]*width: 100%;[^}]*text-align: start;/);
     expect(css('admin.css')).toMatch(/@media \(max-width: 720px\) \{\s*:root:not\(\[data-mobile-ui="on"\]\) \.la-tscroll \{ display: block;[^}]*overflow-x: auto;/);
   });
 });
