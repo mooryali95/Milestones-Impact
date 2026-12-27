@@ -47,7 +47,7 @@ function participant({ cert = null } = {}) {
 
 async function signIn(page, reply) {
   await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: reply(JSON.parse(r.request().postData() || '{}')) }));
-  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-mpol-000000000000000000000'); });
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_write_view', 'full'); localStorage.setItem('mi_leaders_session', 'tok-mpol-000000000000000000000'); });
   await page.goto(APP);
 }
 

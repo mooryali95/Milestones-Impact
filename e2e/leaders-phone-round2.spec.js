@@ -141,6 +141,8 @@ test('المرئيات: تعذّر الوثيقة يعرض رجوعًا وإعا
   await expect(page.getByRole('button', { name: '→ وثيقة مبادرتك' })).toBeVisible();
   await page.getByRole('button', { name: /حاول|أعد المحاولة/ }).first().click();
   await expect(page.locator('.viz-stats')).toBeVisible();
+  // الرسم يُمرَّر داخله ولا يوسّع الصفحة
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
 // ── الرسائل ──

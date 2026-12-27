@@ -9,8 +9,8 @@ import './calm.css';
 // زر الشاشة التالية يقف مكان زر هذه الشاشة، فالنقرة المزدوجة كانت تقفز عن شاشة لا رجوع إليها (النتيجة مثلًا)
 const HOLD_MS = 350;
 /** إطار الشاشة. at: مفتاح الشاشة، فتغيّره ينقل التركيز إلى ما يحمل data-calm-focus ويعيد القارئ إلى أعلاها.
- *  nav: شاشة دخول يبقى معها شريط التنقل. note: رسالة فوق الزر تبقى ظاهرة مهما طال الكلام. busy: طلب جارٍ، فالزر لا يعمل ويبقى التركيز عليه */
-export function CalmScreen({ at, look, picture, children, note, action, side, nav = false }) {
+ *  nav: شاشة دخول يبقى معها شريط التنقل. note: رسالة فوق الزر تبقى ظاهرة مهما طال الكلام. head: سطر فوق الكلام (الموضع والحفظ)، وtail: ما يقف فوق الزر كالتراجع. busy: طلب جارٍ، فالزر لا يعمل ويبقى التركيز عليه */
+export function CalmScreen({ at, look, picture, children, note, action, side, head = null, tail = null, nav = false }) {
   const root = useRef(null);
   const [held, setHeld] = useState(true);
   useLayoutEffect(() => {
@@ -26,12 +26,28 @@ export function CalmScreen({ at, look, picture, children, note, action, side, na
   return (
     <div className="calm" data-look={look} data-nav={nav || undefined} ref={root}>
       {picture && <div className="calm-pic">{picture}</div>}
+      {head}
       <div className="calm-in" key={at}>{children}</div>
       <div className="calm-foot">
+        {tail}
         {note && <p className="calm-note" role="alert">{note}</p>}
-        {action && <button type="button" className="btn gold calm-go" {...press(action)}>{action.label}</button>}
+        {action && <button type="button" className={`btn ${action.quiet ? 'ghost' : 'gold'} calm-go`} {...(action.attrs || {})} {...press(action)}>{action.label}</button>}
         {side && <button type="button" className="calm-side" {...press(side)}>{side.label}</button>}
       </div>
+    </div>
+  );
+}
+
+/** رأس شاشات الكتابة: خط التقدم، والرجوع، وحال الحفظ، والموضع. state: حال الحفظ للاختبار ولما يقرؤها */
+export function WriteTop({ back, frac, where = null, note = null, state = undefined }) {
+  return (
+    <div className="wr-top">
+      <div className="wr-bar" aria-hidden="true"><i style={{ width: `${frac * 100}%` }} /></div>
+      <div className="wr-in">
+        <button type="button" className="wr-back" onClick={back.go}>→ {back.label}</button>
+        {note && <small className="wr-save" data-testid={state ? 'save-state' : undefined} data-state={state}>{note}</small>}
+      </div>
+      {where && <p className="wr-at" data-testid="step-at">{where}</p>}
     </div>
   );
 }

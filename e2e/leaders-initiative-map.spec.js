@@ -62,7 +62,7 @@ function server({ saveFail = false, tools = false, appendix = false, initiative 
 
 async function open(page, srv) {
   await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: srv.reply(JSON.parse(r.request().postData() || '{}')) }));
-  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-imap-000000000000000000000'); });
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_write_view', 'full'); localStorage.setItem('mi_leaders_session', 'tok-imap-000000000000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
 }
@@ -327,7 +327,7 @@ test('«مبادرتك الآن» في «رحلتي» قبل فتح صفحة ا�
   await page.setViewportSize({ width: 390, height: 844 });
   const srv = server();
   await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: srv.reply(JSON.parse(r.request().postData() || '{}')) }));
-  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-imap-000000000000000000000'); });
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_write_view', 'full'); localStorage.setItem('mi_leaders_session', 'tok-imap-000000000000000000000'); });
   await page.goto(APP);
   const now = page.locator('[data-initiative-now]');
   await now.scrollIntoViewIfNeeded();

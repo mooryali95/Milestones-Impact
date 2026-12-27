@@ -39,7 +39,7 @@ async function open(page, model, ans = null, { failSave = false, imports = {} } 
         : q.action === 'certificate' ? { success: true, certificate: null } : { success: true };
     return r.fulfill({ json });
   });
-  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-formux-0000000000000000000'); });
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_write_view', 'full'); localStorage.setItem('mi_leaders_session', 'tok-formux-0000000000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
   await openRow(page, 'tasks');

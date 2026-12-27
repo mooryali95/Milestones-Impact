@@ -6,6 +6,8 @@
 // الاقتراح من البطاقة (initial بلا حفظ) لا يُعد تعديلًا ولا يُرسل حتى يغيّره المشارك؛ ويحفظه التقديم كما كان (Capstone.jsx).
 import React, { useEffect, useRef, useState } from 'react';
 import { call } from '../api.js';
+import { CalmHead, CalmScreen, WriteTop } from '../calm.jsx';
+import { onPhone } from '../on-phone.js';
 import { createAutosave } from '../autosave.js';
 import { useUnsavedGuard } from '../unsaved.js';
 import { saveStateOf } from '../form-ux.js';
@@ -46,6 +48,36 @@ export default function SummaryChapter({ initial = '', editable = true, locked =
   if (leaveRef) leaveRef.current = async () => (can ? saver.flush() : true);
   const state = saveStateOf({ locked: !can, saveErr: st.error, saving: st.saving, dirty: st.dirty, savedAt: st.savedAt });
   const n = [...text].length;
+  const field = (
+    <textarea className="input" rows={10} maxLength={SUMMARY_MAX} disabled={!can} value={text}
+      onChange={(e) => { setText(e.target.value); saver.edit(e.target.value); }}
+      onBlur={() => { if (can && saver.state().dirty) saver.flush(); }}
+      aria-labelledby="cp-summary-h" aria-describedby="cp-summary-hint" data-testid="summary-text" />
+  );
+  const said = {
+    locked: locked ? CHANGE_REQUEST_AR.locked : 'الوثيقة مقدَّمة، فيُقرأ الملخص ولا يُعدَّل الآن',
+    saving: 'جارٍ الحفظ…',
+    error: <span className="ws-save-err" role="alert">{st.retrying ? 'لم يُحفظ بعد، ونعيد المحاولة تلقائيًا. ما كتبته باقٍ في هذه الصفحة.' : 'لم يُحفظ، وما كتبته باقٍ في هذه الصفحة.'} <button type="button" className="link small" onClick={() => saver.flush({ force: true })}>أعد المحاولة</button></span>,
+    dirty: 'تعديلات غير محفوظة…',
+    saved: `محفوظ ${st.savedAt?.toLocaleTimeString?.('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) || ''}`,
+    idle: can ? 'يُحفظ تلقائيًا أثناء الكتابة' : '',
+  }[state];
+  const count = `${n} من ${SUMMARY_MAX} حرف`;
+  // الهاتف: شاشة كتابة واحدة كشاشات الفصول. والحاسوب: خط الوثيقة بجانب الورقة كما كان
+  if (onPhone()) {
+    return (
+      <div className="wr summary-ch" data-testid="summary-chapter">
+        <CalmScreen at="summary" look="write" action={{ label: 'العودة إلى الوثيقة', onClick: onBack, attrs: { 'data-testid': 'summary-back' } }}
+          head={<WriteTop back={{ label: 'وثيقة مبادرتك', go: onBack }} frac={n ? 1 : 0} note={<span data-testid="summary-save-state" data-state={state}>{said}</span>} />}>
+          <CalmHead id="cp-summary-h">{SUMMARY_CHAPTER.title}</CalmHead>
+          {locked && <p className="calm-soft" data-testid="summary-outside">{CHANGE_REQUEST_AR.locked}</p>}
+          <p className="calm-soft" id="cp-summary-hint">{hint}</p>
+          {field}
+          <p className="calm-soft">{count}</p>
+        </CalmScreen>
+      </div>
+    );
+  }
   const view = (
     <div className="model summary-ch" data-testid="summary-chapter">
       <button type="button" className="link small" onClick={onBack}>→ وثيقة مبادرتك</button>
@@ -58,20 +90,10 @@ export default function SummaryChapter({ initial = '', editable = true, locked =
       </header>
       {locked && <p className="alert info small" data-testid="summary-outside">{CHANGE_REQUEST_AR.locked}</p>}
       <div className="wsheet stack">
-        <textarea className="input" rows={10} maxLength={SUMMARY_MAX} disabled={!can} value={text}
-          onChange={(e) => { setText(e.target.value); saver.edit(e.target.value); }}
-          onBlur={() => { if (can && saver.state().dirty) saver.flush(); }}
-          aria-labelledby="cp-summary-h" aria-describedby="cp-summary-hint" data-testid="summary-text" />
+        {field}
         <div className="row summary-ch-bar">
-          <small className="muted">{n} من {SUMMARY_MAX} حرف</small>
-          <small data-testid="summary-save-state" data-state={state}>{{
-            locked: locked ? CHANGE_REQUEST_AR.locked : 'الوثيقة مقدَّمة، فيُقرأ الملخص ولا يُعدَّل الآن',
-            saving: 'جارٍ الحفظ…',
-            error: <span className="ws-save-err" role="alert">{st.retrying ? 'لم يُحفظ بعد، ونعيد المحاولة تلقائيًا. ما كتبته باقٍ في هذه الصفحة.' : 'لم يُحفظ، وما كتبته باقٍ في هذه الصفحة.'} <button type="button" className="link small" onClick={() => saver.flush({ force: true })}>أعد المحاولة</button></span>,
-            dirty: 'تعديلات غير محفوظة…',
-            saved: `محفوظ ${st.savedAt?.toLocaleTimeString?.('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) || ''}`,
-            idle: can ? 'يُحفظ تلقائيًا أثناء الكتابة' : '',
-          }[state]}</small>
+          <small className="muted">{count}</small>
+          <small data-testid="summary-save-state" data-state={state}>{said}</small>
           <button type="button" className="btn gold sm" onClick={onBack} data-testid="summary-back">العودة إلى الوثيقة</button>
         </div>
       </div>
