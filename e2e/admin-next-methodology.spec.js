@@ -203,6 +203,10 @@ test('المستويات: مؤشر بلغ الحد ومنعه الحد الأد�
   await form.getByLabel('عنوان المسار').fill('أساس الإدارة');
   await form.getByRole('button', { name: 'حفظ' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.save')).toMatchObject({ entity: 'grid_cells', row: { dimension: 'milestone', level: 'beginner', path_title_ar: 'أساس الإدارة' } });
+  // الوصف جزء من الخانة: نقرته تفتح النموذج كذلك
+  await expect(form).toBeHidden();
+  await page.locator('.lv-cell').first().locator('p').click({ force: true });
+  await expect(form).toBeVisible();
 });
 
 for (const width of [360, 390, 1440]) {

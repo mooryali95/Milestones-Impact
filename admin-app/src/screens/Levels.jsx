@@ -85,7 +85,7 @@ function Shares({ m }) {
   return (
     <>
       <span className="lv-w" aria-hidden="true">{list.filter((x) => x.w > 0).map((x) => <i key={x.k} data-k={x.k} style={{ flexGrow: x.w }} />)}</span>
-      <p className="sr-only">نصيب كل جانب من المؤشر: {list.map((x) => `${x.label} ${x.pct}%`).join('، ')}</p>
+      {whole && <p className="sr-only">نصيب كل جانب من المؤشر: {list.map((x) => `${x.label} ${x.pct}%`).join('، ')}</p>}
       {whole && sum !== 100 && <p className="stg-note">مجموعها {sum}، فيُحسب كل وزن بنسبته منه</p>}
     </>
   );
@@ -115,7 +115,8 @@ function PlacementModel({ model, running, reload, canWrite, children }) {
   const [how, setHow] = useState(false);
   const fields = useRef(null), line = useRef(null);
   useEffect(() => {
-    if (Date.now() - savedAt < REFOCUS_MS) line.current?.focus({ preventScroll: true });
+    // ولا يُنتزع ممن انتقل إلى غيره في أثناء القراءة
+    if (Date.now() - savedAt < REFOCUS_MS && (!document.activeElement || document.activeElement === document.body)) line.current?.focus({ preventScroll: true });
     savedAt = 0;
   }, []);
   const store = async () => {
@@ -126,10 +127,14 @@ function PlacementModel({ model, running, reload, canWrite, children }) {
     const row = { id: 1, ...Object.fromEntries(Object.keys(MODEL_DEFAULT).map((k) => [k, Number(m[k])])) };
     setBusy(true);
     const r = await withRunningReason((extra) => L('admin.save', { entity: 'placement_model', row, ...extra }), prompt);
-    setBusy(false);
+    if (!r.success) setBusy(false);
     if (r.cancelled) return;
     toast(r.success ? 'حُفظ معيار التسكين. يسري على القياسات القادمة ويظهر مقترحه لكل مشارك' : r.message, !r.success && 'error');
-    if (r.success) { savedAt = Date.now(); setKept(m); line.current?.focus({ preventScroll: true }); reload(); }
+    if (!r.success) return;
+    savedAt = Date.now(); setKept(m); line.current?.focus({ preventScroll: true });
+    // الحقول تبقى مقفلة حتى يصل الكتالوج: وصوله يعيد بناء القسم، فما يُكتب قبله يضيع بلا تنبيه
+    await reload();
+    setBusy(false);
   };
   const { line: say, sub } = ruleSay(kept);
   return (
@@ -163,7 +168,8 @@ function PlacementModel({ model, running, reload, canWrite, children }) {
 }
 
 // ══ معنى كل مستوى في كل إطار ══
-/** عمود لكل إطار، فيُقرأ الإطار متصلًا بلوحة المفاتيح وعلى الهاتف. والعنوان يفتح النموذج لمن يملك التحرير */
+/** عمود لكل إطار، فيُقرأ الإطار متصلًا بلوحة المفاتيح وعلى الهاتف. والعنوان يفتح النموذج لمن يملك التحرير.
+    reload غائب: زر إعادة القراءة في الصدر من قبل، فلا يتكرر هنا */
 function Meanings({ cells, canWrite, onEdit, reload }) {
   const cell = (d, l) => cells.find((c) => c.dimension === d && c.level === l) || {};
   return (
@@ -198,7 +204,7 @@ function Meanings({ cells, canWrite, onEdit, reload }) {
 export function Levels({ catalog, reload, canWrite }) {
   const [edit, editor] = useEditor(reload);
   const model = savedModel(catalog);
-  const meanings = <Meanings cells={catalog.grid_cells} canWrite={canWrite} reload={reload}
+  const meanings = <Meanings cells={catalog.grid_cells} canWrite={canWrite} reload={model ? reload : null}
     onEdit={(d, l, c) => edit({ title: `${DIM[d]}، ${LVL[l]}`, fields: CELL_FIELDS, values: c, onSave: save('grid_cells', { dimension: d, level: l }) })} />;
   return (
     <>

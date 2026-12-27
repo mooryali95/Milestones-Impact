@@ -78,10 +78,14 @@ export function trial(p, m) {
   const out = evaluate(p, m);
   if (!out) return { error: 'ما أُدخل وزنه صفر في المعيار' };
   const [next, min] = NEXT[out.level] || [];
-  const tested = [['knowledge', 'w_knowledge'], ['skill', 'w_skill']].some(([k, w]) => typed.some(([t]) => t === k) && Number(m[w]) > 0);
+  // أضعف اختبار مما له وزن: ما وزنه صفر لا يدخل الحساب ولا يمنع مستوى
+  const [weak, weakName] = typed.filter(([k]) => k !== 'behavior' && Number(m[`w_${k}`]) > 0).reduce((a, t) => (!a.length || Number(p[t[0]]) < Number(p[a[0]]) ? t : a), []);
   const gap = next ? Math.round((Number(m[min]) - out.composite) * 10) / 10 : 0;
-  const say = !tested || (next && gap <= 0) ? out.reason
-    : `${next ? `يبعد ${gap} عن حد ال${LVL[next]}` : `بلغ حد ال${LVL[out.level]}`}، وأضعف اختبار ${out.low}%`;
+  // العلامة عند الاحترافي والمستوى تأسيسي: السبب المشترك يذكر المتوسط وحده، فيُسمى ما بلغته العلامة
+  const past = weak && out.level === 'beginner' && out.composite >= Number(m.min_advanced);
+  const say = past ? `المؤشر ${out.composite} بلغ حد ال${LVL.advanced}، لكن ${weakName} ${Number(p[weak])}% دون الحد الأدنى لل${LVL.intermediate} ${m.floor_intermediate}%`
+    : !weak || (next && gap <= 0) ? out.reason
+      : `${next ? `يبعد ${gap} عن حد ال${LVL[next]}` : `بلغ حد ال${LVL[out.level]}`}، وأضعف اختبار ${Number(p[weak])}%`;
   return { composite: out.composite, level: out.level, label: LVL[out.level], why: `${say}${out.borderline ? '، وهي حالة حدّية تُحسم بحكمك' : ''}`, flags: (out.flags || []).map((f) => f.reason_ar) };
 }
 export const sameTrial = (a, b) => JSON.stringify(a) === JSON.stringify(b);

@@ -145,6 +145,22 @@ describe('المستويات ومعيار التسكين', () => {
     expect(host.textContent).not.toContain('لا تعديل بعد');
     expect(btn('احسب')).toBeTruthy();
   });
+  it('بعد الحفظ تبقى الحقول مقفلة حتى يصل الكتالوج، فلا يضيع ما يُكتب قبله', async () => {
+    let arrive;
+    await levels({ reload: () => new Promise((r) => { arrive = r; }) });
+    type(field('المؤشر للمتوسط من 100'), '60');
+    await click('احفظ المعيار');
+    expect(sentOf('admin.save')).toHaveLength(1);
+    expect(field('المؤشر للمتوسط من 100').readOnly).toBe(true);
+    await act(async () => { arrive(); });
+    expect(field('المؤشر للمتوسط من 100').readOnly).toBe(false);
+  });
+  it('وزن فارغ لا يُقرأ لقارئ الشاشة صفرًا', async () => {
+    await levels();
+    expect(host.textContent).toContain('نصيب كل جانب من المؤشر: المواقف 45%، المعرفة 30%، الممارسة 25%');
+    type(field('وزن المعرفة'), '');
+    expect(host.textContent).not.toMatch(/نصيب كل جانب|المعرفة 0%|مجموعها/);
+  });
   it('رد {success:true} وحده لا يُسقط الصفحة ولا يعرض افتراضيًا كأنه المحفوظ', async () => {
     const reload = vi.fn();
     await show(<Levels catalog={{ success: true }} reload={reload} canWrite />);
@@ -152,6 +168,8 @@ describe('المستويات ومعيار التسكين', () => {
     expect(host.textContent).toContain('لم تصل معاني المستويات');
     expect(host.textContent).not.toMatch(/undefined|NaN|المتوسط من/);
     expect(all('input')).toEqual([]);
+    // فعل واحد لإعادة القراءة: الكتالوج واحد
+    expect(btn('حاول مرة أخرى')).toBeUndefined();
     await click('أعد القراءة');
     expect(reload).toHaveBeenCalledTimes(1);
   });

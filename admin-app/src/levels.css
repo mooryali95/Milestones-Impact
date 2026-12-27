@@ -46,6 +46,7 @@
 .lv-pg .lv-f input { flex: none; width: var(--w-num); border-bottom-color: var(--brand-line-strong); color: var(--ui-text-graphite); text-align: end; }
 .lv-pg .lv-f input:is(:focus, :focus-visible) { outline: none !important; border-bottom-color: var(--brand-gold); box-shadow: 0 2px 0 var(--brand-gold); }
 .lv-pg .lv-f input[aria-invalid="true"] { border-bottom-color: var(--st-bad); }
+.lv-pg .lv-f input[aria-invalid="true"]:is(:focus, :focus-visible) { border-bottom-color: var(--st-bad); box-shadow: 0 2px 0 var(--st-bad); }
 .lv-f b { font-size: var(--f-in); font-weight: 200; line-height: 1.3; }
 .lv-w { display: flex; gap: var(--w-mark); margin-top: var(--p22); }
 .lv-w i { flex: 0 1 0; height: var(--h-w); background: var(--ui-text-graphite); }
@@ -60,10 +61,12 @@
 .stg-pg .lv-mx h3 { padding-bottom: var(--p10); font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
 :is(.lv-lv > p, .lv-cell) { padding: var(--p22) 0; border-top: 1px solid var(--s-hair); }
 .lv-lv > p { font-size: var(--f-unit); font-weight: 300; line-height: 1.4; color: var(--ui-text-graphite); }
-.lv-cell { min-width: 0; overflow-wrap: anywhere; }
+.lv-cell { position: relative; min-width: 0; overflow-wrap: anywhere; }
+/* الخانة كلها تفتح نموذجها، والوصف معها */
+.lv-cell button::after { content: ''; position: absolute; inset: 0; }
 .lv-cell small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .lv-cell :is(button, b) { display: block; padding: 0; border: 0; background: none; color: var(--ui-text-graphite); font-size: var(--f-name); font-weight: 600; line-height: 1.6; text-align: start; }
-.lv-cell button:hover { color: var(--brand-gold-deep); }
+.lv-cell:hover button { color: var(--brand-gold-deep); }
 .lv-cell[data-empty] :is(button, b) { color: var(--brand-muted); font-weight: 400; }
 .stg-pg .lv-cell p { margin-top: var(--s1); color: var(--brand-muted); }
 .lv-pg .stg-sec .stg-note { font-size: var(--fs-md); }
