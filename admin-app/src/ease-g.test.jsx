@@ -336,12 +336,12 @@ describe('بنك كاتون', () => {
     expect(btn('نشر')).toBeUndefined();
     expect(host.textContent).toContain('ينقصه جملتان خاطئتان');
     await click('أكمل الجمل');
-    expect(host.querySelector('ol.la-reqs').textContent).toContain('جملة');
-    expect(document.activeElement).toBe(host.querySelector('ol.la-reqs'));
+    expect(host.querySelector('.kt-sents').textContent).toContain('جملة');
+    expect(document.activeElement).toBe(host.querySelector('.kt-sents'));
   });
   it('الذهبي لموضوع جديد وحده، و«نشر» نص في السطر', async () => {
     await bank(topic({ status: 'draft' }));
-    expect(all('.dy-gold, .stg-go').map((b) => b.textContent.trim())).toEqual(['موضوع جديد']);
+    expect(all('.stg-go, .dy-gold').map((b) => b.textContent.trim())).toEqual(['موضوع جديد']);
     await click('نشر');
     expect(sentOf('admin.katon-topic-save')[0].row.status).toBe('published');
   });
