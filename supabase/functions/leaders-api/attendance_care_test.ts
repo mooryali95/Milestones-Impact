@@ -70,7 +70,7 @@ Deno.test('طلب المراجعة: يصل الإدارة مرة واحدة با
     const me = await w.call(0, 'me');
     assertEquals([me.attendance.asked.kind, (me.notices || []).length], ['attended', 0]);
     const rows = await waitingAttendance();
-    assertEquals(rows.map((x: Row) => [x.name, x.claim, x.reason, x.session_id]), [['مشارك 1', 'attended', 'يقول إنه حضر. حضوره لم يُسجَّل ولا يوم قادم له', D1]]);
+    assertEquals(rows.map((x: Row) => [x.name, x.claim, x.reason, x.session_id]), [['مشارك 1', 'attended', 'طلب مراجعة التسجيل. حضوره لم يُسجَّل ولا يوم قادم له', D1]]);
     const box = inboxOf({ attendance_check: attendanceItems(rows) });
     assertEquals([box.total, box.items[0].kind_ar, box.items[0].participant_id, box.items[0].to.tab], [1, 'حضور لم يُسجَّل', w.ps[0].id, 'activities']);
     const q = new URLSearchParams(box.items[0].to.query!);
@@ -85,7 +85,7 @@ Deno.test('غيّر رأيه: يبقى الأخير وحده، ومن فاته �
     await w.call(0, 'workshop.ask', { kind: 'missed' });
     assertEquals(claims(w).map((o: Row) => o.ref.split(':').pop()), ['missed']);
     const [item] = inboxOf({ attendance_check: attendanceItems(await waitingAttendance()) }).items;
-    assertEquals([item.sub, item.to], ['فاته يوم ويسأل عن البديل. حضوره لم يُسجَّل ولا يوم قادم له', { tab: 'participants', id: w.ps[0].id }]);
+    assertEquals([item.sub, item.to], ['يوم فائت وسؤال عن البديل. حضوره لم يُسجَّل ولا يوم قادم له', { tab: 'participants', id: w.ps[0].id }]);
     assertEquals((await w.call(0, 'workshop.ask', { kind: 'x' })).success, false);
   } finally { w.restore(); }
 });

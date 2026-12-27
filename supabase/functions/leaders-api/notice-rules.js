@@ -62,10 +62,10 @@ export const attendanceRecorded = (s) => ({
 const gapWhy = (g) => (g.kind === 'undated' ? 'أيام تدريبه بلا موعد' : g.kind === 'none' ? 'لا أيام تدريب في دفعته'
   : g.kind === 'short' ? `حضر ${g.count} من ${g.total} ولم تُقم أيام أكثر` : g.total > 1 ? `سُجّل له ${g.count} من ${g.total} ولا يوم قادم له` : 'حضوره لم يُسجَّل ولا يوم قادم له');
 /** سبب البند في «ينتظرني» @param {any} g ناتج attendanceGap @param {string|null} claim */
-export const gapReasonAr = (g, claim = null) => (claim === 'missed' ? `فاته يوم ويسأل عن البديل. ${gapWhy(g)}` : claim ? `يقول إنه حضر. ${gapWhy(g)}` : gapWhy(g));
+export const gapReasonAr = (g, claim = null) => (claim === 'missed' ? `يوم فائت وسؤال عن البديل. ${gapWhy(g)}` : claim ? `طلب مراجعة التسجيل. ${gapWhy(g)}` : gapWhy(g));
 /** نص الطلب في ملف المشارك للإدارة @param {string} kind @param {any} hold ناتج attendanceHold */
 export const claimNote = (kind, hold) => ({
-  title: kind === 'missed' ? 'فاته يوم تدريب ويسأل عن البديل' : 'يقول إنه حضر ويطلب مراجعة التسجيل',
+  title: kind === 'missed' ? 'يوم تدريب فائت وسؤال عن البديل' : 'طلب مراجعة تسجيل الحضور',
   body: `في «${hold.stage.title_ar}»: ${gapWhy(hold)}.${hold.days.length ? ` الأيام: ${hold.days.map((d) => [d.title, d.starts_at ? dayAr(d.starts_at) : ''].filter(Boolean).join('، ')).join('؛ ')}.` : ''}`.slice(0, 1900),
 });
 

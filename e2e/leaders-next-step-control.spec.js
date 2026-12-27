@@ -16,10 +16,10 @@ function journeyWith(attended) {
   const S = (key, title_ar, phase, sort) => ({ key, title_ar, phase, sort, active: true });
   const R = (id, stage_key, kind, title_ar, sort, o = {}) => ({ id, code: id.toUpperCase(), stage_key, kind, title_ar, sort, required: true, active: true, config: {}, ...o });
   return buildJourney({
-    stages: [S('approval', 'اعتماد المستوى', 'admission', 1), S('training', 'التدريب', 'qualification', 2), S('coaching', 'التوجيه على رأس العمل', 'qualification', 3)],
-    requirements: [R('ap', 'approval', 'manual', 'اعتماد مسارك', 1), R('plan', 'training', 'upload', 'خطة التطبيق الأولية', 1), R('attend', 'training', 'workshop', 'حضور الأيام التدريبية', 2, { config }),
+    stages: [S('profile', 'الملف الشخصي', 'admission', 1), S('assessment', 'تحديد المستوى', 'admission', 2), S('approval', 'اعتماد المستوى', 'admission', 3), S('training', 'التدريب', 'qualification', 4), S('coaching', 'التوجيه على رأس العمل', 'qualification', 5)],
+    requirements: [R('pr', 'profile', 'manual', 'بيانات الملف', 1), R('as', 'assessment', 'manual', 'إرسال القياس', 1), R('ap', 'approval', 'manual', 'اعتماد مسارك', 1), R('plan', 'training', 'upload', 'خطة التطبيق الأولية', 1), R('attend', 'training', 'workshop', 'حضور الأيام التدريبية', 2, { config }),
       R('react', 'training', 'survey', 'رأيك في أيام التدريب', 3, { config: { questions: 'ما مدى إفادتك من أيام التدريب؟\n(نص) ما أكثر ما أفادك؟' } }), R('coach', 'coaching', 'upload', 'خطة التوجيه', 1)],
-    progress: { ap: { status: 'done' }, plan: { status: 'done' } }, levels: {}, state: {}, activity: { attend: workshopStatus(config, DAYS, new Set(attended), Date.parse(NOW)) }, today: new Date(NOW),
+    progress: { pr: { status: 'done' }, as: { status: 'done' }, ap: { status: 'done' }, plan: { status: 'done' } }, levels: {}, state: {}, activity: { attend: workshopStatus(config, DAYS, new Set(attended), Date.parse(NOW)) }, today: new Date(NOW),
   });
 }
 async function participant(page, width, attended) {
