@@ -1,7 +1,7 @@
 // تبويب «الرعاية» في ملف الجهة: المقاعد ومدة العقد في المشهد، والقائمة الواحدة، والرموز ونافذة إنشائها، بالفأرة ولوحة المفاتيح والهاتف
 import { expect, test } from '@playwright/test';
 
-const BASE = 'http://localhost:4303/admin/';
+const BASE = 'http://localhost:4303/';
 const org = { id: 'o1', name: 'هيئة المثال', status: 'active', seats: 30, seats_used: 11, invite_code: 'mithal', contract_starts: '2026-01-01', contract_ends: '2099-12-31', domains: [] };
 const person = (i, category) => ({ id: `p${i}`, full_name: `مشارك رقم ${i}`, category, exception_kind: null, created_at: '2026-10-05T09:00:00Z' });
 const reg = [person(0, 'pending'), ...Array.from({ length: 11 }, (_, i) => person(i + 1, 'inside'))];
