@@ -13,7 +13,7 @@ import { Icon } from '../nav-icons.jsx';
 import { joinAr, Lanes, Lead, Sheet } from '../team-parts.jsx';
 import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { EXPERT_ROLE_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { canApproveDeputy, canChangeRole, coverLanes, deputyState, DEPUTY_STATE_AR, dutyLine, enableBlockedAr, expertsAr, hoursLine, journeyApproved, leadChangeAr, loadText, OVER_AR, peopleAr, periodAr, MIN_EVALUATIONS_MAX, minEvaluationsAr, policyChoice, policyExtras, policyNow, POLICY_OPTIONS, SEPARATION_OPTIONS, rankForAdd, reachText, roleAr, rolesAr, scopeText, statusChip, TEAM_ROLE_AR, teamGaps, teamNotice, teamSay } from '../team.js';
+import { canApproveDeputy, canChangeRole, coverLanes, deputyState, DEPUTY_STATE_AR, dutyLine, enableBlockedAr, expertsAr, hoursLine, journeyApproved, leadChangeAr, loadText, OVER_AR, peopleAr, periodAr, MIN_EVALUATIONS_MAX, minEvaluationsAr, policyChoice, policyExtras, policyNow, POLICY_OPTIONS, SEPARATION_OPTIONS, rankForAdd, reachText, roleAr, rolesAr, scopeText, statusChip, TEAM_ROLE_AR, teamGaps, teamNotice, teamSay, themAr } from '../team.js';
 import { GroupsPanel } from './Groups.jsx';
 import CohortPanel from './CohortPanel.jsx';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
@@ -84,7 +84,7 @@ function AddMember({ d, preset, onDone, onCancel }) {
 
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
-      <form className="la-form mi-form dy-form ct-add" role="dialog" aria-modal="true" aria-label={`أضف إلى فريق «${d.cohort.name}»`} onSubmit={submit} noValidate>
+      <form className="la-form mi-form dy-form ct-add tm-add" role="dialog" aria-modal="true" aria-label={`أضف إلى فريق «${d.cohort.name}»`} onSubmit={submit} noValidate>
         <h3>أضف إلى فريق «{d.cohort.name}»</h3>
         <div className="la-subtabs" role="group" aria-label="من تضيف">
           <button type="button" aria-pressed={mode === 'pick'} className={mode === 'pick' ? 'on' : ''} onClick={() => setMode('pick')}>خبير من الشبكة</button>
@@ -132,10 +132,12 @@ function AddMember({ d, preset, onDone, onCancel }) {
             <label><input type="radio" name="ct-scope" checked={scope === 'cohort'} onChange={() => setScope('cohort')} /><span>عضو في فريق الدفعة <small className="la-muted">يُعرض على مشاركيها أولًا حين يطلبون خبيرًا</small></span></label>
             <div className="ct-radio-row">
               <label><input type="radio" name="ct-scope" checked={scope === 'group'} disabled={mode === 'invite' || !d.groups.length} onChange={() => setScope('group')} /><span>خبير مجموعة</span></label>
-              <select aria-label="المجموعة" value={groupId} disabled={scope !== 'group'} onChange={(e) => setGroupId(e.target.value)}>
-                {d.groups.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.count})</option>)}
-              </select>
               <small className="la-muted">{d.groups.length ? 'يصله تسليم أعضائها ويقيّمهم بدل مستشار الدفعة' : 'لا مجموعات في الدفعة بعد'}</small>
+              {scope === 'group' && (
+                <PickList label="المجموعة" value={groupId} onChange={setGroupId}>
+                  {d.groups.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.count})</option>)}
+                </PickList>
+              )}
             </div>
             <label><input type="radio" name="ct-scope" checked={scope === 'advisor'} disabled={mode === 'invite'} onChange={() => setScope('advisor')} /><span>مستشار الدفعة <small className="la-muted">يصله كل تسليم في الدفعة إلا أعضاء المجموعات التي لها خبير</small></span></label>
           </div>
@@ -184,6 +186,8 @@ function Member({ r, d, canWrite, busy, onRole, onApprove, onRemove, onNoAdvisor
             <option value="deputy">{TEAM_ROLE_AR.deputy}</option>
           </PickList>
         ) : <b>{what}</b>}
+        {/* النائب قد يحمل مجموعة أيضًا، والقائمة تقول دوره وحده */}
+        {pickable && r.groups.length > 0 && <p>{joinAr([scopeText(r)])}</p>}
         {dep ? (
           <p className="tm-dep">{DEPUTY_STATE_AR[dep]}
             {dep === 'pending' && canWrite && ap.ok && <button type="button" className="stg-act" disabled={busy} onClick={() => onApprove(r, true)}>اعتمد النائب</button>}
@@ -202,6 +206,7 @@ function Member({ r, d, canWrite, busy, onRole, onApprove, onRemove, onNoAdvisor
             ? <div><dt>صلاحيته هنا</dt><dd>{reachText(r)}{r.would_see ? `، وبعد تفعيل الاطلاع يطّلع على ${peopleAr(r.would_see)}` : ''}</dd></div>
             : (r.advisor || r.groups.length > 0) && journeyApproved(r.expert) && <div><dt>يخدم هنا</dt><dd>{peopleAr(r.serves_here)}</dd></div>}
           {dep && <div><dt>تكليفه</dt><dd>{dutyLine(r.expert.load, d.cohort.status !== 'closed')}</dd></div>}
+          {hours?.full && <div><dt>سعته</dt><dd>التكليف ممكن، وهذا تنبيه فقط</dd></div>}
           <div><dt>مدة التكليف</dt><dd>{periodAr(d.cohort)}</dd></div>
         </dl>
         {canWrite && (
@@ -220,7 +225,7 @@ function Member({ r, d, canWrite, busy, onRole, onApprove, onRemove, onNoAdvisor
 function Coverage({ d, onGroups }) {
   let k = 0;
   const lanes = coverLanes(d).map((l) => ({ ...l, tone: l.bare || `t${k++ % 3}`,
-    note: l.bare && l.note && onGroups ? <>{l.note}، <button type="button" className="stg-act" onClick={onGroups}>{d.coverage.ungrouped === 1 ? 'وزّعه' : 'وزّعهم'}</button></> : l.note }));
+    note: l.bare && l.note && onGroups ? <>{l.note}، <button type="button" className="stg-act" onClick={onGroups}>{themAr('وزّع', d.coverage.ungrouped)}</button></> : l.note }));
   return <Lanes lanes={lanes} label="من يتابع المشاركين" data-testid="ct-coverage" />;
 }
 
@@ -311,7 +316,13 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null, tabs, on
   const [roleBusy, setRoleBusy] = useState(false);
   const [d, setD] = useState(null);
   const [adding, setAdding] = useState(canWrite ? initialAdding : null);
-  const load = useCallback(async () => setD(await L('admin.cohort-team', { cohort_id: cohortId })), [cohortId]);
+  // قراءتان متتاليتان بعد حفظين: الأخيرة طلبًا هي المعتمدة ولو سبقتها الأخرى وصولًا
+  const seq = useRef(0);
+  const load = useCallback(async () => {
+    const mine = ++seq.current;
+    const r = await L('admin.cohort-team', { cohort_id: cohortId });
+    if (mine === seq.current) setD(r);
+  }, [cohortId]);
   useEffect(() => { load(); }, [load]);
   if (!d) return <Sheet tabs={tabs} tab="team"><Spinner /></Sheet>;
   if (!d.success) return <Sheet tabs={tabs} tab="team"><p className="tm-err" role="alert">{d.message || 'تعذّرت قراءة الفريق'} <button type="button" className="stg-act" onClick={load}>حاول مرة أخرى</button></p></Sheet>;

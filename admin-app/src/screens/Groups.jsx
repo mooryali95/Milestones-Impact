@@ -3,12 +3,12 @@
 // ════════════════════════════════════════════════════════════════
 // المجموعات بأعضائها ومستوياتهم وخبيرها، وتوزيع آلي متنوع أو متقارب المستوى ثم نقل أي مشارك يدويًا.
 // ونمط العمل لكل مرحلة (جماعي مع الدفعة، فردي، في مجموعات) في العمود الجانبي.
-import React, { useCallback, useEffect, useId, useLayoutEffect, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { L, LVL } from '../leaders.js';
 import { Spinner, useUI } from '../ui.jsx';
 import { PickList } from '../Daily.jsx';
 import { Lead, Marks, MARKS_MAX, Sheet } from '../team-parts.jsx';
-import { groupsSay, levelParts, peopleAr } from '../team.js';
+import { groupsSay, levelParts, peopleAr, themAr } from '../team.js';
 import { overallLevel, WORK_MODE_AR, WORK_MODE_EFFECT_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import HowToRead from '../HowToRead.jsx';
@@ -16,6 +16,7 @@ import HowToRead from '../HowToRead.jsx';
 // ترتيب التبديل بنقرة على المرحلة
 const MODE_ORDER = ['shared', 'groups', 'individual'];
 const TONE = { beginner: 't2', intermediate: 't1', advanced: 't0', none: 'none' };
+const GONE_AR = 'خبير غير معتمد الآن';
 const levelAr = (k) => LVL[k] || 'بلا قياس';
 const levelOf = (m) => overallLevel(m.levels);
 
@@ -27,18 +28,22 @@ function GroupRow({ g, ms, d, solid, share, ro, busy, onExpert, onMove, onRename
   const [open, setOpen] = useState(false);
   const id = useId();
   const parts = levelParts(ms, levelOf);
+  const expert = (d.experts || []).find((x) => x.id === g.advisor_expert_id);
+  // معيَّن لم يعد في قائمة المعتمدين: يُقال ذلك بدل أن تعرض القائمة «مستشار الدفعة» كأن لا أحد معيَّن
+  const gone = !!g.advisor_expert_id && !expert;
   return (
     <li className={`tm-group${g.id ? '' : ' is-none'}`}>
       <b className="tm-n">{ms.length}</b>
       <div className="tm-who-is"><h3>{g.name}</h3>
-        <p>{ms.length ? parts.map((p) => `${levelAr(p.level)} ${p.n}`).join('، ') : 'بلا أعضاء بعد'}</p></div>
+        <p>{ms.length ? parts.map((p, i) => <React.Fragment key={p.level || 'none'}>{i > 0 && '، '}<span className="tm-one">{levelAr(p.level)} {p.n}</span></React.Fragment>) : 'بلا أعضاء بعد'}</p></div>
       <Marks solid={solid} share={share} parts={parts.map((p) => ({ n: p.n, tone: TONE[p.level || 'none'] }))} />
       {/* خبير المجموعة: يظهر حين يقول الخادم إنه جاهز. بلا اختيار يبقى أعضاؤها مع مستشار الدفعة */}
       {g.id && d.group_advisor_ready ? (
         <div className="tm-gx"><small>خبير المجموعة</small>
-          {ro ? <span>{(d.experts || []).find((x) => x.id === g.advisor_expert_id)?.full_name || 'مستشار الدفعة'}</span> : (
+          {ro ? <span>{expert?.full_name || (gone ? GONE_AR : 'مستشار الدفعة')}</span> : (
             <PickList label={`خبير ${g.name}`} value={g.advisor_expert_id || ''} disabled={busy} onChange={(v) => onExpert(g, v)}>
               <option value="">مستشار الدفعة</option>
+              {gone && <option value={g.advisor_expert_id}>{GONE_AR}</option>}
               {[['من فريق الدفعة', true], ['من بقية الخبراء', false]].map(([t, team]) => {
                 const xs = (d.experts || []).filter((x) => !!x.team === team);
                 return xs.length > 0 && <optgroup key={t} label={t}>{xs.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}</optgroup>;
@@ -46,7 +51,7 @@ function GroupRow({ g, ms, d, solid, share, ro, busy, onExpert, onMove, onRename
             </PickList>
           )}</div>
       ) : <span className="tm-gx" />}
-      <button type="button" className="stg-act" aria-expanded={open} aria-controls={id} aria-label={ro ? `أعضاء ${g.name}` : g.id ? `عدّل ${g.name}` : 'انقل من بلا مجموعة يدويًا'} onClick={() => setOpen((x) => !x)}>{open ? 'أغلق' : ro ? 'الأعضاء' : g.id ? 'عدّل' : 'انقلهم'}</button>
+      <button type="button" className="stg-act" aria-expanded={open} aria-controls={id} aria-label={ro ? `أعضاء ${g.name}` : g.id ? `عدّل ${g.name}` : 'انقل من بلا مجموعة يدويًا'} onClick={() => setOpen((x) => !x)}>{open ? 'أغلق' : ro ? 'الأعضاء' : g.id ? 'عدّل' : themAr('انقل', ms.length)}</button>
       <div id={id} className="tm-more" hidden={!open}>
         {ms.length > 0 && (
           <ul className="tm-mem">{ms.map((m) => (
@@ -73,10 +78,18 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
   const [savedModes, setSavedModes] = useState(modesKey({}));
   const [busy, setBusy] = useState(false);
   const [count, setCount] = useState('');   // عدد المجموعات للتوزيع الآلي؛ فارغ = نحو ستة في المجموعة
+  // نقل عضو أو تعيين خبير يعيد القراءة: نمط عمل عُدّل ولم يُحفظ يبقى كما هو، والأخيرة طلبًا هي المعتمدة
+  const seq = useRef(0);
+  const read = useRef(null);
   const load = useCallback(async () => {
+    const mine = ++seq.current;
     const r = await L('admin.cohort-groups', { cohort_id: cohort.id });
     if (!r.success) { toast(r.message, 'error'); onFail?.(); return; }
-    setD(r); setModes(r.cohort.stage_modes || {}); setSavedModes(modesKey(r.cohort.stage_modes));
+    if (mine !== seq.current) return;
+    const before = read.current;
+    read.current = modesKey(r.cohort.stage_modes);
+    setD(r); setSavedModes(read.current);
+    setModes((cur) => (before === null || modesKey(cur) === before ? r.cohort.stage_modes || {} : cur));
     setCount((c) => c || String(Math.max(1, Math.round(r.members.length / 6))));
   }, [cohort.id]); // toast وonFail من الأب تتغير كل عرض
   useEffect(() => { load(); }, [load]);
@@ -99,7 +112,7 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
     setBusy(true);
     const r = await L('admin.cohort-save', { id: cohort.id, stage_modes: modes });
     setBusy(false);
-    if (r.success) { setSavedModes(modesKey(modes)); onChanged?.(); }
+    if (r.success) { read.current = modesKey(modes); setSavedModes(read.current); onChanged?.(); }
     toast(r.success ? 'حُفظ نمط العمل' : r.message, !r.success && 'error');
   };
   const auto = async (by) => {
@@ -185,7 +198,7 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
   return (
     <Sheet tabs={tabs} tab="groups" side={side} sideLabel="نمط العمل">
       <Lead {...groupsSay(d, usesGroups)} data-testid={loose ? 'groups-unassigned' : undefined}>
-        {loose && !ro && <button type="button" className={gold(true)} disabled={busy} onClick={spread}>{unassigned.length === 1 ? 'وزّعه' : 'وزّعهم'}</button>}
+        {loose && !ro && <button type="button" className={gold(true)} disabled={busy} onClick={spread}>{themAr('وزّع', unassigned.length)}</button>}
       </Lead>
       {has && (
         <section className="stg-sec" aria-labelledby="ct-groups">
@@ -208,8 +221,8 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
             <label><span>عدد المجموعات</span><input type="number" inputMode="numeric" min="1" max={Math.max(1, d.members.length)} value={count} onChange={(e) => setCount(e.target.value)} aria-label="عدد المجموعات" /></label>
             <p className="stg-m" aria-live="polite">{per > 0 ? `نحو ${per} في المجموعة` : 'اكتب عددًا من واحد فأكثر'}</p>
             <div className="stg-line-acts">
-              <button type="button" className={gold(!has && usesGroups)} disabled={busy} onClick={() => auto('mixed')}>توزيع متنوع المستويات</button>
-              <button type="button" className="stg-act" disabled={busy} onClick={() => auto('level')}>توزيع متقارب المستوى</button>
+              <button type="button" className={gold(!has && usesGroups)} disabled={busy || !per} onClick={() => auto('mixed')}>توزيع متنوع المستويات</button>
+              <button type="button" className="stg-act" disabled={busy || !per} onClick={() => auto('level')}>توزيع متقارب المستوى</button>
               {!has && <button type="button" className="stg-act" disabled={busy} onClick={add}>أضف مجموعة يدويًا</button>}
             </div>
           </div>

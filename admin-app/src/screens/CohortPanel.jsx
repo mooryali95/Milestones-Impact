@@ -4,13 +4,13 @@
 // سطر الحالة، والإعدادات الأربعة وملاحظة الدفعة (والثابت تحت «متقدم» مطويًا)، وإعلان الدعوة، والأعضاء بالمتطوعين وقائمة
 // الانتظار وقبولهم ورفضهم، والترشيح من فريق الدفعة، والرئيس، ورقابة «مسند/مسلَّم/متأخر/لم يُفتح» وعدالة الحمل، والتوزيع الآلي
 // بمعاينة أولًا، وتصدير CSV. كل منطق في الخادم (panel-admin.ts) ومن مصدر واحد (panel-admin.js).
-import React, { useCallback, useEffect, useId, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { L, dateOnly } from '../leaders.js';
 import { PickList } from '../Daily.jsx';
 import ExportButton from '../ExportButton.jsx';
 import { Icon } from '../nav-icons.jsx';
 import { Lanes, Lead, Marks, Sheet } from '../team-parts.jsx';
-import { initiativesAr, judgeLoadAr, panelLanes, panelSay, seatsLeftAr } from '../team.js';
+import { initiativesAr, initiativesGenAr, judgeLoadAr, panelLanes, panelSay, seatsLeftAr } from '../team.js';
 import { Spinner, useUI } from '../ui.jsx';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { MEMBER_STATUS_AR, PANEL_STATE_AR } from '../../../supabase/functions/leaders-api/panel-admin.js';
@@ -39,7 +39,7 @@ function Judge({ m, canWrite, busy, full, onAct }) {
   return (
     <li className="tm-row tm-judge">
       <div className="tm-who-is"><h3>{name}</h3><p>{m.chair ? 'رئيس اللجنة' : <span className={waits ? 'is-warn' : undefined}>{status}</span>}</p></div>
-      {waits && !m.assigned ? <div /> : (
+      {m.status !== 'accepted' && !m.assigned ? <div /> : (
         <div className="tm-load"><Marks parts={[{ n: m.submitted, tone: 't0' }, { n: m.late, tone: 'bad' }, { n: rest, tone: 't2' }]} solid={m.assigned > 30} /><p>{judgeLoadAr(m)}</p></div>
       )}
       <div className="stg-line-acts">
@@ -69,11 +69,19 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
   const [plan, setPlan] = useState(null);
   const [pick, setPick] = useState('');
   const [ex, setEx] = useState(null);
+  // قبول متطوع يعيد القراءة: إعدادات عُدّلت ولم تُحفظ تبقى كما هي، والأخيرة طلبًا هي المعتمدة
+  const seq = useRef(0);
+  const read = useRef(null);
   const load = useCallback(async () => {
+    const mine = ++seq.current;
     const r = await L('admin.panel-get', { cohort_id: cohort.id });
+    if (mine !== seq.current) return;
     if (!r.success) { setD({ error: r.message || 'تعذّرت قراءة اللجنة' }); return; }
     setD(r);
-    setForm({ seats: r.settings.seats, per_initiative: r.settings.per_initiative, review_days: r.settings.review_days, brief_note: r.settings.brief_note || '' });
+    const before = read.current;
+    const now = { seats: r.settings.seats, per_initiative: r.settings.per_initiative, review_days: r.settings.review_days, brief_note: r.settings.brief_note || '' };
+    read.current = now;
+    setForm((cur) => (!before || !cur || Object.keys(now).every((k) => String(cur[k]) === String(before[k])) ? now : cur));
   }, [cohort.id]);
   useEffect(() => { load(); }, [load]);
   const run = async (key, action, body, done) => {
@@ -122,6 +130,8 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
     setEx(r.rows);
   };
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const judges = d.members.filter((m) => m.status !== 'declined').length;
+  const fair = d.accepted > 1 && d.load && d.items > 0;
   const lanes = s.enabled ? panelLanes(d, PANEL_STATE_AR) : [];
   const left = Math.max(0, (d.initiatives || 0) - (d.items || 0));
   // ذهبي واحد: تطبيق المعاينة المفتوحة، وإلا أول ما ينقص اللجنة (تفعيل، فمحكّمون، فإسناد). ومن ينتظر القبول يُقبل أو يُرفض في سطره
@@ -161,7 +171,7 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
           <label className="tm-brief"><span>ملاحظة الدفعة في الموجز</span><textarea rows={2} maxLength={2000} value={form.brief_note} disabled={!canWrite} onChange={set('brief_note')} /></label>
           {canWrite && <button type="submit" className="stg-act" disabled={!!busy}>{busy === 'save' ? 'لحظة…' : 'احفظ الإعدادات'}</button>}
           <details className="tm-adv"><summary>القواعد الثابتة</summary>
-            <p>يكفي {countAr(PANEL_QUORUM, 'محكّم واحد', 'محكّمان', 'محكّمين', 'محكّمًا')} لتُحسب النتيجة، وهي متوسط الدرجات. بعد المهلة {countAr(PANEL_DEFAULTS.grace_days, 'يوم إضافي واحد', 'يومان إضافيان', 'أيام إضافية', 'يومًا إضافيًا')}، ويُنبَّه إلى تباين الدرجات من {PANEL_DEFAULTS.spread_threshold} من 100.</p>
+            <p>يكفي {countAr(PANEL_QUORUM, 'محكّم واحد', 'محكّمان', 'محكّمين', 'محكّمًا')} لتُحسب النتيجة، وهي متوسط الدرجات. بعد المهلة {countAr(PANEL_DEFAULTS.grace_days, 'يوم إضافي واحد', 'يومان إضافيان', 'أيام إضافية', 'يومًا إضافيًا')}، ويُنبَّه إلى تباين الدرجات من {PANEL_DEFAULTS.spread_threshold} من 100.{!fair && d.capacity > 0 && ` والمتوقع الآن لكل محكّم ${initiativesAr(d.capacity)}.`}</p>
           </details>
         </form>
       </section>
@@ -181,7 +191,7 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
           <section className="stg-sec" data-testid="panel-plan" aria-labelledby="ct-plan">
             <h2 id="ct-plan">معاينة التوزيع</h2>
             <p className="stg-m">{plan.plan.length ? `${tasksAr(plan.plan.length)} على ${countAr(plan.docs, 'مبادرة واحدة', 'مبادرتين', 'مبادرات', 'مبادرة')}. لم يُطبَّق شيء بعد.` : 'لا مبادرة تنتظر الإسناد.'}</p>
-            {plan.short > 0 && <p className="tm-warn">{initiativesAr(plan.short)} ينقصها محكّمون، فتُقيَّم بمن هو موجود.</p>}
+            {plan.short > 0 && <p className="tm-warn">ينقص المحكّمون في {initiativesGenAr(plan.short)}، فيقيّمها من هو موجود.</p>}
             {plan.plan.length > 0 && <ul className="tm-plan">{plan.plan.slice(0, PLAN_MAX).map((p) => <li key={`${p.version_id}:${p.expert_id}`}><b>{p.participant}</b><span>يحكّمه {p.expert}</span></li>)}</ul>}
             {plan.plan.length > PLAN_MAX && <p className="stg-m">وبعدها {tasksAr(plan.plan.length - PLAN_MAX)} أخرى.</p>}
             <div className="stg-line-acts tm-save">
@@ -192,7 +202,7 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
         )}
         {(s.enabled || d.members.length > 0) && (
           <section className="stg-sec" aria-labelledby="ct-judges">
-            <div className="stg-h"><h2 id="ct-judges">المحكّمون <b className="tm-c">{d.members.length || ''}</b></h2>
+            <div className="stg-h"><h2 id="ct-judges">المحكّمون <b className="tm-c">{judges || ''}</b></h2>
               {s.enabled && canWrite && (
                 <div className="stg-line-acts">
                   {first !== 'dry' && d.accepted > 0 && dryBtn}
@@ -203,7 +213,7 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
             {d.members.length > 0
               ? <ul className="tm-rows" data-testid="panel-members">{d.members.map((m) => <Judge key={m.expert_id} m={m} canWrite={canWrite} busy={!!busy} full={d.seats_left < 1} onAct={member} />)}</ul>
               : <p className="stg-m">يظهر هنا من تطوّع أو رُشّح من فريق الدفعة.</p>}
-            {d.accepted > 0 && d.load && d.items > 0 && <p className="stg-m tm-fair" data-testid="panel-load">أكثرهم حملًا عليه {initiativesAr(d.load.max)}، وأقلهم {d.load.min ? initiativesAr(d.load.min) : 'بلا إسناد'}، والمتوقع لكل محكّم {d.capacity}.</p>}
+            {fair && <p className="stg-m tm-fair" data-testid="panel-load">أكثرهم حملًا عليه {initiativesAr(d.load.max)}، وأقلهم {d.load.min ? initiativesAr(d.load.min) : 'بلا إسناد'}، والمتوقع لكل محكّم {initiativesAr(d.capacity)}.</p>}
           </section>
         )}
       </div>

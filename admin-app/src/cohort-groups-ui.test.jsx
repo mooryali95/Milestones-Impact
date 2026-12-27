@@ -94,3 +94,27 @@ it('رأس الصفحة يحمل ذهبيًا (quiet): الأفعال كلها �
   expect(gold()).toEqual([]);
   expect([!!button('وزّعه'), button('حفظ نمط العمل').disabled]).toEqual([true, false]);
 });
+it('نمط عمل لم يُحفظ يبقى بعد نقل عضو يعيد القراءة، ويبقى حفظه ممكنًا', async () => {
+  await show();
+  await press(host.querySelector('[data-testid="mode-training"]'));
+  await choose(label('مجموعة أ'), 'g2');
+  expect(sent('admin.cohort-groups')).toHaveLength(2);
+  expect(host.querySelector('[data-testid="mode-training"]').dataset.mode).toBe('groups');
+  await press(button('حفظ نمط العمل'));
+  expect(sent('admin.cohort-save')).toEqual([{ id: 'c1', stage_modes: { training: 'groups' } }]);
+});
+it('خبير مجموعة لم يعد معتمدًا يُسمّى كذلك، ولا يُعرض كأن المستشار هو المعيَّن', async () => {
+  const groups = [{ id: 'g1', name: 'المجموعة 1', advisor_expert_id: 'راحل' }];
+  await show({ groups });
+  const sel = label('خبير المجموعة 1');
+  expect([sel.value, sel.selectedOptions[0].textContent]).toEqual(['راحل', 'خبير غير معتمد الآن']);
+  await choose(sel, '');
+  expect(sent('admin.cohort-group-save')).toEqual([{ cohort_id: 'c1', id: 'g1', advisor_expert_id: null }]);
+});
+it('بلا عدد صحيح لا توزيع: يُقال ما ينقص والزران موقوفان', async () => {
+  await show();
+  const n = label('عدد المجموعات');
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(n, ''); n.dispatchEvent(new Event('input', { bubbles: true })); });
+  expect(host.querySelector('.tm-auto').textContent).toContain('اكتب عددًا من واحد فأكثر');
+  expect([button('توزيع متنوع المستويات').disabled, button('توزيع متقارب المستوى').disabled]).toEqual([true, true]);
+});

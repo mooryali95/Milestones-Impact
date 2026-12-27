@@ -86,8 +86,7 @@ export function teamSay(d) {
     // مستشار معيّن لم يُعتمد ملفه لا يتولى أحدًا: سبب النقص يُقال قبل من يغطيه
     const why = lead && !journeyApproved(lead.expert) ? `مستشار الدفعة ${name} ${lead.expert.status === 'active' || lead.expert.status === 'paused' ? 'بلا دور في ملفه' : statusChip(lead.expert.status)[0]}، ` : '';
     if (bare.bare === 'bad') return { say: `${peopleAr(bare.n)} بلا أحد`, sub: why ? `${why}ولا مشرف افتراضي معتمد` : 'لا مستشار ولا مشرف افتراضي معتمد', late: true };
-    const by = bare.n === 1 ? 'يتابعه' : bare.n === 2 ? 'يتابعهما' : 'يتابعهم';
-    return { say: `${peopleAr(bare.n)} بلا مستشار`, sub: 'uncovered' in cv ? `${why}${by} الآن المشرف الافتراضي${d.fallback?.full_name ? ` ${d.fallback.full_name}` : ''}` : `${why}تراجع الإدارة أعمالهم` };
+    return { say: `${peopleAr(bare.n)} بلا مستشار`, sub: 'uncovered' in cv ? `${why}${themAr('يتابع', bare.n)} الآن المشرف الافتراضي${d.fallback?.full_name ? ` ${d.fallback.full_name}` : ''}` : `${why}تراجع الإدارة أعمالهم` };
   }
   if (lanes.length === 1 && lanes[0].advisor) return { say: 'الجميع مع مستشار الدفعة', sub: [name, lead.expert.title].filter(Boolean).join('، ') };
   return { say: 'لكل مشارك مستشار', sub: lead?.serves_here ? `من ليس لمجموعته خبير يتابعه مستشار الدفعة ${name}` : 'كلهم مع خبراء مجموعاتهم' };
@@ -99,9 +98,11 @@ export function teamGaps(cv) {
   const g = cv.groups_without_expert;
   return [
     g > 0 && { key: 'expert', text: `${groupsAr(g)} بلا خبير${bare ? '' : `، فيتبع ${g === 2 ? 'أعضاؤهما' : 'أعضاؤها'} مستشار الدفعة`}`, act: 'عيّن خبيرًا' },
-    !bare && cv.groups > 0 && cv.ungrouped > 0 && { key: 'loose', text: `${peopleAr(cv.ungrouped)} بلا مجموعة`, act: cv.ungrouped === 1 ? 'وزّعه' : 'وزّعهم' },
+    !bare && cv.groups > 0 && cv.ungrouped > 0 && { key: 'loose', text: `${peopleAr(cv.ungrouped)} بلا مجموعة`, act: themAr('وزّع', cv.ungrouped) },
   ].filter(Boolean);
 }
+/** ضمير الجمع يتبع العدد: وزّعه، وزّعهما، وزّعهم */
+export const themAr = (verb, n) => `${verb}${n === 1 ? 'ه' : n === 2 ? 'هما' : 'هم'}`;
 // ساعات الخبير مربعات بعدد ما أعلنه أسبوعيًا، وفوق HOURS_DRAWN مربعًا بالنسبة نفسها فلا يطول السطر
 export const HOURS_DRAWN = 12;
 const hoursAr = (n) => countAr(n, 'ساعة واحدة', 'ساعتين', 'ساعات', 'ساعة');
@@ -139,7 +140,7 @@ export function levelParts(members, levelOf) {
 
 // ── لجنة التحكيم ──
 export const initiativesAr = (n) => countAr(n, 'مبادرة واحدة', 'مبادرتان', 'مبادرات', 'مبادرة');
-const initiativesGenAr = (n) => countAr(n, 'مبادرة واحدة', 'مبادرتين', 'مبادرات', 'مبادرة');
+export const initiativesGenAr = (n) => countAr(n, 'مبادرة واحدة', 'مبادرتين', 'مبادرات', 'مبادرة');
 /** جملة الحال، بأول ما ينتظر فعلًا: متأخر، فمتطوع، فلجنة بلا محكّمين، ثم ما حُكّم */
 export function panelSay(d) {
   const { settings: s, states = {}, members = [], accepted = 0, judged = 0, initiatives = 0 } = d;

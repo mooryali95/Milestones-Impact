@@ -89,6 +89,17 @@ describe('أفعال اللجنة كلها في شكلها الجديد', () => 
     expect(calls).toContainEqual(['admin.panel-set', { cohort_id: 'c1', enabled: false }]);
     expect(calls.map(([a]) => a)).toEqual(expect.arrayContaining(['admin.panel-call', 'admin.panel-export']));
   });
+  it('إعدادات لم تُحفظ تبقى بعد قبول متطوع يعيد القراءة، والمعتذر لا يُعدّ محكّمًا', async () => {
+    reply.current = full({ members: [...full().members, M('فهد', 'declined')] });
+    await show();
+    expect(host.querySelector('#ct-judges').textContent).toBe('المحكّمون 3');
+    expect([...host.querySelectorAll('.tm-judge')].at(-1).textContent).toBe('فهدمعتذر أو مرفوض');
+    const seats = host.querySelector('[data-testid="panel-settings"] input');
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(seats, '5'); seats.dispatchEvent(new Event('input', { bubbles: true })); });
+    await press(label('اقبل هند'));
+    expect(calls.filter(([a]) => a === 'admin.panel-get')).toHaveLength(2);
+    expect(host.querySelector('[data-testid="panel-settings"] input').value).toBe('5');
+  });
   it('مطفأة: فعل واحد يفعّلها. وللقراءة وحدها لا فعل يكتب', async () => {
     reply.current = full({ settings: { ...settings, enabled: false }, members: [], states: {}, items: 0, accepted: 0 });
     await show();

@@ -112,6 +112,22 @@ it('النائب بانتظار الاعتماد: يُعتمد من سطره', a
   await press(button('اعتمد النائب'));
   expect(calls.some(([a]) => a === 'admin.team-deputy-approve')).toBe(true);
 });
+it('نائب يحمل مجموعة: دوره في القائمة ومجموعته ظاهرة تحته', async () => {
+  await draw({}, { rows: [row('خالد', { display_role: 'deputy', in_team: true, groups: [{ id: 'g1', name: 'المجموعة 1' }] })] });
+  const box = host.querySelector('[data-testid="ct-role"]');
+  expect(box.querySelector('select').value).toBe('deputy');
+  expect(box.textContent).toContain('خبير المجموعة 1');
+});
+it('الفصل والحد الأدنى للتقييمات: يُحفظان مع السياسة المختارة نفسها', async () => {
+  await draw({}, { cohort: { ...team.cohort, approval: { ready: true, pending: false, policy: { signers: 'all', separation: 'warn', min_evaluations: 0 }, program_method: 'expert' } } });
+  await press(button('غيّره'));
+  await press(host.querySelector('[data-testid="ct-separation"] input[value="block"]'));
+  const min = host.querySelector('[data-testid="ct-min-evaluations"] select');
+  await act(async () => { min.value = '2'; min.dispatchEvent(new Event('change', { bubbles: true })); });
+  await flush();
+  expect(calls.filter(([a]) => a === 'admin.cohort-approval-policy').map(([, b]) => b)).toEqual([
+    { cohort_id: 'c1', signers: 'all', separation: 'block', min_evaluations: 0 }, { cohort_id: 'c1', signers: 'all', separation: 'warn', min_evaluations: 2 }]);
+});
 it('تعذّر القراءة: رسالة وإعادة، والتبويبات باقية', async () => {
   await draw({}, { success: false, message: 'تعذّرت قراءة الفريق' });
   expect(host.querySelector('#ct-panel-team [role="alert"]').textContent).toContain('تعذّرت قراءة الفريق');
