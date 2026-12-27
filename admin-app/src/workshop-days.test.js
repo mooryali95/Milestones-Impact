@@ -89,7 +89,9 @@ describe('أيام الورشة في البطاقة (W3)', () => {
     expect(ui.match(/L\('admin\.workshop-save'/g).length).toBeGreaterThanOrEqual(3);
     expect(ui).not.toMatch(/from\('workshop_sessions'\)|admin\.workshop-create|admin\.day-/);
     // أدوات الكتابة لمن يكتب وحده (وضع القراءة فقط)
-    expect(ui).toMatch(/act\.canWrite && <button type="button" className="btn-sm primary cj-day-add"/);
+    const stage = read('admin-app/src/screens/JourneyStage.jsx');
+    expect(stage).toMatch(/act\.canWrite && <button type="button" className="stg-act jx-day-add"/);
+    expect(stage).not.toMatch(/\bL\('/);
     const acts = read('admin-app/src/screens/Activities.jsx');
     // المرحلة 4 أضافت إلى السطر نفسه حقول المدرب والبريد (sessionExtras وأخواتها): المصدر ما زال workshop-days.js وحده
     expect(acts).toMatch(/import \{ [^}]*\bVERIFY_AR, withCapacity \} from '\.\.\/workshop-days\.js'/);
@@ -121,13 +123,14 @@ describe('غير الإلزامية في الخط والبطاقة (T0)', () => 
     const c2 = journeyLanes(m2, { def, cohort: off, milestones: [] }).phases.flatMap((p) => p.groups.flatMap((g) => g.stages)).find((c) => c.key === 'extra');
     expect([c2.off, c2.mode_ar]).toEqual([true, 'اختيارية']);
   });
-  it('الرسم: إطار متقطع ووسم في المكوّن والبطاقة، لا «اختيارية» ثابتة لكل ما ليس إلزاميًا', () => {
+  it('الرسم: إطار متقطع ونوعها مكتوب في المكوّن وفي سطر المحور، لا «اختيارية» ثابتة لكل ما ليس إلزاميًا', () => {
     const jt = read('shared/ui/JourneyTimeline.jsx');
     expect(jt).toMatch(/\$\{s\.mode_ar \? ` nonreq md-\$\{s\.mode\}` : ''\}/);
     expect(jt.match(/<span className="jt-mode">\{s\.mode_ar\}<\/span>/g)).toHaveLength(2);
     expect(read('shared/css/journey-timeline.css')).toMatch(/\.jt-stage\.nonreq \{ border-style: dashed;/);
-    const ui = read('admin-app/src/screens/CohortJourney.jsx');
-    expect(ui).toMatch(/<span className="cj-tag cj-mode">\{s\.mode_ar\}<\/span>/);
-    expect(ui).not.toMatch(/<span className="cj-tag">اختيارية<\/span>/);
+    const ui = read('admin-app/src/screens/JourneyAxis.jsx');
+    expect(ui).toMatch(/\[windowAr\(model, s\.key\), s\.mode_ar\]/);
+    expect(ui).not.toMatch(/اختيارية/);
+    expect(read('admin-app/src/cohort-journey.css')).toMatch(/\.is-opt \.jx-bar \{ border: 1px dashed /);
   });
 });

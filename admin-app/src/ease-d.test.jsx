@@ -189,12 +189,12 @@ describe('مدد الرحلة غير المحفوظة', () => {
     expect(asked()).toBe('');
     await tab('journey');
     await press(button('عدّل المدد'));
-    await press(host.querySelector('.cj-step button[aria-label^="زد"], .cj-step button:last-of-type'));
-    expect(host.querySelector('.cj-savebar').textContent).toContain('غير محفوظ');
+    await press(host.querySelector('.jx-step button:last-of-type'));
+    expect(host.querySelector('[aria-label="حفظ الخطة"]').textContent).toContain('غير محفوظ');
     await tab('dates');
     expect(asked()).toContain('لديك تعديلات لم تُحفظ في الرحلة');
     await press(button('إلغاء', document.querySelector('.mid-box')));
-    expect(host.querySelector('.cj-savebar').textContent).toContain('غير محفوظ');
+    expect(host.querySelector('[aria-label="حفظ الخطة"]').textContent).toContain('غير محفوظ');
     await press(host.querySelector('.stg-back'));
     expect(asked()).toContain('في الرحلة');
     await press(button('إلغاء', document.querySelector('.mid-box')));

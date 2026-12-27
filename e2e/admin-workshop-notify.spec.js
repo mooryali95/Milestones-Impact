@@ -112,6 +112,15 @@ async function admin(page, width, state, tab = 'journey') {
   await expect(page.getByRole('tab', { name: 'الرحلة' })).toHaveAttribute('aria-selected', 'true');
   return calls;
 }
+// يوم الورشة في مرحلته على المحور. فعله المنتظر في سطره، وبقية أفعاله في قائمة «أفعال أخرى» في السطر نفسه
+const daysOf = (page, stage = 'training') => page.locator(`#cj-days-in-${stage}`);
+const dayAct = async (row, name) => {
+  const b = row.getByRole('button', { name });
+  await expect(row).toBeVisible();
+  if (!(await b.count())) await row.getByRole('button', { name: /^أفعال أخرى/ }).click();
+  await expect(b).toBeVisible();
+  return b;
+};
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${page.viewportSize().width}.png` }); };
 const saves = (calls) => calls.filter((c) => c.action === 'admin.workshop-save');
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
@@ -160,10 +169,10 @@ for (const width of [1440, 390]) {
   test(`سحب الموعد بلا إبلاغ من بطاقة المرحلة، وإلغاء جلسة غُيّر موعدها بصمت يقول أي موعد يعرفه المدعوون (${width})`, async ({ page }) => {
     const state = fresh();
     const calls = await admin(page, width, state);
-    const days = page.locator('#cj-days-training');
+    const days = daysOf(page);
     // اليوم 3: موعده المخزَّن 7 ديسمبر، والمدعوون يعرفون 30 نوفمبر
-    const d3 = days.locator('.cj-day', { hasText: 'اليوم 3' });
-    await d3.getByRole('button', { name: 'ألغِ اليوم: اليوم 3' }).click();
+    const d3 = days.locator('[data-day]', { hasText: 'اليوم 3' });
+    await (await dayAct(d3, 'ألغِ اليوم: اليوم 3')).click();
     const box = page.getByRole('alertdialog');
     const lines = box.getByTestId('confirm-lines').locator('li');
     await expect(lines).toHaveCount(2);
@@ -181,7 +190,7 @@ for (const width of [1440, 390]) {
     await expect(page.locator('.toast')).toHaveText(`أُلغي اليوم، وأُرسل بريد الإلغاء إلى ${MEMBERS} مشاركًا`);
 
     // اليوم 2 من نموذجه في البطاقة: سحب الموعد مع إزالة العلامة، فلا يُبلَّغ أحد
-    await days.locator('.cj-day', { hasText: 'اليوم 2' }).getByRole('button', { name: /^حرّر/ }).click();
+    await (await dayAct(days.locator('[data-day]', { hasText: 'اليوم 2' }), /^حرّر/)).click();
     const form = page.getByRole('dialog');
     await form.getByLabel('تبدأ').fill('');
     await form.getByLabel('تنتهي').fill('');

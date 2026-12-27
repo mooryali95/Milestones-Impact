@@ -79,39 +79,32 @@ const openJourney = async (page) => {
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   return page.getByRole('tabpanel', { name: 'الرحلة' });
 };
+// سطر المرحلة على المحور (وفي المسارات والخدمات تحته)، وتفاصيله تُفتح باسمه
+const rowOf = (within, name) => within.getByRole('listitem', { name });
+const openRow = async (row) => { const b = row.locator('h3 > button'); if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click(); return row; };
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
 for (const width of [1440, 390]) {
   test(`الدفعة (${width}): صف «الخدمات» بلا أيام، وبطاقة الاستشارة بمؤشر الاستخدام، والدعم بعد التدريب مباشرة`, async ({ page }) => {
     await setup(page, width);
     const panel = await openJourney(page);
-    await expect(panel.getByRole('article', { name: 'التدريب' }).locator('.cj-window')).toContainText('5 نوفمبر إلى 18 نوفمبر');
-    await expect(panel.getByRole('article', { name: 'الدعم والتمكين' }).locator('.cj-window')).toContainText('19 نوفمبر إلى 17 يناير');
+    await expect(rowOf(panel, 'التدريب').locator('h3')).toContainText('5 إلى 18 نوفمبر');
+    await expect(rowOf(panel, 'الدعم والتمكين').locator('h3')).toContainText('19 نوفمبر إلى 17 يناير');
     const svc = panel.getByTestId('cj-services');
     await expect(svc.getByRole('heading', { name: 'الخدمات' })).toBeVisible();
-    const card = svc.getByRole('article', { name: 'الاستشارة' });
-    await expect(card.locator('.cj-svc')).toHaveText('خدمة');
-    await expect(card.locator('.cj-window')).toContainText('تُتاح بعد اكتمال «اعتماد المستوى» حتى نهاية الرحلة');
-    await expect(card.locator('.cj-usage')).toHaveText('استفاد 7 من 20');
+    const card = rowOf(svc, 'الاستشارة');
+    await expect(svc).toContainText('يطلبها من يريد حتى نهاية الرحلة');
+    await expect(card.locator('h3')).toContainText('تُتاح بعد اكتمال «اعتماد المستوى» حتى نهاية الرحلة');
+    await expect(card.locator('.jx-n')).toHaveText('استفاد 7 من 20');
+    await openRow(card);
     await expect(card).toContainText('حتى جلستين للمشارك');
-    await expect(card.locator('.cj-state')).toHaveCount(0);
-    // لا تُعد في المراحل، ومؤشرها في الصف
-    await expect(panel.locator('.cj-kpis')).toContainText('6 مراحل');
-    await expect(panel.locator('.cj-kpis')).toContainText('الاستشارة (استفاد 7 من 20)');
-    const tl = panel.getByRole('region', { name: 'الخط الزمني للدفعة' });
-    if (width > 640) {
-      const row = tl.getByRole('group', { name: 'الخدمات' });
-      await expect(row.locator('[data-service="consulting"]')).toContainText('الاستشارة');
-      await expect(row.locator('[data-service="consulting"]')).toContainText('تُتاح بعد اكتمال «اعتماد المستوى» حتى نهاية الرحلة، حتى جلستين للمشارك، استفاد 7 من 20');
-      await expect(tl.locator('.jt-slots')).not.toContainText('الاستشارة');
-      if (SHOTS) {
-        await row.scrollIntoViewIfNeeded();
-        await tl.screenshot({ path: `${SHOTS}/admin-services-row-1440.png` });
-      }
-    } else {
-      await expect(tl.getByRole('list', { name: 'الخدمات' })).toContainText('الاستشارة');
-      await expect(tl.getByRole('list', { name: 'مراحل الرحلة' })).not.toContainText('الاستشارة');
-    }
+    await expect(card).not.toContainText(/جارية|قادمة|انتهت/);
+    // لا تُعد في المراحل الست، ولا شريط لها لأنها بلا أيام
+    const phases = panel.getByRole('list', { name: 'مراحل الرحلة' });
+    await expect(phases.locator(':scope > li')).toHaveCount(6);
+    await expect(phases).not.toContainText('الاستشارة');
+    await expect(card.locator('.jx-bar')).toHaveCount(0);
+    if (SHOTS && width > 640) await svc.screenshot({ path: `${SHOTS}/admin-services-row-1440.png` });
     expect(await noOverflow(page)).toBe(true);
   });
 }
@@ -120,13 +113,15 @@ for (const width of [1440, 390]) {
 test('الدفعة: الخدمة الموقوفة تبقى في «الخدمات» بعلامتها، لا في المحاور ولا في عدد الموقوفة', async ({ page }) => {
   await setup(page, 1440, { schedule: { consulting: { off: true } } });
   const panel = await openJourney(page);
-  const card = panel.getByTestId('cj-services').getByRole('article', { name: 'الاستشارة' });
-  await expect(card).toHaveClass(/\boff\b/);
-  await expect(card.locator('.cj-window')).toContainText('موقوفة لهذه الدفعة');
-  await expect(card.locator('.cj-usage')).toHaveText('لا حجز ما دامت موقوفة');
-  await expect(panel.locator('.cj-kpis')).toContainText('6 مراحل');
-  await expect(panel.locator('.cj-kpis')).not.toContainText('موقوفة');
-  await expect(panel.locator('.cj-group.off')).toHaveCount(0);
+  const card = rowOf(panel.getByTestId('cj-services'), 'الاستشارة');
+  await expect(card).toHaveClass(/\bis-off\b/);
+  await expect(card.locator('h3')).toContainText('موقوفة لهذه الدفعة');
+  await expect(await openRow(card)).toContainText('فلا يحجزها أحد');
+  const phases = panel.getByRole('list', { name: 'مراحل الرحلة' });
+  await expect(phases.locator(':scope > li')).toHaveCount(6);
+  await expect(phases).not.toContainText('موقوفة');
+  await expect(panel.getByRole('region', { name: 'الخطة', exact: true })).not.toContainText(/مرحلة واحدة موقوفة/);
+  await expect(panel.getByRole('region', { name: 'الخطة', exact: true })).toContainText('خدمة واحدة موقوفة لهذه الدفعة');
   if (SHOTS) {
     await card.scrollIntoViewIfNeeded();
     await card.screenshot({ path: `${SHOTS}/admin-service-off-1440.png` });

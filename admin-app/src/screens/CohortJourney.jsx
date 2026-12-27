@@ -1,26 +1,15 @@
 // ════════════════════════════════════════════════════════════════
-// تبويب «الرحلة» في ملف الدفعة: الرحلة كاملة في نظرة واحدة (R1)، ومكان تعديل مدة كل مرحلة لهذه الدفعة (R2a)
+// تبويب «الرحلة» في ملف الدفعة: محور واحد للرحلة كلها، ومكان تعديل خطتها لهذه الدفعة
 // ════════════════════════════════════════════════════════════════
-// ثلاث طبقات من أعلى لأسفل: الرأس (البداية والنهاية والمدة واليوم)، والخط الزمني الحي (JourneyTimeline نفسه)، وبطاقات
-// المراحل بالمحاور، والمراحل التي «تسير معًا» ممرات تحت بعضها. ثم خريطة الرحلة (R0) بأعداد الناس.
-// وضع التحرير (R2a): عداد مدة في كل بطاقة (أيام أو أسابيع، القرار 9)، والخط والبطاقات معاينة حية للمسودة، ثم «راجع
-// واحفظ» تفتح نافذة الأثر من الخادم (admin.cohort-plan op=preview)، والحفظ والتراجع والسجل بالإجراء نفسه. هذا التبويب
-// كاتب خطة الدفعة الوحيد (القرار 23). لا حساب تاريخ هنا: المسودة من planEdit وتواريخها من cohortPlan (cohort-journey.js).
-// والإيقاف (R2b): مفتاح «أوقف لهذه الدفعة» في كل بطاقة، مقفل بسببه للمحمية ولمرجع «تبدأ مع»، والموقوفة باهتة في مكانها
-// وتعود بنقرة. ونافذة الأثر تسمي من ينتقل والقواعد التي سقط شرطها والمعالم المستبعدة، وفيها «أبلغ المشاركين» (القرار 13)
-// وسؤال من تجاوز مرحلة تعود (القرار 12).
-// والتوازي (R3a): «تسير مع» وإزاحة من بداية المرجع في كل بطاقة، وتنبيه التجاوز، والممر في الخط يبدأ بإزاحته.
-// وأيام الورشة (W3، تصور 2026-11-18 ب5.4): في بطاقة كل مرحلة فيها حضور جلسات أيامها لهذه الدفعة بموعدها ومكانها وطريقتها
-// وحضورها وسعتها، و«+ يوم أو ورشة» والتحرير والإلغاء بنموذج «الحضور والجلسات» وadmin.workshop-save نفسيهما (مسار كتابة واحد).
-// وغير الإلزامية (T0): «عند الحاجة» أو «اختيارية» بإطار متقطع في الخط والبطاقة.
-// والسحب (D1، ب5.3): في وضع التحرير لمن يكتب، سحب الشريط في الخط يكتب في المسودة نفسها التي تكتبها العدادات (dropToEdit ثم
-// mergeEdit ثم planDraft)، والحفظ بنافذة الأثر نفسها. البداية للممر والمسار (الإزاحة)، والطرف للمدة أو نهاية المسار، والإفلات
-// على مرحلة أخرى «تسير مع»، والإفلات في «مسارات مستمرة» يُرفض برابط «غيّرها في البرنامج». بلا مكتبة، والعدادات بديل دائم.
-// وورشة من الخط (تصور تشغيل الدفعة 2026-11-19، المرحلة 4): زر «+ ورشة على الخط» في المحور الزمني الكامل وفي اللوحة يدخل وضع إضافة
-// صريحًا، وفيه نقرة على يوم في صف مرحلة (أو الأسهم ثم Enter) تفتح نموذج الجلسة نفسه معبأً بالمرحلة والتاريخ بتوقيت الرياض، ثم
-// تأكيد قبل الحفظ بـadmin.workshop-save نفسه. خارج الوضع نقرة الشريط تفتح بطاقته وحدها، وفي وضع تحرير الخطة (السحب) لا وضع
-// إضافة. والنموذج يحمل المدرب (من خبراء الدفعة) و«أرسل الدعوة عند الحفظ» و«أبلغ المدعوين بالتغيير». والمرحلة بلا نشاط حضور
-// لا تُضاف فيها جلسة (القرار 5: لا جلسة بلا نشاط): تُقال الجملة ويُعرض ما يمكن.
+// جملة عن حال الدفعة، ثم محور كل مرحلة سطر فيه (JourneyAxis.jsx)، والمرحلة تُفتح في مكانها (JourneyStage.jsx) بقواعدها وأيام
+// ورشها، وتحته المعالم وشبكة الأيام والخطة وسجلها وخريطة الرحلة. هنا الحالة والحفظ وحدهما.
+// وضع التعديل على المحور نفسه: عداد المدة في آخر كل سطر، وطرف الشريط يُسحب، والمرحلة المفتوحة فيها تاريخاها ومع من تسير
+// والإيقاف. كلها تكتب في مسودة واحدة (mergeEdit ثم planDraft)، والمحور معاينة حية لها، ثم «راجع واحفظ» تفتح نافذة الأثر من
+// الخادم (admin.cohort-plan op=preview)، والحفظ والتراجع والسجل بالإجراء نفسه. هذا التبويب كاتب خطة الدفعة الوحيد (القرار 23).
+// والسحب (D1): dropToEdit على مقياس المحور الخطي (dragScale)، وما يُرفض يُكتب سببه ولا تتغير المسودة. والعدادات بديل دائم.
+// وأيام الورشة (W3): الإضافة والتحرير والإلغاء بنموذج «الحضور والجلسات» وadmin.workshop-save نفسيهما (مسار كتابة واحد).
+// و«أضف ورشة» في الصدر يدخل وضع إضافة صريحًا: نقرة على يوم في سطر مرحلة (أو الأسهم ثم Enter) تفتح النموذج معبأً بالمرحلة
+// والتاريخ بتوقيت الرياض، ثم تأكيد قبل الحفظ. والمرحلة بلا نشاط حضور يُقال سببها ويُعرض ما يمكن (المسار الموجّه).
 // البيانات: admin.cohort-definition وadmin.milestones وadmin.cohort-journey وadmin.cohort-workshops للقراءة، وadmin.cohort-plan للخطة.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
@@ -30,452 +19,29 @@ import Form from '../Form.jsx';
 import { Attendance, inviteSession, QrScreen, sessionFields } from './Activities.jsx';
 import { cancelResultAr, countingConfirm, countingField, countingValue, deleteConfirm, EACH_EFFECT_AR, leaveAsk, leaveConfirm, leaveKind, extraEffectAr, GUIDED_EFFECT_AR, mailConfirm, needsCountingPreview, OPTIONAL_EFFECT_AR, OUTSIDE_SAVE_AR, saveBody, savedAr, stageWorkshopReqs, workshopDays } from '../workshop-days.js';
 import { ADD_MINUTES, addScale, outsideWindow, sessionTimes } from '../timeline-add.js';
-import { dateOnly, dateTime, riyadhWhen as whenRiyadh } from '../dates.js';
-import JourneyTimeline from '../../../shared/ui/JourneyTimeline.jsx';
+import { dateTime, dayOnly, riyadhWhen as whenRiyadh } from '../dates.js';
 import JourneyMap from '../../../shared/ui/JourneyMap.jsx';
-import JourneyAxis from '../../../shared/ui/JourneyAxis.jsx';
 import {
-  blockedNotes,
-  applyDrop, cohortTimeline, datesPatch, impactTail, endsOffer, dragGhostAr, dropToEdit, fromUnit, historyRows, mergeEdit, impactAr, inUnit, journeyHeader, journeyKpis, journeyLanes, membersAr, planBody, planCohort, planDraft,
-  planLock, stepDays, suggestDays, TAB_TIMELINE_OMIT, unitFor, unpinPatch,
+  blockedNotes, applyDrop, cohortTimeline, datesPatch, impactTail, endsOffer, dragGhostAr, dropToEdit, historyRows, mergeEdit, journeyHeader, journeyLanes, membersAr, planBody, planCohort, planDraft,
+  planLock, suggestDays, unpinPatch,
 } from '../cohort-journey.js';
-import { PLAN_DAYS_MAX, planDaysMin, planOffKeys } from '../../../supabase/functions/leaders-api/stage-windows.js';
+import { dragScale, editLead, journeyLead, journeyMilestones, lateAr, milestoneFrom, openDefault, outsideLines } from '../cohort-journey-view.js';
+import { planOffKeys } from '../../../supabase/functions/leaders-api/stage-windows.js';
 import { outsideSessions, scalePos, timelineAxis } from '../../../supabase/functions/leaders-api/journey-timeline.js';
-import { addDays, daysBetween } from '../../../supabase/functions/leaders-api/milestones.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
-import { durationAr } from '../../../supabase/functions/leaders-api/journey.js';
 import { foldOffSprints, isSprint } from '../../../supabase/functions/leaders-api/sprint.js';
+import JourneyAxis, { HereCount } from './JourneyAxis.jsx';
+import { NoAttend, PlanStep, rulesOf, StageDays, StageFacts, StageOptions } from './JourneyStage.jsx';
+import { ImpactDialog, NoAttendDialog } from './JourneyDialogs.jsx';
 import JourneyWizard, { genSummaryAr } from './JourneyWizard.jsx';
 import DaysGrid from './DaysGrid.jsx';
 import '../cohort-journey.css';
 
-export const NO_ATTEND_AR = 'هذه المرحلة ليس في برنامجها نشاط حضور.';
-export const GUIDED_HINT_AR = 'تُضاف إليها ورشة إلزامية أو اختيارية، وبأول ورشة يُنشأ لها نشاط «ورش إضافية» في برنامج الدفعة.';
+export { GUIDED_HINT_AR, NO_ATTEND_AR } from './JourneyStage.jsx';
 const GENERAL_EDIT_AR = 'جلسة عامة لكل دفعات البرنامج: ما تغيّره هنا أو تحذفه يسري على كل الدفعات.';
-const editsAr = (n) => countAr(n, 'تعديل واحد', 'تعديلان', 'تعديلات', 'تعديلًا');
 
 // الخريطة تُحسب من رحلة كل عضو على الخادم: تلقائيًا للدفعة الصغيرة، وللمفتوحة أو الكبيرة بطلب صريح (R0)
 export const JOURNEY_AUTO_MAX = 300;
-
-// عداد المدة في البطاقة: [-] الرقم بوحدته [+]، والوحدة أيام أو أسابيع، ومصدر المدة، و«ارجع لمدة البرنامج».
-// المثبتة بتاريخ لا تتبع مدتها: العداد مقفل وسببه مكتوب، وتاريخاها يُغيَّران من حقلي التاريخ تحته، و«اتبع المدد» يحررها وحدها
-function PlanControl({ s, row, stage, onDays, onUnpin }) {
-  const [unit, setUnit] = useState(() => unitFor(row.days));
-  const [text, setText] = useState(null);
-  const min = planDaysMin(stage || {});
-  const id = `cj-days-${s.key}`;
-  const set = (d) => { setText(null); onDays(s.key, Math.max(min, Math.min(PLAN_DAYS_MAX, d))); };
-  if (row.pinned) {
-    return (
-      <p className="cj-plan locked" id={id}><span className="cj-lock" aria-hidden="true" />
-        <span>مثبتة بتاريخ ({row.days_ar})، فلا تتحرك بتغيير ما قبلها. غيّر تاريخيها من الحقلين، أو
-          {' '}<button type="button" className="la-link" aria-label={`اجعلها تتبع المدد: ${s.title}`} onClick={() => onUnpin(s.key)}>اجعلها تتبع المدد</button>.</span>
-      </p>
-    );
-  }
-  const value = text ?? String(inUnit(row.days, unit));
-  return (
-    <div className={`cj-plan${row.edited ? ' edited' : ''}`} role="group" aria-label={`مدة ${s.title}`}>
-      <div className="cj-step">
-        <button type="button" aria-label={`أنقص مدة ${s.title}`} disabled={row.days <= min} onClick={() => set(stepDays(row.days, unit, -1, min))}>−</button>
-        <input id={id} type="text" inputMode="numeric" dir="ltr" aria-label={`مدة ${s.title} ب${unit === 'weeks' ? 'الأسابيع' : 'الأيام'}`} value={value}
-          onChange={(e) => { setText(e.target.value); const d = fromUnit(e.target.value, unit); if (d != null && e.target.value.trim() !== '') onDays(s.key, Math.max(min, Math.min(PLAN_DAYS_MAX, d))); }}
-          onBlur={() => setText(null)} />
-        <select aria-label={`وحدة مدة ${s.title}`} value={unit} onChange={(e) => { setUnit(e.target.value); setText(null); }}>
-          <option value="days">أيام</option><option value="weeks">أسابيع</option>
-        </select>
-        <button type="button" aria-label={`زد مدة ${s.title}`} disabled={row.days >= PLAN_DAYS_MAX} onClick={() => set(stepDays(row.days, unit, 1, min))}>+</button>
-      </div>
-      <span className="cj-plan-meta">
-        <b>{row.days_ar}</b>
-        <small className={row.source === 'cohort' ? 'own' : ''}>{row.source_ar}</small>
-        {row.was_ar && <small className="cj-was">{row.was_ar}</small>}
-        {row.source === 'cohort' && <button type="button" className="la-link" onClick={() => onDays(s.key, null)}>ارجع لمدة البرنامج</button>}
-      </span>
-    </div>
-  );
-}
-
-// تاريخا المرحلة في بطاقتها: بداية ونهاية بحقلي تاريخ، للمثبتة بتاريخ وغيرها. يكتبان في المسودة نفسها (datesPatch ثم mergeEdit)،
-// فالخط والبطاقات معاينة حية، والحفظ بـ«راجع واحفظ» ونافذة الأثر. تغيير البداية ينقل المرحلة بمدتها، وتغيير النهاية يغيّر مدتها.
-// ما يرفضه الحارس (planDatesResolve: قبل بداية الدفعة، أو خارج مدى مرجع «تسير مع») يُكتب سببه تحت الحقلين ولا تتغير المسودة
-const fullDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= '2000-01-01';
-function DatesControl({ s, row, onDates }) {
-  const [text, setText] = useState(null);
-  const [err, setErr] = useState('');
-  const d = row.dates;
-  // المسودة تغيرت من غير هذين الحقلين (عداد أو سحب أو إلغاء): يعرضان ما فيها
-  useEffect(() => { setText(null); setErr(''); }, [d?.from, d?.to]);
-  if (!d) return null;
-  const from = text?.from ?? d.from, to = text?.to ?? d.to;
-  const id = `cj-dates-${s.key}`;
-  const apply = (next) => {
-    setText(next);
-    if (!fullDay(next.from) || !fullDay(next.to)) { setErr(''); return; }
-    if (next.from === d.from && next.to === d.to) { setText(null); setErr(''); return; }
-    const r = onDates(s.key, next.from, next.to);
-    setErr(r?.reject ? String(r.reject.msg).replace(/[.،\s]+$/, '') : '');
-    if (!r?.reject) setText(null);
-  };
-  // البداية تنقل المرحلة بمدتها (النهاية تتبعها)، والنهاية تغيّر المدة
-  const len = Math.max(0, daysBetween(d.from, d.to));
-  const hint = row.with ? `تسير مع «${d.with_title}»: بدايتها من ${dateOnly(d.with_min)} إلى ${dateOnly(d.with_max)}.`
-    : row.pinned ? 'مثبتة بتاريخيها، وما بعدها يُزاح منها.' : 'تغيير البداية يثبّتها بتاريخها فيُزاح ما بعدها منها، وتغيير النهاية يغيّر مدتها وحدها.';
-  return (
-    <fieldset className={`cj-plan cj-dates${row.edited ? ' edited' : ''}${err ? ' bad' : ''}`} id={id}>
-      <legend>تاريخا {s.title}</legend>
-      <label htmlFor={`${id}-from`}><span>تبدأ</span>
-        <input id={`${id}-from`} type="date" dir="ltr" aria-label={`تبدأ ${s.title}`} value={from} min={row.with ? d.with_min : d.min} max={row.with ? d.with_max : undefined} aria-describedby={`${id}-hint${err ? ` ${id}-err` : ''}`} aria-invalid={!!err}
-          onChange={(e) => apply({ from: e.target.value, to: fullDay(e.target.value) ? addDays(e.target.value, len) : to })} />
-      </label>
-      <label htmlFor={`${id}-to`}><span>تنتهي</span>
-        <input id={`${id}-to`} type="date" dir="ltr" aria-label={`تنتهي ${s.title}`} value={to} min={fullDay(from) ? from : d.min} aria-describedby={`${id}-hint${err ? ` ${id}-err` : ''}`} aria-invalid={!!err}
-          onChange={(e) => apply({ from, to: e.target.value })} />
-      </label>
-      <small id={`${id}-hint`} className="cj-dates-hint">{hint}</small>
-      {err && <p id={`${id}-err`} className="cj-dates-err" role="alert"><span aria-hidden="true">!</span>{err}. لم تتغير المسودة.</p>}
-    </fieldset>
-  );
-}
-
-// «تسير مع» لهذه الدفعة (R3a): قائمة بالمراحل السابقة في المحور (planWithCandidates) أو «لا شيء»، ومعها عداد الإزاحة
-// «تبدأ بعد N من بدايتها» بأيام أو أسابيع، من 0 إلى مدة المرجع (البند 4.6). الإزاحة تخطيط للتواريخ وحدها: الفتح يبقى مع
-// بداية المرجع (القرار 6). وتنبيه التجاوز إن انتهت بعد مرجعها: مسموح، والمجموعة تطول به
-function WithControl({ s, row, onWith, onOffset }) {
-  const [unit, setUnit] = useState(() => unitFor(row.offset));
-  const [text, setText] = useState(null);
-  if (row.with_lock || (!row.with_options.length && !row.with)) return null;
-  const sel = `cj-with-${s.key}`;
-  const id = `cj-offset-${s.key}`;
-  const max = row.offset_max;
-  const setOff = (d) => { setText(null); onOffset(s.key, Math.max(0, Math.min(max, d))); };
-  const value = text ?? String(inUnit(row.offset, unit));
-  const own = row.par_source === 'cohort';
-  const refTitle = row.with ? (row.with_options.find((o) => o.key === row.with)?.title || row.with) : '';
-  return (
-    <div className={`cj-plan cj-par${row.edited ? ' edited' : ''}`} role="group" aria-label={`توازي ${s.title}`}>
-      <label className="cj-par-with" htmlFor={sel}>
-        <span>{row.track ? 'يبدأ مع' : 'تسير مع'}</span>
-        <select id={sel} value={row.with || ''} onChange={(e) => onWith(s.key, e.target.value || false)}>
-          {!row.track && <option value="">لا شيء (تبدأ بعد ما قبلها)</option>}
-          {row.with_options.map((o) => <option key={o.key} value={o.key}>{o.title}</option>)}
-          {row.with && !row.with_options.some((o) => o.key === row.with) && <option value={row.with}>{refTitle}</option>}
-        </select>
-      </label>
-      {row.with && (
-        <div className="cj-par-off">
-          <span id={`${id}-l`}>تبدأ بعد</span>
-          <div className="cj-step">
-            <button type="button" aria-label={`أنقص إزاحة ${s.title}`} disabled={row.offset <= 0} onClick={() => setOff(stepDays(row.offset, unit, -1, 0, max))}>−</button>
-            <input id={id} type="text" inputMode="numeric" dir="ltr" aria-label={`إزاحة ${s.title} عن بداية «${refTitle}» ب${unit === 'weeks' ? 'الأسابيع' : 'الأيام'}`} value={value}
-              aria-describedby={`${id}-max`}
-              onChange={(e) => {
-                const d = fromUnit(e.target.value, unit);
-                if (d == null || e.target.value.trim() === '') { setText(e.target.value); return; }
-                onOffset(s.key, Math.max(0, Math.min(max, d)));
-                // خارج المدى: يُحصر في المسودة، فيعرض الحقل ما حُفظ فعلًا لا ما كُتب
-                setText(d > max || d < 0 ? null : e.target.value);
-              }}
-              onBlur={() => setText(null)} />
-            <select aria-label={`وحدة إزاحة ${s.title}`} value={unit} onChange={(e) => { setUnit(e.target.value); setText(null); }}>
-              <option value="days">أيام</option><option value="weeks">أسابيع</option>
-            </select>
-            <button type="button" aria-label={`زد إزاحة ${s.title}`} disabled={row.offset >= max} onClick={() => setOff(stepDays(row.offset, unit, 1, 0, max))}>+</button>
-          </div>
-          <span>من بدايتها</span>
-          <small id={`${id}-max`} className="cj-par-max">{row.track ? `مسار مستمر: يبدأ بعد أي عدد أيام من بداية «${refTitle}»، حتى ${max} يومًا` : <>أقصاها مدة «{refTitle}»: {max ? durationAr(max) : 'صفر'}</>}</small>
-        </div>
-      )}
-      <span className="cj-plan-meta">
-        <small className={own ? 'own' : ''}>{own ? 'معدّل لهذه الدفعة' : 'من البرنامج'}</small>
-        {row.with && <small>{row.track ? `يُفتح مع بداية «${refTitle}»، والإزاحة تخطيط للتواريخ` : `الإزاحة تخطيط للتواريخ: تُفتح مع بداية «${refTitle}»`}</small>}
-        {own && <button type="button" className="la-link" onClick={() => onWith(s.key, null)}>ارجع لقاعدة البرنامج</button>}
-      </span>
-    </div>
-  );
-}
-
-// نهاية المسار المستمر لهذه الدفعة (T1): نهاية الرحلة (نهاية الدفعة في ملفها)، أو مدته، أو نهاية طور، أو نهاية مرحلة.
-// يكتب until في المسودة نفسها، ونافذة الأثر تسمي تغير امتداده قبل الحفظ
-function UntilControl({ s, row, onUntil }) {
-  const id = `cj-until-${s.key}`;
-  const own = row.until_source === 'cohort';
-  return (
-    <div className={`cj-plan cj-until${row.edited ? ' edited' : ''}`} role="group" aria-label={`نهاية ${s.title}`}>
-      <label className="cj-par-with" htmlFor={id}>
-        <span>يمتد حتى</span>
-        <select id={id} value={row.until} onChange={(e) => onUntil(s.key, e.target.value)}>
-          {Object.entries(row.until_options).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
-        </select>
-      </label>
-      <span className="cj-plan-meta">
-        <small className={own ? 'own' : ''}>{own ? 'معدّلة لهذه الدفعة' : 'من البرنامج'}</small>
-        <small>يسير بجانب المراحل، فلا يؤخر ما بعده ولا يطيل الرحلة</small>
-        {own && <button type="button" className="la-link" onClick={() => onUntil(s.key, null)}>ارجع لقاعدة البرنامج</button>}
-      </span>
-    </div>
-  );
-}
-
-// مفتاح «أوقف لهذه الدفعة» (R2b): مفتاح تبديل بحالته، والمحمية ومرجع «تبدأ مع» مقفلة وسببها مكتوب تحته ومربوط به،
-// والموقوفة التي تبدأ مع مرجع موقوف لا تُعاد قبله (القرار 22)
-function OffSwitch({ s, row, onOff }) {
-  const id = `cj-off-${s.key}`;
-  const why = `${id}-why`;
-  const disabled = !!row.block;
-  return (
-    <div className={`cj-off${row.off ? ' on' : ''}${disabled ? ' locked' : ''}`}>
-      <button type="button" role="switch" id={id} className="cj-switch" aria-checked={row.off} disabled={disabled}
-        aria-describedby={disabled ? why : undefined} onClick={() => onOff(s.key, !row.off)}>
-        <span className="cj-switch-track" aria-hidden="true"><span className="cj-switch-knob" /></span>
-        <span className="cj-switch-label">أوقف لهذه الدفعة</span>
-      </button>
-      {disabled && <small id={why} className="cj-off-why"><span className="cj-lock" aria-hidden="true" />{row.block.msg}</small>}
-      {row.off && !disabled && <small className="cj-off-why">موقوفة في هذه المسودة: تختفي من الخط ويُزاح ما بعدها. أعدها بالمفتاح نفسه.</small>}
-    </div>
-  );
-}
-
-// أيام الورشة في البطاقة (W3): العداد «X من Y محددة»، وصف لكل يوم، وأدوات الكتابة لمن يكتب وحده (canWrite)
-function StageDays({ s, days, act }) {
-  const id = `cj-days-${s.key}`;
-  return (
-    <section className="cj-days" id={id} tabIndex={-1} aria-labelledby={`${id}-h`}>
-      <header className="cj-days-head">
-        <h6 id={`${id}-h`}>{days.head_ar}</h6>
-        <span className={`cj-days-count tone-${days.tone}`}>{days.count_ar}</span>
-        {act.canWrite && <button type="button" className="btn-sm primary cj-day-add" aria-label={`يوم أو ورشة في ${s.title}`} onClick={() => act.add(days, s)}>+ يوم أو ورشة</button>}
-      </header>
-      {act.error && <p className="cj-alert" role="alert"><span aria-hidden="true">!</span><span>{act.error} <button type="button" className="la-link" onClick={act.retry}>أعد المحاولة</button></span></p>}
-      {!days.rows.length ? <p className="la-muted cj-days-none">{days.empty_ar}</p> : (
-        <ul className="cj-day-list">
-          {days.rows.map((r) => (
-            <li key={r.id} className={`cj-day${r.active ? '' : ' off'}${r.held ? ' held' : ''}${r.undated ? ' tbd' : ''}`} data-day={r.id}>
-              <div className="cj-day-main">
-                <b className="cj-day-t">{r.title}</b>
-                <span className={`cj-tag cj-counting${r.counting.optional ? ' optional' : ''}`} title={r.counting.title} data-testid="day-counting">{r.counting.text}</span>
-                {!r.active && <span className="cj-tag">ملغى لهذه الدفعة</span>}
-                {r.general && <span className="cj-tag" title="جلسة عامة تظهر لكل دفعات البرنامج">لكل الدفعات</span>}
-                {days.reqs.length > 1 && <small className="cj-day-req">{r.req_title}</small>}
-              </div>
-              <p className="cj-day-meta">
-                <span className={r.undated ? 'cj-warn' : ''}>{r.when_ar}</span>
-                <span>{r.place_ar}</span>
-                <span>{r.verify_ar}</span>
-                {r.trainer_ar && <span className="cj-day-trainer">{r.trainer_ar}</span>}
-              </p>
-              {(r.counts_ar || r.capacity_ar) && (
-                <p className="cj-day-nums">
-                  {r.counts_ar && <span>{r.counts_ar}</span>}
-                  {r.capacity_ar && <span className={r.over ? 'over' : ''}>{r.capacity_ar}</span>}
-                </p>
-              )}
-              {r.over && <p className="cj-day-warn" role="note"><span aria-hidden="true">!</span>{r.over_ar}</p>}
-              {r.outside && <p className="cj-day-warn" role="note"><span aria-hidden="true">!</span>{act.sprintOf?.(s.key) ? `خارج تاريخي «${s.title}»${s.window_ar ? ` (${s.window_ar})` : ''}. الحضور يُحسب، وانقل اليوم أو عدّل المدة.` : 'خارج نافذة المرحلة لهذه الدفعة. الحضور يُحسب، وراجع الموعد أو مدة المرحلة.'}</p>}
-              <div className="la-row cj-day-acts">
-                {r.qr && r.active && <button type="button" className="btn-sm ghost" onClick={() => act.qr(r)}>اعرض رمز الحضور</button>}
-                {r.expected != null && <button type="button" className="la-link" onClick={() => act.attendance(r)}>قائمة الحضور</button>}
-                {act.canWrite && r.can_invite && <button type="button" className="la-link" title="بريد بالموعد والمكان وملف تقويم لأعضاء الدفعة. التذكير قبل يوم وقبل ساعة يُرسل آليًا." onClick={() => act.invite(r)}>{r.invited ? 'أُرسلت الدعوة' : 'أرسل الدعوة'}</button>}
-                {act.canWrite && <button type="button" className="la-link" aria-label={`حرّر: ${r.title}`} onClick={() => act.edit(r)}>حرّر</button>}
-                {act.canWrite && (r.active
-                  ? <button type="button" className="la-link danger" aria-label={`ألغِ اليوم: ${r.title}`} onClick={() => act.cancel(r)}>ألغِ اليوم</button>
-                  : <button type="button" className="la-link" aria-label={`أعده: ${r.title}`} onClick={() => act.restore(r)}>أعده</button>)}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-// rows: صف كل مرحلة في خطة الدفعة (planDraft) دائمًا، وplan: أدوات التحرير في وضع التحرير وحده
-// days: أيام الورشة لهذه المرحلة (workshopDays) إن كان فيها حضور جلسات، وact: أدواتها
-// onEditDates: خارج وضع التحرير لمن يكتب، «عدّل التاريخين» يدخل وضع التحرير ويضع التركيز في حقل بداية هذه المرحلة
-// مرحلة بلا نشاط حضور (المسار الموجّه، قرار المالك 2026-11-21): الزر يفتح نموذج الورشة نفسه، والحفظ يضيف نشاط «ورش إضافية»
-// إلى برنامج الدفعة بنسخة تُثبَّت عليها. الجملة تحته تقول ذلك قبل النقر، و«ما الذي يمكن فعله؟» يعرض الطريقين
-function NoAttend({ s, act }) {
-  const id = `cj-noattend-${s.key}`;
-  return (
-    <section className="cj-days cj-noattend" id={`cj-days-${s.key}`} tabIndex={-1} aria-labelledby={`${id}-h`} data-testid={`cj-noattend-${s.key}`}>
-      <header className="cj-days-head">
-        <h6 id={`${id}-h`}>أيام وورش {s.title}</h6>
-        <button type="button" className="btn-sm ghost cj-day-add" aria-describedby={`${id}-why`} aria-label={`ورشة في ${s.title}`} onClick={() => act.guided(s)}>+ ورشة</button>
-      </header>
-      <p className="la-muted cj-days-none" id={`${id}-why`}>{NO_ATTEND_AR} {GUIDED_HINT_AR} <button type="button" className="la-link" onClick={() => act.noAttend(s)}>ما الذي يمكن فعله؟</button></p>
-    </section>
-  );
-}
-
-function StageCard({ s, rows = null, plan = null, days = null, act = null, onEditDates = null, foldOf = null }) {
-  const head = `cj-st-${s.key}`;
-  const row = rows?.[s.key];
-  const off = !!(s.off || row?.off);
-  return (
-    <article id={`cj-stage-${s.key}`} tabIndex={-1} className={`cj-card${s.status ? ` st-${s.status}` : ''}${s.optional ? ` opt md-${s.mode}` : ''}${s.lead ? '' : ' lane'}${row?.edited ? ' edited' : ''}${off ? ' off' : ''}`} aria-labelledby={head}>
-      <header className="cj-card-head">
-        <h5 id={head}>{s.title}</h5>
-        {s.lane === 'track' && <span className="cj-tag cj-lane">{s.lane_ar}</span>}
-        <span className="cj-dur">{s.label}</span>
-        {!plan && !off && row?.source === 'cohort' && <span className="cj-tag own">معدّلة لهذه الدفعة</span>}
-        {s.mode_ar && <span className="cj-tag cj-mode">{s.mode_ar}</span>}
-        {s.status_ar && <span className={`cj-state ${s.status}`}><i aria-hidden="true" />{s.status_ar}</span>}
-      </header>
-      {plan && row && <OffSwitch s={s} row={row} onOff={plan.onOff} />}
-      {plan && row && !off && (!row.track || row.until === 'days') && <PlanControl s={s} row={row} stage={plan.stageOf(s.key)} onDays={plan.onDays} onUnpin={plan.onUnpin} />}
-      {plan && row && !off && <DatesControl s={s} row={row} onDates={plan.onDates} />}
-      {plan && row && !off && <WithControl s={s} row={row} onWith={plan.onWith} onOffset={plan.onOffset} />}
-      {plan && row?.track && !off && <UntilControl s={s} row={row} onUntil={plan.onUntil} />}
-      {plan && row?.over && !off && <p className="cj-over" role="note"><span aria-hidden="true">!</span>{row.over.msg}. التجاوز مسموح، والمجموعة تنتهي بأطول أعضائها.</p>}
-      {off ? <p className="cj-window"><small>{foldOf?.(s.key) || 'لا نافذة لها في هذه الدفعة، وما بعدها يبدأ في مكانها. من يقف فيها ينتقل إلى ما بعدها، وما أنجزه محفوظ.'}</small></p>
-        : s.window_ar ? (
-          <p className="cj-window"><b>{s.window_ar}</b><small>{s.window_source_ar}</small>
-            {!plan && onEditDates && row?.dates && <button type="button" className="la-link cj-dates-open" aria-label={`عدّل التاريخين: ${s.title}`} onClick={() => onEditDates(s.key)}>عدّل التاريخين</button>}</p>
-        ) : <p className="cj-window"><small>بلا تواريخ: {s.label}</small></p>}
-      {(s.with_ar || s.offset_ar || s.rule_ar || s.until_ar) && (
-        <ul className="cj-rules">
-          {s.with_ar && <li className="cj-with">{s.with_ar}</li>}
-          {s.until_ar && <li className="cj-until-ar">{s.until_ar}، ولا يؤخر ما بعده</li>}
-          {s.due_ar && <li className="cj-due">{s.due_ar}</li>}
-          {s.offset_ar && <li className="cj-offset">{s.offset_ar}</li>}
-          {s.rule_ar && <li>{s.rule_ar}</li>}
-        </ul>
-      )}
-      {s.today_ar && <p className="cj-today">{s.today_ar}</p>}
-      <dl className="cj-facts">
-        <div><dt>الأنشطة</dt><dd>{s.acts.text}{s.undated && <small className="cj-warn"> · موعد يُحدد لاحقًا</small>}</dd></div>
-        {s.people && (
-          <div><dt>الناس</dt><dd>
-            {s.people.here ? `${s.people.here} الآن` : 'لا أحد الآن'}
-            {s.people.late > 0 && <small className="cj-warn"> · {s.people.late} تجاوز موعدها</small>}
-            {s.people.done > 0 && <small> · أنهاها {s.people.done}</small>}
-          </dd></div>
-        )}
-      </dl>
-      {s.milestones.length > 0 && (
-        <ul className="cj-ms" aria-label={`معالم ${s.title}`}>
-          {s.milestones.map((m) => (
-            <li key={m.id} className={m.excluded ? 'excluded' : m.due ? '' : 'none'}>
-              <span className="cj-ms-flag" aria-hidden="true" />
-              <span className="cj-ms-t"><b>{m.title}</b><small>{m.anchor_ar}</small></span>
-              <span className="cj-ms-due"><b>{m.due_ar}</b>{m.source_ar && <small>{m.source_ar}</small>}</span>
-              {m.late > 0 && <span className="cj-ms-late">{m.late} متأخر</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {days && act && !off && <StageDays s={s} days={days} act={act} />}
-      {!days && act?.canWrite && act.noAttend && !plan && !off && <NoAttend s={s} act={act} />}
-    </article>
-  );
-}
-
-// بطاقة الخدمة (T2، ب5.2): إتاحتها وحد جلساتها، ومؤشر الاستخدام بدل الحالة («استفاد 7 من 20»). لا نافذة ولا مدة ولا عدادات:
-// طبيعتها وإتاحتها من البرنامج، وإيقافها لهذه الدفعة بمفتاحها
-function ServiceCard({ s, rows = null, plan = null }) {
-  const head = `cj-st-${s.key}`;
-  const row = rows?.[s.key];
-  // المسودة تحكم إن وُجدت (إيقاف أو إعادة قبل الحفظ)، وإلا المحفوظ (s.off: خدمة موقوفة لهذه الدفعة)
-  const off = row ? !!row.off : !!s.off;
-  return (
-    <article id={`cj-stage-${s.key}`} tabIndex={-1} className={`cj-card svc${off ? ' off' : ''}`} aria-labelledby={head} data-testid={`cj-service-${s.key}`}>
-      <header className="cj-card-head">
-        <h5 id={head}>{s.title}</h5>
-        <span className="cj-tag cj-svc">{s.lane_ar}</span>
-        {s.mode_ar && <span className="cj-tag cj-mode">{s.mode_ar}</span>}
-      </header>
-      {plan && row && <OffSwitch s={s} row={row} onOff={plan.onOff} />}
-      <p className="cj-window"><b>{off ? 'موقوفة لهذه الدفعة' : s.avail_ar}</b><small>{s.note_ar}</small></p>
-      <dl className="cj-facts">
-        <div><dt>الأنشطة</dt><dd>{s.acts.text}{s.max_ar && <small> · {s.max_ar}</small>}</dd></div>
-        <div><dt>الاستخدام</dt><dd className="cj-usage">{off ? 'لا حجز ما دامت موقوفة' : s.usage ? s.usage.text : 'يظهر بعد قراءة الخريطة'}</dd></div>
-      </dl>
-    </article>
-  );
-}
-
-// نافذة المرحلة بلا نشاط حضور: الجملة، ثم «أضفها هنا» (المسار الموجّه: يُنشأ نشاط «ورش إضافية» بالحفظ)، ثم «أضفها في مرحلة
-// أخرى» بأسماء المراحل التي فيها نشاط حضور. لا يُنشأ شيء قبل حفظ النموذج
-function NoAttendDialog({ stage, others, picked, onHere, onStage, onClose }) {
-  useEscape(onClose);
-  return (
-    <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="la-form mi-form cj-noattend-dlg" role="dialog" aria-modal="true" aria-labelledby="cj-na-h" data-testid="cj-noattend-dialog">
-        <h3 id="cj-na-h">لا ورشة في «{stage.title}» الآن</h3>
-        <p>{NO_ATTEND_AR} كل ورشة تتبع نشاط حضور في مرحلتها، فمنه تظهر للمشارك في رحلته ويُحسب حضورها.</p>
-        <section aria-labelledby="cj-na-h2"><h4 id="cj-na-h2">أضفها في هذه المرحلة</h4>
-          <p className="la-muted">{GUIDED_HINT_AR} تختار في النموذج هل هي إلزامية أم اختيارية، وترى أثرها بالأرقام قبل الحفظ.</p>
-          <button type="button" className="btn-sm primary" data-testid="cj-na-here" onClick={onHere}>أضف ورشة في «{stage.title}»{picked?.label ? `، ${picked.label}` : ''}</button>
-        </section>
-        <section aria-labelledby="cj-na-o"><h4 id="cj-na-o">أو أضفها في مرحلة أخرى</h4>
-          {others.length ? (
-            <ul className="cj-na-list">
-              {others.map((o) => <li key={o.key}><button type="button" className="btn-sm ghost" onClick={() => onStage(o)}>{o.title}{picked?.label ? `، ${picked.label}` : ''}</button></li>)}
-            </ul>
-          ) : <p className="la-muted">لا مرحلة في برنامج هذه الدفعة فيها نشاط حضور بعد.</p>}
-        </section>
-        <div className="la-row"><button type="button" className="btn-sm ghost" onClick={onClose}>أغلق</button></div>
-      </div>
-    </div>
-  );
-}
-
-// نافذة الأثر قبل الحفظ (البند 4.2 هـ): ما تغيّر سطرًا سطرًا، ومن يتأثر، والمعالم، والبريد، من الخادم وحده
-// «أبلغ المشاركين» (القرار 13) مطفأ افتراضيًا، ومن تجاوز مرحلة تعود (القرار 12) «اعفِ من تجاوزها» افتراضيًا
-function ImpactDialog({ r, busy, canSave, lock, onSave, onClose, opts, setOpts }) {
-  useEscape(onClose);
-  const lines = r?.impact ? impactAr(r.impact, { notify: opts.notify }) : [];
-  const changes = lines.filter((x) => x.kind === 'change');
-  const reen = lines.filter((x) => x.kind === 'reenable');
-  const rest = lines.filter((x) => x.kind !== 'change' && x.kind !== 'reenable');
-  const members = r?.impact?.notify?.members || 0;
-  return (
-    <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="la-form mi-form cj-impact" role="dialog" aria-modal="true" aria-labelledby="cj-impact-h">
-        <h3 id="cj-impact-h">راجع أثر التعديل قبل الحفظ</h3>
-        {!r ? <Spinner /> : !r.success ? <p className="la-err" role="alert">{r.message}</p> : (
-          <>
-            <section aria-labelledby="cj-imp-c"><h4 id="cj-imp-c">ما يتغير</h4>
-              {changes.length ? <ul className="cj-imp-list">{changes.map((x) => <li key={x.key} className={`change${x.off ? ` off-${x.off}` : ''}`}>{x.text}</li>)}</ul>
-                : <p className="la-muted">لا تغيير في المدد أو التواريخ.</p>}
-            </section>
-            <section aria-labelledby="cj-imp-w"><h4 id="cj-imp-w">الأثر</h4>
-              <ul className="cj-imp-list">{rest.map((x) => <li key={x.key} className={x.kind}>{x.text}</li>)}</ul>
-            </section>
-            {reen.length > 0 && (
-              <fieldset className="cj-imp-choice">
-                <legend>من تجاوز مرحلة تعود</legend>
-                <ul className="cj-imp-list">{reen.map((x) => <li key={x.key} className="warn">{x.text}</li>)}</ul>
-                <label><input type="radio" name="cj-reenable" checked={opts.reenable !== 'apply'} disabled={!canSave} onChange={() => setOpts((o) => ({ ...o, reenable: 'exempt' }))} />
-                  <span><b>اعفِ من تجاوزها</b><small>تُعد لهم مكتملة بإعفاء يظهر في ملفهم، فلا يُقفل عليهم ما بعدها. الموصى به</small></span></label>
-                <label><input type="radio" name="cj-reenable" checked={opts.reenable === 'apply'} disabled={!canSave} onChange={() => setOpts((o) => ({ ...o, reenable: 'apply' }))} />
-                  <span><b>أعدها عليهم</b><small>تصير نشطة عليهم، وقد تقفل ما بعدها حتى يكملوها</small></span></label>
-              </fieldset>
-            )}
-            {members > 0 && canSave && (
-              <label className="cj-imp-notify">
-                <input type="checkbox" checked={!!opts.notify} onChange={(e) => setOpts((o) => ({ ...o, notify: e.target.checked }))} />
-                <span><b>أبلغ المشاركين المتأثرين بالمواعيد الجديدة</b>
-                  <small>ملاحظة «تغيّرت مواعيد رحلتك» في ملف {members === 1 ? 'المشارك' : `${members} مشاركين`} في الرحلة، وتصلهم ببريد الملاحظات المعتاد. مطفأ ما لم تختره</small></span>
-              </label>
-            )}
-            {r.impact.issues?.length > 0 && (
-              <section aria-labelledby="cj-imp-i"><h4 id="cj-imp-i">تنبيهات الخطة</h4>
-                <ul className="cj-imp-list">{r.impact.issues.map((x) => <li key={`${x.code}-${x.stage}`} className="warn">{x.msg}</li>)}</ul>
-              </section>
-            )}
-            {lock && <p className="cj-alert" role="note"><span aria-hidden="true">!</span>{lock.msg}</p>}
-            {!canSave && !lock && <p className="la-muted">صلاحيتك للعرض فقط: ترى الأثر ولا تحفظه.</p>}
-          </>
-        )}
-        <div className="la-row">
-          {canSave && r?.success && <button type="button" className="btn-sm primary" disabled={busy || !r.changed} onClick={onSave}>{busy ? 'جارٍ الحفظ…' : 'احفظ الخطة'}</button>}
-          <button type="button" className="btn-sm ghost" onClick={onClose}>عُد للتعديل</button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 /** @param {{ c: any, canWrite?: boolean, on?: Record<string, any>, onSaved?: () => void }} props
  *  on: أزرار ملف الدفعة نفسها (edit وjourney)، فلا مدخل ثانٍ لأي إعداد. onSaved: بعد حفظ الخطة أو التراجع (تحديث قائمة الدفعات) */
@@ -504,6 +70,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
   const [noAttend, setNoAttend] = useState(null);
   // «ابنِ الرحلة آليًا» (مولد الرحلة): المعالج مفتوح أو لا
   const [gen, setGen] = useState(false);
+  const [showMap, setShowMap] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -543,11 +110,12 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
   const model = useMemo(() => (defShown ? cohortTimeline(defShown, shown, new Date()) : null), [defShown, shown]);
   const lanes = useMemo(() => (model ? journeyLanes(model, { def: d.def, cohort: shown, milestones: d.milestones, map: jm }) : null), [model, d, shown, jm]);
   const head = model ? journeyHeader(model, shown) : null;
+  // خط الخطة المحفوظة، لتقول جملة التعديل كم تحركت النهاية
+  const savedModel = useMemo(() => (edit && defShown ? cohortTimeline(defShown, cohort, new Date()) : null), [!edit, defShown, cohort]); // eslint-disable-line
   const outside = useMemo(() => outsideSessions(model), [model]);
   const shut = useMemo(() => (defShown ? blockedNotes({ stages: defShown.stages, sessions: defShown.sessions, cohort: shown, blocked: defShown.blocked, today: new Date().toISOString().slice(0, 10) }) : []), [defShown, shown]);
   // المحور الزمني الكامل من نموذج الخط نفسه (نوافذه ومواعيده)، فيتبع المسودة كما يتبعها
   const axis = useMemo(() => timelineAxis(model), [model]);
-  const kpis = model ? journeyKpis(model, lanes, jm, { msError: !!d?.msError }) : [];
   const mapFailed = want && map && !map.success;
   const lock = planLock(cohort);
   const ends = d?.def ? endsOffer({ def: d.def, cohort: shown, canWrite, lock }) : null;
@@ -578,7 +146,9 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
     return {};
   };
   const onUnpin = (k) => put(unpinPatch(k));
-  const planCtl = edit && draft ? { rows: draft.rows, onDays, onOff, onWith, onOffset, onUntil, onDates, onUnpin, stageOf } : null;
+  // وحدة العداد للصفحة كلها: أيام أو أسابيع
+  const [unit, setUnit] = useState('days');
+  const planCtl = edit && draft ? { rows: draft.rows, unit, onDays, onOff, onWith, onOffset, onUntil, onDates, onUnpin, stageOf } : null;
   // «عدّل التاريخين» في بطاقة خارج وضع التحرير: يدخله، ثم يوضع التركيز في حقل بداية تلك المرحلة بعد أن يُرسم
   const [focusDates, setFocusDates] = useState(null);
   const editDates = canWrite && !lock ? (k) => { setEdit((e) => e || { days: {}, off: {}, with: {}, offset: {}, until: {} }); setFocusDates(k); } : null;
@@ -593,22 +163,23 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
   const [drag, setDrag] = useState(null);
   const [dragNote, setDragNote] = useState(null);
   const [dragLive, setDragLive] = useState('');
-  const canDrag = !!(edit && draft && canWrite && !lock && model && !model.empty && model.scale);
+  const scaleDrag = useMemo(() => dragScale(model), [model]);
+  const canDrag = !!(edit && draft && canWrite && !lock && scaleDrag);
   useEffect(() => { if (!canDrag) setDrag(null); }, [canDrag]);
   // خارج وضع التحرير لا يبقى سبب رفض ولا سطر قديم: الدخول التالي يبدأ بالتلميح الافتراضي (وهو وصف كل مقبض)
   useEffect(() => { if (!edit) { setDragNote(null); setDragLive(''); } }, [edit]);
   const titleAt = (k) => [...(model?.stages || []), ...(model?.tracks || [])].find((x) => x.key === k)?.title || stageOf(k)?.title_ar || k;
   // الحركة إلى تعديل، ثم فحصه بالمسودة نفسها، ثم الشبح بتواريخه: ما يُرفض يُرسم أحمر بسببه
   const evalDrag = (g) => {
-    const res = dropToEdit({ scale: model.scale, draft, key: g.key, kind: g.kind, shift: g.shift || 0, pct: g.kbd ? null : g.pct ?? 0, over: g.over || null,
+    const res = dropToEdit({ scale: scaleDrag, draft, key: g.key, kind: g.kind, shift: g.shift || 0, pct: g.kbd ? null : g.pct ?? 0, over: g.over || null,
       snap: g.kbd ? 'exact' : 'near', stage: stageOf(g.key), title: titleAt });
     const check = res.patch ? applyDrop({ def: d.def, cohort, edit, patch: res.patch }) : null;
     const reject = res.reject || check?.reject || null;
-    const sp = model.scale.spans[g.key];
+    const sp = scaleDrag.spans[g.key];
     const [a, b] = res.ghost || sp;
-    const at = scalePos(model.scale.slots, a);
+    const at = scalePos(scaleDrag.slots, a);
     const label = reject ? reject.msg : dragGhostAr((check?.draft || draft).rows[g.key], titleAt(g.key));
-    return { ...g, res, check, reject, ghost: { at, width: Math.max(1, scalePos(model.scale.slots, Math.max(a, b)) - at), label, bad: !!reject } };
+    return { ...g, res, check, reject, ghost: { at, width: Math.max(1, scalePos(scaleDrag.slots, Math.max(a, b)) - at), label, bad: !!reject } };
   };
   // committed: لوحة المفاتيح كتبت جزءًا من الحركة في المسودة قبل أن تنتقل من البداية إلى المدة أو العكس، وorig ما كانت عليه عند الالتقاط
   const finishDrag = (g) => {
@@ -685,28 +256,30 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
       setDragLive(dropped ? `لم تُحسب الحركة السابقة: ${String(dropped).replace(/[.،\s]+$/, '')}. ${n.ghost.label}` : n.ghost.label);
     },
   } : null;
-  // القفز إلى البطاقة: التركيز البرمجي بعد نقرة الفأرة لا يُظهر :focus-visible، فإبراز قصير يدل على البطاقة
+  // المراحل المفتوحة في المحور: أول مرة ما يحتاج النظر الآن، ثم ما يختاره المدير
+  const [open, setOpen] = useState(null);
+  const [editDays, setEditDays] = useState([]);
+  useEffect(() => { setOpen(null); setEditDays([]); }, [c.id]);
+  const openNow = open || (lanes ? openDefault(lanes, (k) => stageWorkshopReqs(d.def, k).length > 0) : []);
+  const toggle = (k) => setOpen(openNow.includes(k) ? openNow.filter((x) => x !== k) : [...openNow, k]);
+  // القفز إلى مرحلة من تنبيه: تُفتح، ثم يصلها التركيز بإبراز قصير، فالتركيز البرمجي بعد نقرة الفأرة لا يُظهر :focus-visible
+  const [jump, setJump] = useState(null);
   const flashT = useRef(0);
   useEffect(() => () => clearTimeout(flashT.current), []);
-  const toCard = (k) => {
-    const el = document.getElementById(`cj-stage-${k}`);
+  const toCard = (k) => { if (!openNow.includes(k)) setOpen([...openNow, k]); if (edit) setEditDays((x) => (x.includes(k) ? x : [...x, k])); setJump(k); };
+  useEffect(() => {
+    if (!jump) return;
+    const el = document.getElementById(`cj-stage-${jump}`);
+    setJump(null);
     if (!el) return;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    el.scrollIntoView?.({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
     el.focus({ preventScroll: true });
-    document.querySelectorAll('.cj-card.flash').forEach((x) => x.classList.remove('flash'));
-    el.classList.add('flash');
+    document.querySelectorAll('.jx .is-flash').forEach((x) => x.classList.remove('is-flash'));
+    el.classList.add('is-flash');
     clearTimeout(flashT.current);
-    flashT.current = window.setTimeout(() => el.classList.remove('flash'), 1600);
-  };
-  // النقر على نشاط: الورشة إلى أيامها في بطاقة مرحلتها (W3، «من بطاقة المرحلة لا من تبويب منفصل»)، وغيرها إلى رحلة البرنامج
-  const openAct = (a) => {
-    if (a.kind !== 'workshop') { on.journey?.(); return; }
-    toCard(a.stage);
-    const box = document.getElementById(`cj-days-${a.stage}`);
-    (box?.querySelector('.cj-day-add') || box)?.focus?.({ preventScroll: true });
-  };
-  const actLabel = (a) => (a.kind !== 'workshop' ? 'افتحه في رحلة البرنامج' : a.undated ? 'أضف موعده' : 'افتح مواعيده');
+    flashT.current = window.setTimeout(() => el.classList.remove('is-flash'), 1600);
+  }, [jump]);
 
   // ── أيام الورشة: النموذج والتحقق من «الحضور والجلسات» نفسه (sessionFields)، والحفظ بـadmin.workshop-save وحده ──
   const capacity = !!ws?.capacity_ready;
@@ -856,14 +429,15 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
   };
   const addBase = scaleAdd ? { on: addMode, onToggle: () => setAddMode((x) => !x), can: Object.fromEntries(addStages.map((x) => [x.key, x.ok])), range: scaleAdd.range, startDay: scaleAdd.startDay, onPick: pickDay } : null;
   const addAxis = addBase ? { ...addBase, dayAt: scaleAdd.axis.dayAt, day: scaleAdd.axis.day } : null;
-  const addBoard = addBase ? { ...addBase, dayAt: scaleAdd.board.dayAt, day: scaleAdd.board.day } : null;
 
   // راجع واحفظ: الأثر من الخادم وحده (planImpact على رحلة كل عضو)، ثم الحفظ بما بُنيت عليه المسودة
   const openReview = async () => {
-    setReview({ r: null });
+    const mine = { r: null };
+    setReview(mine);
     setSaveOpts({ notify: false, reenable: 'exempt' });
     const r = await L('admin.cohort-plan', planBody(cohort, edit, 'preview'));
-    setReview({ r });
+    // أُغلقت النافذة قبل وصول الأثر: لا تعود من نفسها
+    setReview((x) => (x === mine ? { r } : x));
   };
   const applySaved = (r, msg) => {
     // ما يعيده الحفظ من أعمدة الدفعة (الخطة ونهايتها، وما كتبه مولد الرحلة) فوق ما قُرئ
@@ -893,9 +467,10 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
     applySaved(r, 'تراجعت الخطة إلى ما كانت عليه قبل آخر حفظ');
   };
   const loadHistory = async () => {
-    setHistory({ loading: true });
+    const mine = { loading: true };
+    setHistory(mine);
     const r = await L('admin.cohort-plan', { cohort_id: c.id, op: 'history' });
-    setHistory(r.success ? { rows: historyRows(r.history), can_undo: !!r.can_undo } : { error: r.message || 'تعذّرت قراءة سجل الخطة' });
+    setHistory((x) => (x !== mine ? x : r.success ? { rows: historyRows(r.history), can_undo: !!r.can_undo } : { error: r.message || 'تعذّرت قراءة سجل الخطة' }));
   };
   const suggest = () => {
     const sug = suggestDays((d.def.stages || []).filter((x) => x.active !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)), cohort.starts_on, cohort.ends_on, draft?.schedule || cohort.schedule, d.def.blocked || []);
@@ -903,191 +478,169 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
   };
 
   if (!d) return <div className="cj"><Spinner /></div>;
-  if (d.error) return <div className="cj"><p className="la-err" role="alert">{d.error} <button type="button" className="la-link" onClick={() => setRetry((n) => n + 1)}>أعد المحاولة</button></p></div>;
+  if (d.error) return <div className="cj"><p className="load-err" role="alert">{d.error}. <button type="button" className="btn-sm" onClick={() => setRetry((n) => n + 1)}>أعد المحاولة</button></p></div>;
 
   const version = d.def.version;
   const editing = !!edit;
+  const startEdit = () => { setAddMode(false); setEdit({ days: {}, off: {}, with: {}, offset: {}, until: {} }); };
+  const lead = editing ? editLead({ draft, model, saved: savedModel }) : journeyLead(model, shown, { impact: !!tail });
+  const needStart = head.kind === 'undated' && canWrite && on.edit;
+  const hasEnds = ends && !(tail && ends.code === 'over_end');
+  const rowsOf = (list) => list.flatMap((g) => g.stages);
+  const groupOf = new Map(lanes.phases.flatMap((p) => p.groups.flatMap((g) => g.stages.map((s) => [s.key, g]))));
+  const groups = [
+    ...lanes.phases.map((p) => ({ key: p.key, title: p.title, zone: 'stages', rows: rowsOf(p.groups) })),
+    ...(lanes.tracks?.length ? [{ key: 'tracks', title: 'مسارات مستمرة', note: 'تسير بجانب المراحل، فلا تؤخر ما بعدها', testid: 'cj-tracks', zone: 'tracks', rows: lanes.tracks }] : []),
+    ...(lanes.services?.length ? [{ key: 'services', title: 'الخدمات', note: 'يطلبها من يريد حتى نهاية الرحلة', testid: 'cj-services', zone: 'services', rows: lanes.services }] : []),
+  ];
+  const milestones = journeyMilestones(lanes);
+  // الخدمة ليست مرحلة، فإيقافها يُقال باسمها لا في عدد المراحل الموقوفة
+  const offServices = (lanes.services || []).filter((x) => x.off).length;
+  const offStages = draft.off - offServices;
+  const planAr = lock ? lock.msg : `${version ? `النسخة ${version.number} (${version.label})` : 'البرنامج كما هو الآن'}، ${draft.changed || draft.off ? [
+    draft.changed ? `${countAr(draft.changed, 'مرحلة واحدة', 'مرحلتان', 'مراحل', 'مرحلة')} بمدة خاصة بهذه الدفعة` : '',
+    offStages ? `${countAr(offStages, 'مرحلة واحدة موقوفة', 'مرحلتان موقوفتان', 'مراحل موقوفة', 'مرحلة موقوفة')} لهذه الدفعة` : '',
+    offServices ? `${countAr(offServices, 'خدمة واحدة موقوفة', 'خدمتان موقوفتان', 'خدمات موقوفة', 'خدمة موقوفة')} لهذه الدفعة` : '',
+  ].filter(Boolean).join('، و') + '، والباقي من البرنامج' : 'وكل المدد من البرنامج'}.`;
+  const panel = (s) => {
+    const row = draft.rows[s.key];
+    const days = s.off || s.lane === 'service' ? null : daysOf(s);
+    if (planCtl && row) {
+      const shownDays = editDays.includes(s.key);
+      const rules = [s.due_ar, s.rule_ar].filter(Boolean);
+      return <>
+        <StageOptions s={s} row={row} plan={planCtl} foldOf={foldOf} rules={rules.map((t) => <p key={t} className="jx-hint-s">{t}</p>)} />
+        {days && !row.off && <button type="button" className="stg-act quiet jx-days-open" aria-expanded={shownDays} onClick={() => setEditDays((x) => (shownDays ? x.filter((k) => k !== s.key) : [...x, s.key]))}>{shownDays ? `أخفِ ${days.head_ar}` : `اعرض ${days.head_ar}`}</button>}
+        {days && !row.off && shownDays && <StageDays s={s} days={days} act={dayAct} />}
+      </>;
+    }
+    return <>
+      <StageFacts s={s} row={row} group={groupOf.get(s.key)} lead={lead.stage === s.key} acts={model.activities.filter((a) => a.stage === s.key && a.kind !== 'workshop')} hasDays={!!days} foldOf={foldOf} onJourney={on.journey} onEditDates={editDates} />
+      {days ? <StageDays s={s} days={days} act={dayAct} /> : canWrite && !s.off && s.lane !== 'service' && <NoAttend s={s} act={dayAct} />}
+    </>;
+  };
   return (
-    <div className={`cj${editing ? ' editing' : ''}`}>
-      <header className="cj-hero" aria-labelledby="cj-title">
-        <div className="cj-hero-txt">
-          <p className="cj-eyebrow">رحلة الدفعة · {version ? `النسخة ${version.number} المثبتة (${version.label})` : 'البرنامج كما هو الآن'}{editing ? ' · معاينة قبل الحفظ' : ''}</p>
-          <h3 id="cj-title" className="sr-only">رحلة الدفعة</h3>
-          {head.kind === 'dated' ? (
-            <p className="cj-title">تبدأ الدفعة <b>{head.start_ar}</b>، وتنتهي الرحلة <b>{head.end_ar}</b> <span className="cj-total">({head.total})</span></p>
-          ) : <p className="cj-title">{head.text}</p>}
-          {head.kind === 'undated' && canWrite && on.edit && <button type="button" className="cj-hero-btn" onClick={on.edit}>حدد تاريخ البداية</button>}
+    <div className={`cj${editing ? ' is-editing' : ''}`}>
+      <section className="jx-lead" aria-label={editing ? 'حفظ الخطة' : 'رحلة الدفعة'}>
+        {/* منطقة الإعلان الوحيدة في وضع التعديل: سطر واحد لكل تغيير بدل إعلان لكل مرحلة تزاح تواريخها */}
+        <div className="jx-say">
+          <div aria-live={editing ? 'polite' : undefined}><h2>{lead.line}</h2>{lead.small && <p className={lead.bad ? 'is-bad' : undefined}>{lead.small}</p>}</div>
+          {hasEnds && <button type="button" className="stg-act jx-ends" data-testid="cj-ends" onClick={() => put({ ends_on: ends.end })}>{ends.label}</button>}
         </div>
-        {head.kind === 'dated' && (
-          <div className={`cj-now${head.today ? ' live' : ''}`} role="status">
-            <span className="cj-now-dot" aria-hidden="true" />
-            <span><small>{head.today ? head.today.label : 'الآن'}</small><b>{head.now}</b></span>
-          </div>
-        )}
-      </header>
+        <div className="jx-lead-a">
+          {editing ? <>
+            <button type="button" className="stg-act quiet" onClick={() => setEdit(null)}>ألغِ التعديل</button>
+            <button type="button" className="stg-go" disabled={!draft.edits || draft.errors.length > 0} onClick={openReview}>راجع واحفظ</button>
+          </> : <>
+            {addAxis && <button type="button" className="stg-act" aria-pressed={addMode} data-testid="ja-add" onClick={addAxis.onToggle}>{addMode ? 'أنهِ الإضافة' : 'أضف ورشة'}</button>}
+            {!lock && !model.empty && <button type="button" className={canWrite && !needStart ? 'stg-go' : 'stg-act'} onClick={startEdit}>عدّل المدد</button>}
+            {needStart && <button type="button" className="stg-go" onClick={on.edit}>حدّد تاريخ البداية</button>}
+          </>}
+        </div>
+      </section>
 
-      {kpis.length > 0 && (
-        <dl className="cj-kpis" aria-label="الرحلة بالأرقام">
-          {kpis.map((k) => <div key={k.key} className={k.tone ? `tone-${k.tone}` : ''}><dt>{k.label}</dt><dd>{k.value}</dd></div>)}
-        </dl>
-      )}
-      {tail ? <p className="la-muted" role="note" data-testid="cj-impact-tail">{tail}</p> : head.over_ar && <p className="cj-alert" role="note"><span aria-hidden="true">!</span>{head.over_ar}</p>}
-      {head.gap_ar && <p className="cj-alert" role="note" data-testid="chain-gap"><span aria-hidden="true">!</span>{head.gap_ar}</p>}
-      {/* «اجعل نهاية الدفعة …» (4.2 أ): يضع نهاية السلسلة في المسودة وحدها، والحفظ بنافذة الأثر وحارس البريد كبقية الخطة */}
-      {ends && !(tail && ends.code === 'over_end') && (
-        <p className="cj-ends" data-testid="cj-ends">
-          <button type="button" className="btn-sm primary" onClick={() => put({ ends_on: ends.end })}>{ends.label}</button>
-          <small>{ends.code === 'over_end' ? 'أو قصّر مرحلة.' : 'أو اقترح مددًا تملأ مدة الدفعة.'} لا يُحفظ شيء قبل «راجع واحفظ»، وتسمي نافذة الأثر المعالم التي يتغير موعدها.</small>
-        </p>
-      )}
+      {addMode && <p className="jx-note" role="note" data-testid="ja-add-hint">اختر يومًا في سطر المرحلة: النقرة تفتح نموذج الورشة بمرحلتها وتاريخها، ولا يُحفظ شيء قبل تأكيدك.<span className="jx-kbd"> بلوحة المفاتيح: انتقل إلى السطر، وغيّر اليوم بالأسهم، وافتح النموذج بمفتاح Enter، وأنهِ بمفتاح Esc.</span></p>}
+      {savedNote && canWrite && !editing && <p className="jx-note" role="status">حُفظ. <button type="button" className="stg-act" disabled={busy} onClick={undo}>تراجع</button></p>}
+      {tail && <p className="jx-note" role="note" data-testid="cj-impact-tail">{tail}</p>}
+      {head.gap_ar && <p className="jx-note is-warn" role="note" data-testid="chain-gap">{head.gap_ar}</p>}
       {draft.ends && (
-        <p className="cj-ends on" role="note" data-testid="cj-ends-draft">
-          <span>في المسودة: نهاية الدفعة <b>{dateOnly(draft.ends.after)}</b> بدل {draft.ends.before ? dateOnly(draft.ends.before) : 'بلا تاريخ'}.</span>
-          <button type="button" className="la-link" onClick={() => put({ ends_on: draft.ends.before })}>أبقِ النهاية كما كانت</button>
-        </p>
+        <p className="jx-note" role="note" data-testid="cj-ends-draft">في المسودة: نهاية الدفعة {dayOnly(draft.ends.after)} بدل {draft.ends.before ? dayOnly(draft.ends.before) : 'بلا تاريخ'}. <button type="button" className="stg-act" onClick={() => put({ ends_on: draft.ends.before })}>أبقِ النهاية كما كانت</button></p>
       )}
-      {/* أيام ورش خارج نافذة مرحلتها (4.2 د): من علامة الخط نفسه، تنبيه لا منع، والنقر يفتح بطاقة المرحلة */}
+      {/* أيام ورش خارج نافذة مرحلتها (4.2 د): من علامة الخط نفسه، تنبيه لا منع، والنقر يفتح المرحلة */}
       {outside.length > 0 && (
-        <div className="cj-alert" role="note" data-testid="cj-outside"><span aria-hidden="true">!</span>
-          <span>{outside.length === 1 ? (isSprint(stageOf(outside[0].stage)) ? `يوم حضور خارج تاريخي «${outside[0].stage_title}»` : 'يوم ورشة خارج نافذة مرحلته') : `${countAr(outside.length, 'يوم', 'يومان', 'أيام', 'يومًا')} ورش خارج نافذة مراحلها`}. الحضور يُحسب، وراجع الموعد أو مدة المرحلة:
-            <ul className="cj-outside">{outside.map((x) => <li key={x.session}><button type="button" className="la-link" onClick={() => toCard(x.stage)}>{x.text}</button></li>)}</ul>
-            {hasSprints && canWrite && !editing && outside.some((x) => isSprint(stageOf(x.stage))) && <button type="button" className="btn-sm ghost" disabled={busy} onClick={refit} data-testid="cj-refit">انقلها داخل تواريخها</button>}</span>
+        <div className="jx-note is-warn" role="note" data-testid="cj-outside">
+          <p>{outside.length === 1 ? (isSprint(stageOf(outside[0].stage)) ? `يوم حضور خارج تاريخي «${outside[0].stage_title}»` : 'يوم ورشة خارج نافذة مرحلته') : `${countAr(outside.length, 'يوم', 'يومان', 'أيام', 'يومًا')} ورش خارج نافذة مراحلها`}. الحضور يُحسب، وراجع الموعد أو مدة المرحلة.</p>
+          <ul>{outsideLines(outside).map((x) => <li key={x.key}><button type="button" className="stg-act" onClick={() => toCard(x.stage)}>{x.text}</button></li>)}</ul>
+          {hasSprints && canWrite && !editing && outside.some((x) => isSprint(stageOf(x.stage))) && <button type="button" className="stg-act" disabled={busy} onClick={refit} data-testid="cj-refit">انقلها داخل تواريخها</button>}
         </div>
       )}
       {/* الأيام المحجوبة: ما حُفظ قبلها أو وُضع باليد يبقى مكانه ويُقال */}
       {shut.length > 0 && (
-        <div className="cj-alert" role="note" data-testid="cj-blocked"><span aria-hidden="true">!</span>
-          <span>في الأيام المحجوبة:
-            <ul className="cj-outside">{shut.map((x) => <li key={x.key}>{x.stage ? <button type="button" className="la-link" onClick={() => toCard(x.stage)}>{x.text}</button> : x.text}</li>)}</ul></span>
+        <div className="jx-note is-warn" role="note" data-testid="cj-blocked"><p>في الأيام المحجوبة:</p>
+          <ul>{shut.map((x) => <li key={x.key}>{x.stage ? <button type="button" className="stg-act" onClick={() => toCard(x.stage)}>{x.text}</button> : x.text}</li>)}</ul>
         </div>
       )}
-      {d.msError && (
-        <p className="cj-alert" role="alert"><span aria-hidden="true">!</span>
-          <span>{d.msError}، فلا تظهر المعالم في البطاقات. <button type="button" className="la-link" onClick={() => setRetry((n) => n + 1)}>أعد المحاولة</button></span></p>
-      )}
-      {mapFailed && (
-        <p className="cj-alert" role="note"><span aria-hidden="true">!</span>
-          <span>تعذّرت قراءة أعداد الناس، فلا تظهر في البطاقات. <button type="button" className="la-link" onClick={reloadMap}>أعد المحاولة</button></span></p>
-      )}
-
-      {/* شريط الخطة: الدخول إلى التحرير، أو سبب القفل، و«حُفظ. تراجع» صالح حتى الحفظ التالي، والسجل */}
-      <section className="cj-planbar" aria-label="خطة الدفعة">
-        <div className="cj-planbar-txt">
-          <b>خطة الدفعة</b>
-          <span>{lock ? lock.msg
-            : draft.changed || draft.off ? [
-              draft.changed ? `${countAr(draft.changed, 'مرحلة واحدة', 'مرحلتان', 'مراحل', 'مرحلة')} بمدة خاصة بهذه الدفعة` : '',
-              draft.off ? `${countAr(draft.off, 'مرحلة واحدة موقوفة', 'مرحلتان موقوفتان', 'مراحل موقوفة', 'مرحلة موقوفة')} لهذه الدفعة` : '',
-            ].filter(Boolean).join('، و') + '، والباقي من البرنامج.'
-              : 'كل المدد من البرنامج. عدّل مدة أي مرحلة لهذه الدفعة وحدها أو أوقفها أو اجعلها تسير مع غيرها، ويُزاح ما بعدها.'}</span>
-        </div>
-        <div className="la-row">
-          {!editing && !lock && <button type="button" className="btn-sm primary" onClick={() => setEdit({ days: {}, off: {}, with: {}, offset: {}, until: {} })}>عدّل المدد</button>}
-          {!editing && !lock && canWrite && !cohort.is_default && <button type="button" className="btn-sm ghost" onClick={() => setGen(true)} data-testid="cj-gen-open">ابنِ الرحلة آليًا</button>}
-          {savedNote && canWrite && !editing && <span className="cj-saved" role="status">حُفظ. <button type="button" className="la-link" disabled={busy} onClick={undo}>تراجع</button></span>}
-          <button type="button" className="la-link" aria-expanded={!!history} onClick={() => (history ? setHistory(null) : loadHistory())}>سجل الخطة</button>
-        </div>
-        {draft.pinned > 0 && !lock && (
-          <p className="cj-pinned" role="note">
-            {countAr(draft.pinned, 'مرحلة واحدة مثبتة', 'مرحلتان مثبتتان', 'مراحل مثبتة', 'مرحلة مثبتة')} بتاريخ من الجدول السابق، فلا تتبع المدد ولا تتحرك بتغيير ما قبلها.
-            {' '}<button type="button" className="btn-sm ghost" disabled={!!edit?.follow} onClick={() => setEdit((e) => ({ ...(e || { days: {} }), follow: true }))}>حرّر التواريخ لتتبع المدد</button>
-            {edit?.follow && draft.anchored.length > 0 && <small className="cj-anchored"> بقيت بداية {draft.anchored.map((k) => `«${stageOf(k)?.title_ar || k}»`).join(' و')} مثبتة، لأن بينها وبين ما قبلها فجوة أو تداخلًا، فلا يتحرك تاريخ بالتحرير.</small>}
-          </p>
-        )}
-        {history && (
-          <div className="cj-history">
-            {history.loading ? <Spinner /> : history.error ? <p className="la-err" role="alert">{history.error}</p>
-              : !history.rows.length ? <p className="la-muted">لم تُحفظ خطة لهذه الدفعة بعد: كل المدد من البرنامج أو الجدول السابق.</p>
-                : <ol>{history.rows.map((h) => <li key={h.id} className={h.undo ? 'undo' : ''}><b>{h.text}</b><small>{dateTime(h.at)}{h.by ? ` · ${h.by}` : ''}</small></li>)}</ol>}
-            {history.can_undo && canWrite && !lock && <button type="button" className="btn-sm ghost" disabled={busy} onClick={undo}>تراجع عن آخر حفظ</button>}
-          </div>
-        )}
-      </section>
-
-      {editing && (
-        <p className="cj-ro" role="note">
-          تعديل المدد والتواريخ والإيقاف والتوازي لهذه الدفعة وحدها، والبرنامج لا يتغير. الخط والبطاقات تعرض التواريخ الجديدة قبل الحفظ، ونافذة الأثر تسمي من يتأثر قبل أن يُحفظ شيء.
-          {cohort.starts_on && cohort.ends_on && <> <button type="button" className="la-link" onClick={suggest}>اقترح مددًا تملأ مدة الدفعة</button></>}
-        </p>
-      )}
-
-      {axis && <JourneyAxis axis={axis} id="ja-cohort" onStage={toCard} add={addAxis} />}
-      {!model.empty && <JourneyTimeline key={c.id} id="jt-cohort" model={model} onOpen={openAct} openLabel={actLabel} onStage={toCard} omitCards={TAB_TIMELINE_OMIT} editable={editable} add={addBoard}
-        usage={lanes.services ? Object.fromEntries(lanes.services.filter((x) => x.usage).map((x) => [x.key, x.usage.text])) : null} />}
+      {mapFailed && <p className="load-err" role="note">تعذّرت قراءة أعداد المشاركين، فلا تظهر على المحور. <button type="button" className="btn-sm" onClick={reloadMap}>أعد المحاولة</button></p>}
       {dragNote && (
-        <p className="cj-alert cj-drag-note" role="alert" data-testid="cj-drag-note"><span aria-hidden="true">!</span>
-          <span>{String(dragNote.msg).replace(/[.،\s]+$/, '')}. لم تتغير المسودة.{dragNote.program && on.journey && <> <button type="button" className="la-link" onClick={() => on.journey()}>غيّرها في البرنامج</button></>}
-            {' '}<button type="button" className="la-link" onClick={() => {
-              // التركيز إلى الشريط المرفوض قبل أن يختفي الزر، وإلا إلى الخط نفسه، فلا يسقط إلى أول الصفحة
-              const k = dragNote.key;
-              const el = (k && document.querySelector(`[data-grip="${CSS.escape(k)}"]`)) || document.querySelector('.jt-scroll');
-              el?.focus?.();
-              setDragNote(null);
-            }}>حسنًا</button></span></p>
+        <p className="jx-note is-bad" role="alert" data-testid="cj-drag-note">{String(dragNote.msg).replace(/[.،\s]+$/, '')}. لم تتغير المسودة.
+          {dragNote.program && on.journey && <> <button type="button" className="stg-act" onClick={() => on.journey()}>غيّرها في البرنامج</button></>}
+          {' '}<button type="button" className="stg-act" onClick={() => {
+            // التركيز إلى طرف الشريط المرفوض قبل أن يختفي الزر، فلا يسقط إلى أول الصفحة
+            if (dragNote.key) document.querySelector(`[data-grip="${CSS.escape(dragNote.key)}"]`)?.focus?.();
+            setDragNote(null);
+          }}>حسنًا</button></p>
       )}
 
-      {lanes.phases.length > 0 && (
-        <section className="cj-stages" aria-labelledby="cj-stages-h">
-          <h3 id="cj-stages-h" className="cj-h">المراحل</h3>
-          {lanes.phases.map((p) => (
-            <section key={p.key} className={`cj-phase ph-${p.key}`} aria-labelledby={`cj-ph-${p.key}`}>
-              <header className="cj-phase-head"><h4 id={`cj-ph-${p.key}`}>{p.title}</h4><small>{p.label}</small></header>
-              <div className="cj-groups">
-                {p.groups.map((g) => (g.together ? (
-                  <div key={g.key} className="cj-group together" role="group" aria-label={`مراحل تسير معًا: ${g.note_ar}`}>
-                    <p className="cj-group-note"><span>تسير معًا</span>{g.note_ar}</p>
-                    <div className="cj-lanes">{g.stages.map((s) => <StageCard key={s.key} s={s} rows={draft.rows} plan={planCtl} days={daysOf(s)} act={dayAct} onEditDates={editDates} foldOf={foldOf} />)}</div>
-                  </div>
-                ) : <div key={g.key} className={`cj-group${g.off ? ' off' : ''}`}>{g.stages.map((s) => <StageCard key={s.key} s={s} rows={draft.rows} plan={planCtl} days={daysOf(s)} act={dayAct} onEditDates={editDates} foldOf={foldOf} />)}</div>))}
-              </div>
-            </section>
-          ))}
-          {lanes.tracks?.length > 0 && (
-            <section className="cj-phase cj-tracks" aria-labelledby="cj-tracks-h" data-testid="cj-tracks">
-              <header className="cj-phase-head"><h4 id="cj-tracks-h">مسارات مستمرة</h4><small>تسير بجانب المراحل، فلا تؤخر ما بعدها ولا تُعد في مراحل الرحلة</small></header>
-              <div className="cj-groups">
-                {lanes.tracks.map((s) => <div key={s.key} className="cj-group track"><StageCard s={s} rows={draft.rows} plan={planCtl} days={daysOf(s)} act={dayAct} /></div>)}
-              </div>
-            </section>
+      {!model.empty && (
+        <JourneyAxis key={c.id} groups={groups} axis={axis} model={model} open={openNow} onToggle={toggle} panel={panel} editing={editing} edit={editable} add={addAxis}
+          lenAr={(s) => (editing || addAxis?.on ? '' : `${s.label}${draft.rows[s.key]?.source === 'cohort' ? '، معدّلة' : ''}`)}
+          endLabel={editing ? `المدة ${unit === 'weeks' ? 'بالأسابيع' : 'بالأيام'}` : jm ? 'هنا الآن' : ''}
+          end={(s) => (planCtl ? <PlanStep s={s} row={draft.rows[s.key]} plan={planCtl} /> : <HereCount s={s} onPeople={on.follow} />)} />
+      )}
+      {editing && (
+        <div className="jx-foot">
+          {cohort.starts_on && cohort.ends_on && <button type="button" className="stg-act" onClick={suggest}>اقترح مددًا تملأ الدفعة</button>}
+          <button type="button" className="stg-act quiet" onClick={() => setUnit((u) => (u === 'weeks' ? 'days' : 'weeks'))}>{unit === 'weeks' ? 'اعرضها بالأيام' : 'اعرضها بالأسابيع'}</button>
+        </div>
+      )}
+
+      <div className="jx-cols">
+        <section aria-labelledby="cj-ms-h">
+          <h2 id="cj-ms-h">المعالم</h2>
+          {d.msError ? <p className="load-err" role="alert">{d.msError}. <button type="button" className="btn-sm" onClick={() => setRetry((n) => n + 1)}>أعد المحاولة</button></p>
+            : !milestones.length ? <p className="stg-m">لا معالم في برنامج هذه الدفعة.</p> : (
+              <dl className="stg-dl">{milestones.map((m) => (
+                <div key={m.id} className={m.excluded ? 'is-off' : undefined}>
+                  <dt>{m.title}{milestoneFrom(m) && <small>{milestoneFrom(m)}</small>}</dt>
+                  <dd title={m.source_ar || undefined}>{m.due ? dayOnly(m.due) : m.due_ar}{m.late > 0 && <small className="is-bad">{lateAr(m.late)}</small>}</dd>
+                </div>
+              ))}</dl>
+            )}
+        </section>
+        {/* شبكة الأيام: أيام التدريب لكل مجموعة، والحفظ يحدّث المحور أعلاه */}
+        {!c.is_default && <DaysGrid c={c} canWrite={canWrite} onChanged={() => setWsRetry((n) => n + 1)} />}
+        <section aria-labelledby="cj-plan-h">
+          <h2 id="cj-plan-h">الخطة</h2>
+          <p className="stg-m">{planAr}</p>
+          {draft.pinned > 0 && !lock && (
+            <div role="note" data-testid="cj-pinned">
+              <p className="stg-m">{countAr(draft.pinned, 'مرحلة واحدة مثبتة', 'مرحلتان مثبتتان', 'مراحل مثبتة', 'مرحلة مثبتة')} بتاريخ من الجدول السابق، فلا تتبع المدد ولا تتحرك بتغيير ما قبلها.</p>
+              <button type="button" className="stg-act" disabled={!!edit?.follow} onClick={() => setEdit((e) => ({ ...(e || { days: {} }), follow: true }))}>حرّر التواريخ لتتبع المدد</button>
+              {edit?.follow && draft.anchored.length > 0 && <p className="stg-m">بقيت بداية {draft.anchored.map((k) => `«${stageOf(k)?.title_ar || k}»`).join(' و')} مثبتة، لأن بينها وبين ما قبلها فجوة أو تداخلًا، فلا يتحرك تاريخ بالتحرير.</p>}
+            </div>
           )}
-          {lanes.services?.length > 0 && (
-            <section className="cj-phase cj-services" aria-labelledby="cj-services-h" data-testid="cj-services">
-              <header className="cj-phase-head"><h4 id="cj-services-h">الخدمات</h4><small>يطلبها من يريد حتى نهاية الرحلة، فلا تأخذ منها أيامًا ولا تُعد في مراحلها</small></header>
-              <div className="cj-groups">
-                {lanes.services.map((s) => <div key={s.key} className="cj-group svc"><ServiceCard s={s} rows={draft.rows} plan={planCtl} /></div>)}
-              </div>
-            </section>
-          )}
-          {lanes.cohort_milestones.length > 0 && (
-            <section className="cj-phase cj-cohort-ms" aria-labelledby="cj-cms-h">
-              <header className="cj-phase-head"><h4 id="cj-cms-h">معالم الدفعة</h4><small>مرتبطة بتاريخ الدفعة لا بمرحلة</small></header>
-              <ul className="cj-ms">
-                {lanes.cohort_milestones.map((m) => (
-                  <li key={m.id} className={m.due ? '' : 'none'}>
-                    <span className="cj-ms-flag" aria-hidden="true" />
-                    <span className="cj-ms-t"><b>{m.title}</b><small>{m.anchor_ar}</small></span>
-                    <span className="cj-ms-due"><b>{m.due_ar}</b>{m.source_ar && <small>{m.source_ar}</small>}</span>
-                    {m.late > 0 && <span className="cj-ms-late">{m.late} متأخر</span>}
-                  </li>
-                ))}
-              </ul>
-            </section>
+          <div className="stg-line-acts">
+            {!editing && !lock && canWrite && !cohort.is_default && <button type="button" className="stg-act" onClick={() => setGen(true)} data-testid="cj-gen-open">ابنِ الرحلة آليًا</button>}
+            <button type="button" className="stg-act quiet" aria-expanded={!!history} onClick={() => (history ? setHistory(null) : loadHistory())}>سجل الخطة</button>
+          </div>
+          {history && (
+            <div className="jx-log" data-testid="cj-history">
+              {history.loading ? <Spinner /> : history.error ? <p className="load-err" role="alert">{history.error}</p>
+                : !history.rows.length ? <p className="stg-m">لم تُحفظ خطة لهذه الدفعة بعد.</p>
+                  : <ol>{history.rows.map((h) => <li key={h.id}>{h.text}<small>{dateTime(h.at)}{h.by ? `، ${h.by}` : ''}</small></li>)}</ol>}
+              {history.can_undo && canWrite && !lock && <button type="button" className="stg-act" disabled={busy} onClick={undo}>تراجع عن آخر حفظ</button>}
+            </div>
           )}
         </section>
-      )}
+      </div>
 
-      {/* شريط الحفظ: يظهر عند وجود تعديل، ويبقى في أسفل الشاشة فلا يضيع بين البطاقات */}
-      {editing && (
-        <div className="cj-savebar" role="region" aria-label="حفظ الخطة">
-          {/* منطقة الإعلان الوحيدة في وضع التحرير: سطر واحد لكل تغيير بدل إعلان لكل بطاقة تزاح تواريخها */}
-          <span aria-live="polite">{draft.errors.length ? draft.errors[0].msg : draft.edits ? `${editsAr(draft.edits)} غير ${draft.edits === 1 ? 'محفوظ' : draft.edits === 2 ? 'محفوظين' : 'محفوظة'}${head.kind === 'dated' ? `، وتنتهي الرحلة ${head.end_ar}` : ''}${draft.ends ? `، ونهاية الدفعة ${dateOnly(draft.ends.after)}` : ''}` : 'لا تعديل بعد'}</span>
-          <div className="la-row">
-            <button type="button" className="btn-sm ghost" onClick={() => setEdit(null)}>ألغِ</button>
-            <button type="button" className="btn-sm primary" disabled={!draft.edits || draft.errors.length > 0} onClick={openReview}>راجع واحفظ</button>
-          </div>
-        </div>
-      )}
-      {dayForm && <Form {...dayForm} onClose={() => setDayForm(null)} />}
+      {/* خريطة الرحلة (R0): المكوّن نفسه الذي في صفحة الجهة وبوابتها، ومنها أعداد المشاركين على المحور */}
+      <section className="jx-map" aria-labelledby="cj-h">
+        <div className="stg-h"><h2 id="cj-h">خريطة الرحلة</h2>
+          {(!showMap || !want) ? <button type="button" className="stg-act" onClick={() => { setShowMap(true); if (!want) ask(); }}>اعرض خريطة الرحلة</button>
+            : <button type="button" className="stg-act quiet" onClick={() => setShowMap(false)}>أخفِ خريطة الرحلة</button>}</div>
+        {!want ? <p className="stg-m">{c.is_default ? 'الدفعة المفتوحة تضم كل من ليس في دفعة، ' : `في الدفعة ${membersAr(Number(c.members) || 0)}، `}وتُحسب الأعداد من رحلة كل عضو، فلا تُقرأ إلا بطلب.</p>
+          : !showMap ? <p className="stg-m">كم في كل مرحلة، ومن تأخر، ومن أنهى.</p>
+            : !map ? <Spinner /> : !map.success ? <p className="load-err" role="alert">{map.message || 'تعذّرت قراءة خريطة الرحلة'}. <button type="button" className="btn-sm" onClick={reloadMap}>أعد المحاولة</button></p>
+              : !jm?.stages?.length ? <p className="stg-m">لا مراحل معرّفة لبرنامج هذه الدفعة بعد.</p>
+                : <>
+                  {!jm.totals?.total && <p className="stg-m">لا أعضاء في الرحلة بعد، فالأعداد كلها صفر.</p>}
+                  {jm.cohort?.starts_on && !jm.cohort?.is_default && <p className="stg-m">«متأخر» هنا من تجاوز اليوم موعد نهاية مرحلته على جدول الدفعة بعد مهلة ثلاثة أيام، أيًا كان يوم دخوله إليها.</p>}
+                  <JourneyMap map={jm} embedded onPeople={on.follow} />
+                </>}
+      </section>
+
+      {dayForm && <Form className="dy-form" {...dayForm} onClose={() => setDayForm(null)} />}
       {noAttend && (
         <NoAttendDialog stage={noAttend.stage} picked={noAttend.picked} others={addStages.filter((x) => x.ok)} onClose={() => setNoAttend(null)}
           onHere={() => { const { stage, picked } = noAttend; setNoAttend(null); openAdd(null, stage, picked?.label ? picked : null); }}
@@ -1098,26 +651,6 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
       {gen && <JourneyWizard def={d.def} cohort={cohort} onClose={() => setGen(false)}
         onSaved={(r) => { setGen(false); setSavedNote(true); applySaved(r, `بُنيت الرحلة${r.days_groups ? ' وأيامها في شبكة الأيام' : ''}: ${genSummaryAr(r.generated_summary) || 'راجعها وعدّل ما تشاء من هذا التبويب'}`); }} />}
       {review && <ImpactDialog r={review.r} busy={busy} canSave={canWrite && !lock} lock={lock} onSave={save} onClose={() => setReview(null)} opts={saveOpts} setOpts={setSaveOpts} />}
-
-      {/* شبكة الأيام (باني الرحلة v4، المرحلة 1): أيام التدريب لكل مجموعة، والحفظ يحدّث الخط أعلاه */}
-      {!c.is_default && <DaysGrid c={c} canWrite={canWrite} onChanged={() => setWsRetry((n) => n + 1)} />}
-
-      {/* خريطة الرحلة (R0): المكوّن نفسه الذي في صفحة الجهة وبوابتها، ومنها أعداد الناس في البطاقات أعلاه */}
-      <section className="cohort-journey" aria-labelledby="cj-h">
-        <h3 className="cj-h" id="cj-h">خريطة الرحلة</h3>
-        {!want ? (
-          <p className="la-muted">{c.is_default ? 'الدفعة المفتوحة تضم كل من ليس في دفعة، ' : `في الدفعة ${membersAr(Number(c.members) || 0)}، `}
-            وتُحسب الخريطة من رحلة كل عضو. <button type="button" className="btn-sm ghost" onClick={ask}>اعرض خريطة الرحلة</button></p>
-        ) : !map ? <Spinner /> : !map.success ? (
-          <p className="la-err" role="alert">{map.message || 'تعذّرت قراءة خريطة الرحلة'} <button type="button" className="la-link" onClick={reloadMap}>أعد المحاولة</button></p>
-        )
-          : !jm?.stages?.length ? <p className="la-muted">لا مراحل معرّفة لبرنامج هذه الدفعة بعد.</p>
-          : <>
-            {!jm.totals?.total && <p className="la-muted">لا أعضاء في الرحلة بعد، فالأعداد كلها صفر.</p>}
-            {jm.cohort?.starts_on && !jm.cohort?.is_default && <p className="la-muted small">«متأخر» هنا من تجاوز اليوم موعد نهاية مرحلته على جدول الدفعة بعد مهلة ثلاثة أيام، أيًا كان يوم دخوله إليها.</p>}
-            <JourneyMap map={jm} embedded onPeople={on.follow} />
-          </>}
-      </section>
     </div>
   );
 }

@@ -91,22 +91,22 @@ for (const width of [1440, 390]) {
     await expect(out).toContainText('يوم ورشة خارج نافذة مرحلته');
     await expect(out.getByRole('button')).toHaveCount(1);
     await expect(out.getByRole('button')).toContainText('خارج نافذة «التدريب»');
-    await expect(page.locator('#cj-days-training .cj-day', { hasText: 'اليوم 2' }).locator('.cj-day-warn')).toContainText('خارج نافذة المرحلة');
-    await shot(page, 'outside-head', page.locator('.cj-hero'));
+    await expect(page.locator('#cj-days-in-training').locator('[data-day]', { hasText: 'اليوم 2' }).getByRole('note')).toContainText('خارج نافذة المرحلة');
+    await shot(page, 'outside-head', page.locator('.jx-lead'));
     await out.getByRole('button').click();
     await expect(page.locator('#cj-stage-training')).toBeFocused();
 
     // النهاية: تتجاوز الرحلة نهاية الدفعة، والزر يقترح نهاية السلسلة ولا يطبق شيئًا
-    await expect(page.getByText('نهاية الرحلة المحسوبة تتجاوز نهاية الدفعة المسجلة')).toBeVisible();
+    await expect(page.locator('.jx-lead').getByText(/بعد نهاية الدفعة بـ/)).toBeVisible();
     const offer = page.getByTestId('cj-ends');
-    const btn = offer.getByRole('button', { name: /^اجعل نهاية الدفعة / });
-    await expect(btn).toBeVisible();
+    const btn = offer;
+    await expect(btn).toHaveText(/^اجعل نهاية الدفعة /);
     await shot(page, 'ends-offer', offer);
     expect(calls.filter((c) => c.action === 'admin.cohort-plan')).toEqual([]);
     await btn.click();
     await expect(page.getByTestId('cj-ends-draft')).toContainText('في المسودة: نهاية الدفعة');
     await expect(offer).toHaveCount(0);
-    await expect(page.getByText('نهاية الرحلة المحسوبة تتجاوز نهاية الدفعة المسجلة')).toHaveCount(0);
+    await expect(page.locator('.jx-lead').getByText(/بعد نهاية الدفعة بـ/)).toHaveCount(0);
     const bar = page.getByRole('region', { name: 'حفظ الخطة' });
     await expect(bar).toContainText('تعديل واحد غير محفوظ');
     await expect(bar).toContainText('ونهاية الدفعة');
@@ -127,7 +127,7 @@ for (const width of [1440, 390]) {
     expect(calls.find((c) => c.action === 'admin.cohort-plan' && c.op === 'save')).toMatchObject({ ends_on: '2026-11-25', base_updated_at: 'u0' });
     // لا مسار حفظ ثانٍ لنهاية الدفعة من التبويب
     expect(calls.filter((c) => c.action === 'admin.cohort-save')).toEqual([]);
-    await expect(page.getByText('نهاية الرحلة المحسوبة تتجاوز نهاية الدفعة المسجلة')).toHaveCount(0);
+    await expect(page.locator('.jx-lead').getByText(/بعد نهاية الدفعة بـ/)).toHaveCount(0);
     await expect(page.getByTestId('cj-ends')).toHaveCount(0);
 
     // «الحضور والجلسات»: السطر تحت موعد اليوم الخارج وحده
@@ -143,6 +143,6 @@ for (const width of [1440, 390]) {
 test('القراءة فقط: التنبيهان ظاهران، ولا زر «اجعل نهاية الدفعة …»', async ({ page }) => {
   await admin(page, 1440, { readOnly: true });
   await expect(page.getByTestId('cj-outside')).toBeVisible();
-  await expect(page.getByText('نهاية الرحلة المحسوبة تتجاوز نهاية الدفعة المسجلة')).toBeVisible();
+  await expect(page.locator('.jx-lead').getByText(/بعد نهاية الدفعة بـ/)).toBeVisible();
   await expect(page.getByTestId('cj-ends')).toHaveCount(0);
 });

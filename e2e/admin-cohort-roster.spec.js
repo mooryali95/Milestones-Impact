@@ -203,7 +203,9 @@ test('الضغط على مرحلة في الخريطة يفتح «المتابع
   await setup(page);
   await openCohort(page);
   await page.getByRole('tablist', { name: 'أقسام ملف الدفعة' }).getByRole('tab', { name: 'الرحلة' }).click();
-  const jm = page.locator('.cohort-journey .jm');
+  const mapSec = page.getByRole('region', { name: 'خريطة الرحلة', exact: true });
+  await mapSec.getByRole('button', { name: 'اعرض خريطة الرحلة' }).click();
+  const jm = mapSec.locator('.jm');
   await jm.locator('.jm-stage', { hasText: 'التدريب' }).first().getByRole('button').first().click();
   const panel = page.locator('#jm-panel-training');
   await expect(panel).toBeVisible();

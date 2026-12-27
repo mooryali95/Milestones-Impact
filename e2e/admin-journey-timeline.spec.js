@@ -147,44 +147,39 @@ const openJourney = async (page) => {
   await goSection(page, 'البرامج والدفعات');
   await page.locator('[data-cohort]', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
-  return page.getByRole('region', { name: 'الخط الزمني للدفعة' });
+  return page.getByRole('tabpanel', { name: 'الرحلة' });
 };
 
 for (const width of [1440, 390]) {
-  test(`الدفعة (${width}): التواريخ وخط اليوم وعداد «يُحدد لاحقًا»، والنقر يقفز إلى «+ يوم أو ورشة» في بطاقة المرحلة`, async ({ page }) => {
+  test(`الدفعة (${width}): الصدر والتواريخ وعلامة اليوم و«يُحدد لاحقًا»، وإضافة اليوم من المرحلة نفسها`, async ({ page }) => {
     await setup(page, width);
     const tl = await openJourney(page);
-    // «الآن» في رأس التبويب لا في بطاقات الخط، فلا يتكرر
-    await expect(page.locator('.cj-hero').getByRole('status')).toContainText('الأسبوع 3، 3 مراحل تسير معًا');
-    await expect(tl.locator('.jt-cards')).not.toContainText('الأسبوع 3');
-    await expect(tl.locator('.jt-cards .tone-warn')).toContainText('موعد واحد يُحدد لاحقًا');
+    // «الآن» في الصدر وحده، فلا يتكرر على المحور
+    const lead = tl.locator('.jx-lead');
+    await expect(lead).toContainText('تنتهي مرحلة التدريب بعد يومين');
+    await expect(lead).toContainText('الأسبوع 3');
+    await expect(lead).toContainText('ومعها الآن مرحلتان');
+    const axis = tl.getByTestId('cj-axis');
+    await expect(axis).not.toContainText('الأسبوع 3');
+    // ما ينقصه موعد يُقال في سطر مرحلته وحدها
+    await expect(axis.locator('.is-warn', { hasText: 'موعد يُحدد لاحقًا' })).toHaveCount(1);
+    const training = page.locator('#cj-stage-training');
+    await expect(training).toContainText('موعد يُحدد لاحقًا');
     await expect(tl).not.toContainText('1970');
-    if (width > 500) {
-      await expect(tl.locator('.jt-today')).toContainText('اليوم 16 نوفمبر');
-      await expect(tl.locator('.jt-dates .jt-dot')).toHaveCount(1);
-      await expect(tl.locator('.jt-dates .jt-tbd')).toHaveCount(1);
-      await expect(tl.locator('.jt-stage.st-active')).toHaveCount(3);
-      await expect(tl.locator('.jt-stage.st-done')).toHaveCount(3);
-      // اللوحة تبدأ بأول نشاط ينقصه موعد
-      const panel = tl.locator('.jt-panel');
-      await expect(panel.getByRole('heading', { name: 'يوم ورشة عن بعد' })).toBeVisible();
-      await expect(panel.locator('.jt-when.tbd')).toContainText('يُحدد لاحقًا');
-      await shot(page, 'cohort', tl);
-      await panel.getByRole('button', { name: 'أضف موعده' }).click();
-    } else {
-      await expect(tl.locator('.jt-desk')).toBeHidden();
-      const training = tl.locator('.jt-m-stage', { hasText: 'التدريب' }).first();
-      await expect(training.locator('details')).toHaveAttribute('open', '');
-      // النهاية شاملة (القرار 18، R2a): التدريب ينتهي 18 نوفمبر
-      await expect(training).toContainText('اليوم 16 نوفمبر، بقي على نهاية المرحلة يومان');
-      await expect(training.locator('.jt-chip.tbd')).toContainText('يُحدد لاحقًا');
-      expect(await noOverflow(page)).toBe(true);
-      await shot(page, 'cohort', tl);
-      await training.getByRole('button', { name: 'أضف موعده: يوم ورشة عن بعد' }).click();
-    }
-    // W3: إلى أيام النشاط في بطاقة مرحلته وزر «+ يوم أو ورشة» فيها، لا إلى تبويب منفصل
+    // نقطة لليوم المؤرخ، وثلاث مراحل جارية وثلاث انتهت
+    await expect(axis.locator('.jx-ax > u')).toHaveCount(1);
+    await expect(axis.locator('li.is-now')).toHaveCount(3);
+    await expect(axis.locator('li.is-done')).toHaveCount(3);
+    // النهاية شاملة (القرار 18، R2a): التدريب ينتهي 18 نوفمبر
+    await expect(training.locator('h3')).toContainText('5 إلى 18 نوفمبر');
+    if (width > 500) await expect(tl.locator('.jx-now')).toContainText('اليوم');
+    else await expect(tl.locator('.jx-now')).toBeHidden();
+    expect(await noOverflow(page)).toBe(true);
+    await shot(page, 'cohort', axis);
+    // W3: أيام المرحلة وزر إضافتها في تفاصيلها المفتوحة، لا في تبويب منفصل
+    await training.getByRole('button', { name: 'أضف يومًا أو ورشة في التدريب' }).click();
+    await expect(page.getByRole('dialog', { name: 'يوم أو ورشة في «التدريب»' })).toBeVisible();
     await expect(page).toHaveURL(/#\/leaders\/programs\/c1\?view=journey$/);
-    await expect(page.locator('#cj-days-training .cj-day-add')).toBeFocused();
   });
 }
 
@@ -199,7 +194,7 @@ test('محرر الدفعة لم يعد يرسم الخط، ورابطه إلى 
   await expect(ed).toBeHidden();
   await expect(page).toHaveURL(/#\/leaders\/programs\/c1\?view=journey$/);
   await expect(page.getByRole('tab', { name: 'الرحلة' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('region', { name: 'الخط الزمني للدفعة' })).toBeVisible();
+  await expect(page.getByTestId('cj-axis')).toBeVisible();
 });
 
 test('دفعة بلا تاريخ بداية: أسابيع نسبية وتنبيه، لا تاريخ مخترع، وزر يفتح المحرر لتحديده', async ({ page }) => {
@@ -207,11 +202,15 @@ test('دفعة بلا تاريخ بداية: أسابيع نسبية وتنبي�
   try {
     await setup(page, 1440);
     const tl = await openJourney(page);
-    await expect(tl.getByRole('note')).toHaveText('حدد تاريخ البداية لترى التواريخ');
-    await expect(tl.locator('.jt-today')).toHaveCount(0);
-    await expect(tl.locator('.jt-ruler')).toContainText('البداية');
-    await expect(page.locator('.cj-hero')).toContainText('لم يُحدد تاريخ بداية الدفعة بعد');
-    await page.getByRole('button', { name: 'حدد تاريخ البداية' }).click();
+    const lead = tl.locator('.jx-lead');
+    await expect(lead).toContainText('الدفعة بلا تاريخ بداية');
+    await expect(lead).toContainText('المدد تظهر بالأسابيع إلى أن يُحدد');
+    // لا علامة يوم، والمراحل بالأسابيع لا بتاريخ
+    await expect(tl.locator('.jx-now')).toHaveCount(0);
+    await expect(tl.locator('.jx-top')).toContainText('الأسبوع');
+    await expect(tl.locator('#cj-stage-training h3 small').first()).toContainText(/الأسبوع|الأسابيع/);
+    await expect(tl.getByRole('list', { name: 'مراحل الرحلة' })).not.toContainText(/نوفمبر|ديسمبر/);
+    await page.getByRole('button', { name: 'حدّد تاريخ البداية' }).click();
     await expect(page.getByRole('dialog', { name: 'دفعة: دفعة نوفمبر' }).locator('#f-starts_on')).toBeVisible();
   } finally {
     cohorts[0] = { ...cohorts[0], starts_on: '2026-11-02' };

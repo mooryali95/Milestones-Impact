@@ -126,7 +126,8 @@ describe('تبويب «الرحلة»: يوم خارج تاريخي سبرنته
     const alert = q('cj-outside');
     expect(alert.textContent).toContain(`يوم حضور خارج تاريخي «${a.stage_title}»`);
     expect(alert.querySelectorAll('li')).toHaveLength(1);
-    expect(document.querySelector('#cj-days-sp-t-1 .cj-day-warn').textContent).toContain(`خارج تاريخي «${a.stage_title}»`);
+    if (!document.getElementById('cj-days-in-sp-t-1')) act(() => document.getElementById('cj-st-sp-t-1').click());
+    expect(document.querySelector('#cj-days-in-sp-t-1 .jx-out').textContent).toContain(`خارج تاريخي «${a.stage_title}»`);
     await act(async () => { q('cj-refit').click(); }); await wait();
     expect(generates().map((x) => [x.scope, !!x.preview])).toEqual([['sprints', true], ['sprints', false]]);
     expect(toasts.at(-1)).toContain('حُفظت الأيام');
@@ -135,16 +136,18 @@ describe('تبويب «الرحلة»: يوم خارج تاريخي سبرنته
     await show();
     expect(q('cj-impact-tail').textContent).toMatch(/^التأهيل كله ضمن الدفعة، ومتابعة الأثر تمتد بعدها إلى /);
     expect(q('cj-ends')).toBe(null);
-    // وتأهيل يتجاوز الدفعة تنبيه كما كان
+    expect(host.querySelector('.jx-lead').textContent).not.toContain('بعد نهاية الدفعة');
+    // وتأهيل يتجاوز الدفعة تقوله جملة الصدر بفارقه
     act(() => root.unmount()); root = createRoot(host);
     current = cohort({ ends_on: addDays(START, 30) });
     await show();
     expect(q('cj-impact-tail')).toBe(null);
-    expect(host.textContent).toContain('نهاية الرحلة المحسوبة تتجاوز نهاية الدفعة');
+    expect(host.querySelector('.jx-lead').textContent).toMatch(/بعد نهاية الدفعة بـ?\S+/);
   });
   it('السبرنت الموقوف يقول أين انتقل محتواه', async () => {
     current = cohort({ schedule: { ...g0.schedule, 'sp-t-2': { off: true } } });
     await show();
+    act(() => document.getElementById('cj-st-sp-t-2').click());
     expect(document.getElementById('cj-stage-sp-t-2').textContent).toContain(`تنتقل إلى «${p.stages.find((s) => s.key === 'sp-t-1').title_ar}»`);
   });
 });
