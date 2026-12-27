@@ -52,6 +52,7 @@ async function setup(page) {
       'admin.program-restore': { success: true, restored: 1, backup: { number: 3 }, restored_as: { id: 'v4', number: 4 } },
       'admin.program-save': { success: true, program: { id: 'pc' } },
       'admin.cohort-save': { success: true, cohort: { id: 'c2' } },
+      'admin.cohort-team': { success: true, cohort: { id: 'c1', name: 'سفراء 2026' }, rows: [], groups: [], experts: [], load: {} },
       'admin.cohort-visibility': { success: true, ready: true, cohort: { id: 'c1', name: 'سفراء 2026' }, keys: [
         { key: 'adv_contact', audience: 'advisor', audience_ar: 'مستشار الدفعة وخبير المجموعة', label: 'وسائل التواصل', hint: 'بريد المشارك وجواله.', general: true, override: null, effective: true },
         { key: 'adv_answers', audience: 'advisor', audience_ar: 'مستشار الدفعة وخبير المجموعة', label: 'إجابات القياس', hint: 'ورقة الإجابات.', general: false, override: true, effective: true },
@@ -222,6 +223,13 @@ test('صفحة الدفعة برابطها: جاهزيتها بندًا بندً
   await expect(page).toHaveURL(/\?view=team$/);
   await expect(card.getByRole('tab', { name: 'الفريق', exact: true }).first()).toHaveAttribute('aria-selected', 'true');
   await expect(card.locator('#cohort-panel-team')).toBeVisible();
+  // وفوقه نافذة الإضافة وحدها، على دور المستشار (قرار المالك 2026-12-27). تُغلق فيبقى التبويب بلا نافذة
+  const add = page.getByRole('dialog');
+  await expect(add).toHaveCount(1);
+  await expect(add).toContainText('مستشار');
+  await add.getByRole('button', { name: 'إلغاء' }).click();
+  await expect(add).toHaveCount(0);
+  await expect(page).toHaveURL(/\?view=team$/);
   // و«المشاركون» يصل إلى قائمتهم الكاملة بهذه الدفعة
   await card.getByRole('tab', { name: /^المشاركون/ }).click();
   await expect(card.getByRole('link', { name: /قائمة المشاركين/ })).toHaveAttribute('href', '#/leaders/participants?cohort=c1');

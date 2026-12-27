@@ -188,7 +188,14 @@ describe('تبويب الإعداد', () => {
     expect(went).toEqual(['approve']);
     await press(button('عيّن مستشارًا'));
     expect(host.querySelector('#cohort-tab-team').getAttribute('aria-selected')).toBe('true');
-    expect(document.querySelector('[role="dialog"]').textContent).toContain('مستشار');
+    const dlg = document.querySelector('[role="dialog"]');
+    expect(dlg.textContent).toContain('مستشار');
+    // مرة واحدة: إغلاقها ثم المرور بالمجموعات والعودة إلى الفريق لا يعيدها
+    await press([...dlg.querySelectorAll('button')].find((b) => /^(إلغاء|إغلاق)$/.test(b.textContent)));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await press(host.querySelector('#ct-tab-groups'));
+    await press(host.querySelector('#ct-tab-team'));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
   it('المكتملة: جملة ولا ذهبي، وكل بند مكتمل يفتح مكانه', async () => {
     const went = await setup({}, { c: org({ advisor_name: 'سلمى', capacity: 30, members: 24, enrolled: 4 }) });

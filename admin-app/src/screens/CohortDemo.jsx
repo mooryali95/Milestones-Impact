@@ -34,17 +34,18 @@ export default function CohortDemo({ c, canWrite }) {
   const [busy, setBusy] = useState(false);
   // «بأي مستوى تريد أن ترى الرحلة؟»: لكل بُعد اختياره، وافتراضيه الأكثر عددًا في الدفعة (من الخادم)
   const [pick, setPick] = useState(null);
-  const load = useCallback(async () => {
+  const load = useCallback(async (how) => {
     const r = await L('admin.demo-cohort', { cohort_id: c.id }).catch((e) => ({ success: false, message: e?.message }));
     const next = r.success ? r : { failed: true, message: r.message, links: [] };
-    setState(next);
+    // قراءة العودة إلى النافذة إن تعذّرت لا تمحو المعروض: قد يكون فيه رابط تجربة لا يُعرض مرة أخرى
+    setState((was) => (how === 'again' && next.failed && was && !was.failed ? was : next));
     return next;
   }, [c.id]);
   useEffect(() => { if (canWrite) load(); }, [load, canWrite]);
   // المقدِّم يعود من نافذة الحساب إلى اللوحة: تُقرأ الحالة من جديد، فالمرحلة وآخر استعمال كما هما الآن
   useEffect(() => {
     if (!canWrite) return undefined;
-    const again = () => { load(); };
+    const again = () => { load('again'); };
     window.addEventListener('focus', again);
     return () => window.removeEventListener('focus', again);
   }, [load, canWrite]);
@@ -98,7 +99,7 @@ export default function CohortDemo({ c, canWrite }) {
       <h2 id="su-demo-h">جرّبها كمشارك</h2>
       {!s && <p className="stg-m" role="status">نقرأ حال الحساب</p>}
       {s?.failed && <p className="stg-m" role="status">تعذّرت قراءة حالة الحساب التجريبي الآن. {s.message || 'أعد المحاولة بعد قليل.'}</p>}
-      {s?.failed && <button type="button" className="stg-act" onClick={load}>أعد المحاولة</button>}
+      {s?.failed && <button type="button" className="stg-act" onClick={() => load()}>أعد المحاولة</button>}
       {s && !s.failed && (
         <div role="status" className="stg-m" data-testid="cohort-demo-status">
           <p>{cohortDemoLine(s)}</p>
@@ -125,7 +126,8 @@ export default function CohortDemo({ c, canWrite }) {
               <button className="stg-act" type="button" disabled={busy || !levelReady} onClick={setLevel}>اضبط المستوى وافتح</button>
             </>
           )}
-          {!s.general && <p className="stg-m">يعرض مراحل الدفعة وخطتها ومواعيدها وجلساتها كما يراها أعضاؤها. ليس عضوًا فيها: لا يدخل عددها ولا مقاعدها ولا حضورها ولا تقاريرها، ولا يرى أسماء أعضائها ولا بياناتهم، ولا يصله بريد.</p>}
+          {!s.general && <details open={!levelsOn}><summary>ما الذي يعرضه؟</summary><p className="stg-m">يعرض مراحل الدفعة وخطتها ومواعيدها وجلساتها كما يراها أعضاؤها، وفي أعلاه شريط «حساب تجريبي» باسم الدفعة وأدوات التخطي. ليس عضوًا فيها: لا يدخل عددها ولا مقاعدها ولا حضورها ولا تقاريرها، ولا يرى أسماء أعضائها ولا بياناتهم، ولا يصله بريد.</p></details>}
+          {s.last_used_at && <p className="stg-m">آخر استعمال <time dateTime={s.last_used_at}>{dateTime(s.last_used_at)}</time></p>}
           {s.last_opened_by && <p className="stg-m" data-testid="cohort-demo-opened" title={s.last_opened_by}>آخر فتح من الإدارة <time dateTime={s.last_opened_at}>{dateTime(s.last_opened_at)}</time></p>}
           {resets && <button className="stg-act su-reset" type="button" disabled={busy} onClick={reset}>أعِده إلى البداية</button>}
         </details>

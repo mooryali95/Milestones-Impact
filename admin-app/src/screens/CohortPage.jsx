@@ -254,8 +254,10 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, progra
     const to = e.currentTarget.getAttribute('href');
     if (await leave()) window.location.hash = to;
   };
-  // adding: ما تُفتح به إضافة الفريق حين يُطلب التعيين من «الإعداد»، ويسقط بمغادرة التبويب
+  // adding: ما تُفتح به إضافة الفريق حين يُطلب التعيين من «الإعداد». مرة واحدة: يأخذه الفريق عند رسمه ثم يسقط، فلا تعود
+  // النافذة عند الرجوع إلى قسم «الفريق» من «المجموعات» ولا بزر المتصفح
   const [adding, setAdding] = useState(null);
+  useEffect(() => { if (adding) setAdding(null); }, [adding]);
   const openTab = async (k, focus = false, st = '', add = null) => {
     if (k !== tab && !(await leave())) return;
     setAdding(add);

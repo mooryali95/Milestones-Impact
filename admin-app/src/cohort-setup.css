@@ -7,14 +7,18 @@
 .su .pg-dm.is-full { background: var(--brand-gold); }
 
 /* ── ما بقي ── */
-.su .su-lead { font-size: var(--f-line); font-weight: 300; line-height: 1.4; }
+/* المعيّن مربع مدار، فرأسه يخرج عن حد النص */
+.su-left > li > .pg-dm { margin-inline: var(--p2); }
+.su .su-lead { text-wrap: balance; font-size: var(--f-line); font-weight: 300; line-height: 1.4; }
 .su .su-left { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin-top: var(--p32); }
-.su-left > li { padding-inline: var(--p40); border-inline-start: 1px solid var(--s-rule); }
+.su-left > li { display: flex; flex-direction: column; align-items: flex-start; padding-inline: var(--p40); border-inline-start: 1px solid var(--s-rule); }
 .su-left:has(> :nth-child(3)) > li { padding-inline: var(--s6); }
 .su-left > li:first-child:first-child { padding-inline-start: 0; border: 0; }
 .su-left > li:last-child:last-child { padding-inline-end: 0; }
 .su .su-left h3 { margin: var(--s5) 0 var(--s1); font-size: var(--mid); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); }
 .su .su-left p { margin-bottom: var(--s4); color: var(--brand-muted); font-size: var(--fs-body); overflow-wrap: anywhere; }
+/* الأفعال على سطر واحد مهما طال الشرح فوقها */
+.su-left > li > button { margin-top: auto; }
 .su .su-rest { margin-top: var(--p32); border-top: 1px solid var(--s-rule); }
 .su-rest > li { display: grid; grid-template-columns: var(--dm) minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s4); min-height: var(--row); padding: var(--s2) 0; border-bottom: 1px solid var(--s-hair); }
 .su-rest h3 { color: var(--ui-text-graphite); font-size: var(--fs-body); font-weight: 600; }
@@ -60,13 +64,17 @@ button.su-open:hover > b { color: var(--brand-gold-deep); }
 .su-more :is(input, select) { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; color: var(--ui-text-graphite); font-family: inherit; font-size: var(--fs-body); }
 .su-more :is(input, select):focus { border-bottom-color: var(--brand-gold); }
 .su-more .su-field + .stg-act { margin-bottom: var(--s3); }
-.su-more time { white-space: nowrap; }
+.su-more details > p { margin-bottom: var(--s3); }
+.su-more time { display: block; color: var(--ui-text-graphite); }
 .su .su-reset { color: var(--st-bad); }
 
 /* روابط التجربة (DemoLinks.jsx) بلغة هذا العمود، كما في «صحة المنصة» (health.css) */
 .su-more .demo-links { display: grid; gap: var(--s3); margin: 0; padding: 0; border: 0; }
 .su-more .demo-links :is(p, span, summary) { margin: 0; color: var(--brand-muted); font-size: var(--fs-md); }
-.su-more .demo-links summary { min-height: var(--s-tap); align-content: center; cursor: pointer; color: var(--brand-gold-deep); font-weight: 600; }
+.su .su-more details > summary { display: flex; align-items: center; gap: var(--s2); min-height: var(--s-tap); cursor: pointer; list-style: none; color: var(--brand-gold-deep); font-weight: 600; }
+.su-more details > summary::-webkit-details-marker { display: none; }
+.su-more details > summary::after { content: ''; flex: none; width: var(--chev); height: var(--chev); border: solid currentcolor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.su-more details[open] > summary::after { transform: rotate(225deg); }
 .su-more .demo-links-form { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s3); }
 .su-more .demo-links-form label { display: grid; gap: 0; width: 100%; font-weight: 400; }
 .dash-body.calm .su-more .demo-links .btn-sm { width: auto; min-height: var(--s-tap); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
@@ -85,18 +93,21 @@ button.su-open:hover > b { color: var(--brand-gold-deep); }
   .su .su-done { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 820px) {
-  .su .su-left { grid-template-columns: minmax(0, 1fr); gap: var(--s6); margin-top: var(--s5); }
+  .su .su-left { margin-top: var(--s5); }
+  .su .su-rest { margin-top: var(--s6); }
+  button.su-open { min-height: var(--s-tap); }
+}
+@media (max-width: 640px) {
+  .su .su-left { grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
   .su .su-left > li { position: relative; padding: 0; border: 0; }
   .su .su-left > li + li { padding-top: var(--s6); border-top: 1px solid var(--s-hair); }
   .su-left .pg-dm { position: absolute; top: var(--s3); inset-inline-end: 0; }
   .su-left > li + li .pg-dm { top: var(--p40); }
   .su .su-left h3 { margin-top: 0; padding-inline-end: var(--p30); }
   .su-left .stg-go { width: 100%; }
-  .su .su-rest { margin-top: var(--s6); }
   .su-rest > li { grid-template-columns: var(--dm) minmax(0, 1fr); align-items: start; }
   .su-rest .pg-dm { margin-top: var(--dm-top); }
   .su-rest .stg-act { grid-column: 2; justify-self: start; }
   .su .su-done { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
-  button.su-open { min-height: var(--s-tap); }
   .su .su-cols { grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
 }

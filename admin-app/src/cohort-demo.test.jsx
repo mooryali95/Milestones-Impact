@@ -131,7 +131,8 @@ describe('«جرّبها كمشارك» على حالات الحساب', () => {
     const root = createRoot(host);
     await act(async () => root.render(<UIProvider><CohortDemo c={{ id: 'c1', name: 'سفراء' }} canWrite /></UIProvider>));
     await act(async () => { await Promise.resolve(); });
-    const out = { host, text: host.textContent, buttons: [...host.querySelectorAll('button')].map((b) => b.textContent), folds: [...host.querySelectorAll('.su-more > summary')].map((x) => x.textContent), title: host.querySelector('[data-testid="cohort-demo-opened"]')?.title };
+    const out = { text: host.textContent, buttons: [...host.querySelectorAll('button')].map((b) => b.textContent), folds: [...host.querySelectorAll('.su-more > summary')].map((x) => x.textContent), title: host.querySelector('[data-testid="cohort-demo-opened"]')?.title,
+      times: [...host.querySelectorAll('.su-more > p > time')].map((x) => x.dateTime), golds: host.querySelectorAll('.stg-go').length };
     act(() => root.unmount()); host.remove();
     return out;
   };
@@ -143,7 +144,10 @@ describe('«جرّبها كمشارك» على حالات الحساب', () => {
     expect(d.text).toContain('آخر فتح من الإدارة');
     expect(d.title).toBe('a@x.com');
     expect(d.text).toContain('ليس عضوًا فيها');
-    expect(d.host.querySelectorAll('.stg-go')).toHaveLength(0);
+    expect(d.text).toContain('شريط «حساب تجريبي» باسم الدفعة وأدوات التخطي');
+    // الجملة تقول «أمس»، والوقت بدقته باق تحتها
+    expect(d.times).toEqual(['2026-11-30T10:00:00Z', '2026-11-30T09:00:00Z']);
+    expect(d.golds).toBe(0);
   });
   it('إعادة الضبط للمدير العام وحده', async () => {
     expect((await draw(ON, false)).buttons).toEqual(['افتح الرحلة', 'اضبط المستوى وافتح', 'أنشئ الرابط', 'ألغِ']);
@@ -157,6 +161,18 @@ describe('«جرّبها كمشارك» على حالات الحساب', () => {
     const bad = await draw({ success: false, message: 'انقطع الاتصال' });
     expect(bad.text).toContain('انقطع الاتصال');
     expect(bad.buttons).toEqual(['أعد المحاولة']);
+  });
+  it('العودة إلى النافذة وقد انقطع الاتصال: يبقى المعروض وما كُتب فيه، ولا يحل محله خطأ', async () => {
+    net.reply = ON; net.superAdmin = true;
+    const host = document.createElement('div'); document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => root.render(<UIProvider><CohortDemo c={{ id: 'c1', name: 'سفراء' }} canWrite /></UIProvider>));
+    const box = host.querySelector('[data-testid="demo-links"]');
+    net.reply = { success: false, message: 'انقطع الاتصال' };
+    await act(async () => { window.dispatchEvent(new Event('focus')); await Promise.resolve(); });
+    expect(host.textContent).not.toContain('انقطع الاتصال');
+    expect(host.querySelector('[data-testid="demo-links"]')).toBe(box);
+    act(() => root.unmount()); host.remove();
   });
   it('حساب الدفعة المفتوحة هو العام: بلا روابط هنا، ولا مطوية فارغة', async () => {
     const g = await draw({ success: true, ready: true, general: true, closed: false, exists: false, links: [] });
