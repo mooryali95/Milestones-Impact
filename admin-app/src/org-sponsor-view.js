@@ -206,7 +206,8 @@ export function personLine(x) {
   const more = [f?.certified && 'صدرت الشهادة', f?.over_seats && r?.exception_kind !== 'over_seats' && 'فوق المقاعد'].filter(Boolean);
   if (!r) return { sub, status: 'لم تصل حال الرعاية', note: more.join('، '), late: false };
   if (r.category === 'pending') return { sub, status: CATEGORY_AR.pending, note: [r.holds_seat ? 'المقعد مشغول، والقرار عندك' : 'تنتظر قرارك', ...more].join('، '), late: true };
-  const decided = [shortDay(r.decided_at), r.reason].filter(Boolean).join(': ');
+  const on = shortDay(r.decided_at);
+  const decided = r.reason ? [on, r.reason].filter(Boolean).join(': ') : on && `القرار ${on}`;
   if (r.category === 'exception') return { sub, status: `استثناء، ${EXCEPTION_AR[r.exception_kind] || 'بلا نوع'}`, note: [decided, ...more].filter(Boolean).join('، '), late: false };
   return { sub, status: r.category === 'inside' ? 'بمقعد' : CATEGORY_AR[r.category] || CATEGORY_AR.other, note: [r.category === 'rejected' && decided, ...more].filter(Boolean).join('، '), late: false };
 }

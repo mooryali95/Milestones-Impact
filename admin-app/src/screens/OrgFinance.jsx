@@ -15,7 +15,6 @@ import { Icon } from '../nav-icons.jsx';
 import { readQuery } from '../route.js';
 import { exceptionAr, exceptionKindsText, mergeSponsor, pendingFirst, personLine, REGISTER_VIEWS, rowStatusAr } from '../org-sponsor-view.js';
 
-const few = (n) => n >= 3 && n <= 10;
 // العملة من الخادم: عملة التثبيت لقيم الجهة، لا رمز ثابت
 const amount = (c) => (c / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const moneyIn = (currency) => (c) => (c == null ? '' : `${amount(c)} ${currency || 'USD'}`);
@@ -23,8 +22,12 @@ const moneyIn = (currency) => (c) => (c == null ? '' : `${amount(c)} ${currency 
 /** رد القيمة: يُقرأ عند الفتح ومع كل قراءة جديدة للجهة (قرار رعاية يغيّرهما معًا). وتعذّر الإعادة يُبقي آخر ما وصل ويقوله */
 export function useOrgFinance(id, on, stamp) {
   const [d, setD] = useState(null);
+  // آخر قراءة وحدها تُكتب: رد سابق متأخر لا يعيد قيمة ما قبل القرار
+  const turn = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++turn.current;
     const r = await L('admin.org-finance', { id });
+    if (mine !== turn.current) return;
     setD((was) => (r?.success || !was?.success ? r || { success: false } : { ...was, stale: r?.message || true }));
   }, [id]);
   useEffect(() => { if (on) load(); }, [load, on, stamp]);
@@ -50,7 +53,9 @@ export default function OrgFinance({ d, onRetry }) {
     { key: 'status', label: 'الحالة', width: 18, get: statusAr }, { key: 'cert', label: 'شهادة', width: 8, get: (r) => !!r.certified },
     { key: 'over', label: 'فوق المقاعد', width: 12, get: (r) => !!r.over_seats },
   ];
-  const line = !f ? 'لم تصل أعداد التقدم' : !f.registered ? 'لا مشاركين بعد' : `أنهى القياس ${f.assessed} من ${f.registered}، وفي الرحلة ${f.journey}، وأكمل بشهادة ${f.certified}`;
+  // المرحلة التي لم يصل عددها لا تُذكر
+  const steps = f?.registered ? [f.assessed != null && `أنهى القياس ${f.assessed} من ${f.registered}`, f.journey != null && `في الرحلة ${f.journey}`, f.certified != null && `أكمل بشهادة ${f.certified}`].filter(Boolean) : [];
+  const line = f?.registered === 0 ? 'لا مشاركين بعد' : steps.join('، و') || 'لم تصل أعداد التقدم';
   // المتوسط يُذكر حين يختلف عن السعر المعروض، فلا رقم مرتين
   const mean = k.per_participant != null && k.per_participant !== price ? [`متوسط القيمة للمشارك `, <bdi key="v" dir="ltr">{amount(k.per_participant)} {currency}</bdi>] : '';
   return (
@@ -59,10 +64,10 @@ export default function OrgFinance({ d, onRetry }) {
       <div className="os-money">
         <Money cents={k.value_cents} currency={currency} label={`القيمة المغطاة${o.show_value === false ? '، مخفية عن المشاركين' : ''}`} none="لم تصل" />
         <Money cents={price} currency={currency} label={own ? 'سعر المشارك في العقد' : 'السعر المعلن للمشارك'} none="لم يصل" />
-        <Money cents={k.per_certified} currency={currency} label="لكل من أكمل بشهادة" none="لا شهادة بعد" />
+        <Money cents={k.per_certified} currency={currency} label="لكل من أكمل بشهادة" none={k.certified === 0 ? 'لا شهادة بعد' : 'لم تصل'} />
       </div>
       <div className="os-line">
-        <p>{line}{k.over > 0 && <span className="stg-late">، و{k.over} فوق المقاعد</span>}{mean && <span className="stg-m">{mean}</span>}</p>
+        <p>{line}{k.over > 0 && <span className="stg-late">، والمسجلون فوق عدد المقاعد {k.over}</span>}{mean && <span className="stg-m">{mean}</span>}</p>
         <ExportButton scope="org-statement" className="stg-act" label="كشف حساب Excel" meta={{ kind: 'FIN', title: `كشف حساب ${o.name || ''}`.trim(), for: o.name, sheet: 'كشف الحساب', file: 'Statement', code: o.invite_code }} columns={statementCols} all={rows} noun="مشارك" />
       </div>
     </section>
@@ -90,7 +95,7 @@ const catFromUrl = () => { const c = new URLSearchParams(readQuery()).get('cat')
 function Person({ x, currency, finMissing, onPerson, open, onToggle }) {
   const { reg: r, fin: f } = x, s = personLine(x), money = moneyIn(currency)(f?.value_cents);
   const more = [
-    ['تاريخ التسجيل', date(r?.created_at)], ['انضم إلى الرعاية', date(f?.joined)], ['طريقة الربط', f && (VIA[f.via] || VIA.none)],
+    ['تاريخ التسجيل', date(r?.created_at)], ['تاريخ الانضمام', date(f?.joined)], ['طريقة الربط', f && (VIA[f.via] || VIA.none)],
     ['القيمة', f ? (money ? <bdi dir="ltr">{money}</bdi> : 'لا قيمة مثبّتة') : finMissing && 'لم تصل'],
     ['حاله في البرنامج', statusAr(f || r || {})], ['الشهادة', f?.certified && 'صدرت'], ['المقعد', f?.over_seats && 'فوق مقاعد العقد'],
     ['نوع الاستثناء', r?.exception_kind && <>{exceptionAr({ ...r, derived: false })}{r.derived && <small>محسوب من تاريخه ومدة العقد، فقد ثُبّت قبل وسم الاستثناء</small>}</>],
@@ -141,7 +146,7 @@ export function SponsorRegister({ o, d, fin = null, onPerson }) {
       {people.length > 0 ? (<>
         <FilterBar scope="org-sponsor" calm state={f} set={(p) => { setOpen(null); setF(p); }} clear={clearF} replace={(s) => replaceF({ ...s, view: s.view || s.cat || '', cat: undefined })} fields={[]} presets={views} counts={counts}
           actions={<select className={`filter-select${f.sort ? ' on' : ''}`} aria-label="الترتيب" value={f.sort || ''} onChange={(e) => setF({ sort: e.target.value })}>{SORT_AR.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}
-          shown={rows.length} total={people.length} noun={few(people.length) ? 'مشاركين' : 'مشاركًا'} placeholder="ابحث بالاسم أو السبب" />
+          shown={rows.length} total={people.length} noun="مشارك" placeholder="ابحث بالاسم أو السبب" />
         {kinds && <p className="stg-m os-kinds">{kinds}</p>}
         {rows.length > 0 ? <ul className="os-ppl" ref={list} role="list" aria-label="المشاركون برعاية الجهة">{shown.map((x) => (
           <Person key={x.id} x={x} currency={fin?.currency} finMissing={finMissing} onPerson={onPerson} open={open === x.id} onToggle={() => setOpen(open === x.id ? null : x.id)} />

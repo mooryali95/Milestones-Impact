@@ -4,7 +4,7 @@
 // المشارك يكتب الرمز في شاشة الرسوم «رشّحتك جهة؟» كرمز رابط الجهة. لكل رمز عدد مستخدمين وتاريخ انتهاء اختياريان، وإيقافه أو
 // إيقاف الجهة يوقفه فورًا. المقاعد يحكمها حد الجهة نفسه لا الرمز. رابط الجهة والرمز بلا دفعة يُلحقان بدفعة استقبالها، ومن امتلأت
 // دفعته أو أُغلقت يبقى في المنصة العامة ويظهر في «قائمة الانتظار».
-import React, { useCallback, useEffect, useId, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { APP_URL, date, dateOnly, L } from '../leaders.js';
 import { ActionError, LoadError, Spinner, useCopy, useUI } from '../ui.jsx';
 import { Dlg } from '../Daily.jsx';
@@ -14,6 +14,8 @@ import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 const BLANK = { code: '', max_uses: '', expires_at: '', note: '', cohort_id: '' };
 const CODE_CAP = 5, WAIT_CAP = 6;
+// زر الباقين يختفي بعد ضغطه، فينتقل التركيز إلى أول ما ظهر
+const focusFrom = (list, i) => requestAnimationFrame(() => list.current?.children[i]?.querySelector('a, button')?.focus());
 
 export default function SponsorCodes({ org, canWrite }) {
   const { toast } = useUI();
@@ -26,8 +28,12 @@ export default function SponsorCodes({ org, canWrite }) {
   // آخر ما أُوقف من هنا: يبقى في سطره ما حدث وطريق عكسه، لا إشعار يمر
   const [stopped, setStopped] = useState(null);
   const [intake, setIntake] = useState(null);
+  const list = useRef(null);
+  const turn = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++turn.current;
     const [codes, ik] = await Promise.all([L('admin.sponsor-codes', { org_id: org.id }), L('admin.org-intake', { org_id: org.id })]);
+    if (mine !== turn.current) return;
     setD(codes || { success: false });
     setIntake(ik || { success: false });
   }, [org.id]);
@@ -55,10 +61,10 @@ export default function SponsorCodes({ org, canWrite }) {
         </div>
         {!d ? <Spinner /> : !d.success ? <LoadError message={d.message} onRetry={load} /> : off ? <p className="stg-m">غير مفعّل بعد: يلزم تطبيق ترحيل القاعدة.</p>
           : !codes ? <LoadError message="لم تصل قائمة الرموز" onRetry={load} />
-            : codes.length ? <ul className="os-codes" role="list">{shown.map((c) => (
+            : codes.length ? <ul className="os-codes" role="list" ref={list} aria-label="رموز الجهة">{shown.map((c) => (
               <Code key={c.id} c={c} org={org} cohort={ready ? cohortOf(c) : ''} {...{ copy, canWrite }} stopped={stopped === c.id} open={open === c.id} onOpen={() => setOpen(open === c.id ? null : c.id)} onToggle={() => toggle(c)} />
             ))}</ul> : <p className="stg-m">لا رموز رعاية بعد. أنشئ رمزًا وأرسله لمرشحي الجهة، أو استعمل رابط الدعوة.</p>}
-        {codes && codes.length > shown.length && <button type="button" className="stg-act" onClick={() => setAll(true)}>بقية الرموز ({codes.length - shown.length})</button>}
+        {codes && codes.length > shown.length && <button type="button" className="stg-act" onClick={() => { setAll(true); focusFrom(list, CODE_CAP); }}>بقية الرموز ({codes.length - shown.length})</button>}
       </section>
       {intake && !intake.success && d?.success && !off && <section className="stg-sec"><h2>دفعة الاستقبال</h2><LoadError message={intake.message} onRetry={load} /></section>}
       {ready && <Intake org={org} intake={intake} />}
@@ -78,6 +84,13 @@ function Code({ c, org, cohort, copy, canWrite, stopped, open, onOpen, onToggle 
   const id = useId();
   const code = String(c.code || '').toUpperCase(), use = codeUse(c), live = c.state === 'active';
   const ends = !c.expires_at ? 'بلا انتهاء' : `${c.state === 'expired' ? 'انتهى' : 'ينتهي'} ${date(c.expires_at)}`;
+  const say = c.active ? 'أوقفه' : stopped ? 'أعد تفعيله' : 'فعّله';
+  // زر واحد بمفتاحه ينتقل من آخر السطر إلى أوله، فلا يسقط التركيز بعد الإيقاف أو التفعيل
+  const toggle = canWrite && <button key="t" type="button" className={`stg-act${c.active ? ' quiet' : ''}`} aria-label={`${say}: ${code}`} onClick={onToggle}>{say}</button>;
+  const copies = [
+    <button key="c" type="button" className={`stg-act${live ? '' : ' quiet'}`} aria-label={`انسخ الرمز: ${code}`} onClick={() => copy(code, `نُسخ الرمز ${code}`)}>انسخ الرمز</button>,
+    <button key="m" type="button" className={`stg-act${live ? '' : ' quiet'}`} aria-label={`رسالة للمشارك: انسخها بالرمز ${code}`} onClick={() => copy(participantMessage(c.code, APP_URL, org.name), 'نُسخت رسالة المشارك')}>رسالة للمشارك</button>,
+  ];
   return (
     <li className={live ? undefined : 'is-off'}>
       <p className="os-code" dir="ltr">{code}</p>
@@ -91,12 +104,7 @@ function Code({ c, org, cohort, copy, canWrite, stopped, open, onOpen, onToggle 
       {open && <ul id={id} className="os-users" aria-label={`من استعمل الرمز ${code}`}>{(c.users || []).map((u) => (
         <li key={u.participant_id}><b>{u.full_name || 'بلا اسم'}</b><small><bdi dir="ltr">{u.email}</bdi>{u.email && u.used_at ? '، ' : ''}{date(u.used_at)}</small></li>
       ))}</ul>}
-      <p className="stg-line-acts">
-        {canWrite && !c.active && <button type="button" className="stg-act" aria-label={`${stopped ? 'أعد تفعيله' : 'فعّله'}: ${code}`} onClick={onToggle}>{stopped ? 'أعد تفعيله' : 'فعّله'}</button>}
-        <button type="button" className={`stg-act${live ? '' : ' quiet'}`} aria-label={`انسخ الرمز: ${code}`} onClick={() => copy(code, `نُسخ الرمز ${code}`)}>انسخ الرمز</button>
-        <button type="button" className={`stg-act${live ? '' : ' quiet'}`} aria-label={`رسالة للمشارك: انسخها بالرمز ${code}`} onClick={() => copy(participantMessage(c.code, APP_URL, org.name), 'نُسخت رسالة المشارك')}>رسالة للمشارك</button>
-        {canWrite && c.active && <button type="button" className="stg-act quiet" aria-label={`أوقفه: ${code}`} onClick={onToggle}>أوقفه</button>}
-      </p>
+      <p className="stg-line-acts">{c.active ? [...copies, toggle] : [toggle, ...copies]}</p>
       {!c.active && stopped && <p className="stg-late" role="status">أوقفته الآن، لن يقبله أحد بعد الآن</p>}
     </li>
   );
@@ -147,26 +155,27 @@ function NewCode({ org, form, setForm, cohorts, onClose, onDone }) {
 
 function Intake({ org, intake }) {
   const [all, setAll] = useState(false);
+  const list = useRef(null);
   const ik = intake.intake, waiting = Array.isArray(intake.waiting) ? intake.waiting : null;
   const shown = waiting && !all ? waiting.slice(0, WAIT_CAP) : waiting || [];
   const movable = (waiting || []).filter((w) => w.state !== 'private').length;
   return (<>
     <section className="stg-sec" aria-labelledby="ik-h">
       <h2 id="ik-h">دفعة الاستقبال</h2>
-      {ik ? <p>{[ik.name, ik.members != null && (ik.members ? countAr(ik.members, 'عضو واحد', 'عضوان', 'أعضاء', 'عضوًا') : 'بلا أعضاء بعد'), ik.capacity == null ? 'بلا حد' : `سعتها ${ik.capacity}`].filter(Boolean).join('، ')}</p>
+      {ik ? <p>{[ik.name, ik.members != null && (ik.members ? countAr(ik.members, 'عضو واحد', 'عضوان', 'أعضاء', 'عضوًا') : 'بلا أعضاء بعد'), ik.capacity === null ? 'بلا حد' : ik.capacity === undefined ? '' : `سعتها ${ik.capacity}`].filter(Boolean).join('، ')}</p>
         : <p>لم تُنشأ بعد، وتُنشأ باسم الجهة على برنامجها عند أول انضمام.</p>}
       {ik?.status === 'closed' && <p className="stg-late">مغلقة: المنضمون إلى المنصة العامة</p>}
       <p className="stg-m">يدخلها من ينضم برابط الجهة أو برمز بلا دفعة</p>
     </section>
     <section className="stg-sec" aria-labelledby="wl-h">
       <h2 id="wl-h">قائمة الانتظار {waiting?.length > 0 && <b className="os-n1">{waiting.length}</b>}</h2>
-      {!waiting ? <p className="stg-m">لم تصل القائمة.</p> : waiting.length ? <ul className="os-wait">{shown.map((w) => (
+      {!waiting ? <p className="stg-m">لم تصل القائمة.</p> : waiting.length ? <ul className="os-wait" role="list" ref={list} aria-labelledby="wl-h">{shown.map((w) => (
         <li key={w.participant_id}><a href={`#/leaders/participants/${encodeURIComponent(w.participant_id)}`}>{w.full_name || 'بلا اسم'}</a>
           <small>{[w.reason_ar, w.cohort && `الآن في ${w.cohort}`, w.since && `منذ ${shortDay(w.since)}`].filter(Boolean).join('، ')}</small>
           {w.email && <small><bdi dir="ltr">{w.email}</bdi></small>}</li>
       ))}</ul> : <p className="stg-m">لا أحد ينتظر.</p>}
       <p className="stg-line-acts">
-        {waiting && waiting.length > shown.length && <button type="button" className="stg-act quiet" onClick={() => setAll(true)}>اعرض الباقين ({waiting.length - shown.length})</button>}
+        {waiting && waiting.length > shown.length && <button type="button" className="stg-act quiet" onClick={() => { setAll(true); focusFrom(list, WAIT_CAP); }}>اعرض الباقين ({waiting.length - shown.length})</button>}
         {movable > 0 && <a className="stg-act" href={`#/leaders/participants?org=${encodeURIComponent(org.id)}&view=org_gap`}>{waiting.length === 1 ? 'النقل من «المشاركون»' : 'انقلهم معًا من «المشاركون»'}</a>}
       </p>
     </section>

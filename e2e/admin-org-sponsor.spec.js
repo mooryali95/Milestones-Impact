@@ -79,8 +79,11 @@ test('الرمز: نافذة الإنشاء تقول الخطأ وتبقي ما 
   await expect(start).toBeFocused();
   await page.getByRole('button', { name: /من استعمل الرمز ABCD-1234/ }).click();
   await expect(page.getByRole('list', { name: 'من استعمل الرمز ABCD-1234' })).toContainText('مشارك رقم 1');
-  await page.getByRole('button', { name: 'أوقفه: ABCD-1234' }).click();
+  await page.getByRole('button', { name: 'أوقفه: ABCD-1234' }).focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByText('أوقفته الآن، لن يقبله أحد بعد الآن')).toBeVisible();
+  // الزر ينتقل إلى أول السطر ومعه التركيز
+  await expect(page.getByRole('button', { name: 'أعد تفعيله: ABCD-1234' })).toBeFocused();
   await page.getByRole('button', { name: 'أعد تفعيله: ABCD-1234' }).click();
   await expect(page.getByRole('button', { name: 'أوقفه: ABCD-1234' })).toBeVisible();
 });

@@ -433,7 +433,10 @@ describe('رموز الرعاية', () => {
     reply = { 'admin.sponsor-codes': () => ({ success: true, codes: [{ id: 'k1', code: 'safra-1', active, state: active ? 'active' : 'stopped', users: [] }] }), 'admin.org-intake': { success: false },
       'admin.sponsor-code-update': (b) => { active = b.active; return { success: true }; } };
     await render(<SponsorCodes org={org} canWrite />);
+    btn('أوقفه').focus();
     await click(btn('أوقفه'));
+    // الزر نفسه يبقى بيد من يعمل بلوحة المفاتيح
+    expect(document.activeElement).toBe(btn('أعد تفعيله'));
     expect(host.querySelector('.os-codes [role="status"]').textContent).toBe('أوقفته الآن، لن يقبله أحد بعد الآن');
     await click(btn('أعد تفعيله'));
     expect(active).toBe(true);

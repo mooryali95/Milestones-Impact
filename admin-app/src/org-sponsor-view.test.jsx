@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 // سجل رعاية الجهة في الواجهة: «ينتظرك» بالرعاية المعلقة وسببها، سطر «سجّل» بروابطه، شريط التنبيه، تبويب السجل وتصديره
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UIProvider } from './ui.jsx';
 import Orgs, { orgStartTab, OrgAlert, RegisterLine, REGISTER_COLS, SponsorRegister, ORG_TABS } from './screens/Orgs.jsx';
+import OrgFinance, { useOrgFinance } from './screens/OrgFinance.jsx';
 import { reqStatus } from './screens/Payments.jsx';
 import { breakdownAddsUp, codeUse, contractNote, exceptionKindsText, mergeSponsor, orgAlert, pendingFirst, pendingReqText, personLine, registerParts, SEAT_CELLS, seatPlan, seatsClosed, settleText, termPlan, waitingOf } from './org-sponsor-view.js';
 import { orgSponsorBreakdown } from '../../supabase/functions/leaders-api/org-sponsor.js';
@@ -293,10 +296,52 @@ describe('القائمة الواحدة: سجل الرعاية وقيمة كل �
     expect(host.textContent).not.toMatch(/NaN|undefined|null|0 USD/);
     for (const a of ['admin.org', 'admin.org-finance', 'admin.sponsor-codes', 'admin.org-intake']) delete reply[a];
   });
+  it('البحث يجد من اعتمد والسبب، ومن لم تُثبّت قيمته لا يُقال إنه انضم إلى الرعاية', async () => {
+    const rows = [{ ...reg[0], category: 'exception', exception_kind: 'after', approved_by: 'manal@example.org', decided_at: '2026-12-09T09:00:00Z' }, reg[1]];
+    render(<SponsorRegister o={{ id: 'o1', name: 'سفراء' }} d={{ summary, rows }} fin={{ success: true, currency: 'USD', rows: [{ id: 'c', full_name: 'جود', value_cents: null, joined: '2026-01-01' }] }} />);
+    expect(host.querySelector('.os-ppl').textContent).toMatch(/القرار 9 ديسمبر/);
+    act(() => host.querySelector('[aria-label="تفاصيل رعاية جود"]').click());
+    expect(host.querySelector('.os-more').textContent).toContain('تاريخ الانضمام');
+    expect(host.querySelector('.os-more').textContent).toContain('لا قيمة مثبّتة');
+    expect(host.querySelector('.os-more').textContent).not.toContain('انضم إلى الرعاية');
+    const q = host.querySelector('input[type="search"]');
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(q, 'manal'); q.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect([...host.querySelectorAll('.os-who button')].map((x) => x.textContent)).toEqual(['أحمد']);
+    expect(host.querySelector('.flt-status').textContent).toContain('1 من 2 مشارك');
+  });
+  it('مرحلة لم يصل عددها لا تُذكر، ولا يُقال «لا شهادة» بلا عدد', () => {
+    const at = (kpis) => { render(<OrgFinance d={{ success: true, currency: 'USD', org: { name: 'سفراء', contract_cents: 7500 }, kpis, rows: [] }} />); return host.textContent; };
+    const t = at({ value_cents: 7500, over: 4, funnel: { registered: 24, assessed: 20 } });
+    expect(t).toContain('أنهى القياس 20 من 24، والمسجلون فوق عدد المقاعد 4');
+    expect(t).not.toMatch(/undefined|NaN|لا شهادة بعد/);
+    expect(at({ value_cents: 0, certified: 0, funnel: { registered: 0 } })).toMatch(/لا شهادة بعد.*لا مشاركين بعد/);
+    expect(at({ value_cents: 7500, certified: 1, per_certified: 7500, funnel: { registered: 1, assessed: 1, journey: 1, certified: 1 } })).toContain('أنهى القياس 1 من 1، وفي الرحلة 1، وأكمل بشهادة 1');
+  });
+  it('رد قيمة متأخر لا يكتب فوق الأحدث', async () => {
+    const waits = [];
+    const next = () => { reply['admin.org-finance'] = new Promise((r) => { waits.push(r); }); };
+    const res = (v) => ({ success: true, currency: 'USD', org: {}, kpis: { value_cents: v, funnel: { registered: 0 } }, rows: [] });
+    const Probe = ({ stamp }) => { const [d] = useOrgFinance('o1', true, stamp); return <p>{d ? d.kpis.value_cents : 'يُقرأ'}</p>; };
+    next(); await act(async () => { root.render(<Probe stamp={1} />); });
+    next(); await act(async () => { root.render(<Probe stamp={2} />); });
+    await act(async () => { waits[1](res(200)); });
+    await act(async () => { waits[0](res(100)); });
+    expect(host.textContent).toBe('200');
+    delete reply['admin.org-finance'];
+  });
   it('استعمال الرمز بجملته', () => {
     expect(codeUse({ used: 6, max_uses: 20 })).toEqual({ text: '6 من 20', pct: 30 });
     expect(codeUse({ used: 0, max_uses: 20 }).text).toBe('لم يُستعمل، حده 20');
     expect(codeUse({ used: 2 })).toEqual({ text: 'استُعمل مرتين', pct: null });
     expect(codeUse({}).text).toBe('لم يُستعمل');
   });
+});
+
+it('مقاسات التبويب لا تتسرب إلى بقية تبويبات الجهة: كل خاصية يعرّفها ملفه لا يقرؤها ملف آخر', () => {
+  const dir = join(process.cwd(), 'admin-app/src');
+  const css = (f) => readFileSync(join(dir, f), 'utf8');
+  const mine = [...new Set(css('org-sponsor.css').match(/--[\w-]+(?=\s*:)/g))];
+  expect(mine.length).toBeGreaterThan(5);
+  const read = readdirSync(dir).filter((f) => f.endsWith('.css') && f !== 'org-sponsor.css').map(css).join('');
+  expect(mine.filter((v) => read.includes(`var(${v})`) || read.includes(`var(${v},`))).toEqual([]);
 });
