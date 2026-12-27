@@ -130,7 +130,7 @@ button.trk-row:hover > span:first-child { color: var(--brand-gold-deep); }
 .trk-toc li button { width: 100%; min-height: var(--t-li); padding: var(--s1) 0; border: 0; border-bottom: 1px solid var(--s-hair); background: none; color: var(--ui-text-graphite); font-size: var(--fs-md); line-height: 1.6; text-align: start; }
 .trk-toc li:last-child button { border-bottom: 0; }
 .trk-toc li button:hover { color: var(--brand-gold-deep); }
-.trk-toc.is-stay { position: sticky; top: var(--p24); max-height: calc(100vh - var(--s9)); overflow-y: auto; }
+.trk-toc.is-stay { position: sticky; top: calc(var(--la-head-h) + var(--p24)); max-height: calc(100vh - var(--la-head-h) - var(--s9)); overflow-y: auto; }
 .trk-ch { margin-top: var(--p36); padding-top: var(--p26); border-top: 1px solid var(--s-rule); scroll-margin-top: var(--s5); }
 .trk-pg .trk-ch:focus { outline: none; }
 .trk-ch .stg-h { flex-wrap: nowrap; }
