@@ -134,7 +134,7 @@ test.describe('معيار التسكين أثناء دفعة جارية (admin-p
     await expect(page.getByText('لم يصل عدد من أكملوا القياسين')).toBeVisible();
     await page.getByRole('button', { name: 'عدّل الانحراف المعياري للمؤشر' }).click();
     await page.getByRole('spinbutton', { name: 'الانحراف المعياري للمؤشر' }).fill('12');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await page.getByRole('button', { name: 'احفظ الإعدادات' }).click();
     const ask = page.getByRole('dialog').filter({ hasText: 'بصفتك المدير العام اكتب تعليل التعديل' });
     await ask.getByRole('textbox').fill('خفض الانحراف بعد مراجعة لجنة القياس');

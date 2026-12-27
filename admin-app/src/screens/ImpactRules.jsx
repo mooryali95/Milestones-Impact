@@ -17,13 +17,13 @@ const BACK = 'الأثر والتحليل';
 function Band({ label, b, was, scale }) {
   const at = (x) => `${x == null ? 50 : (x / scale) * 50}%`;
   const [un, u] = b.up, [dn, d] = b.down, none = u == null;
-  const text = none ? '·' : un === u ? u : <>{un}<small> إلى </small>{u}</>;
+  const text = none ? 'بلا حد' : un === u ? u : <>{un}<small> إلى </small>{u}</>;
   const from = (lo, hi) => (lo === hi ? hi : `${lo} إلى ${hi} حسب الإطار`);
   return (
-    <div className="ru-band" data-range={un !== u || undefined}>
+    <div className="ru-band" data-range={un !== u || none || undefined}>
       <p>{label}<b aria-hidden="true">{text}</b>{!none && d !== u && <small aria-hidden="true">والتراجع من {dn === d ? d : `${dn} إلى ${d}`}</small>}
-        <span className="sr-only">{none ? ': لا حد يبلغه أحد' : `: تحسن موثوق من ${from(un, u)}، وتراجع موثوق من ${from(dn, d)}`}{was && was.up[1] != null ? `، وكان من ${from(...was.up)}` : ''}</span></p>
-      <div className="ru-ax" aria-hidden="true" data-none={none || undefined} style={{ '--u': at(u), '--d': at(d), '--un': at(un), '--dn': at(dn) }}>
+        <span className="sr-only">{none ? `: لا حد يبلغه التحسن${d == null ? ' ولا التراجع' : `، وتراجع موثوق من ${from(dn, d)}`}` : `: تحسن موثوق من ${from(un, u)}، وتراجع موثوق من ${from(dn, d)}`}{was && was.up[1] != null ? `، وكان من ${from(...was.up)}` : ''}</span></p>
+      <div className="ru-ax" aria-hidden="true" style={{ '--u': at(u), '--d': at(d), '--un': at(un), '--dn': at(dn) }}>
         <i className="is-in" />{un !== u && <i className="is-near" />}<i className="is-up" /><i className="is-dn" />
         {was && was.up[1] != null && <i className="is-was" style={{ '--u': at(was.up[1]), '--d': at(was.down[1]) }} />}
       </div>
@@ -62,7 +62,7 @@ function Today({ r, load, org, changed }) {
           {rest > 0 && <div><dt>بلا مؤشر كلي</dt><dd>{rest}</dd></div>}</dl>
         <p className="stg-m ru-when">{changed ? 'تُعاد بعد الحفظ' : 'بالإعدادات المحفوظة'}</p>
       </> : <p className="stg-m">{r.overall?.verdicts ? 'لا حكم كلي بعد' : 'لم تصل الأحكام'}</p>)}
-      {people && <div className="stg-sec"><p>{people.head}</p>{people.lines.map((x) => <p key={x} className="stg-m">{x}</p>)}</div>}
+      {people && <div className="stg-sec"><p>{people.head}</p>{org && <p className="stg-m">من مشاركي الجهات كلها</p>}{people.lines.map((x) => <p key={x} className="stg-m">{x}</p>)}</div>}
       <details className="stg-sec ru-how"><summary>كيف يُحسب؟</summary>
         <p>يُقسم الفرق على خطأ الفرق المعياري (Jacobson و Truax)، ولا يُعد موثوقًا قبل 1.96. والمؤشر الكلي يجمع الأطر الثلاثة، فخطؤه أصغر.</p>
         <p>أثر تكرار الأسئلة يُطرح من التحسن وحده (Chelune)، فلا يزيد به التراجع.</p>

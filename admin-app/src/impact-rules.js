@@ -15,7 +15,7 @@ export const RULE_FIELDS = [
   { k: 'rci_reliability', part: 'error', name: 'ثبات القياس', hint: 'من 0 إلى 1، وكلما زاد صغر الخطأ', step: 0.01, def: IMPACT_DEFAULTS.rci_reliability, ok: (n) => n >= 0.01 && n <= 0.99, range: 'من 0.01 إلى 0.99', say: 'اكتب رقمًا بين 0 و1، مثل 0.75' },
   { k: 'rci_sd', part: 'error', name: 'الانحراف المعياري للمؤشر', hint: 'تباعد درجات المشاركين', step: 0.1, def: IMPACT_DEFAULTS.rci_sd, ok: (n) => n >= 0.1 && n <= 100, range: 'من 0.1 إلى 100', say: 'اكتب رقمًا بين 0.1 و100' },
   { k: 'rci_practice', part: 'error', name: 'أثر تكرار الأسئلة', hint: 'يُطرح من تحسن من أعاد المواقف نفسها', unit: pointsAr, step: 0.5, def: IMPACT_DEFAULTS.rci_practice, ok: (n) => n >= 0 && n <= 30, range: 'من 0 إلى 30', say: 'اكتب رقمًا بين 0 و30' },
-  { k: 'impact_min_n', part: 'when', name: 'عدد الدفعة الكافي', hint: 'عنده تحل قيم المشاركين محل ما فوق', unit: peopleUnit, step: 1, def: IMPACT_DEFAULTS.min_n, ok: (n) => Number.isInteger(n) && n >= 5 && n <= 10000, range: '5 فأكثر', say: 'اكتب عددًا صحيحًا، 5 فأكثر' },
+  { k: 'impact_min_n', part: 'when', name: 'عدد الدفعة الكافي', hint: 'عنده تحل قيم المشاركين محل ما فوق', unit: peopleUnit, step: 1, def: IMPACT_DEFAULTS.min_n, ok: (n) => Number.isInteger(n) && n >= 5 && n <= 10000, range: 'من 5 إلى 10000', say: 'اكتب عددًا صحيحًا بين 5 و10000' },
   { k: 'rater_threshold', part: 'when', name: 'فرق تقدير المدير والذاتي', hint: 'أقل فرق يُعد تغيرًا', unit: pointsAr, step: 0.5, def: IMPACT_DEFAULTS.rater_threshold, ok: (n) => n >= 0 && n <= 50, range: 'من 0 إلى 50', say: 'اكتب رقمًا بين 0 و50' },
   { k: 'min_behavior_items', part: 'when', name: 'عبارات الممارسة المجابة', hint: 'وما دونها لا يُحسب', unit: () => 'على الأقل', step: 1, def: DEFAULT_MODEL.min_behavior_items, ok: (n) => Number.isInteger(n) && n >= 0 && n <= 10, range: 'من 0 إلى 10', say: 'اكتب عددًا صحيحًا بين 0 و10' },
 ];
@@ -95,15 +95,20 @@ export function rulesSay({ now, next, changed, bad, read }) {
   if (bad) return { line: bad === 1 ? 'قيمة تحتاج تصحيحًا قبل الحفظ' : 'قيم تحتاج تصحيحًا قبل الحفظ', sub: '' };
   const l = changed ? next : now, a = now.overall.up[0], b = l.overall.up[0], known = !!l.from;
   if (l.open.overall) return { line: pendingAr(changed), sub: 'العدد الكافي متحقق بعد الحفظ، فتحل قيم المشاركين محل الافتراضية إن كفت' };
-  if (b == null) return { line: changed ? 'لن يُعد أي تحسن موثوقًا بهذه القيم' : 'لا يُعد أي تحسن موثوقًا بهذه القيم', sub: l.raw == null ? 'ثبات القياس أعلى مما يقبله حساب المؤشر الكلي' : `الحد ${pts(l.raw)}، والمؤشر من 100` };
   const others = l.overall.down[0], repeat = others !== b;
+  const why = read === 'loading' ? 'نقرأ قيم المشاركين' : 'لم تصل قيم المشاركين، وقد تكون هي المستعملة';
+  if (b == null) {
+    const cause = l.raw == null ? 'ثبات القياس أعلى مما يقبله حساب المؤشر الكلي' : `الحد ${pts(l.raw)}، والمؤشر من 100`;
+    const whom = repeat ? 'لمن أعاد المواقف نفسها' : '';
+    if (!known) return { line: 'لا حد للتحسن الموثوق بالقيم الافتراضية', sub: [whom, cause, why].filter(Boolean).join('. ') };
+    return { line: `${changed ? 'لن' : 'لا'} يُعد أي تحسن موثوقًا بهذه القيم`, sub: repeat ? `${whom}، ومن ${pts(others)} لغيره` : cause };
+  }
   const who = repeat ? `لمن أعاد المواقف نفسها، ومن ${others} لغيره` : '';
   if (changed && a === b) {
     const kept = known && l.from.overall ? `حد المؤشر الكلي محسوب من قيم المشاركين، فيبقى ${pts(b)}` : known ? `يبقى التحسن موثوقًا من ${pts(b)} على المؤشر الكلي` : `يبقى الحد الافتراضي ${pts(b)}`;
     return { line: pendingAr(changed), sub: kept };
   }
   if (!known) {
-    const why = read === 'loading' ? 'نقرأ قيم المشاركين' : 'لم تصل قيم المشاركين، وقد تكون هي المستعملة';
     return { line: changed ? `يصير الحد الافتراضي للتحسن ${pts(b)}${a == null ? '' : ` بدل ${a}`}` : `الحد الافتراضي للتحسن الموثوق ${pts(b)}`, sub: [who, why].filter(Boolean).join('. ') };
   }
   const sub = [who, l.from.overall ? FROM_PEOPLE : who ? '' : SCOPE].filter(Boolean).join('. ');

@@ -7,7 +7,7 @@ import { limitsOf, peopleValuesSay, replaced, RULE_FIELDS, rulesInUse, rulesSay,
 import { overallChange, compareAssessments } from '../../supabase/functions/leaders-api/logic.js';
 
 const net = vi.hoisted(() => ({ calls: [], reply: {} }));
-vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), isSuperAdmin: () => net.boss, L: vi.fn((a, b) => { net.calls.push([a, b]); return Promise.resolve(net.reply[a] ?? { success: true }); }) }));
+vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), isSuperAdmin: () => net.boss, L: vi.fn((a, b) => { net.calls.push([a, b]); if (net.wait && a === 'admin.impact') return new Promise((ok) => net.wait.push(ok)); return Promise.resolve(net.reply[a] ?? { success: true }); }) }));
 const { UIProvider } = await import('./ui.jsx');
 const { default: Impact } = await import('./screens/Impact.jsx');
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,6 +48,12 @@ describe('حدود الحكم', () => {
   it('ثبات يصفّر خطأ المؤشر الكلي، وحد فوق المئة: لا يُقال إن تحسنًا يبلغه', () => {
     expect(say({ rci_reliability: 0.99 }, cfg(24))).toEqual({ line: 'لن يُعد أي تحسن موثوقًا بهذه القيم', sub: 'ثبات القياس أعلى مما يقبله حساب المؤشر الكلي' });
     expect(say({ rci_reliability: 0.01, rci_sd: 100 }, cfg(24)).sub).toMatch(/^الحد \d+(\.\d)? نقطة، والمؤشر من 100$/);
+    // بلا رد الأثر لا يُدّعى أن هذه القيم هي المستعملة
+    expect(say({ rci_reliability: 0.99 }, null, 'failed')).toEqual({ line: 'لا حد للتحسن الموثوق بالقيم الافتراضية', sub: 'ثبات القياس أعلى مما يقبله حساب المؤشر الكلي. لم تصل قيم المشاركين، وقد تكون هي المستعملة' });
+    // أثر التكرار وحده يرفع الحد فوق المئة: غير المكرِّر ما زال له حد
+    const far = say({ rci_reliability: 0.3, rci_sd: 50, rci_practice: 30 }, cfg(24));
+    expect(far.line).toBe('لن يُعد أي تحسن موثوقًا بهذه القيم');
+    expect(far.sub).toMatch(/^لمن أعاد المواقف نفسها، ومن [\d.]+ نقطة لغيره$/);
   });
 });
 
@@ -90,7 +96,7 @@ describe('من أين تأتي القيم المستعملة', () => {
 
 describe('صفحة إعدادات الحكم', () => {
   let host, root, reload;
-  beforeEach(() => { net.calls.length = 0; net.boss = true; net.reply = {}; window.history.replaceState(null, '', '/#/leaders/impact?tab=rules'); host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); reload = vi.fn(); });
+  beforeEach(() => { net.calls.length = 0; net.boss = true; net.wait = null; net.reply = {}; window.history.replaceState(null, '', '/#/leaders/impact?tab=rules'); host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); reload = vi.fn(); });
   afterEach(() => { act(() => root.unmount()); host.remove(); });
   const flush = () => act(async () => { for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0)); });
   const show = async (impact, { catalog = { success: true, instruments: [], placement_model: [model] }, canWrite = true } = {}) => { net.reply['admin.impact'] = impact;
@@ -112,6 +118,24 @@ describe('صفحة إعدادات الحكم', () => {
     expect(host.querySelector('.stg-side [role="alert"]').textContent).toContain('مشغول');
     expect(host.querySelectorAll('.ru-set > li')).toHaveLength(6);
     expect(host.textContent).not.toMatch(/undefined|NaN|null/);
+  });
+  it('رد قراءة سابقة يصل بعد قراءة الحفظ فلا يحل محلها', async () => {
+    const late = []; net.wait = late;
+    await show(full());
+    await click('عدّل الانحراف المعياري للمؤشر'); await type('rci_sd', '12');
+    await click('احفظ الإعدادات');
+    expect(late).toHaveLength(2);
+    await act(async () => { late[1](full({ counts: { paired: 25 } })); }); await flush();
+    await act(async () => { late[0](full()); }); await flush();
+    expect(host.querySelector('.ru-big b').textContent).toBe('25');
+  });
+  it('جهة مختارة: يُقال نطاق الأحكام ونطاق القيم ولو لم يصل اسمها', async () => {
+    window.history.replaceState(null, '', '/#/leaders/impact?tab=rules&org=o9');
+    await show(full());
+    const side = host.querySelector('.stg-side').textContent;
+    expect(side).toContain('مشاركو الجهة المختارة وحدهم');
+    expect(side).toContain('من مشاركي الجهات كلها');
+    expect(net.calls.find(([a]) => a === 'admin.impact')[1]).toEqual({ organization_id: 'o9' });
   });
   it('أحكام اليوم كما ردها الخادم، ومن لا مؤشر كليًا له يُذكر', async () => {
     await show(full({ counts: { paired: 26 } }));

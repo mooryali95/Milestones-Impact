@@ -155,11 +155,13 @@ export default function Impact({ section = 'impact', orgs, onPerson, onCapstone,
   const [r, setR] = useState(null);
   // التبويب من الرابط نفسه
   const on = tabOf(section, readQuery());
+  // آخر قراءة وحدها تُعرض: رد بدأ قبل حفظ الإعدادات لا يعيد حكمًا بالقيم السابقة
+  const seq = useRef(0);
   const load = useCallback(() => {
-    let live = true;
+    const mine = ++seq.current;
     setR(null);
-    L('admin.impact', org ? { organization_id: org } : {}).catch((e) => ({ success: false, message: e?.message })).then((x) => live && setR(x));
-    return () => { live = false; };
+    L('admin.impact', org ? { organization_id: org } : {}).catch((e) => ({ success: false, message: e?.message })).then((x) => mine === seq.current && setR(x));
+    return () => { if (mine === seq.current) seq.current += 1; };
   }, [org]);
   useEffect(() => load(), [load]);
   // الدخول إلى إعدادات الحكم والرجوع منها يبدّلان الرأس كله، فينتقل التركيز إلى جملته ولا يضيع مع الزر الذي أزيل
@@ -200,7 +202,7 @@ export default function Impact({ section = 'impact', orgs, onPerson, onCapstone,
   const people = ok && <People list={r.participants} onPerson={onPerson} raterOff={raterOff} paired={paired > 0} />;
   const glossaryBox = <MetricsGlossary board={on === 'path'} />;
   // إعدادات الحكم صفحة بمسرحها ورجوعها، فلا يعلوها رأس الأثر ولا تبويباته
-  if (rules) return <ImpactRules catalog={catalog} reload={reload} r={r} load={load} org={orgs?.find((o) => o.id === org)?.name} canWrite={canWrite} onBack={() => go('measure')} onGlossary={glossary} glossary={glossaryBox} />;
+  if (rules) return <ImpactRules catalog={catalog} reload={reload} r={r} load={load} org={org ? orgs?.find((o) => o.id === org)?.name || 'الجهة المختارة' : null} canWrite={canWrite} onBack={() => go('measure')} onGlossary={glossary} glossary={glossaryBox} />;
   // التبويب المقيس وحده بعمود رملي، وتكملته (كل مشارك) تلي العمود على الهاتف. تعذّر القياس لا يخفي طابور المقيّمين
   const split = measure && !failed;
   return (
