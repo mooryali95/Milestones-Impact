@@ -91,14 +91,21 @@ test('بنك المحتوى: وسم المادة لمن هي ومعاينة مس
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await goSection(page, 'بنك المحتوى');
-  await expect(page.getByText('تحويل المشروع إلى أثر · متوسط فأعلى')).toBeVisible();
+  // الوسم في صف المادة داخل قسم إطارها، والجملة تقول الإطارين الخاليين
+  const impact = page.getByRole('region', { name: 'تحويل المشروع إلى أثر', exact: true });
+  await expect(impact.getByRole('listitem').filter({ hasText: 'نموذج سجل المنافع' })).toContainText('ملف، من المتوسط فأعلى');
+  await expect(page.getByRole('heading', { name: 'مادتان، وإدارة المشروعات وتمكين القائد بلا مادة' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /تمكين القائد: فارغ/ })).toBeVisible();
 
-  await page.getByLabel('المسار').selectOption('M1I2L1');
-  await expect(page.getByText('مواد البنك (2)')).toBeVisible();
-  await expect(page.getByText('سلسلة القيمة')).toBeVisible();
+  await page.getByLabel('المسار', { exact: true }).selectOption('M1I2L1');
+  const side = page.getByRole('complementary', { name: 'كما يراه صاحب مسار' });
+  await expect(side.getByText('مادتان')).toBeVisible();
+  await expect(side.getByRole('listitem').filter({ hasText: 'ترحيب بالبرنامج' })).toBeVisible();
+  await side.getByText('أبواب كتابه 1').click();
+  await expect(side.getByText('سلسلة القيمة')).toBeVisible();
   expect(calls.find((c) => c.action === 'admin.curriculum').track).toBe('M1I2L1');
 
-  await page.getByRole('button', { name: '+ مادة' }).nth(3).click();
+  await page.getByRole('button', { name: 'أضف مادة: تمكين القائد' }).click();
   const form = page.getByRole('dialog', { name: 'مادة جديدة' });
   await form.getByLabel('النوع').selectOption('link');
   await form.getByLabel('العنوان').fill('دليل القائد الميداني');
@@ -109,4 +116,53 @@ test('بنك المحتوى: وسم المادة لمن هي ومعاينة مس
   await expect.poll(() => calls.find((c) => c.action === 'admin.save')?.row).toMatchObject({
     kind: 'link', title_ar: 'دليل القائد الميداني', dimension: 'leadership', only_level: 'beginner', exclude_tracks: ['M1I1L1'],
   });
+});
+
+// كل حالة تحميل واحد للصفحة، والدخول من قبله
+async function openBank(page, role_id, calls = []) {
+  const list = [
+    { ...items[0], id: 'g1', title_ar: 'الأولى', minutes: 12 }, { ...items[0], id: 'g2', title_ar: 'الثانية', minutes: null, sort: 2 },
+    { ...items[0], id: 'g3', title_ar: 'الثالثة', minutes: 240, sort: 3, active: false },
+  ];
+  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    calls.push(b);
+    if (b.action === 'admin.reorder') b.ids.forEach((id, i) => { list.find((x) => x.id === id).sort = i; });
+    await route.fulfill({ json: b.action === 'admin.catalog' ? { success: true, content_items: list, tracks: [], instruments: [], questions: [] } : { success: true } });
+  });
+  await page.addInitScript((role) => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: role }, ts: Date.now() })), role_id);
+  await page.goto(`${ADMIN}#/leaders/content`);
+}
+
+test('بنك المحتوى: التحرير والنقل من ⋯ وبلوحة المفاتيح', async ({ page }) => {
+  const calls = [];
+  await openBank(page, 'admin', calls);
+  const names = page.getByRole('region', { name: 'للجميع', exact: true }).getByRole('listitem').locator('.stg-open');
+  await expect(names).toHaveText(['الأولى', 'الثانية', 'الثالثة']);
+  await page.getByRole('button', { name: 'أفعال أخرى: الأولى' }).click();
+  await page.getByRole('menuitem', { name: 'نقل لأسفل' }).click();
+  await expect(names).toHaveText(['الثانية', 'الأولى', 'الثالثة']);
+  await expect(page.getByText('الأولى صار في الموضع 2 من 3')).toBeAttached();
+  await expect(page.getByRole('button', { name: 'أفعال أخرى: الأولى' })).toBeFocused();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(names).toHaveText(['الثانية', 'الثالثة', 'الأولى']);
+  expect(calls.filter((c) => c.action === 'admin.reorder').map((c) => c.ids)).toEqual([['g2', 'g1', 'g3'], ['g2', 'g3', 'g1']]);
+  // السطر كله يفتح التحرير، والرابط فوقه يفتح مادته
+  await page.getByRole('listitem').filter({ hasText: 'موقوفة، فيديو' }).click();
+  const form = page.getByRole('dialog', { name: 'تحرير مادة' });
+  await expect(form.getByLabel('العنوان')).toHaveValue('الثالثة');
+  await form.getByRole('button', { name: 'إلغاء' }).click();
+  await expect(page.getByRole('link', { name: 'افتحها: الأولى' })).toHaveAttribute('href', items[0].url);
+});
+
+test('بنك المحتوى: من له العرض وحده يفتح ولا يحرر، والشرح خلف «المزيد» على الهاتف بلا تمرير أفقي', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openBank(page, 'viewer');
+  await expect(page.getByRole('link', { name: /^افتحها/ })).toHaveCount(3);
+  await expect(page.getByRole('button', { name: /أضف مادة|أفعال أخرى/ })).toHaveCount(0);
+  await page.getByRole('main').getByRole('button', { name: 'المزيد', exact: true }).click();
+  await page.getByRole('button', { name: 'كيف يعمل؟' }).click();
+  await expect(page.getByText('اعرضها في الرحلة')).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });

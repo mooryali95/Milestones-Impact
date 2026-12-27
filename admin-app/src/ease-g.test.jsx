@@ -266,10 +266,11 @@ describe('بنك المحتوى', () => {
   const catalog = { tracks: [{ key: 'M1I2L1', title_ar: 'مسار الأثر' }], content_items: [{ id: 'c1', kind: 'link', title_ar: 'مقال', url: 'https://x.co', dimension: null, active: false, required: true, sort: 1, track_keys: ['M1I1L1'] }] };
   it('الموقوفة تقول ذلك وأزرارها بلا شطب، والمسارات تُختار بأسمائها', async () => {
     await show(<ContentBank catalog={catalog} reload={() => {}} canWrite />);
-    const row = host.querySelector('li.cb-off');
+    const row = host.querySelector('.bk-sec li.is-off');
     expect(row.textContent).toContain('موقوفة');
     expect(row.classList.contains('off')).toBe(false);
-    await click('تحرير');
+    await click('أفعال أخرى: مقال');
+    await click([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === 'تحرير'));
     const set = all('.la-multi')[0];
     expect(set.querySelectorAll('input[type=checkbox]')).toHaveLength(27);
     type(set.querySelector('input[type=search]'), 'الأثر');
