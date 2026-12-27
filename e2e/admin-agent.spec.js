@@ -1,4 +1,4 @@
-// شاشة المساعد الآلي في اللوحة: التبويب في «البرامج» للمدير الأعلى والمالك، والأقسام بخلاصاتها، والتقييم بدفعات ثم التفعيل،
+// شاشة المساعد الآلي في اللوحة: التبويب في «البرامج» للمدير الأعلى والمالك، وجملة الحال وفعلها وألسنتها الخمسة، والتقييم بدفعات ثم التفعيل،
 // والمحادثات (زائر بمعرّف قصير، والاسم لمن طلب التواصل)، والمفتاح بتأكيد برمز تطبيق المصادقة ولا يخرج إلا في طلب حفظه،
 // والعرض فقط للمالك بدور مدير، ومفتاح المرافق في نموذج الجهة، وما قبل الترحيل، والضيق 375. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
@@ -98,7 +98,7 @@ async function setup(page, { role = 'super_admin', owner = true, hash = '#/leade
     const body = JSON.parse(raw);
     calls.push({ action: body.action, raw, body });
     const fn = b.replies[body.action];
-    await route.fulfill({ json: fn ? fn(body) : { success: true } });
+    await route.fulfill({ json: fn ? await fn(body) : { success: true } });
   });
   await page.goto(BASE);
   await page.evaluate(([r, o]) => {
@@ -109,9 +109,12 @@ async function setup(page, { role = 'super_admin', owner = true, hash = '#/leade
   await page.reload();
   return { calls, adminCalls, st: b.st };
 }
-// وصف شاشة «مساعد الموقع»: يظهر حين تُرسم الشاشة نفسها لا تبويبها وحده
-const AGENT_DESC = 'مساعد الموقع العام: التفعيل والمفتاح والتكلفة والمحادثات والتقييم.';
-const sec = (page, name) => page.getByRole('region', { name });
+// جملة الحال في صدر الشاشة: تظهر حين تُرسم الشاشة نفسها لا تبويبها وحده، وتحمل الحال وسببه
+const say = (page) => page.locator('.stg.ags .stg-line');
+const stage = (page) => page.locator('.stg.ags');
+// اللسان المفتوح بلوحته، و go يفتحه من شريط الألسنة
+const pane = (page, name) => page.getByRole('tabpanel', { name });
+const go = async (page, name) => { await page.getByRole('tablist', { name: 'أقسام مساعد الموقع' }).getByRole('tab', { name }).click(); return pane(page, name); };
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
 
 test('التبويب في مجموعة «التشغيل»، والأقسام بخلاصاتها، والحلقة بنصها', async ({ page }) => {
@@ -121,53 +124,64 @@ test('التبويب في مجموعة «التشغيل»، والأقسام ب�
   await expect(group.getByRole('button', { name: 'المساعد الذكي' })).toHaveAttribute('aria-current', 'page');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('tab', { name: 'مساعد الموقع' })).toHaveAttribute('aria-selected', 'true');
-  // حال المساعد في أول صف المؤشرات وسبب التعطيل تحتها، ولا تتكرر سطرًا في بطاقة «الحالة والتحكم»
-  const kpiState = page.getByRole('group', { name: 'مؤشرات مساعد الموقع' }).locator('.ai-kpi').first();
-  await expect(kpiState).toContainText('الحالمطفأ من اللوحةشغّل التقييم أولًا');
-  await expect(sec(page, 'الحالة والتحكم').locator('.ag-sum')).toHaveCount(0);
-  await expect(sec(page, 'الإنفاق').locator('.ag-sum')).toHaveText(/اليوم 0.42 من 2.00 دولار \(21٪\)/);
-  await expect(sec(page, 'الإنفاق').getByRole('img', { name: /اليوم 0.42 من 2.00 دولار، 21٪، ضمن السقف/ })).toBeVisible();
-  await expect(sec(page, 'المفتاح').locator('.ag-sum')).toHaveText(/سر الخادم ANTHROPIC_API_KEY \(••••wxyz\)/);
-  await expect(sec(page, 'مرافق الجهات')).toContainText('جهة واحدة أوقفت المرافق');
-  await expect(sec(page, 'التقييم').locator('.ag-sum')).toContainText('لم يُشغَّل التقييم بعد');
+  // حال المساعد وسبب التعطيل في جملة الصدر، والسبب مربوط بمفتاح التشغيل أيضًا
+  await expect(say(page)).toHaveText('مساعد الموقع مطفأ حتى ينجح تقييمه');
+  const state = pane(page, 'الحالة');
+  await expect(state).toContainText('شغّل التقييم أولًا');
+  await expect(state).toContainText('جهة واحدة أوقفت المرافق');
+  await expect(stage(page).getByRole('img', { name: /اليوم 0.4200 دولار.*السقف اليومي 2.00 دولار/ })).toBeVisible();
+  const spend = await go(page, 'الإنفاق');
+  await expect(spend.getByRole('heading', { level: 2 }).first()).toHaveText('اليوم 0.42 من 2.00 دولار، ضمن السقف');
+  await expect(spend).toContainText('21%');
+  await expect(page).toHaveURL(/\?view=spend$/);
+  const key = await go(page, 'المفتاح');
+  await expect(key.getByRole('heading', { level: 2 }).first()).toContainText('••••wxyz');
+  await expect(key).toContainText('سر الخادم ANTHROPIC_API_KEY');
+  await expect(await go(page, 'التقييم')).toContainText('لم يُشغَّل التقييم بعد');
   await shot(page, 'agent-desktop');
 });
 
 test('التفعيل معطل حتى ينجح التقييم: ثلاث دفعات ثم «ناجح»، ثم التفعيل يعمل', async ({ page }) => {
   const { calls } = await setup(page);
-  const status = sec(page, 'الحالة والتحكم');
+  const status = pane(page, 'الحالة');
   // مفتاح تبديل بدور switch واسم من نصه المرئي، وسبب التعطيل مربوط به وصفًا
   const sw = status.getByRole('switch', { name: 'مساعد الموقع للزوار' });
   await expect(sw).toBeDisabled();
   await expect(sw).toHaveAttribute('aria-checked', 'false');
   await expect(sw).toHaveAccessibleDescription('شغّل التقييم أولًا');
-  await expect(status.locator('.ai-chip')).toHaveText('مطفأ من اللوحة');
-  await sec(page, 'التقييم').getByRole('button', { name: 'شغّل التقييم الآن' }).click();
+  // الفعل الواحد في الصدر يزيل السبب الحالي: التقييم أولًا، ثم التشغيل بعد نجاحه
+  await stage(page).getByRole('button', { name: 'شغّل التقييم' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'شغّل' }).click();
-  await expect(sec(page, 'التقييم').getByRole('button', { name: /ناجح/ })).toBeVisible();
+  await expect(pane(page, 'التقييم').getByRole('button', { name: /ناجح/ })).toBeVisible();
   await expect.poll(() => calls.filter((c) => c.action === 'admin.agent-eval-step').length).toBe(3);
+  await expect(say(page)).toHaveText('مساعد الموقع مطفأ وجاهز للتشغيل');
+  await go(page, 'الحالة');
   await expect(sw).toBeEnabled();
+  await status.getByRole('button', { name: 'تفاصيل الإعداد' }).click();
   await expect(status).toContainText('آخر تقييم ناجح لهذا الإعداد: أسئلة الجودة 90٪ واختبار الحماية 100٪');
+  await expect(stage(page).getByRole('button', { name: 'شغّل المساعد' })).toBeVisible();
   await sw.click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'فعّل' }).click();
-  await expect(page.getByRole('group', { name: 'مؤشرات مساعد الموقع' }).locator('.ai-kpi').first()).toHaveText('الحالمفعّل ويرد الآن');
+  // جملة الصدر تتبع إعادة التحميل بعد التفعيل، ولا فعل ذهبي حين لا ينتظر شيء
+  await expect(say(page)).toHaveText('مساعد الموقع يعمل ويرد الآن');
   await expect(sw).toHaveAttribute('aria-checked', 'true');
-  await expect(status.locator('.ai-chip')).toHaveText('مفعّل من اللوحة');
-  // سطر الحال في رأس القسم يتبع إعادة التحميل بعد التفعيل، بلا طلب إضافي
-  await expect(page.getByRole('list', { name: 'حال المساعدَين الآن' })).toContainText('مساعد الموقع مفعّل ويرد الآن');
+  await expect(stage(page).locator('.stg-go')).toHaveCount(0);
   expect(calls.find((c) => c.action === 'admin.agent-enable').body.enabled).toBe(true);
 });
 
 test('المحادثات: «زائر #a1b2c3d4» لصف بلا تواصل، والاسم والبريد لصف بتواصل، والنص بتكلفة كل رد', async ({ page }) => {
   await setup(page);
-  const s = sec(page, 'المحادثات');
+  // آخر المحادثات في «الحالة» بلا بريد، والسجل كاملًا في لسانه
+  await expect(pane(page, 'الحالة').getByRole('button', { name: /سارة الحربي/ })).toBeVisible();
+  await expect(page.getByText('sara@example.com')).toHaveCount(0);
+  const s = await go(page, /المحادثات/);
   await expect(s.getByRole('button', { name: /زائر #a1b2c3d4/ })).toBeVisible();
   await expect(s.getByRole('button', { name: /سارة الحربي sara@example.com/ })).toBeVisible();
-  await expect(s.locator('.ag-sum')).toHaveText(/محادثتان في المدة، وعدد من طلب التواصل منها: 1/);
+  await expect(s.getByRole('status').first()).toHaveText(/محادثتان في المدة، وعدد من طلب التواصل منها: 1/);
   await s.getByRole('button', { name: /زائر #a1b2c3d4/ }).click();
   const dlg = page.getByRole('dialog', { name: /محادثة #a1b2c3d4/ });
   await expect(dlg).toContainText('فتح المحادثة يُسجَّل في سجل التدقيق');
-  await expect(dlg).toContainText('دخل 812 · من الذاكرة 6100 · خرج 140 · 0.0011 دولار');
+  await expect(dlg).toContainText('دخل 812، من الذاكرة 6100، خرج 140، 0.0011 دولار');
   await expect(dlg).toContainText('بلا تكلفة');
   await expect(dlg).toContainText('حُوّلت المحادثة إلى الفريق (طلب الزائر)');
   await shot(page, 'agent-transcript');
@@ -177,7 +191,7 @@ test('المحادثات: «زائر #a1b2c3d4» لصف بلا تواصل، وا
 
 test('المفتاح: لصق ثم تأكيد برمز تطبيق المصادقة ثم الحفظ، والحقل يُمسح، ولا يخرج المفتاح إلا في طلب حفظه', async ({ page }) => {
   const { calls, adminCalls } = await setup(page);
-  const s = sec(page, 'المفتاح');
+  const s = await go(page, 'المفتاح');
   const input = s.getByLabel('مفتاح جديد');
   await expect(input).toHaveAttribute('type', 'password');
   await expect(input).toHaveAttribute('autocomplete', 'off');
@@ -210,11 +224,14 @@ test('المراقب لا يرى التبويب، والمالك بدور مدي
   }
   const p2 = await page.context().newPage();
   await setup(p2, { role: 'admin', owner: true, canWrite: false });
-  await expect(p2.getByText(AGENT_DESC)).toBeVisible();
-  await expect(p2.locator('.ag-head .la-chip')).toHaveText('عرض فقط');
-  await expect(p2.getByRole('button', { name: 'شغّل التقييم الآن' })).toHaveCount(0);
+  await expect(say(p2)).toHaveText('مساعد الموقع مطفأ حتى ينجح تقييمه');
+  await expect(stage(p2)).toContainText('عرض فقط.');
+  await expect(pane(p2, 'الحالة').getByRole('switch')).toBeDisabled();
+  await expect(p2.getByRole('button', { name: /شغّل التقييم/ })).toHaveCount(0);
+  await expect(await go(p2, 'التقييم')).toContainText('لم يُشغَّل التقييم بعد');
+  await expect(p2.getByRole('button', { name: /شغّل التقييم/ })).toHaveCount(0);
+  await expect(await go(p2, 'المفتاح')).toContainText('تغيير المفتاح للمدير الأعلى');
   await expect(p2.getByLabel('مفتاح جديد')).toHaveCount(0);
-  await expect(sec(p2, 'الحالة والتحكم').getByRole('switch')).toBeDisabled();
 });
 
 test('نموذج الجهة: مفتاح المرافق بنصه المساعد، والحفظ يرسل companion_allowed: false', async ({ page }) => {
@@ -251,27 +268,28 @@ test('نموذج الجهة: مفتاح «تذكير المنسق» لجهة ق�
 test('قبل الترحيل: رسالة الترحيل وحدها', async ({ page }) => {
   await setup(page, { ready: false });
   await expect(page.getByText('لم يُطبَّق ترحيل 20261115230000 بعد')).toBeVisible();
-  await expect(sec(page, 'الحالة والتحكم')).toHaveCount(0);
+  await expect(page.getByRole('tablist', { name: 'أقسام مساعد الموقع' })).toHaveCount(0);
+  await expect(page.getByRole('switch')).toHaveCount(0);
 });
 
-test('رأس القسم: سطر حال المساعدَين من طلبات الشاشة نفسها، وصف المؤشرات، وإلغاء الإطفاء يبقي المفتاح كما هو', async ({ page }) => {
+test('الصدر: الحال والإنفاق والأعداد من طلبات الشاشة نفسها بلا تكرار، وإلغاء الإطفاء يبقي المفتاح كما هو', async ({ page }) => {
   const { calls } = await setup(page, { enabled: true, runs: [passed] });
-  const line = page.getByRole('list', { name: 'حال المساعدَين الآن' });
-  await expect(line).toContainText('اليوم 0.42 من 2.00 دولار، 128 محادثة في 30 يومًا');
-  // لوحة التوجيه غير محاكاة في هذا الملف: لا يُكتب سطرها، ولا عنصر نائب مكانه
-  await expect(line.getByRole('listitem')).toHaveCount(1);
-  const kpis = page.getByRole('tabpanel', { name: 'مساعد الموقع' }).getByRole('group', { name: 'مؤشرات مساعد الموقع' });
-  await expect(kpis).toContainText('إنفاق اليوم0.42 دولارمن 2.00 دولار (21٪)');
-  await expect(kpis).toContainText('128');
-  await expect(kpis).toContainText('ناجح لهذا الإعداد');
-  // الرأس والشاشة يتشاركان القراءة الأولى: طلب واحد لكل منهما في تحميل الصفحة
+  await expect(say(page)).toHaveText('مساعد الموقع يعمل ويرد الآن');
+  await expect(stage(page)).toContainText('اليوم 0.42');
+  await expect(stage(page)).toContainText('السقف اليومي 2.00 دولار');
+  await expect(stage(page).getByRole('tab', { name: /المحادثات/ })).toContainText('128');
+  const state = pane(page, 'الحالة');
+  await expect(state).toContainText('128');
+  await state.getByRole('button', { name: 'تفاصيل الإعداد' }).click();
+  await expect(state).toContainText('آخر تقييم ناجح لهذا الإعداد');
+  // الصدر والشاشة يتشاركان القراءة الأولى: طلب واحد لكل منهما في تحميل الصفحة
   const mark = calls.length;
   await page.reload();
-  await expect(kpis).toContainText('128');
-  await expect(line).toContainText('128 محادثة');
+  await expect(state).toContainText('128');
+  await expect(say(page)).toHaveText('مساعد الموقع يعمل ويرد الآن');
   expect(calls.slice(mark).filter((c) => c.action === 'admin.agent-state').length).toBe(1);
   expect(calls.slice(mark).filter((c) => c.action === 'admin.agent-usage').length).toBe(1);
-  const sw = sec(page, 'الحالة والتحكم').getByRole('switch', { name: 'مساعد الموقع للزوار' });
+  const sw = state.getByRole('switch', { name: 'مساعد الموقع للزوار' });
   await expect(sw).toHaveAttribute('aria-checked', 'true');
   await sw.press('Space');
   await page.getByRole('alertdialog').getByRole('button', { name: 'إلغاء' }).click();
@@ -281,9 +299,12 @@ test('رأس القسم: سطر حال المساعدَين من طلبات ال
 
 test('الضيق 375 بكسل: لا تمرير أفقي للصفحة', async ({ page }) => {
   await setup(page, { viewport: { width: 375, height: 800 } });
-  await expect(sec(page, 'المحادثات').getByRole('button', { name: /زائر #a1b2c3d4/ })).toBeVisible();
-  const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(over).toBeLessThanOrEqual(0);
+  await expect(pane(page, 'الحالة').getByRole('button', { name: /زائر #a1b2c3d4/ })).toBeVisible();
+  for (const [name, text] of [[/المحادثات/, 'sara@example.com'], ['التقييم', 'لم يُشغَّل التقييم بعد'], ['الإنفاق', 'القيم اليومية'], ['المفتاح', 'مفتاح جديد'], ['الحالة', 'آخر المحادثات']]) {
+    await expect(await go(page, name)).toContainText(text);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(over, String(name)).toBeLessThanOrEqual(0);
+  }
   await shot(page, 'agent-phone');
 });
 
@@ -319,18 +340,22 @@ test('أشكال الإنتاج غير المتوقعة: الشاشة تُرسم
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await setup(page, { replies: prodShapes });
-  await expect(page.getByText(AGENT_DESC)).toBeVisible();
+  // مفتاح وبوابة لم يصلا: يُقال ذلك، لا «بلا مفتاح» ولا «راسب»
+  await expect(say(page)).toHaveText('لم تصل حال مساعد الموقع كاملة');
   await expect(page.getByText(BOUNDARY)).toHaveCount(0);
-  await expect(sec(page, 'التقييم').locator('.ag-sum')).toContainText('جارٍ');
-  await expect(sec(page, 'الإنفاق').locator('.ag-sum')).toHaveText(/اليوم 0.00 من 2.00 دولار/);
-  await expect(sec(page, 'المحادثات').getByRole('button', { name: /بلا اسم/ })).toBeVisible();
-  await expect(sec(page, 'التقييم').getByText('كل حالة 3 مرات')).toBeVisible();
-  await sec(page, 'التقييم').getByRole('button', { name: 'راسب' }).click();
+  await expect(pane(page, 'الحالة').getByRole('button', { name: /بلا اسم/ })).toBeVisible();
+  await expect(pane(page, 'الحالة')).toContainText('لم يصل عدد المحادثات');
+  // إنفاق اليوم الغائب ليس صفرًا
+  await expect(await go(page, 'الإنفاق')).toContainText('إنفاق اليوم لم يصل');
+  const evals = await go(page, 'التقييم');
+  await expect(evals.getByRole('button', { name: 'جارٍ' })).toBeVisible();
+  await expect(evals.getByText('كل حالة 3 مرات')).toBeVisible();
+  await evals.getByRole('button', { name: 'راسب' }).click();
   const run = page.getByRole('dialog', { name: /تشغيل #old00000/ });
   await expect(run).toContainText('ينقصه: مستشار|يومي عمل');
   await expect(run).toContainText('gone');
   await page.keyboard.press('Escape');
-  await sec(page, 'المحادثات').getByRole('button', { name: /زائر #c0ffee00/ }).click();
+  await (await go(page, /المحادثات/)).getByRole('button', { name: /زائر #c0ffee00/ }).click();
   await expect(page.getByRole('dialog', { name: /محادثة #c0ffee00/ })).toContainText('رد');
   await page.keyboard.press('Escape');
   await expect(page.getByText(BOUNDARY)).toHaveCount(0);
@@ -339,10 +364,12 @@ test('أشكال الإنتاج غير المتوقعة: الشاشة تُرسم
 
 test('ردود ليست JSON أو فاشلة: رسالة تعذر القراءة في كل قسم، لا شاشة معطلة', async ({ page }) => {
   await setup(page, { replies: { 'admin.agent-usage': () => 'not json', 'admin.agent-eval-runs': () => ({ success: false }), 'admin.agent-conversations': () => null } });
-  await expect(page.getByText(AGENT_DESC)).toBeVisible();
+  await expect(say(page)).toHaveText('مساعد الموقع مطفأ حتى ينجح تقييمه');
   await expect(page.getByText(BOUNDARY)).toHaveCount(0);
-  await expect(sec(page, 'الإنفاق')).toContainText('تعذّرت القراءة');
-  await expect(sec(page, 'التقييم')).toContainText('تعذّرت القراءة');
+  await expect(pane(page, 'الحالة').getByRole('alert')).toHaveCount(2);
+  await expect(await go(page, 'المحادثات')).toContainText('تعذّرت القراءة');
+  await expect(await go(page, 'الإنفاق')).toContainText('تعذّرت القراءة');
+  await expect(await go(page, 'التقييم')).toContainText('تعذّرت القراءة');
 });
 
 test('ملف القسم حذفه نشر أحدث: إعادة تحميل واحدة ثم رسالة «صدر تحديث للوحة» بزرها، والزر يفتح الشاشة', async ({ page }) => {
@@ -360,14 +387,58 @@ test('ملف القسم حذفه نشر أحدث: إعادة تحميل واحد
   expect(hits).toBeGreaterThan(0);
   block = false;
   await page.getByRole('button', { name: 'أعد تحميل الصفحة' }).click();
-  await expect(page.getByText(AGENT_DESC)).toBeVisible();
+  await expect(say(page)).toBeVisible();
 });
 
-test('سقف «التوجيه والإرشاد» يظهر في الحالة برابط إلى تبويبه الداخلي', async ({ page }) => {
+test('سقف «التوجيه والإرشاد» يظهر في الإنفاق برابط إلى تبويبه الداخلي', async ({ page }) => {
   await setup(page);
-  const state = sec(page, 'الحالة والتحكم');
+  const state = await go(page, 'الإنفاق');
   await expect(state).toContainText('سقف «التوجيه والإرشاد» داخل الرحلة منفصل: 5.00 دولار يوميًا');
   await state.getByRole('button', { name: 'افتح «التوجيه والإرشاد»' }).click();
   await expect(page).toHaveURL(/#\/leaders\/ai\/guidance$/);
   await expect(page.getByRole('tab', { name: 'التوجيه والإرشاد' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('مشغّل في اللوحة وإعداده تغيّر بعد تقييمه: الشاشة تقول إنه متوقف، والفعل يقيّم ثم يشغّل بالتأكيد نفسه', async ({ page }) => {
+  const { calls } = await setup(page, { enabled: true });
+  await expect(say(page)).toHaveText('مساعد الموقع متوقف حتى ينجح تقييمه');
+  await expect(stage(page)).toContainText('مشغّل في اللوحة، لكن إعداده تغيّر بعد تقييمه');
+  await stage(page).getByRole('button', { name: 'شغّل التقييم' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'إلغاء' }).click();
+  expect(calls.some((c) => c.action === 'admin.agent-eval-start')).toBe(false);
+});
+
+test('التقييم يبقى جاريًا عند التنقل بين الألسنة، ويوقفه «أوقف»، واللسان المفتوح في الرابط يعود بعد التحديث', async ({ page }) => {
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const { calls } = await setup(page, { replies: {
+    'admin.agent-eval-step': async () => { await held; return { success: true, run_id: 'run-0002-aaaa', done: false, status: 'running', done_cases: 6, total: 15, cost_micros: 9000 }; },
+    'admin.agent-eval-cancel': () => ({ success: true }),
+  } });
+  await stage(page).getByRole('button', { name: 'شغّل التقييم' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'شغّل' }).click();
+  await expect(pane(page, 'التقييم').getByRole('progressbar', { name: 'تقدم التقييم' })).toBeVisible();
+  await go(page, 'المفتاح');
+  await expect(say(page)).toHaveText('يجري تقييم مساعد الموقع الآن');
+  await stage(page).getByRole('button', { name: 'تابع التقييم' }).click();
+  await pane(page, 'التقييم').getByRole('button', { name: 'أوقف' }).click();
+  await expect.poll(() => calls.some((c) => c.action === 'admin.agent-eval-cancel' && c.body.run_id === 'run-0002-aaaa')).toBe(true);
+  release();
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('tab', { name: 'التقييم' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('رد ناجح بلا أي حقل لا يكسر الشاشة في أي لسان', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const bare = () => ({ success: true });
+  await setup(page, { replies: { 'admin.agent-state': () => ({ success: true, ready: true, can_write: true }), 'admin.agent-usage': bare, 'admin.agent-conversations': bare, 'admin.agent-eval-runs': bare, 'admin.settings': bare } });
+  await expect(say(page)).toHaveText('لم تصل حال مساعد الموقع كاملة');
+  await expect(await go(page, 'المحادثات')).toContainText('وصل الرد بلا محادثات');
+  await expect(await go(page, 'التقييم')).toContainText('وصل الرد بلا تشغيلات');
+  await expect(await go(page, 'الإنفاق')).toContainText('إنفاق اليوم لم يصل');
+  await expect(await go(page, 'المفتاح')).toContainText('لم تصل حال المفتاح');
+  await expect(page.locator('body')).not.toContainText(/undefined|NaN/);
+  expect(errors).toEqual([]);
 });

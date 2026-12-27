@@ -154,7 +154,9 @@ describe('lazy-retry: ملف القسم بعد النشر', () => {
     expect(readFileSync(join(__dirname, 'main.jsx'), 'utf8')).toMatch(/installPreloadRecovery\(\)/);
   });
   it('شاشة المساعد تقرأ كل رد عبر موحّده', () => {
-    const src = readFileSync(join(__dirname, 'screens/Agent.jsx'), 'utf8');
+    // الشاشة ملف لكل لسان، والقاعدة عليها كلها: القناة A وحدها (AgentParts.jsx)، ولا نداء مباشر
+    const files = ['Agent', 'AgentStatus', 'AgentConversations', 'AgentEval', 'AgentSpend', 'AgentKey', 'AgentParts'];
+    const src = [...files.map((f) => `screens/${f}.jsx`), 'agent-view.js'].map((f) => readFileSync(join(__dirname, f), 'utf8')).join('\n');
     expect(src.match(/\bL\('admin\./g) || []).toEqual([]);
     for (const n of ['normState', 'normUsage', 'normConversations', 'normTranscript', 'normRuns', 'normRunDetail', 'normStep', 'normKeySet']) expect(src).toContain(n);
   });

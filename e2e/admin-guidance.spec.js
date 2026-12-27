@@ -122,7 +122,7 @@ const sec = (page, name) => page.getByRole('region', { name });
 
 // «المساعد الذكي» (قرار المالك 2026-11-17): قسم واحد في الشريط بثلاثة تبويبات داخلية بدل ثلاثة أقسام
 const GUIDE_DESC = 'مساعد التوجيه داخل رحلة المشارك: الحالة والإنفاق والاستعمال والدقة.';
-const ACCESS_DESC = /لمن يعمل التوجيه والإرشاد: الجهة تسمح به/;
+const ACCESS_DESC = /المساعد مسموح لجهة واحدة/;
 // خلفية هذا الملف لا تحاكي شاشة مساعد الموقع، فترسم حالتها قبل ترحيلها: هي الشاشة نفسها لا تبويبها وحده
 const SITE_DESC = 'لم يُطبَّق ترحيل 20261115230000 بعد';
 
@@ -260,8 +260,8 @@ test('رأس القسم وصف المؤشرات: حال المساعدَين م�
   // الإتاحة تقرأ الصلاحية من الرد نفسه ولا تطلبه من جديد
   const before = calls.filter((c) => c.action === 'admin.guide-dashboard').length;
   await page.getByRole('tab', { name: 'الإتاحة' }).click();
-  const access = page.getByRole('tabpanel', { name: 'الإتاحة' }).getByRole('group', { name: 'مؤشرات الإتاحة' });
-  await expect(access).toContainText('حال التوجيهمغلق');
+  const access = page.getByRole('tabpanel', { name: 'الإتاحة' });
+  await expect(access.locator('.stg')).toContainText('التوجيه والإرشاد مغلق');
   await expect(sec(page, 'الدفعات التجريبية').getByRole('switch', { name: 'دفعة سفراء' })).toBeEnabled();
   await expect.poll(() => calls.filter((c) => c.action === 'admin.guide-dashboard').length).toBe(before);
 });
@@ -425,23 +425,28 @@ test('إتاحة التوجيه: إغلاق جهة وتفعيل دفعة تجر�
   const orgs = sec(page, 'الجهات');
   const org = orgs.getByRole('switch', { name: 'جهة سفراء' });
   await expect(org).toHaveAttribute('aria-checked', 'true');
-  await expect(orgs.getByRole('listitem').filter({ hasText: 'جهة سفراء' }).locator('.ai-chip')).toHaveText('مسموح');
+  await expect(orgs.getByRole('listitem').filter({ hasText: 'جهة سفراء' })).toContainText('مسموح');
   await org.uncheck();
   await expect.poll(() => calls.find((c) => c.action === 'admin.guide-org-set')).toMatchObject({ org_id: ORG, on: false });
-  await expect(orgs.getByRole('listitem').filter({ hasText: 'جهة سفراء' }).locator('.ai-chip')).toHaveText('مغلق');
+  await expect(orgs.getByRole('listitem').filter({ hasText: 'جهة سفراء' })).toContainText('مغلق');
   const pilots = sec(page, 'الدفعات التجريبية');
   // لوحة المفاتيح: المسافة تبدل المفتاح كالنقر، والطلب نفسه
   await pilots.getByRole('switch', { name: 'دفعة سفراء' }).press('Space');
   await expect.poll(() => calls.find((c) => c.action === 'admin.guide-pilot-set')).toMatchObject({ cohort_id: COH, on: true });
   await expect(pilots.getByRole('switch', { name: 'دفعة سفراء' })).toHaveAttribute('aria-checked', 'true');
-  await expect(pilots.locator('.ai-chip')).toHaveText('مفعّل');
+  await expect(pilots.getByRole('listitem').filter({ hasText: 'دفعة سفراء' })).toContainText('مفعّل');
   // النقر على اسم الدفعة يبدل كالنقر على المفتاح
   await pilots.getByText('دفعة سفراء', { exact: true }).click();
   await expect.poll(() => calls.filter((c) => c.action === 'admin.guide-pilot-set').map((c) => c.on)).toEqual([true, false]);
-  // صف المؤشرات يتبع التبديل
-  const kpis = page.getByRole('tabpanel', { name: 'الإتاحة' }).getByRole('group', { name: 'مؤشرات الإتاحة' });
-  await expect(kpis).toContainText('الجهات المسموح لها0 من 1');
-  await expect(kpis).toContainText('الدفعات التجريبية0');
+  // جملة الصدر تتبع التبديل
+  await expect(page.getByRole('tabpanel', { name: 'الإتاحة' }).locator('.stg-line')).toHaveText('المساعد مغلق لكل الجهات، ولا دفعة مفعّلة');
+});
+
+test('إتاحة التوجيه: «فعّل دفعة» ينقل إلى مفتاحها ولا يغيّر شيئًا', async ({ page }) => {
+  const { calls } = await setup(page, '#/leaders/ai/access');
+  await page.getByRole('button', { name: 'فعّل دفعة' }).click();
+  await expect(sec(page, 'الدفعات التجريبية').getByRole('switch').first()).toBeFocused();
+  expect(calls.some((c) => c.action === 'admin.guide-pilot-set')).toBe(false);
 });
 
 test('مراجعة المجموعة: التصفية بالنوع، وتعديل الإجابة المرجعية، واعتمادها باسم المالك بعد التأكيد', async ({ page }) => {
@@ -489,7 +494,7 @@ test('سجل المحادثات ومراجعة الأسبوع مخفيان لم�
 test('منح المالك: مدير أعلى يُمنح الاطلاع بطلبه، ويظهر من اطّلع على محادثة من', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/access');
   const g = sec(page, 'الاطلاع على المحادثات');
-  await expect(g).toContainText('boss@x.sa فتح محادثة سارة القحطاني (2 رسالة)');
+  await expect(g).toContainText('boss@x.sa فتح محادثة سارة القحطاني (رسالتان)');
   await g.getByRole('switch', { name: 'super@x.sa' }).check();
   await expect(g.getByRole('switch', { name: 'super@x.sa' })).toHaveAttribute('aria-checked', 'true');
   // تاريخ المنح وصف مربوط بالمفتاح، فيُقرأ معه
