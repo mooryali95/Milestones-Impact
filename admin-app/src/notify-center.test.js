@@ -125,7 +125,7 @@ describe('معاينة أثر آخر 7 أيام', () => {
 describe('اللوحة', () => {
   it('الإعدادات العامة لا ترسم مجموعة لها لوحتها، ومركز البريد يضم قسم «التوجيه»', () => {
     expect(read('admin-app/src/screens/AppSettings.jsx')).toMatch(/!SETTINGS\[g\]\.panel/);
-    expect(read('admin-app/src/screens/MailCenter.jsx')).toMatch(/<NotifyRouting \/>/);
+    expect(read('admin-app/src/screens/MailCenter.jsx')).toMatch(/isRules\(tab\) \? <NotifyRouting view=\{tab\}/);
   });
   it('القسم يحفظ عبر admin.settings-save بمجموعة notifications، ويرسم الفهرس من الوحدة نفسها', () => {
     const src = read('admin-app/src/screens/NotifyRouting.jsx');
