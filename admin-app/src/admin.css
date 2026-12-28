@@ -1236,7 +1236,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .ft-hidden-badge { display: inline-block; margin-inline-start: 6px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--st-warn-text); color: var(--st-warn-text); font-size: 10.5px; line-height: 1.6; font-weight: 600; white-space: nowrap; vertical-align: middle; }
 .la-tabs button.on .ft-hidden-badge { border-color: currentColor; color: inherit; }
 /* ميزة مخفية عن المستخدمين (Leaders.jsx): سطر فوق المشهد بلا إطار */
-.ft-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s4); padding: var(--s1) var(--s-pad); color: var(--st-warn-text); font-size: var(--fs-md); line-height: 1.7; }
+.ft-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s4); padding: var(--s2) var(--s-pad); color: var(--st-warn-text); font-size: var(--fs-md); line-height: 1.7; }
 .ft-show { min-height: 44px; padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font: inherit; font-weight: 600; cursor: pointer; }
 .ft-show:hover { text-decoration: underline; text-underline-offset: 6px; }
 

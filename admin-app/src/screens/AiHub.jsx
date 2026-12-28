@@ -9,7 +9,7 @@ import { lazyRetry } from '../lazy-retry.js';
 import { AI_TABS } from '../leaders-tabs.js';
 import { ScreenBoundary } from '../ui.jsx';
 import AiNav from '../ai-nav.jsx';
-import Stage, { StagePage } from '../Stage.jsx';
+import { Stage, StagePage } from '../Stage.jsx';
 import '../agent-admin.css';
 
 // كل شاشة تُحمَّل عند أول فتح لتبويبها، وملفاتها كما كانت (Agent وGuidanceAdmin وGuidanceAccess)
