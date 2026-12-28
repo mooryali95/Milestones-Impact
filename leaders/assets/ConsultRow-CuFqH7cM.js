@@ -1,0 +1,1 @@
+import{ap as n,aq as o,j as u,t as e,ar as l,as as r}from"./index-Cm_1-Xvu.js";function p({from:s}){const t=n(),a=o();return t?u.jsx(e,{title:l.entry.button,value:a,"aria-haspopup":"dialog","data-consult-entry":s,onClick:()=>r()}):null}export{p as C};
