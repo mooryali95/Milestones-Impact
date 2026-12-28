@@ -40,8 +40,13 @@ function marginButton(doc, n) {
   return b;
 }
 
+// ما يُمرَّر فيه المتن: النافذة، أو إطار يحوي الكتاب (scroller: كتاب الإدارة داخل اللوحة)
+const viewOf = (el) => (el
+  ? { y: el.scrollTop, h: el.clientHeight, top: el.getBoundingClientRect().top, max: el.scrollHeight - el.clientHeight, to: (o) => el.scrollTo(o) }
+  : { y: window.scrollY, h: window.innerHeight, top: 0, max: document.documentElement.scrollHeight - window.innerHeight, to: (o) => window.scrollTo(o) });
 const TOP = 0.3;   // القسم «الحالي» في التمرير ما عبر عنوانه ثلث الشاشة الأعلى
-const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, spread, start, seek, shield, watermark, opening, foot, onSpot, onMove, notes = null, pick = null, onPick, onNote, onTurn }, ref) {
+const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, spread, start, seek, shield, watermark, opening, foot, onSpot, onMove, notes = null, pick = null, onPick, onNote, onTurn, scroller = null }, ref) {
+  const view = () => viewOf(scroller?.current);
   const box = useRef(null);
   const txt = useRef(null);
   const [pg, setPg] = useState({ at: 0, n: 1, step: 0 });
@@ -80,10 +85,11 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
     setPg({ ...m, at: 0 });
     const y = top == null ? box.current.getBoundingClientRect().top : txt.current.getBoundingClientRect().top + top;
     const off = parseFloat(getComputedStyle(box.current).scrollMarginTop) || 0;
-    const to = Math.min(Math.max(0, y + window.scrollY - off), document.documentElement.scrollHeight - window.innerHeight);
+    const v = view();
+    const to = Math.min(Math.max(0, y - v.top + v.y - off), v.max);
     chosen.current = top == null ? null : { y: to, text: sectionAt(list, key).text };
-    window.scrollTo({ top: to, behavior: smooth ? 'smooth' : 'auto' });
-    rest.current = smooth ? null : { y: window.scrollY, key };
+    v.to({ top: to, behavior: smooth ? 'smooth' : 'auto' });
+    rest.current = smooth ? null : { y: view().y, key };
     return top != null;
   }, [heads, spread]);
 
@@ -108,7 +114,7 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
       if (!spread && b.clientWidth === w) {
         if (b.clientHeight === h) return;
         h = b.clientHeight;
-        const m = rest.current && Math.abs(window.scrollY - rest.current.y) < 2 ? measure() : null;
+        const m = rest.current && Math.abs(view().y - rest.current.y) < 2 ? measure() : null;
         if (m) land(m, rest.current.key, false);
         return;
       }
@@ -192,7 +198,7 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
     if (!list.length) return;
     const cur = pick ? list.findIndex((b) => b.hash === pick.hash && b.section === pick.section) : -1;
     const { step, at } = pgRef.current;
-    const seen = (b) => { const r = b.el.getBoundingClientRect(); return step ? pageOf(b.el) === at : r.bottom > 0 && r.top < window.innerHeight; };
+    const seen = (b) => { const r = b.el.getBoundingClientRect(); const v = view(); return step ? pageOf(b.el) === at : r.bottom > v.top && r.top < v.top + v.h; };
     const i = cur >= 0 ? cur + d : list.findIndex(seen);
     const b = list[i];
     if (!b) return;
@@ -203,7 +209,7 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
   useEffect(() => {
     if (!live) return undefined;
     const on = (e) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea, select, dialog, button, a, [role="toolbar"], [role="tablist"]')) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea, select, dialog, button, a, [role="dialog"], [role="toolbar"], [role="tablist"]')) return;
       const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       // في التمرير المتصل يبقى السهمان للتمرير حتى يبدأ الاختيار بضغطة
       if (d && (spread || pick)) { e.preventDefault(); step1(d); }
@@ -227,22 +233,24 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
     if (landed.current !== id || !txt.current) return;
     const { step, at } = pgRef.current;
     // شاشة قصيرة (هاتف بالعرض، أو تكبير 400%): العنوان يهبط تحت الشريط الثابت، وهو أدنى من ثلثها، فيُحسب من هناك
-    const line = Math.max(window.innerHeight * TOP, (parseFloat(getComputedStyle(box.current).scrollMarginTop) || 0) + 8);
+    const v = view();
+    const line = v.top + Math.max(v.h * TOP, (parseFloat(getComputedStyle(box.current).scrollMarginTop) || 0) + 8);
     const y = step ? at : line - txt.current.getBoundingClientRect().top;
     let cur = '';
     for (const h of heads(step)) if (h.top <= y) cur = h.text;
-    if (chosen.current && (step ? chosen.current.at === at : Math.abs(window.scrollY - chosen.current.y) < 4)) cur = chosen.current.text;
+    if (chosen.current && (step ? chosen.current.at === at : Math.abs(v.y - chosen.current.y) < 4)) cur = chosen.current.text;
     // وكم مضى من الباب بين 0 و1، لخط التقدم تحت الشريط
     const t = txt.current.getBoundingClientRect();
-    onSpot?.(cur, step ? (at + 1) / pgRef.current.n : Math.min(1, Math.max(0, (window.innerHeight * 0.85 - t.top) / (t.height || 1))));
+    onSpot?.(cur, step ? (at + 1) / pgRef.current.n : Math.min(1, Math.max(0, (v.top + v.h * 0.85 - t.top) / (t.height || 1))));
   }, [id, heads, onSpot]);
   useEffect(() => { tell(); }, [pg.at, pg.step, tell]);
   useEffect(() => {
     if (spread) return undefined;
     let raf = 0;
     const on = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; tell(); }); };
-    window.addEventListener('scroll', on, { passive: true });
-    return () => { window.removeEventListener('scroll', on); cancelAnimationFrame(raf); };
+    const at = scroller?.current || window;
+    at.addEventListener('scroll', on, { passive: true });
+    return () => { at.removeEventListener('scroll', on); cancelAnimationFrame(raf); };
   }, [spread, tell]);
 
   const turn = useCallback((d) => {
@@ -273,7 +281,7 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
       if (!txt.current || landed.current !== id) return null;
       if (step) return [at / n, (at + 1) / n];
       const r = txt.current.getBoundingClientRect();
-      const top = window.innerHeight * 0.15, bottom = window.innerHeight * 0.85;
+      const v = view(), top = v.top + v.h * 0.15, bottom = v.top + v.h * 0.85;
       if (!r.height || bottom < r.top || top > r.bottom) return null;
       return [Math.max(0, (top - r.top) / r.height), Math.min(1, (bottom - r.top) / r.height)];
     },
@@ -283,7 +291,7 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
   useEffect(() => {
     if (!spread) return undefined;
     const on = (e) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea, select, dialog, [role="tablist"]')) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea, select, dialog, [role="dialog"], [role="tablist"]')) return;
       const d = { ArrowLeft: 1, PageDown: 1, ArrowRight: -1, PageUp: -1 }[e.key];
       if (d) { e.preventDefault(); turn(d); }
     };

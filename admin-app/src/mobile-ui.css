@@ -105,6 +105,8 @@
   :root[data-mobile-ui="on"] .stg-body.stg-body :is(.table-wrap, .la-tscroll) { background: none; }
   :root[data-mobile-ui="on"] .dash-body .la-tscroll:has(> .la-cards) { background: none; }
   /* نصوص خافتة بالشفافية أو بلون ثابت: تُقرأ في الوضعين */
+  /* الكتاب ينتهي فوق شريط التنقل، فتظهر أدوات المقطع أسفله */
+  :root[data-mobile-ui="on"] .mbs:not(.full) .mbs-frame { block-size: calc(100dvh - 124px - var(--adm-nav-h)); }
   :root[data-mobile-ui="on"] .dash-body .mb-status { --mb-status-ink: var(--brand-muted); --mb-status-strong: var(--ink); }
   :root[data-mobile-ui="on"] .dash-body .la-subtabs small { opacity: 1; }
   :root[data-mobile-ui="on"] .dash-body .la-card.off { opacity: 1; color: var(--ui-text-muted); }

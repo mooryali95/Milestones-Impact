@@ -247,7 +247,7 @@ test.describe('المرحلة 3', () => {
       await expect(bar).toHaveCount(0);
       await expect(page.getByRole('heading', { name: 'مراجعة الكتاب وإصداره', exact: true })).toBeVisible();
       await expect(page.locator('.mb-hero')).toHaveCount(0);
-      await expect(page.locator('.screen-head').getByRole('button', { name: /^(افتح الكتاب|تابع القراءة|المقترحات)/ })).toHaveCount(1);
+      await expect(page.locator('.mbs').getByRole('button', { name: /^(افتح الكتاب|تابع القراءة)/ })).toHaveCount(1);
       await expect(page.getByRole('button', { name: /^إجراءات/ })).toBeVisible();
       await expect(page.locator('.mb-status')).not.toContainText('·');
       await expect(page.locator('.mb-wm')).toHaveCount(1);
@@ -286,6 +286,55 @@ test.describe('المرحلة 3', () => {
     await page.getByRole('button', { name: 'ملء الشاشة' }).click();
     await page.getByRole('button', { name: 'رجوع إلى لوحة الإدارة' }).click();
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/handbook');
+  });
+
+  // المرحلة 3 من تصور الكتب: كتاب الإدارة على قارئ كتاب القائد، وكل وظائف المراجعة باقية فيه
+  test('كتاب الإدارة مفتوح: يُقلب بلوحة المفاتيح، ويُبحث فيه، ويُعلَّق على قسم ومقطع، ويُقرأ بمستوى', async ({ page }) => {
+    const md = ['المدخل', 'الخلاصة'].map((t) => `## ${t}\n\n${Array(9).fill(PARA).join('\n\n')}`).join('\n\n') + `\n\n::: min=advanced\nفقرة للمستوى المتقدم وحده.\n:::`;
+    const chapters = [{ ...chapter('a1', 'milestone', 'تمهيد المعالم'), md }, chapter('b1', 'impact', 'تمهيد الأثر')];
+    const quote = 'نقطة قرار يقف عندها الفريق ليسأل';
+    const note = { id: 'n1', module_id: id('a1'), section: 'المدخل', quote, body: 'مثال أقرب', author_name: 'د. سارة', author_role: 'لجنة المحتوى', author_kind: 'expert', status: 'open', replies: [], created_at: '2026-11-20T10:00:00Z' };
+    const calls = await setup(page, '#/leaders/book', { size: { width: 1440, height: 900 }, extra: { 'admin.book': { ...book, chapters, comments: [note], counts: { total: 1, byModule: { [id('a1')]: 1 }, bySection: { [`${id('a1')}|المدخل`]: 1 } } } } });
+    await page.locator('.toc-ch', { hasText: 'تمهيد المعالم' }).click();
+    await expect(page.locator('.bt-2')).toBeVisible();
+    // التعليق عند جملته في هامش الصفحة، وعدده بجانب عنوان قسمه
+    await expect(page.locator('.bt-x .bn-ask').first()).toBeVisible();
+    await expect(page.locator('.ob-h').first()).toHaveText('1');
+    await expect(page.locator('.ob-tier')).toContainText('فقرة للمستوى المتقدم وحده.');
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('.br-pg')).toContainText('2 من');
+    await page.keyboard.press('ArrowRight');
+    // تعليق جديد على فقرة مختارة
+    await page.locator('.bt-x p').nth(1).click();
+    await page.getByRole('toolbar', { name: 'أدوات المقطع' }).getByRole('button', { name: 'علّق على المقطع' }).click();
+    const thread = page.getByRole('dialog', { name: 'التعليقات' });
+    await expect(thread).toContainText('المدخل');
+    await thread.locator('textarea').fill('ملاحظة على المقطع');
+    await thread.getByRole('button', { name: /^(علّق|أرسل|أضف)/ }).click();
+    await expect.poll(() => calls.find((c) => c.action === 'admin.book-comment')).toMatchObject({ module_id: id('a1'), section: 'المدخل', body: 'ملاحظة على المقطع' });
+    expect(calls.find((c) => c.action === 'admin.book-comment').quote).toContain('نقطة قرار');
+    await page.keyboard.press('Escape');
+    // أدوات القسم من زره، وEsc يغلق اللوحة وحدها
+    await page.locator('.ob-h').first().click();
+    await expect(page.getByRole('dialog', { name: 'المدخل' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    expect(await page.evaluate(() => location.hash)).toContain('#/leaders/book');
+    // المستوى يخفي ما خُص بغيره
+    await page.getByRole('button', { name: 'إعدادات القراءة' }).click();
+    await page.getByRole('radiogroup', { name: 'اعرض الكتاب كما يراه مستوى' }).getByRole('radio', { name: 'تأسيسي' }).check();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.ob-tier')).toHaveCount(0);
+    await page.getByRole('button', { name: 'اعرض كل المستويات' }).click();
+    // البحث يفتح الموضع في باب آخر
+    await page.locator('.br-bar').getByRole('button', { name: 'ابحث' }).click();
+    await page.getByRole('searchbox', { name: 'بحث في الكتاب' }).fill('تمهيد الاثر');
+    await page.locator('.br-hits button').first().click();
+    await expect(page.locator('.ob h1')).toHaveText('تمهيد الأثر');
+    // ختام الباب بعد آخر صفحة
+    for (let i = 0; i < 6 && !(await page.locator('.ob-end').count()); i += 1) { await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(60); }
+    await expect(page.getByRole('region', { name: 'ختام الباب' })).toBeVisible();
+    await noOverflow(page);
   });
 
   test('البريد: أربعة تبويبات بروابطها، والقواعد صفحة منه بمجموعات تُطوى وإعداداتها الجاهزة', async ({ page }) => {
