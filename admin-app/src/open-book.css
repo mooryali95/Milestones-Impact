@@ -1,0 +1,59 @@
+/* كتاب الإدارة المفتوح (OpenBook.jsx): مشهد كتاب القائد وورقه (book-reader.css) داخل إطار اللوحة. ما هنا مقاس الإطار وأدوات المراجعة وحدها */
+.mbs-frame:has(.ob) { border: 0; border-radius: 0; }
+.mb-root:has(.ob) { background: var(--brand-night); } .mb-root:has(.ob-home) { background: none; }
+.ob-home { min-height: 100%; display: flex; flex-direction: column; }
+.ob-home > .ob { flex: 1; } .mb-root .ob-head :is(.screen-head-desc, .mb-status, .mb-status *, .pf-more-btn, .pf-more-btn *) { font-size: var(--fs-sm); }
+.mb-root .mb-shelf.ob-head { min-height: 0; background: none; } .mb-root .ob-head .screen-head { max-width: none; padding-inline: 0; }
+.page.book.br.ob { --br-w: min(1240px, calc(var(--ob-w) - 136px)); --br-pad: clamp(30px, calc(var(--ob-w) * .042), 68px); margin-inline: 0; max-width: none; min-height: 0; padding-bottom: var(--br-3); box-sizing: border-box; font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; }
+.ob :is(button, h1, h2, h3, p) { letter-spacing: 0; }
+.ob .br-home { min-height: 420px; }
+.ob .br-tabs { margin-top: var(--br-3); }
+.page.book.br.ob .br-tabs button { background: rgba(var(--rgb-brand-mist), .09); color: var(--br-fog); border-radius: 0; } .page.book.br.ob .br-tabs button[aria-selected="true"] { background: var(--brand-paper); color: var(--brand-graphite); }
+.ob .br-toc .toc-ch.done span { opacity: .8; }
+.ob-say { max-width: var(--br-w); margin: 0 auto; padding: var(--br-1) 0; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--br-2); color: var(--br-fog); font-size: var(--fs-md); line-height: 1.8; }
+.ob .br-bar b { color: var(--brand-copper); font-weight: 600; }
+.ob-toast { position: fixed; z-index: 30; inset: auto 50% var(--br-4) auto; transform: translateX(50%); margin: 0; padding: var(--br-1) var(--br-3); max-width: calc(100% - 48px); background: var(--brand-paper); color: var(--brand-ink-text); font-size: var(--fs-md); overflow-wrap: anywhere; }
+
+/* الكتاب المفتوح يملأ ارتفاع الإطار: الشريط فوقه والتنقل تحته، ولا تمرير */
+.ob-two.br-r { height: 100%; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; padding-bottom: 0; }
+.ob-two.br-r > .br-bar { grid-row: 1; width: var(--br-w); } .ob-two.br-r > .ob-say { grid-row: 2; width: var(--br-w); } .ob-two.br-r > .br-bk { grid-row: 3; min-height: 0; } .ob-two.br-r > .br-foot { grid-row: 4; width: var(--br-w); margin-top: 0; min-height: 68px; }
+.ob-two .br-two .bt { height: 100%; min-height: 0; }
+.ob-two .ob-end { overflow-y: auto; overscroll-behavior: contain; }
+.ob .bt-live { user-select: none; -webkit-user-select: none; }
+
+/* أداة القسم بجانب عنوانه، وما خُص بمستوى */
+.bt-x h3 .ob-h { display: inline-flex; align-items: center; justify-content: center; gap: var(--br-0); position: relative; vertical-align: middle; min-width: 28px; height: 28px; margin-inline-start: var(--br-1); padding: 0; border: 0; background: none; color: var(--br-gold); font: 600 var(--fs-md)/1 "Noto Sans", sans-serif; }
+.bt-x h3 .ob-h::after { content: ""; position: absolute; inset: -8px; }
+.bt-x h3 .ob-h i { width: 4px; height: 4px; background: currentColor; transform: rotate(45deg); }
+.bt-x h3 .ob-h.has { background: var(--brand-gold-deep); color: var(--brand-white); border-radius: 50%; }
+.bt-x .ob-tier { border-inline-start: 2px solid var(--br-gold); padding-inline-start: var(--br-2); margin: 0 0 var(--br-2); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.bt-x .ob-lv { display: block; font: 600 var(--fs-sm)/1.9 "Noto Kufi Arabic", sans-serif; color: var(--br-gold); break-after: avoid; }
+
+/* ختام الباب */
+.ob-endin { display: grid; grid-template-columns: 1fr 1fr; gap: var(--br-3) calc(var(--br-pad) * 2); align-items: start; } .ob-endin > div { display: grid; gap: var(--br-3); min-width: 0; justify-items: start; }
+.ob-end h2 { margin: 0; font: 400 var(--fs-h1)/1.4 "Amiri", serif; color: var(--brand-graphite); }
+.ob-when { margin: 0; color: var(--brand-muted); font-size: var(--fs-sm); }
+.ob-ask small { display: block; font: 600 var(--fs-md)/1.8 "Noto Kufi Arabic", sans-serif; color: var(--brand-gold-deep); } .ob-ask p { margin: 0; font: 400 var(--fs-lead)/1.9 "Noto Naskh Arabic", serif; }
+.ob-end .mb-quiz { width: 100%; margin: 0; padding: 0; border: 0; border-block: 1px solid var(--brand-line-strong); border-radius: 0; background: none; color: inherit; } .ob-end .mb-quiz summary { min-height: 56px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--br-2); padding: 0; font-weight: 600; } .ob-end .mb-quiz small { color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
+
+/* اللوحة */
+.ob-pn { margin: auto; font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; } .ob-pn button { cursor: pointer; font-family: inherit; } .ob-pn header { gap: var(--br-2); }
+.ob-pn .br-lk { display: inline-flex; align-items: center; gap: var(--br-1); min-height: var(--br-touch); padding: 0; border: 0; background: none; color: var(--brand-graphite); font-size: var(--fs-body); } .ob-pn header .br-lk { font-weight: 400; color: var(--brand-muted); }
+.ob-pn em { font-style: normal; color: var(--brand-gold-deep); } .ob-pn h3 { margin: var(--br-3) 0 0; font: 600 var(--fs-md)/1.8 "Noto Kufi Arabic", sans-serif; color: var(--brand-gold-deep); }
+.ob-pn .br-secs button { display: flex; align-items: baseline; justify-content: space-between; gap: var(--br-2); } .ob-pn .br-secs em, .ob-out summary em { font: 400 var(--fs-sm)/1.6 "Noto Kufi Arabic", sans-serif; }
+.ob-pn .br-hits button { border: 0; background: none; color: inherit; } .ob-marks li { display: flex; align-items: center; border-bottom: 1px solid var(--brand-line); } .ob-pn .ob-marks button { border-bottom: 0 !important; } .ob-pn .ob-marks .ob-un { width: auto; min-width: 56px; min-height: var(--br-touch); color: var(--brand-muted); font-size: var(--fs-md); }
+.ob-out summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: var(--br-2); border-bottom: 1px solid var(--brand-line); cursor: pointer; font: 400 var(--fs-lead)/1.7 "Noto Naskh Arabic", serif; } .ob-out summary::-webkit-details-marker { display: none; } .ob-out details > ol { padding-inline-start: var(--br-3); }
+.ob-pn :focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+
+/* الإطار الضيق: تمرير متصل بشريط ثابت، بمقاس الإطار لا بمقاس الشاشة */
+.page.book.br.ob-flow { --br-w: min(780px, calc(var(--ob-w) - 96px)); }
+.ob-flow .br-bar .br-x { display: none; }
+.ob-flow .br-bar { position: sticky; top: 0; z-index: 12; background: var(--brand-graphite); padding-inline: var(--br-3); box-sizing: border-box; }
+.ob-flow .bt { scroll-margin-top: 72px; } .ob-flow .br-op { min-height: 260px; box-sizing: border-box; }
+.ob-flow .br-open { box-shadow: none; } .ob-flow .ob-end { border-top: 1px solid var(--brand-line-strong); box-shadow: none; }
+.ob-flow .br-turn { display: none; } .ob-flow .ob-endin { grid-template-columns: 1fr; }
+.page.book.br.ob-phone { --br-w: var(--ob-w); --br-pad: 22px; } .ob-phone.br-r { padding-bottom: var(--br-2); } .ob-phone .ob-say { padding-inline: var(--br-3); }
+.ob-phone > .br-art { min-height: 300px; margin: 0; }
+.ob-phone .br-bar .br-toc-go span { display: none; } .ob-flow .br-op::before { background: linear-gradient(180deg, rgba(var(--rgb-brand-ink), .5), rgba(var(--rgb-brand-ink), .88) 70%); }
+@media (max-width: 759px) { .ob-pn { margin: auto 0 0; } }
+.ob .ob-none { margin: var(--br-3) 0 0; } .ob-home .ob-say { margin-top: var(--br-3); }

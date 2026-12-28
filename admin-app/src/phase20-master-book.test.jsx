@@ -8,9 +8,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import MasterBook, { NO_VERSION, WM_TILE, watermarkUrl } from '../../shared/master-book/MasterBook.jsx';
 import { ScreenHead } from './PageHeader.jsx';
 import { MENU_TEXT, MoreMenu } from './screens/PersonShell.jsx';
+import OpenBook from './screens/OpenBook.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const UI = { Head: ScreenHead, Menu: MoreMenu, menuText: MENU_TEXT };
+const UI = { Head: ScreenHead, Menu: MoreMenu, menuText: MENU_TEXT, Book: OpenBook };
 const src = (p) => readFileSync(resolve(__dirname, p), 'utf8');
 let host, root;
 beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); });
@@ -33,8 +34,9 @@ describe('الكتاب الأم في اللوحة', () => {
     expect(host.querySelector('.mb-hero')).toBeNull();
     expect(host.querySelector('.screen-head h2').textContent).toBe('مراجعة الكتاب وإصداره');
     const acts = host.querySelector('.screen-head-acts');
-    expect(acts.querySelectorAll('.mb-btn')).toHaveLength(1);
-    expect(acts.querySelector('.mb-btn').textContent).toBe('افتح الكتاب');
+    // القراءة في الكتاب نفسه، فلا تتكرر في الترويسة
+    expect(acts.querySelectorAll('.mb-btn')).toHaveLength(0);
+    expect([...host.querySelectorAll('.br-go')].map((b) => b.textContent)).toEqual(['افتح الكتاب']);
     const menu = acts.querySelector('[aria-haspopup="menu"]');
     expect(menu.getAttribute('aria-label').startsWith(menu.textContent.replace(/\s*▾\s*$/, '').trim())).toBe(true);
     expect(host.querySelector('.mb-status').textContent).toContain(`الإصدار: ${NO_VERSION}`);
@@ -47,13 +49,20 @@ describe('الكتاب الأم في اللوحة', () => {
     expect(items.some((t) => t.startsWith('أصدر الكتاب'))).toBe(false);
   });
 
+  it('كتاب بلا أبواب: يقول ذلك، ولا زر فتح ولا تبويب ولا انهيار', async () => {
+    await mount(<MasterBook api={api(book({}, { chapters: [] }))} place="admin" ui={UI} />);
+    expect(host.querySelector('.br-toc').textContent).toContain('لا أبواب في الكتاب بعد');
+    expect(host.querySelector('.br-toc').textContent).not.toContain('لجنة المحتوى');
+    expect(host.querySelectorAll('.br-go, [role="tab"]')).toHaveLength(0);
+  });
+
   it('المدير العام: «أصدر الكتاب» في القائمة، وأمامه مقترح للمراجعة فالمقترحات فعله الأول', async () => {
     await mount(<MasterBook api={api(book({ decide: true }, { proposals: [{ id: 'p' }], proposal_counts: { review: 3, approved: 2 } }))} place="admin" ui={UI} />);
     expect(host.querySelector('.screen-head-acts .mb-btn').textContent).toBe('المقترحات (3)');
     await act(async () => { host.querySelector('[aria-haspopup="menu"]').click(); });
     const items = [...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
     expect(items).toContain('أصدر الكتاب (2 معتمد)');
-    expect(items).toContain('افتح الكتاب');
+    expect(host.querySelector('.br-go').textContent).toBe('افتح الكتاب');
   });
 
   it('بلا api.release لا يظهر الإصدار ولو كان القارئ يحسم', async () => {
@@ -95,7 +104,7 @@ describe('الكتاب الأم في اللوحة', () => {
     const s = src('./screens/MasterBookScreen.jsx');
     expect(s).not.toMatch(/mbs-crumbs/);
     expect(s).toMatch(/\{full && <div className="mbs-bar"[^>]*>\s*<button[^>]*onClick=\{onClose\}/);
-    expect(s).toMatch(/Head: ScreenHead, Menu: MoreMenu, menuText: MENU_TEXT/);
+    expect(s).toMatch(/Head: ScreenHead, Menu: MoreMenu, menuText: MENU_TEXT, Book: OpenBook/);
     const mb = src('../../shared/master-book/MasterBook.jsx');
     expect(mb).not.toMatch(/admin-app/);
     expect(mb).not.toContain("data.version || '·'");

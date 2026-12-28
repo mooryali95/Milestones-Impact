@@ -141,7 +141,7 @@ describe('الكتاب الأم', () => {
     await click('الخروج من ملء الشاشة');
     expect(document.activeElement).toBe(btn('ملء الشاشة'));
     await click('افتح الكتاب');
-    expect(host.querySelector('.mb-top [aria-label="ملء الشاشة"]')).toBeTruthy();
+    expect(host.querySelector('.br-bar [aria-label="ملء الشاشة"]')).toBeTruthy();
   });
 });
 

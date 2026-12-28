@@ -17,10 +17,10 @@ import { bookShape, canResume, chapterRef, cleanPrefs, FONTS, hashRef, hashWithR
 import './master-book.css';
 
 const ROMAN = { milestone: 'I', impact: 'II', leadership: 'III' };
-const PART = { milestone: 'الجزء الأول', impact: 'الجزء الثاني', leadership: 'الجزء الثالث' };
+export const PART = { milestone: 'الجزء الأول', impact: 'الجزء الثاني', leadership: 'الجزء الثالث' };
 // الأجزاء الثلاثة بترتيبها الثابت، ثم «مسودات للمراجعة»: وثائق معروضة على اللجنة تُقرأ ويُعلَّق عليها كالأبواب
 const DRAFT = { key: 'draft', roman: '✎', label: 'ملحق · مسودات للمراجعة', title: 'مسودات للمراجعة', short: 'مسودات' };
-const PARTS = [...DIMENSIONS.map((d) => ({ key: d.key, roman: ROMAN[d.key], label: `${PART[d.key]} · ${d.short}`, title: d.title, short: d.short })), DRAFT];
+export const PARTS = [...DIMENSIONS.map((d) => ({ key: d.key, roman: ROMAN[d.key], label: `${PART[d.key]} · ${d.short}`, title: d.title, short: d.short })), DRAFT];
 // المقعد (المرحلة 1 من «أجزاء الكتاب وخبير المحتوى»): سطر في الرف يسمي جزء العضو، أو نطاقه الكتاب كاملًا لعضو القياس
 const seatLine = (seat) => {
   if (seat === 'all') return { label: 'نطاقك', text: 'الكتاب كاملًا' };
@@ -31,11 +31,11 @@ const seatLine = (seat) => {
 // شارة التعليق من خارج إطار كاتبه: محايدة لا توحي بالخطأ
 const OutSeat = () => <span className="mb-outseat">{OUT_OF_SEAT_AR}</span>;
 // نطاق القراءة (المرحلة 2): الجزء وحده يقصر الفهرس والتقليب على أبواب الجزء الحالي، والكتاب كاملًا كما كان
-const SCOPES = [['part', 'الجزء وحده'], ['book', 'الكتاب كاملًا']];
-const LEVELS = [['all', 'كل المستويات'], ['beginner', LEVEL_AR.beginner], ['intermediate', LEVEL_AR.intermediate], ['advanced', LEVEL_AR.advanced]];
+export const SCOPES = [['part', 'الجزء وحده'], ['book', 'الكتاب كاملًا']];
+export const LEVELS = [['all', 'كل المستويات'], ['beginner', LEVEL_AR.beginner], ['intermediate', LEVEL_AR.intermediate], ['advanced', LEVEL_AR.advanced]];
 const two = (n) => String(n).padStart(2, '0');
 const anchor = (s) => `mb-s-${encodeURIComponent(s || 'top').replace(/%/g, '')}`;
-const dateAr = (d) => (d ? new Date(d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+export const dateAr = (d) => (d ? new Date(d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
 const ago = (d) => {
   const m = Math.round((Date.now() - Date.parse(d)) / 6e4);
   if (m < 1) return 'الآن';
@@ -51,9 +51,9 @@ const store = {
   del: (k) => { try { localStorage.removeItem(k); } catch { /* */ } },
 };
 // أقسام الباب للبحث والعلامات: المفتاح والعنوان والمتن كله بمستوياته
-const sectionsOf = (c) => bookSections(c.md).map((s) => ({ key: s.key, title: s.title, md: s.parts.map((p) => p.md).join('\n') }));
+export const sectionsOf = (c) => bookSections(c.md).map((s) => ({ key: s.key, title: s.title, md: s.parts.map((p) => p.md).join('\n') }));
 const sectionKeys = (c) => bookSections(c.md).filter((s) => s.title).map((s) => s.key);
-const SIZE_AR = { 16: 'صغير', 18: 'متوسط', 20: 'كبير', 22: 'أكبر' };
+export const SIZE_AR = { 16: 'صغير', 18: 'متوسط', 20: 'كبير', 22: 'أكبر' };
 const Ribbon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg>;
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -375,12 +375,12 @@ function Toc({ data, level, current, only = null, marks = [], onGo, onUnmark, on
 }
 
 // ── اختبار الباب كما يراجعه الخبير: الإجابة الصحيحة وسببها ظاهران ──
-function QuizReview({ md }) {
+export function QuizReview({ md }) {
   const qs = useMemo(() => parseQuiz(md), [md]);
   if (!qs.length) return null;
   return (
     <details className="mb-quiz">
-      <summary>اختبار الباب للمراجعة <small>{qs.length} أسئلة، والإجابة الصحيحة ظاهرة</small></summary>
+      <summary>اختبار الباب للمراجعة <small>{countAr(qs.length, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا')}، والإجابة الصحيحة ظاهرة</small></summary>
       <ol>{qs.map((q, i) => (
         <li key={i}><p>{q.q}</p>
           <ul>{q.options.map((o, k) => <li key={k} className={k === q.answer ? 'right' : ''}>{o}</li>)}</ul>
@@ -602,9 +602,15 @@ export default function MasterBook({ api, onClose, onExperts, place = 'admin', u
   const ch = data?.chapters?.[idx];
   const partIdx = ch ? data.chapters.filter((c) => c.dimension === ch.dimension).findIndex((c) => c.id === ch.id) : 0;
 
+  // الكتاب المفتوح (ui.Book، كتاب الإدارة على قارئ كتاب القائد): يقيس موضعه بنفسه ويهبط على القسم المطلوب بعده
+  const Book = ui?.Book || null;
+  const landing = useRef({ section: '', n: 0 });
+  const [landN, setLandN] = useState(0);
+  const onSpot = useCallback((id, section) => setPrefs((p) => (p && (p.pos?.id !== id || p.pos.section !== section) ? { ...p, pos: { id, section } } : p)), []);
+
   // تقدم القراءة في الباب، وتحديد نص للتعليق عليه
   useEffect(() => {
-    if (view !== 'read') return undefined;
+    if (view !== 'read' || Book) return undefined;
     const sc = root.current;
     const id = data?.chapters?.[idx]?.id;
     // الاستئناف داخل الباب: القسم الذي بلغه القارئ يُحفظ بعد توقف التمرير، فيعود إليه «تابع القراءة»
@@ -638,7 +644,7 @@ export default function MasterBook({ api, onClose, onExperts, place = 'admin', u
     document.addEventListener('selectionchange', onSel);
     onScroll();
     return () => { clearTimeout(still); sc?.removeEventListener('scroll', onScroll); document.removeEventListener('selectionchange', onSel); };
-  }, [view, idx, data]);
+  }, [view, idx, data, Book]);
 
   // الرابط في العنوان: كل باب يُفتح يُكتب في سجل المتصفح فيعمل الرجوع والتقدم، والرف بلا باب. replace لا يضيف خطوة
   const linkTo = useCallback((ref, replace = false) => {
@@ -659,11 +665,14 @@ export default function MasterBook({ api, onClose, onExperts, place = 'admin', u
     setMissing(false);
     if (record) linkTo(chapterRef(data.chapters[n]));
     setToc(false); setAll(false);
+    landing.current = { section: section || '', n: landing.current.n + 1 };
+    setLandN(landing.current.n);
+    if (Book) return;
     requestAnimationFrame(() => {
       if (section) document.getElementById(anchor(section))?.scrollIntoView({ block: 'start' });
       else root.current?.scrollTo({ top: 0 });
     });
-  }, [data, patch, linkTo]);
+  }, [data, patch, linkTo, Book]);
   const toShelf = () => { setView('shelf'); linkTo(null); };
   // فتح الرابط عند التحميل بعد أن يعرّف الخادم القارئ وأبوابه: الباب إن كان بين ما أُتيح له، وإلا الرف بتنبيه
   const linked = useRef(false);
@@ -751,10 +760,15 @@ export default function MasterBook({ api, onClose, onExperts, place = 'admin', u
   // اختيار نسخة PDF: الكتاب كاملًا ثم الأجزاء الثلاثة، وجزء مقعد العضو أولها
   const pdfParts = PARTS.filter((p) => p.key !== 'draft' && data.chapters.some((c) => c.dimension === p.key)).sort((a, b) => outOfSeat(data.viewer, { dimension: a.key }) - outOfSeat(data.viewer, { dimension: b.key }));
   const shelfParts = [...PARTS].sort((a, b) => (a.key === 'draft') - (b.key === 'draft') || outOfSeat(data.viewer, { dimension: a.key }) - outOfSeat(data.viewer, { dimension: b.key }));
+  // قسم بلا مقترحات: يفتح المحرر مباشرة لمن يقترح، وإلا قائمة مقترحات القسم
+  const propose = (t) => {
+    const has = (data.proposals || []).some((p) => p.module_id === ch.id && p.section === t.section && ['draft', 'review', 'approved'].includes(p.status));
+    if (!has && data.viewer.propose && api.propose) setEditing({ chapter: ch, section: t.section, proposal: null });
+    else setPropsOf({ chapter: ch, section: t.section });
+  };
   // المرحلة 20: في اللوحة ترويسة مضغوطة على سطح فاتح، وفعل أساسي واحد بحسب الدور والبقية في «إجراءات ▾».
   // كل فعل يُبنى بشرط صلاحيته (viewer.decide وapi.release وapi.reader) لا بالإخفاء في CSS. البوابة كما هي
-  const compact = place === 'admin' && !!ui;
-  const readAct = { label: canResume(data.chapters, prefs.pos) ? 'تابع القراءة' : 'افتح الكتاب', run: compact ? resume : open }; // بلا كتاب مجسم في الترويسة المضغوطة فلا حركة فتح
+  const readAct = { label: canResume(data.chapters, prefs.pos) ? 'تابع القراءة' : 'افتح الكتاب', run: Book ? resume : open }; // بلا كتاب مجسم في كتاب الإدارة فلا حركة فتح
   const propsAct = showProposals && { label: `المقترحات${review ? ` (${review})` : ''}`, run: () => setPropsOf({}) };
   const acts = [
     readAct,
@@ -765,31 +779,16 @@ export default function MasterBook({ api, onClose, onExperts, place = 'admin', u
     { label: 'نسخة PDF', title: 'يفتح اختيار الجزء', run: () => setPdfMenu(true) },
     data.share && api.reader && { label: `شارك مع الخبراء${data.share.readers.length ? ` (${data.share.readers.length})` : ''}`, run: () => setSharing(true) },
   ].filter(Boolean);
-  // من يحسم المقترحات وأمامه مقترح للمراجعة: فعله الأول المقترحات، وغيره القراءة
-  const primaryAct = data.viewer.decide && review > 0 && propsAct ? propsAct : readAct;
-  const restActs = acts.filter((a) => a !== primaryAct);
   return (
     <div className={`mb-root place-${place}${view === 'read' ? ` theme-${prefs.theme}` : ''}`} ref={root}>
       <Watermark text={data.viewer.watermark} />
       <style>{COVER_CSS}</style>
-      {view === 'shelf' ? (
-        <div className={`mb-shelf${compact ? ' compact' : ''}`}>
-          {compact ? (
-            <ui.Head title="مراجعة الكتاب وإصداره"
-              desc="الكتاب الأم هو المرجع الواحد لبرنامج القادة: الأطر الثلاثة كاملة بكل مستوياتها، ومنه تُشتق نسخة كل مشارك بحسب مستواه ونطاق عمله."
-              actions={<>
-                <button type="button" className="mb-btn gold" onClick={primaryAct.run}>{primaryAct.label}</button>
-                <ui.Menu text={ui.menuText} label="الكتاب الأم" items={restActs} />
-                {ui.full && !ui.full.on && <button type="button" className="btn-sm ghost" data-full onClick={ui.full.open}>ملء الشاشة</button>}
-              </>}
-              status={<p className="mb-status">
-                <span>الإصدار: <b>{data.version || NO_VERSION}</b></span>
-                <span>{countAr(data.chapters.filter((c) => !c.draft).length, 'باب واحد', 'بابان', 'أبواب', 'بابًا')}</span>
-                <span>{total ? `${total} تعليق مفتوح` : 'لا تعليقات مفتوحة'}</span>
-                <span>تقرأ بصفتك: <b>{data.viewer.name}</b>{data.viewer.role ? ` (${data.viewer.role})` : ''}</span>
-                {lastAt >= 0 && <span>توقفت عند <b>{data.chapters[lastAt].title}</b>{prefs.pos.section ? `، ${prefs.pos.section}` : ''}</span>}
-              </p>} />
-          ) : (<>
+      {Book ? (
+        <Book ui={ui} data={data} root={root} view={view} idx={idx} prefs={prefs} patch={patch} marks={marks} onMark={onMark} onSpot={onSpot} land={landing.current} landN={landN}
+          prev={prevIdx} next={nextIdx} step={step} go={go} toShelf={toShelf} lastAt={lastAt} missing={missing} copied={copied} onCopyLink={copyLink} acts={acts} readAct={readAct} propsAct={propsAct} review={review}
+          onAll={() => setAll(true)} onThread={setThread} onDeps={setDepsOf} onProposals={propose} />
+      ) : view === 'shelf' ? (
+        <div className="mb-shelf">
           <header className="mb-top dark">
             {onClose ? <button type="button" className="mb-ic" onClick={onClose} aria-label="رجوع">→</button> : <span />}
             <span className="mb-brand">الكتاب الأم</span>
@@ -819,7 +818,6 @@ export default function MasterBook({ api, onClose, onExperts, place = 'admin', u
               {seatInfo && <p className="mb-seat">{seatInfo.label}: <b>{seatInfo.text}</b></p>}
             </div>
           </section>
-          </>)}
           <section className="mb-vols" aria-label="الأجزاء الثلاثة">
             {shelfParts.map((p) => {
               const chs = data.chapters.filter((c) => c.dimension === p.key);
@@ -845,7 +843,6 @@ export default function MasterBook({ api, onClose, onExperts, place = 'admin', u
             <div className="mb-top-t"><small>{PARTS.find((p) => p.key === ch.dimension)?.label}</small><b>{ch.title}</b></div>
             <button type="button" className="mb-ic mb-aa" onClick={() => setLook(true)} aria-label="إعدادات القراءة" aria-haspopup="dialog" aria-expanded={look}>Aa</button>
             <button type="button" className="mb-ic" onClick={() => setAll(true)} aria-label="كل التعليقات">✎{total ? <i className="mb-dot">{total}</i> : null}</button>
-            {ui?.full && !ui.full.on && <button type="button" className="mb-ic" data-full onClick={ui.full.open} aria-label="ملء الشاشة" title="ملء الشاشة">⤢</button>}
             <button type="button" className="mb-ic" onClick={() => setToc(true)} aria-label="الفهرس">☰</button>
             <span className="mb-prog" style={{ transform: `scaleX(${progress})` }} aria-hidden="true" />
           </header>
@@ -859,12 +856,7 @@ export default function MasterBook({ api, onClose, onExperts, place = 'admin', u
           </div>
           {/* منطقة الإعلان ثابتة يتغير نصها وحده، فيقرؤها قارئ الشاشة؛ والرابط معزول باتجاهه كي لا تقلبه الفقرة العربية */}
           <p className={copied ? 'mb-copied' : 'sr-only'} role="status">{copied && <>{copied.text}{copied.url && <> <bdi dir="ltr">{copied.url}</bdi></>}</>}</p>
-          <Chapter key={ch.id} ch={ch} idx={idx} partIdx={partIdx} level={level} data={data} scope={scope} flip={flip} marks={prefs.marks} onMark={onMark} onCopyLink={copyLink} onThread={(t) => setThread(t)} onDeps={(t) => setDepsOf(t)} onProposals={(t) => {
-            // قسم بلا مقترحات: يفتح المحرر مباشرة لمن يقترح، وإلا قائمة مقترحات القسم
-            const has = (data.proposals || []).some((p) => p.module_id === ch.id && p.section === t.section && ['draft', 'review', 'approved'].includes(p.status));
-            if (!has && data.viewer.propose && api.propose) setEditing({ chapter: ch, section: t.section, proposal: null });
-            else setPropsOf({ chapter: ch, section: t.section });
-          }} />
+          <Chapter key={ch.id} ch={ch} idx={idx} partIdx={partIdx} level={level} data={data} scope={scope} flip={flip} marks={prefs.marks} onMark={onMark} onCopyLink={copyLink} onThread={(t) => setThread(t)} onDeps={(t) => setDepsOf(t)} onProposals={propose} />
           <nav className="mb-pager" aria-label="التنقل بين الأبواب">
             <button type="button" disabled={prevIdx === null} onClick={() => step(-1)}><small>السابق</small><b>{prevIdx !== null ? data.chapters[prevIdx].title : scope === 'part' ? 'أول الجزء' : '·'}</b></button>
             <button type="button" disabled={nextIdx === null} onClick={() => step(1)}><small>التالي</small><b>{nextIdx !== null ? data.chapters[nextIdx].title : scope === 'part' ? 'آخر الجزء' : '·'}</b></button>
