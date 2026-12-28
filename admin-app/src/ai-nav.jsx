@@ -1,16 +1,25 @@
 // تنقل «المساعد الذكي» بين شاشاته الثلاث: سطر المشهد الأول (خانة nav في Stage.jsx)، بدور التبويبات وأسهمها
-import React, { useEffect, useRef } from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { AI_TABS } from './leaders-tabs.js';
 import { navigate } from './route.js';
 import './ai-nav.css';
 
 const KEYS = AI_TABS.map(([k]) => k);
-// الشاشة تتبدل فيُعاد رسم الصف، فالتركيز بالأسهم يُسلَّم إلى الصف الجديد
+// الشاشة تتبدل (انتظار ثم محتوى، أو شاشة أخرى) فيُعاد رسم الصف: من كان تركيزه عليه يُسلَّم إلى الصف الجديد
 let follow = null;
 
 export default function AiNav({ cur }) {
   const tabs = useRef([]);
-  useEffect(() => { if (follow === cur) tabs.current[KEYS.indexOf(cur)]?.focus(); follow = null; }, [cur]);
+  useLayoutEffect(() => {
+    if (follow === cur) tabs.current[KEYS.indexOf(cur)]?.focus();
+    follow = null;
+    return () => {
+      if (follow || document.activeElement?.id !== `ai-tab-${cur}`) return;
+      follow = cur;
+      // الصف الجديد يُرسم في الدفعة نفسها أو لا يُرسم: من غادر القسم لا يُخطف تركيزه حين يعود
+      queueMicrotask(() => { if (follow === cur) follow = null; });
+    };
+  }, [cur]);
   // النقر يضيف مدخلًا في سجل الرجوع، والأسهم تستبدله فلا يمتلئ السجل بكل ضغطة
   const open = (k, replace = false) => navigate({ ctx: 'leaders', tab: 'ai', id: k }, replace ? { replace: true } : undefined);
   // من اليمين إلى اليسار، وHome وEnd إلى الطرفين

@@ -315,6 +315,10 @@ test('لوحة المفاتيح: من يصل بالأسهم يبقى تركيز�
   await expect(page.getByRole('tab', { name: 'الدقة' })).toBeFocused();
   await expect(panel(page, 'الدقة')).toBeVisible();
   await expect(page).toHaveTitle(/^المساعد الذكي/);
+  // وإلى مساعد الموقع كذلك، بعد انتظار ملفه ثم حاله
+  await page.getByRole('tab', { name: 'التوجيه والإرشاد' }).press('Home');
+  await expect(page.getByText(SITE_DESC)).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'مساعد الموقع' })).toBeFocused();
 });
 
 test('رد قراءة سابقة يصل بعد أحدث منه لا يكتب فوقه', async ({ page }) => {

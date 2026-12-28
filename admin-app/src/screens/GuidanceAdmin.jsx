@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // الرأس: مسار شروط الفتح الستة، والزر الذهبي للشرط الحالي وحده لمن يملكه. وتحته ألسنة: الاستعمال، والدقة، وبطاقات الإجابة،
 // ومراجعة الأسبوع، والمحادثات. أعداد وكلفة بلا نص محادثة، وسجل المحادثات (H3) للمالك وللمدير الأعلى بمنحه، وكل فتح يُسجَّل.
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { LoadError, useUI } from '../ui.jsx';
 import { navigate, readQuery, writeQuery } from '../route.js';
@@ -159,12 +159,8 @@ export default function GuidanceAdmin({ canSet = false, nav }) {
   // القراءة الأولى تنضم إلى طلب رأس القسم (ai-hub-data.js)، وإعادة التحميل بعد التشغيل أو الإيقاف طلب جديد
   // ورد سابق يصل بعد أحدث منه لا يكتب فوقه
   const turn = useRef(0);
-  // المشهد يُعاد رسمه حين تصل الحال: من وصل بالأسهم يبقى تركيزه على لسانه
-  const held = useRef(null);
-  useLayoutEffect(() => { if (held.current) document.getElementById(held.current)?.focus(); held.current = null; }, [d?.success]);
   const load = (first) => { const n = ++turn.current; return aiLoad('admin.guide-dashboard', { reuse: first === true }).then((r) => {
     if (n !== turn.current) return;
-    held.current = document.activeElement?.closest?.('.ai-nav button')?.id || null;
     // تعذّر إعادة القراءة لا يمحو الصفحة ولا مسوداتها: يبقى آخر ما وصل ويُقال السبب
     if (!r.success && first !== true) toast(r.message, 'error');
     setD((old) => (r.success || !old?.success ? r : old));
