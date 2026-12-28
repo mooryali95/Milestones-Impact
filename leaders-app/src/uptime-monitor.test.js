@@ -117,6 +117,12 @@ describe('المهمة التي تعمل كل ساعة، من خارجها', () 
   });
   it('المسبار الاحتياطي يفشل بالكلمة نفسها، فيصل بريد GitHub ولو لم تُضبط قناة للمراقب', () => {
     expect(read('.github/workflows/probe.yml')).toContain(`grep -q '"hourly":"late"'`);
+    // خادم عاد بعد انقطاع طويل والمهمة تنتظر موعدها: لا تنبيه ثانٍ خلال الساعة، وبعدها إن بقيت متوقفة
+    const lateNow = { name: HOURLY, ok: false, why: 'x', lag: 3 * 36e5 };
+    let st = { 'leaders-api': { fails: 9, down_at: new Date(NOW).toISOString(), alerted_at: new Date(NOW).toISOString() } };
+    const alerts = [];
+    for (let i = 0; i < 16; i++) { const r = step(st, [{ name: 'leaders-api', ok: true }, lateNow], NOW + i * 3e5); st = r.state; if (r.down.length) alerts.push(i * 5); }
+    expect(alerts).toEqual([65]);
     // آخر خطوة: فشلها لا يُسقط فحص الخطافين والمواقع
     expect(read('.github/workflows/probe.yml').split('- name: ').pop()).toContain('"hourly":"late"');
     expect(read('supabase/functions/leaders-api/system.ts')).toContain('hourly: hourlyState(await lastHourly())');

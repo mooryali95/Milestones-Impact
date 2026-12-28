@@ -166,13 +166,20 @@ function History({ rows, at }) {
 }
 
 // تنبيهات أعطال لم تصل أي قناة (core.ts missedAlerts): تظهر هنا حتى تصل مجموعةً في الساعة التالية، ولكل منها مكان إصلاحه
+// مكان الإصلاح، وإن كان هذه الصفحة نفسها (لا شاشة للتنبيه) فالخطوة نصًا بدل زر لا يفتح شيئًا
+function LostFix({ x, owner }) {
+  const { tab } = parseRoute(x.screen);
+  if (tab === 'health') return <span className="hx-remedy">{x.fix}</span>;
+  return tabAllowed(tab, owner) ? <a className="stg-act" href={x.screen}>{x.button}</a> : <span className="hx-remedy">يصلحه المدير العام</span>;
+}
+
 function Undelivered({ list, owner }) {
   if (!Array.isArray(list) || !list.length) return null;
   return (
     <section id="ph-undelivered" tabIndex={-1} className={`hx-line hx-lost ${list.some((x) => x.critical) ? 'is-bad' : 'is-warn'}`} aria-label={UNDELIVERED_AR} data-testid="ph-undelivered">
       <h3>{UNDELIVERED_AR}</h3>
       <div>
-        <ul>{list.map((x) => <li key={`${x.kind} ${x.screen}`}><span><b>{x.title}</b> <small>{dateTime(x.since)}</small></span>{tabAllowed(parseRoute(x.screen).tab, owner) ? <a className="stg-act" href={x.screen}>{x.button}</a> : <span className="hx-remedy">يصلحه المدير العام</span>}</li>)}</ul>
+        <ul>{list.map((x) => <li key={`${x.kind} ${x.screen}`}><span><b>{x.title}</b> <small>{dateTime(x.since)}</small></span><LostFix x={x} owner={owner} /></li>)}</ul>
         <p className="hx-remedy">نعيد إرسالها كل ساعة حتى تصل. إن بقيت هنا فقناة التنبيه نفسها متعطلة: راجع البريد وSlack.</p>
       </div>
     </section>
@@ -302,7 +309,7 @@ export default function PlatformHealth({ orgs = [], orgsLoaded = true, canWrite,
   const rows = exceptionRows({ ops: writer ? ops : null, h, orgs, canWrite: writer, ph });
   const checking = (writer && !ops.verdict && !ops.failed) || (writer && !orgsLoaded);
   const level = rows.some((x) => x.level === 'bad') ? 'bad' : rows.length ? 'warn' : checking ? 'checking' : 'ok';
-  const unread = !h?.success || !ph?.success || (writer && ops.failed) || (ph?.checks || []).some((c) => c.level === 'unknown');
+  const unread = !h?.success || !ph?.success || (writer && ops.failed) || ph?.undelivered === null || (ph?.checks || []).some((c) => c.level === 'unknown');
   const top = rows[0];
   const more = rows.filter((x) => x.level !== 'bad').length;
   // الفعل الذهبي يفتح الأشد: في هذه الصفحة يُنقل إليه وفوقه علاجه، وغيره شاشته

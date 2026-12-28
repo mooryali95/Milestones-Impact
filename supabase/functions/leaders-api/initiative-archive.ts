@@ -150,7 +150,7 @@ export function moveArchiver(by: string, finished: Finished, choice: unknown, gr
       } catch (e) {
         failed.push(pid);
         console.error('initiative archive on move:', (e as Error)?.message || e);
-        await alertOps('internal', { at: 'initiative_archive', participant: pid, message: String((e as Error)?.message || e).slice(0, 200) }, { key: pid }).catch((x) => console.error('alert:', x));
+        await alertOps('internal', { action: 'initiative_archive', participant: pid, message: String((e as Error)?.message || e).slice(0, 200) }, { key: pid }).catch((x) => console.error('alert:', x));
       }
     },
     result: () => ({

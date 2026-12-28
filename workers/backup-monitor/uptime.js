@@ -11,6 +11,7 @@ export const STALE_MS = 2 * 36e5;
 const TIMEOUT_MS = 20000;
 // الهدف الذي لا طلب له: المهمة التي تعمل كل ساعة داخل leaders-api، ويقول ردها على system.ping هل اكتمل تشغيل حديث
 export const HOURLY = 'hourly';
+const GRACE = 12;
 const LATE_WHY = 'لم يكتمل تشغيل منذ أكثر من 3 ساعات';
 // اسم كل هدف كما يصل المالك، وما الذي يفعله إن توقف
 const FN_FIX = 'افتح حالة Supabase، ثم سجل الدالة في لوحتها.';
@@ -72,6 +73,7 @@ export async function check(t, env, fetcher = fetch) {
  * نتيجة المهمة الساعية من رد leaders-api. ما لا يُعرف (الخادم لا يجيب، أو نسخة لا تقولها، أو سجل لم يُقرأ) لا يُحكم به:
  * skip يبقي حالته السابقة كما هي، فلا إنذار كاذب ولا «عاد» كاذبة، وتعطل الخادم له تنبيهه وحده. وتوقف معروف لا يُقرأ سجله
  * يُعاد التنبيه به كل 6 ساعات كغيره. ونسخة تجيب بلا الكلمة (تراجع إلى نشر أقدم) تُخرج الهدف من الحالة، فلا يبقى متوقفًا بلا نهاية.
+ * وبعد عودة الخادم تُمهل المهمة موعدها التالي (GRACE فحصًا كل 5 دقائق، فوق ساعة): تأخرها حينها من تعطله، لا عطل ثانٍ.
  * lag: ما مضى على التوقف قبل أن يُعرف، فمدة العطل عند العودة من أوله.
  */
 export function hourlyResult(results) {
@@ -111,7 +113,7 @@ export function step(prev, results, now = Date.now()) {
       continue;
     }
     // عطل بعد عودة لم يُبلَّغ بها عطل جديد يُحسب من أوله
-    const p = was && !was.up_at ? was : { fails: 0 };
+    const p = was && !was.up_at ? was : { fails: r.name === HOURLY && prev?.['leaders-api'] ? -GRACE : 0 };
     const s = { fails: p.fails + 1, down_at: p.down_at || new Date(now - (r.lag || 0)).toISOString(), alerted_at: p.alerted_at || null, why: r.why };
     const due = s.fails >= FAILS_TO_ALERT && (!s.alerted_at || now - Date.parse(s.alerted_at) >= REALERT_MS);
     if (due) { down.push({ name: r.name, why: r.why, since: s.down_at }); s.alerted_at = new Date(now).toISOString(); }

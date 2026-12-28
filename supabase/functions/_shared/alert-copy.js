@@ -185,8 +185,9 @@ export const lostKey = (x) => `${x.kind} ${x.screen}`;
 
 /**
  * ما لم يصل بعد، سطر لكل نوع ومكان (كل مشارك أو عملية بصفحتها)، الأحرج ثم الأحدث أولًا. since أول وقوع، وat آخره.
+ * وحوادث مختلفة في المكان نفسه (استردادان بلا مشارك) سطر بعددها، والحادث نفسه إن تكرر واحد.
  * @param {{ action: string, entity_id: string | null, after?: any, created_at: string }[]} rows أسطر الفعلين في المدة
- * @returns {{ kind: string, title: string, since: string, at: string, critical: boolean, screen: string, button: string }[]}
+ * @returns {{ kind: string, title: string, since: string, at: string, critical: boolean, screen: string, button: string, fix: string }[]}
  */
 export function lostAlerts(rows) {
   const t = (iso) => Date.parse(iso);
@@ -204,8 +205,9 @@ export function lostAlerts(rows) {
     const at = String(r.created_at);
     if (done.get(key) >= t(at)) continue;
     const cur = by.get(key);
-    if (cur) { if (t(at) > t(cur.at)) cur.at = at; if (t(at) < t(cur.since)) cur.since = at; continue; }
-    by.set(key, { kind, title: alertTitle(kind), since: at, at, critical: eventOf(kind).tier === 'critical', screen, button: buttonOf(screen) });
+    if (cur) { cur.ids.add(r.entity_id); if (t(at) > t(cur.at)) cur.at = at; if (t(at) < t(cur.since)) cur.since = at; continue; }
+    by.set(key, { kind, title: alertTitle(kind), since: at, at, critical: eventOf(kind).tier === 'critical', screen, button: buttonOf(screen), fix: alertCopy(kind).fix, ids: new Set([r.entity_id]) });
   }
-  return [...by.values()].sort((a, b) => Number(b.critical) - Number(a.critical) || t(b.at) - t(a.at));
+  return [...by.values()].sort((a, b) => Number(b.critical) - Number(a.critical) || t(b.at) - t(a.at))
+    .map(({ ids, ...x }) => (ids.size > 1 ? { ...x, title: `${x.title} (عددها ${ids.size})` } : x));
 }

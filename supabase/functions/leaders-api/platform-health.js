@@ -5,6 +5,7 @@
 // level: ok (أخضر) أو warn (كهرماني) أو bad (أحمر) أو unknown (تعذّرت القراءة: لا يُقال «سليم» عما لم يُقرأ).
 // لا يحمل قيمة سر: LEADERS_ALERT_EMAIL مضبوط أم لا فقط.
 
+import { riyadhTime } from '../_shared/alert-copy.js';
 import { EVENTS } from '../_shared/notify-routing.js';
 import { countAr } from './labels.js';
 
@@ -26,7 +27,7 @@ export function hourlyState(last, now = Date.now()) {
   const t = Date.parse(String(last || ''));
   return Number.isFinite(t) ? (now - t > CRON_FIRE_HOURS * HOUR ? 'late' : 'ok') : 'unknown';
 }
-const stamp = (t) => String(t).slice(0, 16).replace('T', ' ');
+const stamp = riyadhTime;
 const row = (key, label, level, line, remedy = '') => ({ key, label, level, line, remedy: level === 'ok' ? '' : remedy });
 
 /**

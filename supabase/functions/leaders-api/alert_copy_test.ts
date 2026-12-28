@@ -98,6 +98,10 @@ Deno.test('ما لم يصل: سطر لكل نوع ومكان، الحرج أول
   // وقوع بعد ما شملته الرسالة يبقى، وما لم تشمله يبقى
   assertEquals(ids([...rows, sent({ 'internal #/leaders/health': '2026-12-28T08:00:00Z' })]).length, 4);
   assertEquals(C.lostAlerts([]), []);
+  // استردادان مختلفان في المكان نفسه: سطر يقول إنهما اثنان. والحادث نفسه إن تكرر بلا عدد
+  const two = (a: string, b: string) => C.lostAlerts([row(C.LOST_ACTION, `payment_unmatched:${a}`, '2026-12-28T08:20:00Z'), row(C.LOST_ACTION, `payment_unmatched:${b}`, '2026-12-28T08:00:00Z')]).map((x: any) => x.title);
+  assertEquals([two('evt_2', 'evt_1').length, two('evt_2', 'evt_1')[0].endsWith('(عددها 2)'), two('evt_1', 'evt_1')[0]], [1, true, C.alertTitle('payment_unmatched')]);
+  assertEquals(internal.fix, C.alertCopy('internal').fix);
 });
 
 Deno.test('رسالة ما لم يصل تصل سلاك والرابط كاملة: وقت القاعدة بستة أرقام، وعشرة أسطر بروابطها، وما بقي بعدده', () => {
@@ -201,6 +205,7 @@ Deno.test('المسبار يقول هل اكتمل تشغيل ساعي حديث�
   assertEquals(cron({ finished: ago(1) }).level, 'ok');
   assertEquals(cron({ finished: ago(4) }).level, 'bad');
   assertEquals(cron({ finished: null }).level, 'ok');
+  assert(cron({ finished: ago(1) }).line.includes('بتوقيت الرياض'));
   // متأخرة بسجلها: حمراء ولو قالت الجدولة غير ذلك أو تعذّرت قراءتها
   for (const c of [{ readable: false }, { ...base.cron, last_status: 'failed' }]) { const r = cron({ finished: ago(8), cron: c }); assert(r.level === 'bad' && r.line.startsWith('متوقفة'), r.line); assert(cron({ finished: ago(1), cron: c }).level !== 'bad'); }
   assertEquals(cron({ finished: ago(4), cron: { ...base.cron, last_run: ago(5) } }).level, 'bad');
