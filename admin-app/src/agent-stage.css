@@ -98,6 +98,8 @@
 .ags-cases summary { display: flex; align-items: center; min-height: var(--s-tap); color: var(--brand-gold-deep); font-weight: 600; cursor: pointer; }
 
 /* ── الإنفاق والمفتاح ── */
+/* الوضع الداكن على الهاتف يلوّن حاوية الجدول داخل الورقة، وثلاثة أعمدة لا تتمرر فلا ظل حافة لها */
+:root[data-mobile-ui="on"] .dash-body .stg-pg.is-spend .la-tscroll { background: none; }
 .ags-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .ags-tbl :is(th, td) { padding: var(--p10) 0; border-bottom: 1px solid var(--s-hair); background: none; font-size: var(--fs-md); text-align: start; color: var(--ui-text-graphite); }
 .ags-tbl thead th { padding: var(--s2) 0; color: var(--brand-muted); font-weight: 400; }
@@ -133,17 +135,19 @@
   .ags-plot ol { gap: var(--p2); }
   .ags-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--p22) var(--s5); }
   .is-eval .ags-nums { gap: var(--p22) var(--s5); }
-  :is(.ags-conv, .ags-conv.is-full, .ags-runs) > li { grid-template-columns: minmax(0, 1fr) auto; }
-  :is(.ags-conv, .ags-conv.is-full, .ags-runs) > li > p { grid-column: 1; grid-row: auto; }
-  :is(.ags-conv, .ags-conv.is-full, .ags-runs) > li > .ags-at { grid-column: 2; grid-row: 1; align-self: start; }
-  .ags-conv.is-full > li { grid-template-columns: minmax(0, 1fr); }
-  .ags-conv.is-full > li > :is(:nth-child(3), .ags-at) { grid-column: 1; grid-row: auto; text-align: start; }
-  .ags-conv.is-full .ags-at { display: flex; gap: 0 var(--s3); }
+  :is(.ags-conv:not(.is-full), .ags-runs) > li { grid-template-columns: minmax(0, 1fr) auto; }
+  :is(.ags-conv:not(.is-full), .ags-runs) > li > p { grid-column: 1; grid-row: auto; }
+  :is(.ags-conv:not(.is-full), .ags-runs) > li > .ags-at { grid-column: 2; grid-row: 1; align-self: start; }
   .ags-runs small { display: inline; margin-inline-start: var(--s2); }
   .ags-runs :is(.stg-n, .ags-at) small { display: block; margin: 0; }
   .ags-runs > li > p:empty { display: none; }
   .ags-pick { margin: 0; }
   .ags-filters { gap: 0 var(--p22); }
+}
+@media (max-width: 560px) {
+  .ags-conv.is-full > li { grid-template-columns: minmax(0, 1fr); }
+  .ags-conv.is-full > li > :is(:nth-child(3), .ags-at) { grid-column: 1; grid-row: auto; text-align: start; }
+  .ags-conv.is-full .ags-at { display: flex; gap: 0 var(--s3); }
 }
 @media (max-width: 420px) {
   .ags-filters label { flex: 1 1 100%; justify-content: space-between; }
