@@ -1,0 +1,118 @@
+/* صفحة المنصات: يضعها scripts/site/build-platforms.mjs في رأس الصفحة. لا بطاقات ولا إطارات: لكل منصة أرضية واجهتها */
+body{background:#0B272F}
+.pf-hero,.pf-ch,.pf-bridge{--gold:#A97A2E;--copper:#D9A654;--edge:clamp(20px,6.2vw,112px);position:relative;overflow:hidden}
+.pf-hero,.pf-ch--leaders,.pf-ch--matrix{color:#F7F8F6}
+.pf-mark{display:block;flex:none;overflow:visible}
+
+/* الرأس فوق المشهد الداكن: الشعار بنسخته البيضاء، والروابط بلا كبسولة */
+body[data-product="MI-PLATFORMS"] .header:not(.scrolled) .logo__img{content:url('/assets/brand/svg/milestone-impact-inverted.svg')}
+.header:not(.scrolled) .header__cta{background:transparent;color:#F7F8F6;box-shadow:inset 0 0 0 1px rgba(247,248,246,.5)}
+.header:not(.scrolled) .header__cta:hover,.header:not(.scrolled) .header__cta:focus-visible{background:#F7F8F6;color:#0B272F}
+.header:not(.scrolled) .header__burger-line{background:#F7F8F6}
+@media (min-width:1024px){
+  .header:not(.scrolled) .header__nav{background:none;border-color:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  .header:not(.scrolled) .header__nav-link{color:rgba(247,248,246,.86);background:none;border-color:transparent}
+  .header:not(.scrolled) .header__nav-link:hover,.header:not(.scrolled) .header__nav-link:focus-visible{color:#fff}
+}
+
+/* الواجهة */
+.pf-hero{min-height:min(100svh,940px);display:flex;flex-direction:column;justify-content:space-between;padding:clamp(150px,21vh,210px) var(--edge) 0;background:radial-gradient(58% 72% at 24% 40%,#1B4A56 0%,rgba(27,74,86,0) 70%),linear-gradient(180deg,#0A222A 0%,#0B272F 100%)}
+.pf-hero__gem{position:absolute;inset-inline-end:clamp(0px,5vw,90px);top:50%;width:min(50vw,74vh,680px);height:auto;transform:translateY(-58%)}
+.pf-hero__text{position:relative}
+.pf-hero__title{margin:0;font-size:clamp(38px,5.6vw,88px);font-weight:300;line-height:1.24;color:#F7F8F6}
+.pf-hero__title span{font-weight:300}
+.pf-hero__lead{margin:26px 0 0;font-size:clamp(17px,1.5vw,21px);line-height:1.9;color:rgba(247,248,246,.82);max-width:24em}
+.pf-index{position:relative;margin-top:72px}
+.pf-index ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid rgba(247,248,246,.24)}
+.pf-index a{position:relative;display:grid;grid-template-columns:auto 1fr;column-gap:18px;align-items:center;padding:28px 0 36px;color:#F7F8F6;text-decoration:none}
+.pf-index a::before{content:"";position:absolute;top:-1px;inset-inline:0 100%;height:1px;background:var(--copper);transition:inset .4s cubic-bezier(.22,1,.36,1)}
+.pf-index .pf-mark{width:52px;height:52px;grid-row:1/3}
+.pf-index__name{font-size:19px;font-weight:500;align-self:end;line-height:1.6}
+.pf-index__tier{font-size:14px;color:rgba(247,248,246,.72);align-self:start;line-height:1.7}
+
+/* الأقسام */
+.pf-ch{scroll-margin-top:0}
+.pf-lock{display:flex;align-items:center;gap:26px;margin:0;font-weight:300}
+.pf-lock .pf-mark{width:104px;height:104px}
+.pf-lock__names{display:flex;flex-direction:column;gap:8px;padding-inline-start:26px;border-inline-start:1px solid currentColor}
+.pf-lock__name{font-size:clamp(34px,3.5vw,52px);line-height:1.35}
+.pf-lock__line{font-family:'Noto Sans',sans-serif;font-size:14px;font-weight:400;line-height:1.6;opacity:.78;text-align:end}
+.pf-ch__about{margin:34px 0 0;font-size:clamp(19px,1.7vw,24px);font-weight:300;line-height:1.85;max-width:19em;text-wrap:balance}
+.pf-ch__door{display:flex;align-items:center;gap:22px;margin:36px 0 0}
+.pf-go{display:inline-block;min-height:52px;padding:0 30px;line-height:52px;white-space:nowrap;background:#8C6420;color:#fff;font-size:16px;font-weight:600;text-decoration:none;border-radius:2px;transition:background .16s cubic-bezier(.22,1,.36,1)}
+.pf-ch--leaders .pf-go,.pf-ch--matrix .pf-go{background:var(--copper);color:#061318}
+.pf-ch__tier{font-size:15px;opacity:.82}
+.pf-shot{display:block}
+.pf-shot img{display:block;width:100%;height:auto}
+.pf-go:focus-visible,.pf-index a:focus-visible{outline:2px solid var(--copper);outline-offset:4px}
+
+.pf-ch--leaders{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:center;gap:clamp(36px,4vw,72px);padding:clamp(80px,9vw,140px) 0 clamp(96px,10vw,160px);padding-inline:var(--edge) clamp(20px,3vw,56px);background:linear-gradient(180deg,#0B272F 0%,#113540 46%,#0A222A 100%)}
+.pf-ch--leaders .pf-shot{filter:drop-shadow(0 40px 60px rgba(3,14,18,.55))}
+
+.pf-ch--planner{padding-top:clamp(80px,8vw,128px);background:#FBF8EF;color:#0B272F}
+.pf-ch--planner .pf-ch__text{display:grid;grid-template-columns:1fr auto;align-items:end;column-gap:48px;padding:0 var(--edge)}
+.pf-ch--planner .pf-ch__about{grid-column:1}
+.pf-ch--planner .pf-lock{grid-column:1}
+.pf-ch--planner .pf-ch__door{grid-column:2;grid-row:2;margin:0}
+.pf-ch--planner .pf-shot{margin-top:clamp(48px,5vw,76px)}
+
+.pf-ch--sspdf{display:grid;grid-template-columns:minmax(0,8fr) minmax(0,5fr);align-items:center;gap:clamp(36px,5vw,88px);padding:clamp(88px,9vw,144px) 0;padding-inline-end:var(--edge);background:#fff;color:#0B272F}
+.pf-ch--sspdf .pf-ch__text{order:2}
+.pf-ch--sspdf .pf-lock__line{max-width:17em}
+
+.pf-ch--matrix{padding:clamp(96px,9vw,148px) var(--edge) clamp(72px,7vw,110px);background:#0D0D0F}
+.pf-ch--matrix .pf-ch__text{display:flex;flex-direction:column;align-items:center;text-align:center}
+.pf-ch--matrix .pf-lock{text-align:start}
+.pf-ch--matrix .pf-ch__about{max-width:none}
+.pf-ch--matrix .pf-shot{max-width:1240px;margin:clamp(56px,6vw,88px) auto 0;-webkit-mask-image:linear-gradient(180deg,#000 82%,transparent);mask-image:linear-gradient(180deg,#000 82%,transparent)}
+
+.pf-ch--plain{padding:clamp(80px,8vw,128px) var(--edge);background:#FBF8EF;color:#0B272F}
+
+/* معيّن المنظومة */
+.pf-bridge{display:flex;align-items:center;justify-content:center;gap:clamp(56px,9vw,150px);padding:clamp(110px,10vw,170px) var(--edge);background:#FBF8EF;color:#0B272F}
+.pf-bridge__gem{flex:none;display:grid;grid-template-columns:1fr 1fr;width:232px;height:232px;margin:48px;transform:rotate(45deg);gap:1px;background:#0B272F;outline:1px solid #0B272F}
+.pf-bridge__gem span{display:grid;place-items:center;background:#FBF8EF}
+.pf-bridge__gem .pf-mark{width:66px;height:66px;transform:rotate(-45deg)}
+.pf-bridge__title{margin:0;font-size:clamp(28px,2.8vw,42px);font-weight:300;line-height:1.5}
+.pf-bridge__about{margin:20px 0 0;font-size:18px;line-height:1.95;max-width:24em}
+.pf-bridge__note{margin:28px 0 0;font-size:14px;line-height:1.8;color:#4A5A66}
+
+@media (hover:hover){
+  .pf-index a:hover::before{inset-inline:0}
+  .pf-go:hover{background:#0B272F;color:#fff}
+  .pf-ch--leaders .pf-go:hover,.pf-ch--matrix .pf-go:hover{background:#F7F8F6;color:#0B272F}
+}
+@media (min-width:761px) and (max-width:1200px){.pf-hero__gem{width:min(42vw,520px);inset-inline-end:0}}
+@media (max-width:1100px){
+  .pf-ch--leaders,.pf-ch--sspdf{grid-template-columns:1fr;padding-inline:0}
+  .pf-ch--leaders .pf-ch__text,.pf-ch--sspdf .pf-ch__text{order:0;padding:0 var(--edge)}
+  .pf-index ul{grid-template-columns:1fr 1fr}
+  .pf-index a{padding:20px 0}
+}
+@media (max-width:760px){
+  .pf-hero{min-height:0;padding-top:120px}
+  .pf-hero__gem{position:relative;order:-1;inset:auto;transform:none;width:min(74vw,320px);margin:-14px auto 0}
+  .pf-hero__text{margin-top:6px}
+  .pf-hero__lead{margin-top:14px}
+  .pf-index{margin-top:44px}
+  .pf-index ul{grid-template-columns:1fr;border:0}
+  .pf-index li{border-top:1px solid rgba(247,248,246,.2)}
+  .pf-index a{grid-template-columns:auto 1fr auto;padding:14px 0}
+  .pf-index .pf-mark{width:44px;height:44px;grid-row:1}
+  .pf-index__name,.pf-index__tier{align-self:center}
+  .pf-lock{gap:16px}
+  .pf-lock .pf-mark{width:76px;height:76px}
+  .pf-lock__names{padding-inline-start:16px;gap:4px}
+  .pf-ch__about{margin-top:26px}
+  .pf-ch__door{margin-top:28px}
+  .pf-ch,.pf-ch--leaders,.pf-ch--sspdf{padding-top:72px}
+  .pf-ch--leaders,.pf-ch--sspdf{gap:48px;padding-bottom:0}
+  .pf-ch--planner .pf-ch__text{display:block}
+  .pf-ch--planner .pf-ch__door{margin-top:28px}
+  .pf-ch--planner .pf-shot{margin-top:48px}
+  .pf-ch--matrix .pf-ch__text{align-items:flex-start;text-align:start}
+  .pf-ch--matrix .pf-shot{margin-top:52px}
+  .pf-bridge{flex-direction:column;gap:40px;padding-top:96px;padding-bottom:88px}
+  .pf-bridge__gem{width:188px;height:188px;margin:40px}
+  .pf-bridge__gem .pf-mark{width:56px;height:56px}
+}
