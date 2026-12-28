@@ -20,7 +20,7 @@ function Card({ c, spot, attempts }) {
       </div>
       <div className="lx-hint">
         {known && <i aria-hidden="true" className={c.right_pct < 50 ? 'is-low' : undefined} style={{ '--v': `${c.right_pct}%` }} />}
-        {known && <p className="stg-m">{[c.n !== attempts && `من ${answersGenAr(c.n)}`, c.avg_hint > 0 ? `متوسط درجة التلميح ${c.avg_hint}` : c.avg_hint === 0 && 'بلا تلميح'].filter(Boolean).join('، ')}</p>}
+        {(known || c.avg_hint > 0) && <p className="stg-m">{[known && c.n !== attempts && `من ${answersGenAr(c.n)}`, c.avg_hint > 0 ? `متوسط درجة التلميح ${c.avg_hint}` : c.avg_hint === 0 && 'بلا تلميح'].filter(Boolean).join('، ')}</p>}
       </div>
       <div>{c.top_wrong && <><p>{spot(c.top_wrong)}</p><p className="stg-m">أكثر خطأ، {timesObjAr(c.top_wrong.n)}</p></>}</div>
     </li>

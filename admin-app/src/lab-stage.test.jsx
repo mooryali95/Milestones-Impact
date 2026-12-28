@@ -94,6 +94,27 @@ describe('ما يُعرض', () => {
     expect(host.querySelector('.lx-sel select')?.disabled ?? true).toBe(true);
     expect(btn('عاين خريطة كمشارك')).toBeTruthy(); expect(btn('حلّل بطاقات خريطة')).toBeTruthy();
   });
+  it('بطاقة لم تُوضع: لا نسبة لها، ويبقى ما طُلب من تلميحها', async () => {
+    srv.L['admin.lab'] = LAB;
+    srv.L['admin.lab-cards'] = { success: true, boards: [{ step: 0, title: 'لوحة', rows: [{ id: 'r', label: 'صف' }], cols: [{ id: 'c', label: 'عمود' }], attempts: 3, cards: [{ id: 'x', label: 'بطاقة', row: 'r', col: 'c', n: 0, right_pct: null, top_wrong: null, avg_hint: 1.3 }] }] };
+    await show();
+    await click('حلّل بطاقات خريطة');
+    await click('كل البطاقات، وعددها 1');
+    expect(host.querySelector('.lx-cards').textContent).toContain('لم تُوضع بعد');
+    expect(host.querySelector('.lx-cards').textContent).toContain('متوسط درجة التلميح 1.3');
+    expect(host.querySelector('.lx-cards').textContent).not.toContain('%');
+  });
+  it('رد قراءة أقدم لا يعيد قيمة قبل الحفظ', async () => {
+    srv.L['admin.lab'] = { ...LAB, items: [ITEM, { ...ITEM, id: 't2', title_ar: 'مخطط' }] };
+    await show();
+    const wait = [];
+    srv.L['admin.lab'] = () => new Promise((res) => { wait.push((active) => res({ ...LAB, items: [ITEM, { ...ITEM, id: 't2', title_ar: 'مخطط' }].map((x) => ({ ...x, active })) })); });
+    await click('تفعيل خريطة'); await click('تفعيل مخطط');
+    await act(async () => { wait[1](false); }); await tick();
+    await act(async () => { wait[0](true); }); await tick();
+    expect(btn('تفعيل خريطة').getAttribute('aria-checked')).toBe('false');
+    expect(btn('تفعيل مخطط').getAttribute('aria-checked')).toBe('false');
+  });
   it('مستوى المعاينة بالأسهم، والتركيز معه، ويُسأل الخادم عن المستوى المختار', async () => {
     srv.L['admin.lab'] = LAB;
     srv.L['admin.lab-preview'] = { success: true, spec: { steps: [] } };

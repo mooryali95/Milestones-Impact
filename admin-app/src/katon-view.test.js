@@ -17,7 +17,7 @@ describe('جملة صدر البنك', () => {
   });
   it('الصياغة ليست نقصًا في الجمل', () => {
     expect([full, few, cue].map((s) => gap(T('draft', s)))).toEqual([null, 'short', 'wording']);
-    expect(katonSay([T('draft', cue), T('draft', full)])).toBe('موضوعان ينتظران النشر، وواحد منها يحتاج إكمالًا');
+    expect(katonSay([T('draft', cue), T('draft', full)])).toBe('موضوعان ينتظران النشر، وواحد منهما يحتاج إكمالًا');
   });
   it('بلا مسودات، وبلا منشور، وبلا موضوعات', () => {
     expect(katonSay([T('published', full), T('published', full)])).toBe('موضوعان منشوران، ولا مسودة تنتظر');

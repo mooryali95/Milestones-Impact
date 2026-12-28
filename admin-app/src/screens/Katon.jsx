@@ -8,7 +8,7 @@ import { DIM, L } from '../leaders.js';
 import Form from '../Form.jsx';
 import { Empty, LoadError, useUI } from '../ui.jsx';
 import { Stage, StagePage } from '../Stage.jsx';
-import { answersAr, answersOf, CONF_AR, firstTab, GROUPS, katonSay } from '../katon-view.js';
+import { answersAr, answersOf, CONF_AR, firstTab, GROUPS, katonSay, tabOf } from '../katon-view.js';
 import { KATON_KEY_AR, KATON_QUESTION_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import KatonTopic from './KatonTopic.jsx';
 import KatonPoints from './KatonPoints.jsx';
@@ -52,8 +52,9 @@ export default function KatonBank({ canWrite, programId }) {
   const [open, setOpen] = useState(null);
   const [tab, setTab] = useState(null);
   const [how, setHow] = useState(false);
-  const fix = useRef(null), panel = useRef(null), saving = useRef(false);
-  const load = useCallback(async () => setD(await L('admin.katon', programId ? { program_id: programId } : {})), [programId]);
+  const fix = useRef(null), panel = useRef(null), saving = useRef(false), asked = useRef(0);
+  // رد قراءة سابقة (برنامج تغيّر، أو حفظان متقاربان) لا يكتب فوق رد أحدث منها
+  const load = useCallback(async () => { const n = ++asked.current, r = await L('admin.katon', programId ? { program_id: programId } : {}); if (n === asked.current) setD(r); }, [programId]);
   useEffect(() => { load(); }, [load]);
   if (!d) return <Stage low title={NAME} busy say="نقرأ البنك" />;
   if (!d.success) return <><Stage low title={NAME} say="لم تصل بيانات البنك" /><StagePage><LoadError message={d.message} onRetry={load} /></StagePage></>;
@@ -63,7 +64,12 @@ export default function KatonBank({ canWrite, programId }) {
   const editTopic = (t = {}) => setForm({
     title: t.id ? `موضوع: ${t.title_ar}` : 'موضوع جديد', fields: topicFields,
     values: { ...t, competencies: lines(t.layers?.competencies), principles: lines(t.layers?.principles), assumptions: lines(t.layers?.assumptions), logic: t.layers?.logic || '', status: t.status || 'draft' },
-    onSave: (v) => L('admin.katon-topic-save', { row: { ...v, id: t.id } }),
+    onSave: async (v) => {
+      const r = await L('admin.katon-topic-save', { row: { ...v, id: t.id } });
+      // الموضوع الجديد يبدأ مسودة، والمحرَّر قد تتغير حاله من النموذج: يُفتح تبويبه فيُرى ما حُفظ
+      if (r.success) setTab(tabOf(r.row || (t.id ? v : {})));
+      return r;
+    },
   });
   const editSent = (topic, s = {}) => setForm({
     title: s.id ? 'تحرير جملة' : `جملة جديدة في «${topic.title_ar}»`, fields: sentFields,

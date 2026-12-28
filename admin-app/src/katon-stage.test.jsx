@@ -77,8 +77,45 @@ it('الصياغة المعيبة تُعدَّل ولا تُسمى نقصًا، 
   await show();
   expect(host.querySelector('.kt-lack').textContent).toContain('قرينة إطلاق');
   expect(btn('أكمل الجمل')).toBeUndefined(); expect(btn('نشر')).toBeUndefined();
+  expect(btn('الجمل')).toBeUndefined();   // زر واحد للجمل نفسها
   await click('عدّل الجمل');
   expect(document.activeElement).toBe(host.querySelector('.kt-sents'));
+  await click('إخفاء الجمل');
+  expect(host.querySelector('.kt-sents')).toBeNull(); expect(btn('عدّل الجمل')).toBeTruthy();
+});
+it('حفظ الموضوع من نموذجه يفتح تبويب حاله، والجديد مسودة ولو اختير غيرها', async () => {
+  bank([topic('a', 'published')]);
+  srv.L['admin.katon-topic-save'] = (b) => ({ success: true, row: { ...b.row, status: b.row.id ? b.row.status : 'draft' } });
+  await show();
+  await click('موضوع جديد');
+  await act(async () => { host.querySelector('form').requestSubmit(); }); await tick();
+  expect(tab(0).getAttribute('aria-selected')).toBe('true');
+  await click(tab(1));
+  await click('تحرير');
+  const status = host.querySelector('#f-status');
+  act(() => { status.value = 'archived'; status.dispatchEvent(new Event('change', { bubbles: true })); });
+  await act(async () => { host.querySelector('form').requestSubmit(); }); await tick();
+  expect(sentOf('admin.katon-topic-save')[1].row).toMatchObject({ id: 'a', status: 'archived' });
+  expect(tab(2).getAttribute('aria-selected')).toBe('true');
+});
+it('حذف جملة من نموذجها بتأكيده', async () => {
+  bank([topic('a', 'draft')]);
+  await show();
+  await click('الجمل');
+  await click('تحرير الجملة: جملة a2');
+  await click(btn('حذف', host.querySelector('form')));
+  expect(sentOf('admin.katon-sentence-delete')).toEqual([]);
+  expect(host.querySelector('.mid-box').textContent).toContain('حذف نهائي؟');
+  await click(host.querySelector('.mid-box .danger'));
+  expect(sentOf('admin.katon-sentence-delete')).toEqual([{ id: 'a2' }]);
+});
+it('رد متأخر لبرنامج سابق لا يكتب فوق البرنامج المعروض', async () => {
+  bank([topic('a', 'draft')]); const base = srv.L['admin.katon'], wait = {};
+  srv.L['admin.katon'] = (b) => new Promise((res) => { wait[b.program_id] = () => res({ ...base, program_name: b.program_id }); });
+  await show({ programId: 'p1' }); await show({ programId: 'p2' });
+  await act(async () => { wait.p2(); }); await tick();
+  await act(async () => { wait.p1(); }); await tick();
+  expect(host.querySelector('.kt-side').textContent).toContain('p2');
 });
 it('الجمل بترتيبها، ولكل منها تحرير، وتُضاف جملة', async () => {
   bank([topic('a', 'draft')]);

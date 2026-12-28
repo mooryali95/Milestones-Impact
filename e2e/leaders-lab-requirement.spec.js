@@ -104,5 +104,5 @@ test('الإدارة: تحليل البطاقات يرتّب الأضعف أول
   await expect(first).toContainText('0%');
   await expect(first).toContainText('المتابعة والتحكم، إدارة جودة المشروع');
   await expect(first).toContainText('أكثر خطأ، مرتين');
-  await expect(first).toContainText('1');
+  await expect(first).toContainText('متوسط درجة التلميح 1');
 });

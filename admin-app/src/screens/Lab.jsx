@@ -30,8 +30,9 @@ export default function Lab({ canWrite }) {
   const [how, setHow] = useState(false);
   const [form, setForm] = useState(false);
   const [open, setOpen] = useState(null);   // { id, view }: صفحة أداة، المعاينة أو تحليل البطاقات
-  const back = useRef(null);
-  const load = useCallback(async () => setData(await L('admin.lab')), []);
+  const back = useRef(null), asked = useRef(0);
+  // حفظان متقاربان يقرآن مرتين: يُعرض رد آخر قراءة طُلبت، فلا يعيد رد متأخر قيمة قبل الحفظ
+  const load = useCallback(async () => { const n = ++asked.current, r = await L('admin.lab'); if (n === asked.current) setData(r); }, []);
   useEffect(() => { load(); }, [load]);
   // هنا لا في القائمة: حفظ بدأ قبل فتح صفحة أداة يكتمل ويُقال حين يعود صاحبه
   const saves = useItemSaves(load);

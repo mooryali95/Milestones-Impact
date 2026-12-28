@@ -20,6 +20,7 @@ export const GROUPS = [
   ['live', 'منشورة', (t) => t.status === 'published'],
   ['off', 'مؤرشفة', (t) => t.status === 'archived'],
 ];
+export const tabOf = (t) => GROUPS.find(([, , test]) => test(t))[0];
 export const firstTab = (topics) => (GROUPS.find(([, , test]) => topics.some(test)) || GROUPS[0])[0];
 
 /** ما يمنع النشر: نقص في عدد الجمل (short)، أو صياغة تحتاج تعديلًا (wording). والحكم للخادم (topicIssues)، وهذا اسمه */
@@ -34,7 +35,7 @@ function lacking(blocked, all) {
   if (!n) return '';
   const [one, two, many] = blocked.every((t) => gap(t) === 'short') ? LACK.short : LACK.other;
   if (n === all) return all === 1 ? `، وهو ${one}` : all === 2 ? `، وكلاهما ${one}` : `، وكلها ${many}`;
-  return n === 1 ? `، وواحد منها ${one}` : n === 2 ? `، واثنان منها ${two}` : `، و${n} منها ${many}`;
+  return n === 1 ? `، وواحد ${all === 2 ? 'منهما' : 'منها'} ${one}` : n === 2 ? `، واثنان منها ${two}` : `، و${n} منها ${many}`;
 }
 /** جملة الصدر: ما ينتظر النشر وما ينقصه، وإلا فما في البنك */
 export function katonSay(topics) {

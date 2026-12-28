@@ -33,6 +33,7 @@ function Sentences({ t, stances, canWrite, boxRef, onSent }) {
 export default function KatonTopic({ t, open, stances, canWrite, boxRef, onToggle, onEdit, onPublish, onComplete, onSent }) {
   const live = t.status === 'published', off = t.status === 'archived', lack = gap(t);
   const name = `kt-n-${t.id}`, sub = topicLine(t);
+  // ما يمنعه نقص جمله: زر واحد يفتحها ويخفيها، لا زران للشيء نفسه
   // أزرار الصفوف بأسمائها القصيرة، واسم الموضوع وصفًا لها فلا تتشابه على قارئ الشاشة
   const act = (label, onClick, quiet, more) => <button type="button" className={`stg-act${quiet ? ' quiet' : ''}`} aria-describedby={name} onClick={onClick} {...more}>{label}</button>;
   return (
@@ -44,10 +45,10 @@ export default function KatonTopic({ t, open, stances, canWrite, boxRef, onToggl
         {t.issues?.length > 0 && <ul className="kt-lack" aria-label="ما ينقصه قبل النشر">{t.issues.map((i) => <li key={i}>{i}</li>)}</ul>}
       </div>
       <div className="kt-acts">
-        {act(open ? 'إخفاء الجمل' : 'الجمل', onToggle, true, { 'aria-expanded': open })}
+        {!(canWrite && !live && lack) && act(open ? 'إخفاء الجمل' : 'الجمل', onToggle, true, { 'aria-expanded': open })}
         {canWrite && act('تحرير', () => onEdit(t), true)}
         {canWrite && live && act('إيقاف', () => onPublish(t, 'draft'), true)}
-        {canWrite && !live && (lack ? act(lack === 'short' ? 'أكمل الجمل' : 'عدّل الجمل', () => onComplete(t), off) : act('نشر', () => onPublish(t, 'published'), off))}
+        {canWrite && !live && (lack ? act(open ? 'إخفاء الجمل' : lack === 'short' ? 'أكمل الجمل' : 'عدّل الجمل', open ? onToggle : () => onComplete(t), off || open, { 'aria-expanded': open }) : act('نشر', () => onPublish(t, 'published'), off))}
         {canWrite && off && act('أعده مسودة', () => onPublish(t, 'draft'))}
       </div>
       {open && <Sentences t={t} stances={stances} canWrite={canWrite} boxRef={boxRef} onSent={onSent} />}
