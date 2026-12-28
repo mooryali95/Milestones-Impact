@@ -11,6 +11,7 @@ export const STALE_MS = 2 * 36e5;
 const TIMEOUT_MS = 20000;
 // الهدف الذي لا طلب له: المهمة التي تعمل كل ساعة داخل leaders-api، ويقول ردها على system.ping هل اكتمل تشغيل حديث
 export const HOURLY = 'hourly';
+const LATE_WHY = 'لم يكتمل تشغيل منذ أكثر من 3 ساعات';
 // اسم كل هدف كما يصل المالك، وما الذي يفعله إن توقف
 const FN_FIX = 'افتح حالة Supabase، ثم سجل الدالة في لوحتها.';
 const SITE_FIX = 'افتح الموقع بنفسك. إن لم يفتح فآخر نشر في Cloudflare Pages.';
@@ -69,12 +70,15 @@ export async function check(t, env, fetcher = fetch) {
 
 /**
  * نتيجة المهمة الساعية من رد leaders-api. ما لا يُعرف (الخادم لا يجيب، أو نسخة لا تقولها، أو سجل لم يُقرأ) لا يُحكم به:
- * skip يبقي حالته السابقة كما هي، فلا إنذار كاذب ولا «عاد» كاذبة، وتعطل الخادم له تنبيهه وحده.
+ * skip يبقي حالته السابقة كما هي، فلا إنذار كاذب ولا «عاد» كاذبة، وتعطل الخادم له تنبيهه وحده. وتوقف معروف لا يُقرأ سجله
+ * يُعاد التنبيه به كل 6 ساعات كغيره. ونسخة تجيب بلا الكلمة (تراجع إلى نشر أقدم) تُخرج الهدف من الحالة، فلا يبقى متوقفًا بلا نهاية.
+ * lag: ما مضى على التوقف قبل أن يُعرف، فمدة العطل عند العودة من أوله.
  */
 export function hourlyResult(results) {
-  const h = results.find((r) => r.name === 'leaders-api')?.hourly;
-  if (h === 'late') return { name: HOURLY, ok: false, why: 'لم يكتمل تشغيل منذ 3 ساعات' };
-  return h === 'ok' ? { name: HOURLY, ok: true } : { name: HOURLY, skip: true };
+  const r = results.find((x) => x.name === 'leaders-api');
+  if (r?.hourly === 'late') return { name: HOURLY, ok: false, why: LATE_WHY, lag: 3 * 36e5 };
+  if (r?.hourly === 'ok') return { name: HOURLY, ok: true };
+  return { name: HOURLY, skip: true, ...(r?.ok && !r.hourly ? { gone: true } : {}), ...(r?.hourly === 'unknown' ? { blind: true } : {}) };
 }
 
 /**
@@ -88,7 +92,17 @@ export function step(prev, results, now = Date.now()) {
   let changed = Object.keys(prev || {}).some((n) => !results.some((r) => r.name === n));
   for (const r of results) {
     const was = prev?.[r.name];
-    if (r.skip) { if (was) state[r.name] = was; continue; }
+    if (r.skip) {
+      if (!was) continue;
+      if (r.gone) { changed = true; continue; }
+      state[r.name] = was;
+      if (r.blind && was.alerted_at && !was.up_at && now - Date.parse(was.alerted_at) >= REALERT_MS) {
+        down.push({ name: r.name, why: 'كانت متوقفة، وتعذرت قراءة سجلها الآن', since: was.down_at });
+        state[r.name] = { ...was, alerted_at: new Date(now).toISOString() };
+        changed = true;
+      }
+      continue;
+    }
     if (r.ok) {
       if (!was) continue;
       changed = true;
@@ -98,7 +112,7 @@ export function step(prev, results, now = Date.now()) {
     }
     // عطل بعد عودة لم يُبلَّغ بها عطل جديد يُحسب من أوله
     const p = was && !was.up_at ? was : { fails: 0 };
-    const s = { fails: p.fails + 1, down_at: p.down_at || new Date(now).toISOString(), alerted_at: p.alerted_at || null, why: r.why };
+    const s = { fails: p.fails + 1, down_at: p.down_at || new Date(now - (r.lag || 0)).toISOString(), alerted_at: p.alerted_at || null, why: r.why };
     const due = s.fails >= FAILS_TO_ALERT && (!s.alerted_at || now - Date.parse(s.alerted_at) >= REALERT_MS);
     if (due) { down.push({ name: r.name, why: r.why, since: s.down_at }); s.alerted_at = new Date(now).toISOString(); }
     state[r.name] = s;

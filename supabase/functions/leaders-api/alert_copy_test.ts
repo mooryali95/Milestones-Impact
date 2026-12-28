@@ -8,6 +8,7 @@ const C: any = await import('../_shared/alert-copy.js');
 const { EVENTS, eventOf } = await import('../_shared/notify-routing.js');
 const core: any = await import('./core.ts');
 const S: any = await import('./system.ts');
+const slack: any = await import('../_shared/slack.ts');
 const PH: any = await import('./platform-health.js');
 const { CONFIG, db } = core;
 const PID = '11111111-2222-4333-8444-555555555555';
@@ -45,17 +46,19 @@ Deno.test('الزر يفتح مكان الإصلاح: العملية أو ملف
   const href = (k: string, d = {}) => C.alertCopy(k, d).screen;
   assertEquals(href('payment_mismatch', { payment: PID }), `#/leaders/payments/${PID}`);
   assertEquals(href('payment_mismatch', { item: 'x' }), '#/leaders/payments');
-  assertEquals(href('certificate_issue', { participant: PID }), `#/leaders/participants/${PID}`);
+  assertEquals(href('final_sign_mail', { participant: PID }), `#/leaders/participants/${PID}`);
+  // الإصدار من صفحة الشهادات وحدها: لا زر له في ملف المشارك
+  assertEquals(href('certificate_issue', { participant: PID }), '#/leaders/certs');
   assertEquals(href('booking_not_eligible:abc', { participant: PID }), `#/leaders/participants/${PID}`);
   assertEquals(href('erase_request', { participant: PID }), `#/leaders/participants/${PID}?erasure=open`);
   // حساب حُذف: لا يُفتح ملفه
   assertEquals(href('erase_files_failed', { participant: PID }), '#/leaders/health');
-  assertEquals(href('certificate_issue', { participant: '../x' }), '#/leaders/certs');
+  assertEquals(href('final_sign_mail', { participant: '../x' }), C.alertCopy('final_sign_mail').screen);
   assertEquals(href('internal'), '#/leaders/health');
   assertEquals(href('mail_cap'), '#/leaders/mailcenter');
   for (const e of EVENTS as any[]) assert(C.alertCopy(e.key).button, e.key);
   assertEquals(C.alertCopy('mail_failed').button, 'افتح صحة البريد');
-  assertEquals(C.alertCopy('certificate_issue', { participant: PID }).button, 'افتح ملف المشارك');
+  assertEquals(C.alertCopy('final_sign_mail', { participant: PID }).button, 'افتح ملف المشارك');
 });
 
 Deno.test('البريد: عنوان عربي وخطوة وزر إلى مكانها، والحقول بأسمائها العربية، والرمز في سطر المطوّر وحده', () => {
@@ -70,19 +73,39 @@ Deno.test('البريد: عنوان عربي وخطوة وزر إلى مكانه
   assertEquals(C.alertFacts('x', { odd_key: true, issues: ['أ', 'ب'], refs: { order: 'o1', checkout: null } }).rows, [['odd_key', 'نعم'], ['ما لا يطابق', 'أ، ب'], ['أرقام العملية', 'order: o1']]);
 });
 
+Deno.test('الخطوة بحال التنبيه: مستشار لم يصله البريد غير مشارك بلا مستشار، وخطأ بلا مرجع لا يُطلب رقمه', () => {
+  const fix = (k: string, d: any) => C.alertCopy(k, d).fix;
+  assert(fix('card_no_reviewer', { reason: 'send_failed' }).includes('أبلغه بنفسك'));
+  assert(fix('capstone_no_reviewer', { reason: 'no_recipient' }).startsWith('عيّن مستشارًا'));
+  assertEquals(C.alertFacts('card_no_reviewer', { reason: 'send_failed' }).rows, [['السبب', 'تعذر إرسال البريد إلى المستشار']]);
+  assert(fix('internal', { ref: 'a' }).includes('رقم المرجع') && !fix('internal', { message: 'x' }).includes('رقم المرجع'));
+});
+
 const row = (action: string, entity_id: string, created_at: string, after: any = null) => ({ action, entity_id, created_at, after });
-Deno.test('ما لم يصل: بعد آخر وصول وحده، سطر لكل نوع ومكان بعدده، والحرج أولًا', () => {
+const FILE = `#/leaders/participants/${PID}`;
+Deno.test('ما لم يصل: سطر لكل نوع ومكان، الحرج أولًا، ويخرج ما شملته الرسالة وحده', () => {
   const rows = [
     row(C.LOST_ACTION, 'internal', '2026-12-28T09:00:00Z', { screen: '#/leaders/health' }), row(C.LOST_ACTION, 'internal', '2026-12-28T08:00:00Z', { screen: '#/leaders/health' }),
-    row(C.LOST_ACTION, `certificate_issue`, '2026-12-28T07:00:00Z', { screen: `#/leaders/participants/${PID}` }),
-    row(C.RESENT_ACTION, 'alerts_missed', '2026-12-28T06:30:00Z', { until: '2026-12-28T06:00:00Z' }),
-    row(C.LOST_ACTION, 'mail_failed', '2026-12-28T06:10:00Z'), row(C.LOST_ACTION, 'edge_cap:2026-12-27', '2026-12-28T05:00:00Z'),
+    row(C.LOST_ACTION, 'card_no_reviewer:x', '2026-12-28T07:00:00Z', { screen: FILE }), row(C.LOST_ACTION, 'mail_failed', '2026-12-28T06:10:00Z'), row(C.LOST_ACTION, 'edge_cap:2026-12-27', '2026-12-28T05:00:00Z', { screen: '#/visits' }),
   ];
-  assertEquals(C.lostAlerts(rows).map((x: any) => [x.kind, x.n, x.critical, x.screen]), [
-    ['certificate_issue', 1, true, `#/leaders/participants/${PID}`], ['mail_failed', 1, true, '#/leaders/mailcenter'], ['internal', 2, false, '#/leaders/health'],
-  ]);
-  assertEquals(C.lostAlerts(rows)[2].at, '2026-12-28T09:00:00Z');
+  const ids = (r: any[]) => C.lostAlerts(r).map((x: any) => x.kind);
+  assertEquals(new Set(ids(rows)), new Set(['card_no_reviewer', 'mail_failed', 'internal', 'edge_cap']));
+  assertEquals(C.lostAlerts(rows).map((x: any) => x.critical), C.lostAlerts(rows).map((x: any) => x.critical).sort((a: any, b: any) => Number(b) - Number(a)));
+  const internal = C.lostAlerts(rows).find((x: any) => x.kind === 'internal');
+  assertEquals([internal.since, internal.at], ['2026-12-28T08:00:00Z', '2026-12-28T09:00:00Z']);
+  const sent = (done: any, at = '2026-12-28T09:30:00Z') => row(C.RESENT_ACTION, 'alerts_missed', at, { done });
+  assert(!ids([...rows, sent({ 'internal #/leaders/health': '2026-12-28T09:00:00Z' })]).includes('internal'));
+  // وقوع بعد ما شملته الرسالة يبقى، وما لم تشمله يبقى
+  assertEquals(ids([...rows, sent({ 'internal #/leaders/health': '2026-12-28T08:00:00Z' })]).length, 4);
   assertEquals(C.lostAlerts([]), []);
+});
+
+Deno.test('رسالة ما لم يصل تصل سلاك والرابط كاملة: وقت القاعدة بستة أرقام، وعشرة أسطر بروابطها، وما بقي بعدده', () => {
+  const list = Array.from({ length: 10 }, (_, i) => ({ title: `تعذر إرسال طلب التوقيع ${i}`, since: '2026-12-28T10:00:00.123456+00:00', screen: `#/leaders/participants/11111111-2222-4333-8444-55555555555${i}` }));
+  const line = slack.alertLine('alerts_missed', { count: 12, list, more: 2 });
+  for (const x of list) assert(line.includes(x.screen), x.title);
+  assert(line.includes('2026-12-28 13:00') && line.includes('تنبيهات أخرى عددها 2') && line.length < 3000);
+  assertEquals(C.riyadhTime('غير وقت'), 'غير وقت');
 });
 
 const has = (ops: any[], m: string) => ops.some((o) => o[0] === m);
@@ -111,46 +134,60 @@ async function withFetch(status: () => number, fn: (calls: any[]) => Promise<voi
   try { await fn(calls); } finally { globalThis.fetch = orig; }
 }
 
-Deno.test('تنبيه لم يصل أي قناة يُسجَّل، وما وصل أو كُبح أو يعيده صاحبه لا يُسجَّل، ثم يُعاد مجموعًا حتى يصل مرة', async () => {
+Deno.test('تنبيه لم يصل أي قناة يُسجَّل مرة ما دام باقيًا، وما وصل أو كُبح أو يعيده صاحبه لا يُسجَّل', async () => {
   const saved = { alertEmail: CONFIG.alertEmail, resendKey: CONFIG.resendKey };
   Object.assign(CONFIG, { alertEmail: 'owner@x.sa', resendKey: 're_test' });
   let status = 500;
-  const w = world();
-  const actions = () => w.audits.map((a) => [a.action, a.entity_id]);
+  const rows: any[] = [];
+  const w = world({ rows });
+  const lost = () => w.audits.filter((a) => a.action === C.LOST_ACTION).map((a) => [a.entity_id, a.after]);
   try {
     await withFetch(() => status, async (calls) => {
-      assertEquals(await core.alertOps('certificate_issue', { participant: PID, message: 'x' }), false);
-      assertEquals(actions(), [['system.alert', 'certificate_issue'], [C.LOST_ACTION, 'certificate_issue']]);
-      assertEquals(w.audits[1].after, { screen: `#/leaders/participants/${PID}` });
+      assertEquals(await core.alertOps('card_no_reviewer', { participant_id: PID, reason: 'send_failed' }, { key: 'a' }), false);
+      assertEquals(lost(), [['card_no_reviewer:a', { screen: FILE }]]);
       // المكبوح بالمهلة، وما يعيده صاحبه كل ساعة: بلا سطر
-      await core.alertOps('certificate_issue', { participant: PID });
+      await core.alertOps('card_no_reviewer', { participant_id: PID }, { key: 'a' });
       await core.alertOps('erase_reminder', { participant: PID, request: 'r', days_left: 3 });
-      assertEquals(actions().filter(([a]) => a === C.LOST_ACTION).length, 1);
+      assertEquals(lost().length, 1);
+      // مسجل قريبًا ولم يصل بعد: لا سطر ثانٍ، ومكان آخر أو نوع آخر يُسجَّل
+      rows.push(row(C.LOST_ACTION, 'mail_failed', new Date().toISOString(), { screen: '#/leaders/mailcenter' }));
+      await core.alertOps('mail_failed', { message: 'x' });
+      assertEquals(lost().length, 1);
       status = 200;
       assertEquals(await core.alertOps('cert_key_missing', { note: 'x' }), true);
-      assertEquals(actions().filter(([a]) => a === C.LOST_ACTION).length, 1);
+      assertEquals(lost().length, 1);
       assertEquals(mails(calls).at(-1).subject, 'تنبيه: مفتاح توقيع الشهادات ناقص');
     });
-  } finally { w.restore(); }
-  const lost = [row(C.LOST_ACTION, 'certificate_issue', '2026-12-28T07:00:00Z', { screen: `#/leaders/participants/${PID}` }), row(C.LOST_ACTION, 'internal', '2026-12-28T06:00:00Z')];
-  const w2 = world({ rows: lost });
+  } finally { w.restore(); Object.assign(CONFIG, saved); }
+});
+
+Deno.test('ما لم يصل يُعاد مجموعًا كل ساعة حتى يصل، وما لا تتسع له الرسالة يبقى للتي بعدها', async () => {
+  const saved = { alertEmail: CONFIG.alertEmail, resendKey: CONFIG.resendKey };
+  Object.assign(CONFIG, { alertEmail: 'owner@x.sa', resendKey: 're_test' });
+  const file = (i: number) => `#/leaders/participants/11111111-2222-4333-8444-5555555555${10 + i}`;
+  const rows = Array.from({ length: 12 }, (_, i) => row(C.LOST_ACTION, `card_no_reviewer:${i}`, `2026-12-28T07:${10 + i}:00.123456+00:00`, { screen: file(i) }));
+  const w = world({ rows });
+  let status = 500;
   try {
-    status = 500;
     await withFetch(() => status, async (calls) => {
       // لم تصل الرسالة المجموعة: لا علامة، ولا تُسجَّل هي نفسها مفقودة
-      assertEquals(await core.missedAlerts(), { pending: 2, sent: 0 });
-      assertEquals(w2.audits.map((a) => a.action), ['system.alert']);
+      assertEquals(await core.missedAlerts(), { pending: 12, sent: 0 });
+      assertEquals(w.audits.map((a) => a.action), ['system.alert']);
       status = 200;
-      assertEquals(await core.missedAlerts(), { pending: 0, sent: 2 });
+      assertEquals(await core.missedAlerts(), { pending: 2, sent: 10 });
       const mail = mails(calls).at(-1);
       assertEquals(mail.subject, 'تنبيه: تنبيهات لم تصلك في وقتها');
-      assert(mail.html.includes('تعذر إصدار شهادة بعد قرار النجاح') && mail.html.includes(`#/leaders/participants/${PID}`) && mail.html.includes('2026-12-28 10:00'));
-      assertEquals(w2.audits.at(-1).after, { until: '2026-12-28T07:00:00Z', count: 2 });
+      assert(mail.html.includes(file(11)) && !mail.html.includes(file(1)) && mail.html.includes('تنبيهات أخرى عددها 2') && mail.html.includes('2026-12-28 10:21'));
+      rows.push(row(C.RESENT_ACTION, 'alerts_missed', '2026-12-28T08:17:00Z', w.audits.at(-1).after));
+      assertEquals(await core.missedAlerts(), { pending: 0, sent: 2 });
+      assert(mails(calls).at(-1).html.includes(file(1)));
+      rows.push(row(C.RESENT_ACTION, 'alerts_missed', '2026-12-28T09:17:00Z', w.audits.at(-1).after));
+      assertEquals(await core.missedAlerts(), { pending: 0, sent: 0 });
     });
     // بلا أي قناة مضبوطة لا محاولة
     Object.assign(CONFIG, { alertEmail: '', resendKey: '' });
     assertEquals(await core.missedAlerts(), { pending: null, sent: 0 });
-  } finally { w2.restore(); Object.assign(CONFIG, saved); }
+  } finally { w.restore(); Object.assign(CONFIG, saved); }
 });
 
 Deno.test('المسبار يقول هل اكتمل تشغيل ساعي حديث، وما لم يُقرأ «غير معروف» لا «متأخر»، وصحة المنصة بالحكم نفسه', async () => {
@@ -164,8 +201,10 @@ Deno.test('المسبار يقول هل اكتمل تشغيل ساعي حديث�
   assertEquals(cron({ finished: ago(1) }).level, 'ok');
   assertEquals(cron({ finished: ago(4) }).level, 'bad');
   assertEquals(cron({ finished: null }).level, 'ok');
+  // متأخرة بسجلها: حمراء ولو قالت الجدولة غير ذلك أو تعذّرت قراءتها
+  for (const c of [{ readable: false }, { ...base.cron, last_status: 'failed' }]) { const r = cron({ finished: ago(8), cron: c }); assert(r.level === 'bad' && r.line.startsWith('متوقفة'), r.line); assert(cron({ finished: ago(1), cron: c }).level !== 'bad'); }
   assertEquals(cron({ finished: ago(4), cron: { ...base.cron, last_run: ago(5) } }).level, 'bad');
   // قائمة ما لم يصل في رد صحة المنصة
   const w = world({ rows: [row(C.LOST_ACTION, 'mail_failed', ago(1))] });
-  try { assertEquals((await S.platformHealth()).undelivered.map((x: any) => [x.title, x.n, x.button]), [['تعذر إرسال البريد', 1, 'افتح صحة البريد']]); } finally { w.restore(); }
+  try { assertEquals((await S.platformHealth()).undelivered.map((x: any) => [x.title, x.screen, x.button]), [['تعذر إرسال البريد', '#/leaders/mailcenter', 'افتح صحة البريد']]); } finally { w.restore(); }
 });

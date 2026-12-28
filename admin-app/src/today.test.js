@@ -127,8 +127,8 @@ describe('المرحلة 8: ما يحتاج انتباهك', () => {
   });
   it('تنبيهات لم تصل تظهر بعددها وأولها، وحمراء إن كان فيها حرج، ولا سطر بلا شيء أو حين لم تُقرأ', () => {
     const lost = (undelivered) => exceptionRows({ ops: null, h: okH, orgs: [], ph: { ...ph, undelivered }, canWrite: true }).find((r) => r.key === 'ph-undelivered');
-    expect(lost([{ title: 'تعذر إرسال البريد', n: 2, critical: true }, { title: 'خطأ داخلي', n: 1 }])).toMatchObject({ level: 'bad', where: 'صحة المنصة', text: '3 تنبيهات لم تصلك: تعذر إرسال البريد', href: `${HEALTH_HREF}#ph-undelivered` });
-    expect(lost([{ title: 'خطأ داخلي', n: 1, critical: false }])).toMatchObject({ level: 'warn', text: 'تنبيه واحد لم يصلك: خطأ داخلي' });
+    expect(lost([{ title: 'تعذر إرسال البريد', critical: true }, { title: 'خطأ داخلي' }, { title: 'خطأ داخلي' }])).toMatchObject({ level: 'bad', where: 'صحة المنصة', text: '3 تنبيهات لم تصلك: تعذر إرسال البريد', href: `${HEALTH_HREF}#ph-undelivered` });
+    expect(lost([{ title: 'خطأ داخلي', critical: false }])).toMatchObject({ level: 'warn', text: 'تنبيه واحد لم يصلك: خطأ داخلي' });
     for (const x of [[], null, undefined]) expect(lost(x)).toBe(undefined);
   });
   it('phAnchor ثابت لكل مفتاح', () => {

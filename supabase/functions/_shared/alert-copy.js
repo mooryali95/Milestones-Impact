@@ -23,7 +23,7 @@ export const ALERT_FIX = {
   // البريد
   mail_failed: 'لم يقبل مزود البريد رسالة. افتح صحة البريد: إن بقيت حمراء فراجع حساب Resend.',
   mail_unconfigured: 'لا يخرج أي بريد، ومنه رموز الدخول. اضبط RESEND_API_KEY في أسرار دوال Supabase.',
-  mail_cap: 'بلغ البريد حد اليوم، فقد لا تصل رموز الدخول. يتجدد الحد 3:00 صباحًا بتوقيت الرياض، أو ارفع خطة Resend.',
+  mail_cap: 'بلغ البريد حد اليوم، فقد لا تصل رموز الدخول. يتجدد الحد 3:00 صباحًا بتوقيت الرياض، أو ارفع LEADERS_MAIL_DAILY_CAP في أسرار دوال Supabase بعد التأكد من خطة Resend.',
   mail_rejected: 'رفض Resend عنوان المرسل. تحقق من توثيق النطاق في حسابك هناك.',
   mail_counter_unavailable: 'الرموز تخرج، وبقية البريد متوقفة حتى تُقرأ أعداد اليوم. إن بقي ساعة فراجع قاعدة البيانات.',
   mail_quota_70: 'لا شيء عاجل. ما يزيد على حد اليوم يخرج غدًا، والرموز لها حصتها.',
@@ -41,7 +41,7 @@ export const ALERT_FIX = {
   alerts_missed: 'تعذر إرسالها حين وقعت. اضغط أي تنبيه لتفتح مكان إصلاحه. الأوقات بتوقيت الرياض.',
   // الشهادات والتقييم الختامي
   cert_key_missing: 'لا تصدر أي شهادة حتى يُضبط LEADERS_CERT_SIGNING_KEY في أسرار دوال Supabase.',
-  certificate_issue: 'النجاح مسجل والشهادة لم تصدر. أصدرها من ملف المشارك.',
+  certificate_issue: 'النجاح مسجل والشهادة لم تصدر. أصدرها من صفحة الشهادات، من «لم تصدر شهاداتهم».',
   final_sign_mail: 'لم يصل الموقّعَ بريدُ طلب التوقيع. ذكّره بنفسك، والتوقيع مفتوح في صفحته.',
   final_sign_mail_log: 'توقف تذكير الموقّعين هذه الساعة ويُعاد وحده. إن تكرر فراجع من ينتظر التوقيع.',
   decision_log: 'القرار محفوظ، ونسخته في سجل القرارات لم تُكتب. راجع التقييم الختامي للمشارك.',
@@ -62,12 +62,23 @@ export const ALERT_FIX = {
   // المساعد
   agent_model_unknown: 'المساعد متوقف. اضبط LEADERS_AGENT_MODEL على نموذج معروف في أسرار دوال Supabase.',
   agent_model_config: 'المساعد لا يرد. راجع مفتاحه ونموذجه.',
-  agent_eval_stale: 'أعد تقييم المساعد قبل الاعتماد على ردوده.',
+  agent_eval_stale: 'توقف مساعد الموقع لأن إعداده تغيّر بعد آخر تقييم. أعد التقييم ليعود.',
   agent_enabled: 'إن لم يكن هذا منك فأوقفه وغيّر مفتاحه.',
   agent_disabled: 'إن لم يكن هذا منك فراجع حسابات الإدارة.',
   agent_key_changed: 'إن لم يكن هذا منك فأوقف المساعد وراجع حسابات الإدارة.',
   agent_key_reverted: 'إن لم يكن هذا منك فأوقف المساعد وراجع حسابات الإدارة.',
 };
+
+// حين تختلف الخطوة بحال التنبيه نفسه: مراجع لم يصله البريد غير مشارك بلا مستشار، وخطأ بلا رقم مرجع لا يُطلب رقمه
+const REASON_AR = { send_failed: 'تعذر إرسال البريد إلى المستشار', advisor_unknown: 'تعذرت معرفة المستشار', no_recipient: 'لا بريد يُرسل إليه' };
+const NO_REVIEWER = ['capstone_no_reviewer', 'card_no_reviewer'];
+function fixOf(kind, d) {
+  const k = kindOf(kind);
+  if (k === 'internal' && !d?.ref) return 'لا يُصلح من شاشة الإدارة. أرسل هذا التنبيه كما هو لمن يطوّر المنصة.';
+  if (NO_REVIEWER.includes(k) && ['send_failed', 'advisor_unknown'].includes(d?.reason)) return 'لم يصل المستشارَ إشعارٌ بما ينتظره. افتح الملف واعرف مستشاره، ثم أبلغه بنفسك.';
+  if (NO_REVIEWER.includes(k) && d?.reason === 'no_recipient') return 'عيّن مستشارًا لهذا المشارك، أو أكمل بريد مستشاره، فلا يعلم أحد بما ينتظر.';
+  return ALERT_FIX[k];
+}
 
 // زر مكان الإصلاح باسم الشاشة التي يفتحها، من بداية رابطها (الأدق أولًا)
 const BUTTONS = [
@@ -75,6 +86,7 @@ const BUTTONS = [
   ['#/leaders/mailcenter', 'افتح صحة البريد'], ['#/leaders/capstones', 'افتح وثائق المبادرات'], ['#/leaders/certs', 'افتح الشهادات'],
   ['#/leaders/ai', 'افتح المساعد'], ['#/leaders/activities', 'افتح الجلسات'], ['#/leaders/health', 'افتح صحة المنصة'], ['#/visits', 'افتح زيارات الموقع'],
 ];
+const buttonOf = (screen) => BUTTONS.find(([p]) => screen.startsWith(p))?.[1] || 'افتح لوحة الإدارة';
 
 // أسماء الحقول. ما ليس هنا يظهر باسمه كما هو، فلا يضيع تفصيل
 const FIELD_AR = {
@@ -90,21 +102,21 @@ const FIELD_AR = {
 const TECH_KEYS = ['fn', 'build', 'builds', 'code', 'source', 'key_source', 'fingerprint', 'paths', 'url'];
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
-export const riyadhTime = (iso) => `${new Date(Date.parse(iso) + 3 * 36e5).toISOString().slice(0, 16).replace('T', ' ')} بتوقيت الرياض`;
+export const riyadhTime = (iso) => (Number.isFinite(Date.parse(iso)) ? `${new Date(Date.parse(iso) + 3 * 36e5).toISOString().slice(0, 16).replace('T', ' ')} بتوقيت الرياض` : String(iso ?? ''));
 function valueAr(v) {
   if (v === true) return 'نعم';
   if (v === false) return 'لا';
   if (Array.isArray(v)) return v.map(valueAr).join('، ');
   if (v && typeof v === 'object') return Object.entries(v).filter(([, x]) => x != null && x !== '').map(([k, x]) => `${k}: ${valueAr(x)}`).join('، ');
   const s = String(v ?? '');
-  return ISO.test(s) && Number.isFinite(Date.parse(s)) ? riyadhTime(s) : s;
+  return ISO.test(s) ? riyadhTime(s) : REASON_AR[s] || s;
 }
 
 export const kindOf = (kind) => String(kind ?? '').split(':')[0];
 export const alertTitle = (kind) => eventOf(kind).label;
 
 // مكان الإصلاح: صفحة العملية أو ملف المشارك حين يُعرف رقمه، وإلا شاشة الحدث، وإلا صحة المنصة. حساب حُذف لا يُفتح ملفه
-const PERSON_KINDS = ['certificate_issue', 'final_sign_mail', 'decision_log', 'pass_floor_null', 'card_no_reviewer', 'capstone_no_reviewer', 'booking_not_eligible', 'booking_over_max', 'seat_check_unavailable', 'erase_request', 'erase_reminder'];
+const PERSON_KINDS = ['final_sign_mail', 'decision_log', 'pass_floor_null', 'card_no_reviewer', 'capstone_no_reviewer', 'booking_not_eligible', 'booking_over_max', 'seat_check_unavailable', 'erase_request', 'erase_reminder'];
 export function alertScreen(kind, detail = {}) {
   const k = kindOf(kind);
   const d = detail || {};
@@ -122,9 +134,9 @@ export function alertCopy(kind, detail = {}) {
   const screen = alertScreen(kind, detail);
   return {
     title: alertTitle(kind),
-    fix: ALERT_FIX[kindOf(kind)] || 'افتح صحة المنصة وراجع فحوصها. إن لم يظهر فيها شيء فأرسل هذا التنبيه لمن يطوّر المنصة.',
+    fix: fixOf(kind, detail) || 'افتح صحة المنصة وراجع فحوصها. إن لم يظهر فيها شيء فأرسل هذا التنبيه لمن يطوّر المنصة.',
     screen, href: `${SITES.admin}/${screen}`,
-    button: BUTTONS.find(([p]) => screen.startsWith(p))?.[1] || 'افتح لوحة الإدارة',
+    button: buttonOf(screen),
   };
 }
 
@@ -150,44 +162,50 @@ export function alertFacts(kind, detail = {}) {
 /** @param {string} kind @param {Record<string, any>} shown التفاصيل بعد طمسها @param {{ title?: (t: string) => string }} [as] @param {Record<string, any>} [raw] التفاصيل قبل الطمس، للرابط وحده */
 export function alertText(kind, shown, { title = (t) => t } = {}, raw = shown) {
   const c = alertCopy(kind, raw);
-  const list = missedList(shown);
+  const list = missedList(raw);
   const f = alertFacts(kind, list.length ? {} : shown);
-  return [title(c.title), c.fix, `${c.button}: ${c.href}`, ...list.map((x) => `• ${x.text}، ${x.time}: ${SITES.admin}/${x.screen}`), ...(list.length && shown.more ? [moreAr(shown.more)] : []), ...f.rows.map(([k, v]) => `${k}: ${v}`), f.tech].join('\n');
+  return [title(c.title), c.fix, `${c.button}: ${c.href}`, ...list.map((x) => `• ${x.text}، ${x.time}: ${SITES.admin}/${x.screen}`), ...(list.length && raw.more ? [moreAr(raw.more)] : []), ...f.rows.map(([k, v]) => `${k}: ${v}`), f.tech].join('\n');
 }
 
 // ── تنبيهات لم تصل أي قناة ──
-const timesAr = (n) => (n === 2 ? 'مرتان' : n >= 3 && n <= 10 ? `${n} مرات` : `${n} مرة`);
-export const missedAr = (x) => (x.n > 1 ? `${x.title} (${timesAr(x.n)})` : x.title);
-export const moreAr = (n) => `ومعها أنواع أخرى: ${n}. كلها في صحة المنصة.`;
-// ما تحمله رسالة التجميع (detail.list) جاهزًا للعرض في البريد وسلاك
+export const moreAr = (n) => (n === 1 ? 'ومعها تنبيه آخر يصلك في الساعة التالية.' : `ومعها تنبيهات أخرى عددها ${n}، تصلك في الساعة التالية.`);
+// ما تحمله رسالة التجميع (detail.list) جاهزًا للعرض في البريد وسلاك. عناوينها وروابطها من الفهرس، فلا شيء فيها يُطمس
 /** @param {any} detail @returns {{ text: string, time: string, screen: string }[]} */
-export const missedList = (detail) => (Array.isArray(detail?.list) ? detail.list.map((x) => ({ text: missedAr(x), time: riyadhTime(x.at).replace(' بتوقيت الرياض', ''), screen: String(x.screen) })) : []);
-// سطر في سجل التدقيق لكل تنبيه أُريد إرساله ولم يصل، وسطر حين تُجمع وتصل. ما بعد آخر وصول هو الباقي
+export const missedList = (detail) => (Array.isArray(detail?.list) ? detail.list.map((x) => ({ text: String(x.title), time: riyadhTime(x.since).replace(' بتوقيت الرياض', ''), screen: String(x.screen) })) : []);
+// سطر في سجل التدقيق لكل تنبيه أُريد إرساله ولم يصل (مرة كل LOST_GAP_MS للنوع والمكان ما دام باقيًا)، وسطر حين تُجمع
+// وتصل: after.done ما شملته الرسالة وحده، { مفتاح السطر: وقت آخر وقوع فيه }، فما لم تتسع له يبقى للساعة التالية
 export const LOST_ACTION = 'system.alert-lost';
 export const RESENT_ACTION = 'system.alert-resent';
 export const LOST_DAYS = 7;
-export const LOST_LIMIT = 500;
+export const LOST_LIMIT = 1000;
+export const LOST_GAP_MS = 6 * 36e5;
 // ما يعيده صاحبه كل ساعة حتى يصل، أو له بريده الأمني، أو تجربة تعرض نتيجتها في الشاشة: لا يُسجَّل مفقودًا
 export const SELF_RETRY = ['mail_queue_stuck', 'erase_reminder', 'alerts_missed', 'alert_test', 'agent_key_changed', 'agent_key_reverted'];
+export const lostKey = (x) => `${x.kind} ${x.screen}`;
 
 /**
- * ما لم يصل بعد، نوعًا نوعًا، الأحرج ثم الأحدث أولًا.
+ * ما لم يصل بعد، سطر لكل نوع ومكان (كل مشارك أو عملية بصفحتها)، الأحرج ثم الأحدث أولًا. since أول وقوع، وat آخره.
  * @param {{ action: string, entity_id: string | null, after?: any, created_at: string }[]} rows أسطر الفعلين في المدة
- * @returns {{ kind: string, title: string, n: number, at: string, critical: boolean, screen: string, button: string }[]}
+ * @returns {{ kind: string, title: string, since: string, at: string, critical: boolean, screen: string, button: string }[]}
  */
 export function lostAlerts(rows) {
-  const at = (r) => String(r.created_at);
-  const until = (rows || []).filter((r) => r.action === RESENT_ACTION).map((r) => String(r.after?.until || at(r))).sort((a, b) => Date.parse(a) - Date.parse(b)).pop() || null;
+  const t = (iso) => Date.parse(iso);
+  const done = new Map();
+  for (const r of rows || []) {
+    if (r.action !== RESENT_ACTION) continue;
+    for (const [k, at] of Object.entries(r.after?.done || {})) if (!(done.get(k) >= t(at))) done.set(k, t(at));
+  }
   const by = new Map();
   for (const r of rows || []) {
-    if (r.action !== LOST_ACTION || (until && Date.parse(at(r)) <= Date.parse(until))) continue;
-    // أحداث النوع الواحد سطر واحد بعددها، إلا ما له صفحته (عملية أو مشارك) فلكل صفحة سطرها
+    if (r.action !== LOST_ACTION) continue;
     const kind = kindOf(r.entity_id);
     const screen = String(r.after?.screen || alertScreen(kind));
-    const key = `${kind} ${screen}`;
+    const key = lostKey({ kind, screen });
+    const at = String(r.created_at);
+    if (done.get(key) >= t(at)) continue;
     const cur = by.get(key);
-    if (cur) { cur.n += 1; if (Date.parse(at(r)) > Date.parse(cur.at)) cur.at = at(r); continue; }
-    by.set(key, { kind, title: alertTitle(kind), n: 1, at: at(r), critical: eventOf(kind).tier === 'critical', screen, button: BUTTONS.find(([p]) => screen.startsWith(p))?.[1] || 'افتح لوحة الإدارة' });
+    if (cur) { if (t(at) > t(cur.at)) cur.at = at; if (t(at) < t(cur.since)) cur.since = at; continue; }
+    by.set(key, { kind, title: alertTitle(kind), since: at, at, critical: eventOf(kind).tier === 'critical', screen, button: buttonOf(screen) });
   }
-  return [...by.values()].sort((a, b) => Number(b.critical) - Number(a.critical) || Date.parse(b.at) - Date.parse(a.at));
+  return [...by.values()].sort((a, b) => Number(b.critical) - Number(a.critical) || t(b.at) - t(a.at));
 }

@@ -110,7 +110,7 @@ Deno.test('سعر في الإعداد دون حد Creem: لا تُفتح جلس�
       const e: any = await assertRejects(() => checkout(P, { item: 'assessment' }));
       assertEquals(e.code, 'pay_gateway');
       assertEquals([calls.length, t.payments.length], [0, 0]);
-      assertEquals(t.audit_log.filter((a) => a.entity_id === 'payment_mismatch:checkout:assessment').length, 1);
+      assertEquals(t.audit_log.filter((a) => a.action === 'system.alert' && a.entity_id === 'payment_mismatch:checkout:assessment').length, 1);
     });
   } finally { restore(); }
 });

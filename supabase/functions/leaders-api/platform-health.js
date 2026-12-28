@@ -52,12 +52,15 @@ export function platformChecks(f, now = Date.now()) {
     : row('alert_email', 'بريد التنبيه', 'bad', 'LEADERS_ALERT_EMAIL غير مضبوط', 'اضبطه في أسرار دوال Supabase، فبدونه لا يصل فريق البرنامج ملخص النماذج ولا التنبيهات.'));
   // 3) المهمة الساعية
   const c = f.cron;
-  if (!c || !c.readable) out.push(row('cron', 'المهمة الساعية', 'unknown', `تعذّرت قراءة حالة ${PLATFORM_CRON_JOB}`, 'طبّق ترحيل 20261128100000 أو راجع صلاحية قراءة cron.job من لوحة Supabase.'));
+  // متأخرة بسجلها: عطل أيًا كان ما تقوله الجدولة أو تعذّرت قراءته، فالسطر الذي يحيل إليه المراقب الخارجي يقول ما قاله
+  const late = hourlyState(f.finished, now) === 'late';
+  const lateAr = late ? `متوقفة، وآخر تشغيل اكتمل ${stamp(f.finished)}. ` : '';
+  if (!c || !c.readable) out.push(row('cron', 'المهمة الساعية', late ? 'bad' : 'unknown', `${lateAr}تعذّرت قراءة حالة ${PLATFORM_CRON_JOB}`, 'طبّق ترحيل 20261128100000 أو راجع صلاحية قراءة cron.job من لوحة Supabase.'));
   else if (!c.exists) out.push(row('cron', 'المهمة الساعية', 'bad', `${PLATFORM_CRON_JOB} غير موجودة`, 'أعد تطبيق ترحيل المهمة (20261031110000) لجدولتها.'));
   else if (!c.active) out.push(row('cron', 'المهمة الساعية', 'bad', `${PLATFORM_CRON_JOB} موقوفة`, 'فعّلها من Database ← Cron في لوحة Supabase.'));
-  else if (c.last_status && !['succeeded', 'running', 'starting'].includes(c.last_status)) out.push(row('cron', 'المهمة الساعية', 'warn', `آخر تشغيل: ${c.last_status}${c.last_run ? ` (${stamp(c.last_run)})` : ''}`, 'افتح سجل تشغيلها في Database ← Cron وراجع الخطأ.'));
-  else if (c.last_run && now - Date.parse(c.last_run) > CRON_FIRE_HOURS * HOUR) out.push(row('cron', 'المهمة الساعية', hourlyState(f.finished, now) === 'late' ? 'bad' : 'warn', `آخر إطلاق مسجل ${stamp(c.last_run)}`, 'الجدولة لا تُطلقها كل ساعة: افتح سجلها في Database ← Cron، وتحقق من تفعيل pg_cron وpg_net.'));
-  else if (hourlyState(f.finished, now) === 'late') out.push(row('cron', 'المهمة الساعية', 'bad', `متوقفة، وآخر تشغيل اكتمل ${stamp(f.finished)}`, 'الطلب يُرسل ولا يكتمل: راجع سجل الدالة leaders-api في لوحة Supabase، وطابق LEADERS_CRON_SECRET بين أسرار الدوال ومهمة الجدولة.'));
+  else if (c.last_status && !['succeeded', 'running', 'starting'].includes(c.last_status)) out.push(row('cron', 'المهمة الساعية', late ? 'bad' : 'warn', `${lateAr}آخر تشغيل: ${c.last_status}${c.last_run ? ` (${stamp(c.last_run)})` : ''}`, 'افتح سجل تشغيلها في Database ← Cron وراجع الخطأ.'));
+  else if (c.last_run && now - Date.parse(c.last_run) > CRON_FIRE_HOURS * HOUR) out.push(row('cron', 'المهمة الساعية', late ? 'bad' : 'warn', `آخر إطلاق مسجل ${stamp(c.last_run)}`, 'الجدولة لا تُطلقها كل ساعة: افتح سجلها في Database ← Cron، وتحقق من تفعيل pg_cron وpg_net.'));
+  else if (late) out.push(row('cron', 'المهمة الساعية', 'bad', `متوقفة، وآخر تشغيل اكتمل ${stamp(f.finished)}`, 'الطلب يُرسل ولا يكتمل: راجع سجل الدالة leaders-api في لوحة Supabase، وطابق LEADERS_CRON_SECRET بين أسرار الدوال ومهمة الجدولة.'));
   else if (hourlyState(f.finished, now) === 'ok') out.push(row('cron', 'المهمة الساعية', 'ok', `تعمل، وآخر تشغيل اكتمل ${stamp(f.finished)}`));
   else {
     // «succeeded» في السجل لا يكفي: الحكم بأثر الدالة نفسها

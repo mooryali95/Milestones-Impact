@@ -230,7 +230,7 @@ export async function alertWebhook(kind: string, detail: Record<string, unknown>
     // ولا هاتفًا ولا رمزًا ولا مفتاحًا. سجل الدالة (console) يبقى بالتفاصيل كاملة لمن يملك لوحة Supabase
     const safeKind = maskText(kind);
     const safe = maskAlertDetail(detail);
-    const text = `[Milestone Impact] ${alertText(safeKind, safe, {}, detail)}`.slice(0, 2000);
+    const text = `[Milestone Impact] ${alertText(safeKind, safe, {}, detail)}`.slice(0, 3000);
     // مهلة قصيرة: رابط بطيء لا يؤخر رد طلب الرمز المحجوب
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, content: text, kind: safeKind, detail: safe }), signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS) });
     return r.ok;

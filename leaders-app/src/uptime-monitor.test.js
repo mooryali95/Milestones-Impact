@@ -96,20 +96,29 @@ describe('المهمة التي تعمل كل ساعة، من خارجها', () 
   it('الحكم من رد leaders-api وحده: متأخرة أو سليمة، وما لا يُعرف لا يُحكم به', async () => {
     expect(hourlyResult(lead({ hourly: 'late' }))).toMatchObject({ name: HOURLY, ok: false });
     expect(hourlyResult(lead({ hourly: 'ok' }))).toEqual({ name: HOURLY, ok: true });
-    for (const x of [{ hourly: 'unknown' }, {}, { ok: false }]) expect(hourlyResult(lead(x))).toEqual({ name: HOURLY, skip: true });
+    expect(hourlyResult(lead({ hourly: 'unknown' }))).toEqual({ name: HOURLY, skip: true, blind: true });
+    expect(hourlyResult(lead({}))).toEqual({ name: HOURLY, skip: true, gone: true });
+    expect(hourlyResult(lead({ ok: false }))).toEqual({ name: HOURLY, skip: true });
     const [fn] = targets(env);
     expect(await check(fn, env, async () => new Response('{"success":true,"db_ms":4,"hourly":"late"}'))).toMatchObject({ ok: true, hourly: 'late' });
   });
   it('خادم لا يجيب لا يمحو توقفًا معروفًا ولا يبدأ توقفًا، ولا يكتب الحالة من أجله', () => {
-    const late = { name: HOURLY, ok: false, why: 'x' }, skip = { name: HOURLY, skip: true };
+    const late = { name: HOURLY, ok: false, why: 'x', lag: 3 * 36e5 }, skip = { name: HOURLY, skip: true };
     const s = step(step({}, [late], NOW).state, [late], NOW + 5 * 6e4);
     expect(s.down).toHaveLength(1);
     expect(step(s.state, [skip], NOW + 10 * 6e4)).toEqual({ state: s.state, down: [], up: [], changed: false });
     expect(step({}, [skip], NOW)).toEqual({ state: {}, down: [], up: [], changed: false });
-    expect(step(s.state, [{ name: HOURLY, ok: true }], NOW + 65 * 6e4).up).toEqual([{ name: HOURLY, minutes: 65 }]);
+    expect(step(s.state, [{ name: HOURLY, ok: true }], NOW + 65 * 6e4).up).toEqual([{ name: HOURLY, minutes: 245 }]);
+    // سجل لا يُقرأ والتوقف معروف: يُعاد التنبيه بعد 6 ساعات، ونسخة بلا الكلمة تُخرجه من الحالة
+    const blind = { ...skip, blind: true };
+    expect(step(s.state, [blind], NOW + 60 * 6e4).down).toEqual([]);
+    expect(step(s.state, [blind], NOW + 7 * 36e5)).toMatchObject({ down: [{ name: HOURLY }], changed: true });
+    expect(step(s.state, [{ ...skip, gone: true }], NOW + 7 * 36e5)).toEqual({ state: {}, down: [], up: [], changed: true });
   });
   it('المسبار الاحتياطي يفشل بالكلمة نفسها، فيصل بريد GitHub ولو لم تُضبط قناة للمراقب', () => {
     expect(read('.github/workflows/probe.yml')).toContain(`grep -q '"hourly":"late"'`);
+    // آخر خطوة: فشلها لا يُسقط فحص الخطافين والمواقع
+    expect(read('.github/workflows/probe.yml').split('- name: ').pop()).toContain('"hourly":"late"');
     expect(read('supabase/functions/leaders-api/system.ts')).toContain('hourly: hourlyState(await lastHourly())');
   });
 });

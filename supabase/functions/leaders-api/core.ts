@@ -12,7 +12,7 @@ import { RETAKE_BUTTON, RETAKE_MAIL_SUBJECT, RETAKE_TITLE, retakeText } from './
 import { alertWebhook, slackAlertDelivered, bdi, esc, MAIL_FROM_DEFAULT, type MailAttachment, mailButton, mailCode, mailCounts, type MailKind, mailNote, mailRows, mailShell, mailText, type MailFamily, type MailTitle, mailTitle, sendCounted } from '../_shared/mail.ts';
 import { SITES } from '../_shared/sites.js';
 import { slackCode, slackConfigured, slackMail, slackUse } from '../_shared/slack.ts';
-import { alertCopy, alertFacts, alertScreen, alertTitle, kindOf, LOST_ACTION, LOST_DAYS, LOST_LIMIT, lostAlerts, missedList, moreAr, RESENT_ACTION, SELF_RETRY } from '../_shared/alert-copy.js';
+import { alertCopy, alertFacts, alertScreen, alertTitle, kindOf, LOST_ACTION, LOST_DAYS, LOST_GAP_MS, LOST_LIMIT, lostAlerts, lostKey, missedList, moreAr, RESENT_ACTION, SELF_RETRY } from '../_shared/alert-copy.js';
 import { route, SLACK_DOWN_MS, SLACK_DOWN_SUBJECT, slackStateOf } from '../_shared/notify-routing.js';
 import { notifySettings } from '../_shared/notify-settings.ts';
 import { passOk, reserveAttempt, signPass } from './guards.js';
@@ -1562,7 +1562,9 @@ export async function raiseAlert(kind: string, detail: Record<string, unknown>, 
   // ما أُريد إرساله ولم يصل أي قناة يُسجَّل، فتعيده المهمة الساعية مجموعًا (missedAlerts) ويظهر في صحة المنصة
   const lost = async (r: AlertResult) => {
     if (r.webhook || r.slack || r.email || SELF_RETRY.includes(kindOf(kind))) return r;
-    await audit('system', 'alert', LOST_ACTION, 'system', cool, null, { screen: alertScreen(kind, detail) }).catch((e) => console.error('alert lost audit:', e));
+    const screen = alertScreen(kind, detail);
+    if (await stillLost(cool, screen).catch(() => false)) return r;
+    await audit('system', 'alert', LOST_ACTION, 'system', cool, null, { screen }).catch((e) => console.error('alert lost audit:', e));
     return r;
   };
   if (windowMs > 0 && (lastAlert.get(cool) ?? 0) > Date.now() - windowMs) return cooled;
@@ -1609,9 +1611,15 @@ export async function raiseAlert(kind: string, detail: Record<string, unknown>, 
   } catch (e) { console.error('alertOps:', e); return await lost({ cooled: false, webhook: false, email: false, slack: false }); }
 }
 
-// التنبيهات التي لم تصل أي قناة: تُجمع كل ساعة في رسالة واحدة حتى تصل، ثم يُكتب آخر ما شملته (until) فلا تتكرر.
+// التنبيهات التي لم تصل أي قناة: تُجمع كل ساعة في رسالة واحدة حتى تصل، ثم يُكتب ما شملته (done) فلا يتكرر.
 // بلا أي قناة مضبوطة لا محاولة: تبقى ظاهرة في صحة المنصة وحدها
 export const MISSED_MAX = 10;
+// مسجل قريبًا ولم يصل بعد: لا سطر ثانٍ، فعطل يتكرر كل عشر دقائق لا يزاحم في القراءة تنبيهًا أهم منه. تعذّر القراءة يسجّل
+async function stillLost(cool: string, screen: string) {
+  const { data, error } = await db.from('audit_log').select('action, entity_id, after, created_at').in('action', [LOST_ACTION, RESENT_ACTION]).in('entity_id', [cool, MISSED])
+    .gte('created_at', new Date(Date.now() - LOST_GAP_MS).toISOString()).order('created_at', { ascending: false }).limit(200);
+  return !error && lostAlerts((data || []) as any[]).some((x) => x.screen === screen);
+}
 export async function readLost(now = Date.now()) {
   const { data, error } = await db.from('audit_log').select('action, entity_id, after, created_at').in('action', [LOST_ACTION, RESENT_ACTION])
     .gte('created_at', new Date(now - LOST_DAYS * 864e5).toISOString()).order('created_at', { ascending: false }).limit(LOST_LIMIT);
@@ -1622,13 +1630,13 @@ export async function missedAlerts(now = Date.now()) {
   const lost = await readLost(now);
   if (!lost) return { pending: null, sent: 0, error: 'audit_log read' };
   if (!lost.list.length) return { pending: 0, sent: 0 };
-  const n = lost.list.reduce((a, x) => a + x.n, 0);
   const shown = lost.list.slice(0, MISSED_MAX);
-  const r = await raiseAlert(MISSED, { count: n, list: shown.map((x) => ({ title: x.title, n: x.n, at: x.at, screen: x.screen })), ...(lost.list.length > shown.length ? { more: lost.list.length - shown.length } : {}) });
-  if (!r.webhook && !r.slack && !r.email) return { pending: n, sent: 0 };
-  const until = (lost.rows as any[]).find((x) => x.action === LOST_ACTION)?.created_at;
-  await audit('system', 'cron', RESENT_ACTION, 'system', MISSED, null, { until, count: n });
-  return { pending: 0, sent: n };
+  const more = lost.list.length - shown.length;
+  const r = await raiseAlert(MISSED, { count: lost.list.length, list: shown.map((x) => ({ title: x.title, since: x.since, screen: x.screen })), ...(more ? { more } : {}) });
+  if (!r.webhook && !r.slack && !r.email) return { pending: lost.list.length, sent: 0 };
+  // ما شملته الرسالة وحده: الباقي يبقى في صحة المنصة ويخرج في الساعة التالية
+  await audit('system', 'cron', RESENT_ACTION, 'system', MISSED, null, { done: Object.fromEntries(shown.map((x) => [lostKey(x), x.at])) });
+  return { pending: more, sent: shown.length };
 }
 export async function alertOps(kind: string, detail: Record<string, unknown>, opts: AlertOpts = {}) {
   const r = await raiseAlert(kind, detail, opts);

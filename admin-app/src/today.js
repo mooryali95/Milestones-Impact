@@ -149,7 +149,7 @@ export function exceptionRows({ ops = null, h = null, orgs = [], canWrite = true
   // تنبيهات أُرسلت ولم تصل أي قناة (admin.platform-health undelivered): يراها هنا ولو لم يصله بريد ولا Slack
   const lost = ph?.success && Array.isArray(ph.undelivered) ? ph.undelivered : [];
   if (lost.length) {
-    const n = lost.reduce((a, x) => a + x.n, 0);
+    const n = lost.length;
     out.push({ key: 'ph-undelivered', level: lost.some((x) => x.critical) ? 'bad' : 'warn', where: 'صحة المنصة', href: healthAt('ph-undelivered'), text: `${countAr(n, 'تنبيه واحد لم يصلك', 'تنبيهان لم يصلاك', 'تنبيهات لم تصلك', 'تنبيهًا لم يصلك')}: ${lost[0].title}` });
   }
   // الأشد أولًا، والترتيب داخل الدرجة كما جاء
