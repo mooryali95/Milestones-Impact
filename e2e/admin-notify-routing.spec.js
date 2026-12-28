@@ -146,7 +146,12 @@ test('افتراضيات ما ينتظر القرار: مطفأ للجميع، �
   await s.getByLabel('اختر خبيرًا للتجربة').selectOption({ label: 'د. منى القحطاني' });
   await s.getByRole('button', { name: 'أضف' }).click();
   await s.getByRole('checkbox', { name: 'بريد الإدارة عن المبادرة عبر قواعد التنبيهات' }).check();
+  // المفتاح أسفل الصفحة، وصف الحفظ عنده على حافة الشاشة تمامًا: كسر بكسل يغيّر أي الزرين يظهر، والمراقب يخفي الآخر بعد لحظة.
+  // نعود إلى الرأس فيبقى زره وحده
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.getByRole('region', { name: 'تعديل لم يُحفظ' })).toHaveCount(0);
   await s.getByRole('button', { name: 'احفظ الافتراضيات' }).click();
+  await expect.poll(() => calls.some((c) => c.action === 'admin.settings-save')).toBe(true);
   const saved = calls.find((c) => c.action === 'admin.settings-save');
   expect(saved.group).toBe('decision_queue');
   expect(saved.values).toMatchObject({ enabled: false, experts: ['00000000-0000-4000-8000-000000000001'], admin_route: true, window_hours: 3 });
