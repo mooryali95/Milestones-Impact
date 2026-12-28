@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { askedLine, BLOCKER_AR, capState, evalRuns, guideLine, guidePath, modelName, nowLine, orAr, plainBlocker, rulesCount, spendDays, stepNote } from './guidance-view.js';
+import { askedLine, BLOCKER_AR, capState, evalRuns, fitsUnder, guideLine, guidePath, modelName, nowLine, orAr, plainBlocker, rulesCount, spendDays, stepNote, withEnabled } from './guidance-view.js';
 import { EVAL_GATE_AR } from '../../supabase/functions/leaders-api/guide-eval.js';
 
 const T = Object.fromEntries(BLOCKER_AR.map(([k, t]) => [k, t]));
@@ -45,6 +45,9 @@ describe('مسار الشروط', () => {
     expect(stepNote(p.steps[5], d)).toBe('بعد الاعتماد');
     expect(nowLine(p, { set: { updated_at: '2026-12-24T09:00:00Z' }, canApprove: false })).toMatch(/^آخر تعديل على الأسئلة في 24 ديسمبر، ولم تُعتمد بعده\. الاعتماد للمالك وحده$/);
     expect(nowLine(p)).toBe('أسئلة الاختبار لم تُعتمد بعد');
+    // الاعتماد وحده لا يفتح ما لم ينجح تقييم على الأسئلة نفسها
+    expect(nowLine(p, { checks: { run: null, run_ok: false, need: 40 } })).toBe('أسئلة الاختبار لم تُعتمد بعد، ويلزم بعد اعتمادها تقييم ناجح');
+    expect(nowLine(p, { checks: { run: { passed: 40, total: 40 }, run_ok: true, need: 40 } })).toBe('أسئلة الاختبار لم تُعتمد بعد');
   });
   it.each([['none', 'لم يُشغَّل بعد'], ['failed', 'دون الحد']])('التقييم %s: الأسئلة معتمدة، والمانع هو التقييم', (reason, note) => {
     const d = base({ gate: { eval_ok: false, eval_reason: reason, pilots: 1, has_key: true }, blockers: [EVAL_GATE_AR[reason]] });
@@ -62,6 +65,16 @@ describe('مسار الشروط', () => {
     expect(guideLine(p)).toBe('المساعد مغلق عن المشاركين، وبقيت 4 شروط');
     expect(p.now).toBe('policy');
     expect(guideLine({ ...p, n: 2 })).toBe('المساعد مغلق عن المشاركين، وبقي شرطان');
+  });
+  it('تشغيل أكّده الخادم: المفتاح ومانعه يتغيران معًا، وما سواهما كما هو', () => {
+    const off = base({ settings: { enabled: false, cap_usd: 5 }, blockers: [T.on, T.pilot], gate: { eval_ok: true, eval_reason: null, pilots: 0, has_key: true } });
+    const on = withEnabled(off, true);
+    expect(on.blockers).toEqual([T.pilot]);
+    expect(on.settings).toEqual({ enabled: true, cap_usd: 5 });
+    expect(guidePath(on).now).toBe('pilot');
+    expect(withEnabled(withEnabled(on, false), false).blockers).toEqual([T.pilot, T.on]);
+    // قائمة لم تصل لا تُخترع
+    expect(withEnabled({ settings: {} }, true)).toEqual({ settings: { enabled: true } });
   });
   it('مانع لا نعرفه لا يضيع ولا يُنسب إلى شرط، ولا يفتح المساعد', () => {
     const d = base({ blockers: ['مانع جديد من الخادم.'] });
@@ -85,7 +98,7 @@ describe('مسار الشروط', () => {
   });
   it('سطر المفتاح: محفوظ حتى يُفحص الاتصال', () => {
     const d = base(), [key, policy] = guidePath(d).steps;
-    expect([null, { ok: true }, { ok: false }].map((health) => stepNote(key, d, { health }))).toEqual(['محفوظ', 'سليم', 'الاتصال متعذّر']);
+    expect([null, { ok: true }, { ok: false }].map((health) => stepNote(key, d, { health }))).toEqual(['محفوظ', 'سليم', 'تعذّر الاتصال']);
     expect(stepNote(policy, d)).toMatch(/^نسخة 1 ديسمبر$/);
     expect(stepNote(policy, base({ policy_version: 'v3' }))).toBe('منشورة');
   });
@@ -97,6 +110,10 @@ describe('الاستعمال والإنفاق', () => {
     expect(askedLine({ days: 7, asked: 1, participants: 1 })).toBe('سؤال واحد من مشارك واحد');
     expect(askedLine({ days: 7, asked: 0, participants: 0 })).toBe('لا أسئلة في آخر 7 أيام');
   });
+  it('الأعداد تحت أجزاء الشريط حين تسعها، وسطرًا مستقلًا حين لا تسعها', () => {
+    expect(fitsUnder([95, 14, 11])).toBe(true);
+    expect([[12840, 122, 49], [10, 0, 0], [0, 0, 0], [null, null, null], [900, 20, 80]].map(fitsUnder)).toEqual([false, false, false, false, false]);
+  });
   it('كل الأيام حتى اليوم، والغائب صفر، والأعلى مئة', () => {
     const l = spendDays([{ day: '2026-11-16', usd: 1.2, calls: 18 }, { day: '2026-11-15', usd: 0.6, calls: 9 }, { day: '2026-01-01', usd: 9 }], 7, '2026-11-17');
     expect(l.map((x) => x.day)).toEqual(['2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15', '2026-11-16', '2026-11-17']);
@@ -105,11 +122,13 @@ describe('الاستعمال والإنفاق', () => {
     expect(spendDays(undefined, 7, '2026-11-17').every((x) => x.v === 0)).toBe(true);
   });
   it('اليوم أمام السقف', () => {
-    expect(capState(1.2, 5)).toEqual({ pct: 24, warn: null });
+    expect(capState(1.2, 5)).toEqual({ pct: 24, full: false, warn: null });
     expect(capState(4, 5).warn).toBe('قارب السقف');
-    expect(capState(5, 5).warn).toBe('بلغ السقف');
-    expect(capState(undefined, 5)).toEqual({ pct: null, warn: null });
-    expect(capState(1, NaN)).toEqual({ pct: null, warn: null });
+    expect(capState(5, 5)).toMatchObject({ warn: 'بلغ السقف', full: true });
+    // 99.8٪ تُقرَّب إلى 100٪ ولم يُبلغ السقف بعد
+    expect(capState(4.99, 5)).toEqual({ pct: 100, full: false, warn: 'قارب السقف' });
+    expect(capState(undefined, 5)).toEqual({ pct: null, warn: null, full: false });
+    expect(capState(1, NaN)).toEqual({ pct: null, warn: null, full: false });
   });
 });
 

@@ -41,6 +41,11 @@ export function guidePath(d = {}) {
   return { steps, now, extra, n: listed ? listed.length : null, texts: listed || [], open: !!listed && !listed.length && steps.every((s) => s.state === 'done') };
 }
 
+const ON_AR = BLOCKER_AR.find(([k]) => k === 'on')[1];
+/** لوحة بعد أن أكّد الخادم التشغيل أو الإيقاف: المفتاح ومانعه معًا، فلا تتناقض الجملة ومسارها حتى يصل الرد الجديد */
+export const withEnabled = (d, on) => ({ ...d, settings: { ...d.settings, enabled: on },
+  ...(Array.isArray(d.blockers) ? { blockers: [...d.blockers.filter((t) => t !== ON_AR), ...(on ? [] : [ON_AR])] } : {}) });
+
 const UNTIL = { key: 'يُضبط مفتاح النموذج', policy: 'تُنشر نسخة السياسة', on: 'يُشغَّل', pilot: 'تُفعَّل دفعة تجريبية', approve: 'تُعتمد أسئلة الاختبار', eval: 'ينجح تقييم الدقة' };
 /** جملة الصدر. العدد من طول قائمة الموانع وحده، والمانع الواحد يُسمّى */
 export function guideLine(p) {
@@ -60,7 +65,7 @@ export function stepNote(s, d, { now, health = null, canApprove = null } = {}) {
     return { key: 'لا مفتاح', policy: 'لم تُنشر', on: 'متوقف من اللوحة', pilot: 'لا دفعة مفعّلة', eval: d.gate?.eval_reason === 'failed' ? 'دون الحد' : 'لم يُشغَّل بعد' }[s.key];
   }
   const day = dayMonth(d.policy_version);
-  return { key: health ? (health.ok ? 'سليم' : 'الاتصال متعذّر') : 'محفوظ', policy: day ? `نسخة ${day}` : 'منشورة', on: 'مشغّل من اللوحة',
+  return { key: health ? (health.ok ? 'سليم' : 'تعذّر الاتصال') : 'محفوظ', policy: day ? `نسخة ${day}` : 'منشورة', on: 'مشغّل من اللوحة',
     pilot: countAr(Number(d.gate?.pilots), 'دفعة واحدة', 'دفعتان', 'دفعات', 'دفعة'), approve: 'معتمدة', eval: 'ناجح' }[s.key];
 }
 
@@ -69,7 +74,9 @@ export function nowLine(p, { set = null, canApprove = null, checks = null } = {}
   if (p.now === 'approve') {
     const day = dayMonth(set?.updated_at);
     const head = set && day ? `آخر تعديل على الأسئلة في ${day}، ولم تُعتمد بعده` : 'أسئلة الاختبار لم تُعتمد بعد';
-    return canApprove === false ? `${head}. الاعتماد للمالك وحده` : head;
+    // الاعتماد وحده لا يفتح حين لم ينجح تقييم على الأسئلة نفسها
+    const line = checks && checks.run_ok === false ? `${head}، ويلزم بعد اعتمادها تقييم ناجح` : head;
+    return canApprove === false ? `${line}. الاعتماد للمالك وحده` : line;
   }
   if (p.now === 'eval' && checks?.run && !checks.run_ok) return `نجح في آخر تقييم ${checks.run.passed} من ${checks.run.total}، ويلزم ${checks.need}`;
   return p.now ? plainBlocker(p.steps.find((s) => s.key === p.now).text) : '';
@@ -91,11 +98,16 @@ export function spendDays(spend, days, today) {
   return list.map((x) => ({ ...x, v: max ? Math.round((x.usd / max) * 1000) / 10 : 0 }));
 }
 
+// أضيق جزء يحمل عدده واسمه تحته (نسبة من عرض الشريط): الاسم وخانتان، ثم كل خانة زائدة
+const LEAST = (n) => 0.085 + Math.max(0, String(n).length - 2) * 0.035;
+/** هل يسع كل جزء من الشريط عدده تحته؟ */
+export const fitsUnder = (nums) => { const sum = nums.reduce((s, n) => s + (n || 0), 0); return sum > 0 && nums.every((n) => (n || 0) / sum >= LEAST(n || 0)); };
+
 /** إنفاق اليوم أمام سقفه: نسبته وتنبيهه */
 export function capState(today, cap) {
-  if (!known(today) || !known(cap)) return { pct: null, warn: null };
+  if (!known(today) || !known(cap)) return { pct: null, warn: null, full: false };
   const r = Number(today) / Math.max(Number(cap), 0.01);
-  return { pct: Math.round(r * 100), warn: r >= 1 ? 'بلغ السقف' : r >= 0.8 ? 'قارب السقف' : null };
+  return { pct: Math.round(r * 100), full: r >= 1, warn: r >= 1 ? 'بلغ السقف' : r >= 0.8 ? 'قارب السقف' : null };
 }
 
 /** اسم النموذج للقارئ، ومعرّفه الكامل في التلميح */

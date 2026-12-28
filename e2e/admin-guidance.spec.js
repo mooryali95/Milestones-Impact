@@ -118,7 +118,7 @@ async function setup(page, hash, o = {}, user = { role_id: 'super_admin', is_own
   }, user);
   await page.goto(`${BASE}${hash}`);
   await page.reload();
-  return { calls, st: b.st };
+  return { calls, st: b.st, replies: b.replies };
 }
 const sec = (page, name) => page.getByRole('region', { name });
 
@@ -268,6 +268,82 @@ test('الزر الذهبي للشرط الحالي وحده ولمن يملكه
   await expect(page.locator('.stg-go')).toHaveCount(0);
 });
 
+test('مالك لم يفعّل الكتابة: لا زر، ولا يقال إن الاعتماد ينتظره', async ({ page }) => {
+  await setup(page, '#/leaders/ai/guidance', { dash: { can_write: false, policy_version: '2026-12-01', settings: { enabled: true, cap_usd: 5 }, gate: { eval_ok: false, eval_reason: 'unapproved', pilots: 1, has_key: true }, blockers: ['مجموعة التقييم لم تُعتمد بعد.'] } });
+  await expect(page.locator('.stg-sub')).toContainText('أسئلة الاختبار لم تُعتمد بعد');
+  await expect(pathOf(page).getByRole('listitem').nth(4)).toContainText('لم تُعتمد');
+  await expect(pathOf(page)).not.toContainText('ينتظرك');
+  await expect(page.locator('.stg-go')).toHaveCount(0);
+});
+
+test('التشغيل: لا يقال «مفتوح» قبل تأكيد الخادم، وما رُفض يعود بسببه', async ({ page }) => {
+  const dash = { policy_version: '2026-12-01', settings: { enabled: false, cap_usd: 5, model_mode: 'off' }, gate: { eval_ok: true, eval_reason: null, pilots: 1, has_key: true }, blockers: ['المساعد متوقف من هذه اللوحة.'] };
+  const b = await setup(page, '#/leaders/ai/guidance', { dash });
+  const line = page.locator('#gd-h'), sw = panel(page, 'الاستعمال').getByRole('switch');
+  await expect(line).toHaveText('المساعد مغلق عن المشاركين حتى يُشغَّل');
+  let free; const held = new Promise((r) => { free = r; });
+  let refuse = true;
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    if (JSON.parse(route.request().postData() || '{}').action !== 'admin.guide-toggle') return route.fallback();
+    if (refuse) return route.fulfill({ json: { success: false, message: 'تعذّر الحفظ الآن' } });
+    await held;
+    b.st.dash = { ...dash, settings: { ...dash.settings, enabled: true }, blockers: [] };
+    return route.fulfill({ json: { success: true, enabled: true } });
+  });
+  await sw.click();
+  await expect(page.getByText('تعذّر الحفظ الآن')).toBeVisible();
+  await expect(sw).not.toBeChecked();
+  await expect(line).toHaveText('المساعد مغلق عن المشاركين حتى يُشغَّل');
+  refuse = false;
+  await page.getByRole('button', { name: 'شغّل المساعد' }).click();
+  await expect(sw).toBeChecked();
+  await expect(line).toHaveText('المساعد مغلق عن المشاركين حتى يُشغَّل');
+  free();
+  await expect(line).toHaveText('المساعد مفتوح لأعضاء الدفعات التجريبية');
+  // النموذج مطفأ من الإعدادات: يُقال، ولا يُوهم «مفتوح» بأنه يجيب به
+  await expect(page.locator('.stg-sub')).toContainText('إجابة النموذج مطفأة من الإعدادات');
+  await expect(panel(page, 'الاستعمال')).toContainText('إجابة النموذجمطفأة');
+});
+
+test('لوحة المفاتيح: من يصل بالأسهم يبقى تركيزه على «التوجيه والإرشاد» بعد وصول الحال، وأسهم الألسنة تفتحها', async ({ page }) => {
+  await setup(page, '#/leaders/ai/access');
+  await expect(sec(page, 'الجهات')).toBeVisible();
+  await page.getByRole('tab', { name: 'الإتاحة' }).press('ArrowRight');
+  await expect(pathOf(page)).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'التوجيه والإرشاد' })).toBeFocused();
+  await page.getByRole('tab', { name: 'الاستعمال' }).press('ArrowLeft');
+  await expect(page.getByRole('tab', { name: 'الدقة' })).toBeFocused();
+  await expect(panel(page, 'الدقة')).toBeVisible();
+  await expect(page).toHaveTitle(/^المساعد الذكي/);
+});
+
+test('رد قراءة سابقة يصل بعد أحدث منه لا يكتب فوقه', async ({ page }) => {
+  const gate = { eval_ok: true, eval_reason: null, pilots: 1, has_key: true }, OFF = 'المساعد متوقف من هذه اللوحة.';
+  const at = (on) => ({ policy_version: '2026-12-01', settings: { enabled: on, cap_usd: 5 }, gate, blockers: on ? [] : [OFF] });
+  const b = await setup(page, '#/leaders/ai/guidance', { dash: at(false) });
+  const line = page.locator('#gd-h'), sw = panel(page, 'الاستعمال').getByRole('switch');
+  await expect(line).toHaveText('المساعد مغلق عن المشاركين حتى يُشغَّل');
+  let free; const held = new Promise((r) => { free = r; });
+  let late = true, sent = 0;
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    if (JSON.parse(route.request().postData() || '{}').action !== 'admin.guide-dashboard' || !late) return route.fallback();
+    late = false;
+    const json = { ...b.replies['admin.guide-dashboard']({}), ...at(true) };
+    await held;
+    await route.fulfill({ json });
+    sent += 1;
+  });
+  await sw.click();
+  await expect(line).toHaveText('المساعد مفتوح لأعضاء الدفعات التجريبية');
+  await sw.click();
+  await expect(line).toHaveText('المساعد مغلق عن المشاركين حتى يُشغَّل');
+  free();
+  await expect.poll(() => sent).toBe(1);
+  await page.evaluate(() => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); }));
+  await expect(line).toHaveText('المساعد مغلق عن المشاركين حتى يُشغَّل');
+  await expect(sw).not.toBeChecked();
+});
+
 test('المسودات تبقى عند تبديل الألسنة، والخروج من الصفحة يسأل عنها', async ({ page }) => {
   await setup(page, '#/leaders/ai/guidance');
   let acc = await openTab(page, 'الدقة');
@@ -295,12 +371,12 @@ test('الشرط الأخير هو التقييم: «شغّل التقييم» �
 test('فحص الاتصال بالنموذج: يُطلب بزره، ونتيجته في مكانها وفي المسار', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance', { probe: { success: true, ok: false, line: 'تعذّر النموذج (401)' } });
   const on = panel(page, 'الاستعمال');
-  await expect(on).toContainText('لم يُفحص منذ يوم');
+  await expect(on).toContainText('لا فحص ولا تعذّر مسجَّل في آخر يوم');
   await on.getByRole('button', { name: 'افحصه الآن، الاتصال بالنموذج' }).click();
   await expect.poll(() => calls.some((c) => c.action === 'admin.guide-probe')).toBe(true);
-  await expect(on.getByRole('status').filter({ hasText: 'متعذّر' })).toContainText('تعذّر النموذج (401)');
-  await expect(pathOf(page).getByRole('listitem').first()).toContainText('الاتصال متعذّر');
-  await expect(page.getByText('الاتصال بالنموذج متعذّر، فلا تصل إجاباته')).toBeVisible();
+  await expect(on.getByRole('status').filter({ hasText: 'تعذّر' })).toContainText('تعذّر النموذج (401)');
+  await expect(pathOf(page).getByRole('listitem').first()).toContainText('تعذّر الاتصال');
+  await expect(page.getByText('تعذّر آخر اتصال مسجَّل بالنموذج، وسببه تحت «الاستعمال»')).toBeVisible();
 });
 
 test('بطاقات الإجابة: النشر والإيقاف بأفعالها، وسؤال بلا إجابة يصير بطاقة، والمسودة المفتوحة تُسأل قبل أن تحل محلها أخرى', async ({ page }) => {
@@ -339,8 +415,12 @@ test('رد ناقص ({success:true} وحده): لا انهيار، ولا صفر
   await setup(page, '#/leaders/ai/guidance', { bare: true });
   await expect(page.locator('#gd-h')).toHaveText('لم تصل حال المساعد');
   await expect(pathOf(page).getByText('لم تصل حالها')).toHaveCount(6);
-  for (const t of ['الاستعمال', 'الدقة', 'بطاقات الإجابة']) {
-    const text = await (await openTab(page, t)).innerText();
+  // كل لسان ينتهي من تحميله ويقول ما لم يصل قبل أن يُقرأ نصه
+  for (const [t, says] of [['الاستعمال', 'لم يصل تقرير الاستعمال'], ['الدقة', 'لم تصل أسئلة الاختبار'], ['بطاقات الإجابة', 'لم تصل بطاقات الإجابة']]) {
+    const p = await openTab(page, t);
+    await expect(p.getByText(says)).toBeVisible();
+    await expect(p.getByText('لحظة…')).toHaveCount(0);
+    const text = await p.innerText();
     expect(text).not.toMatch(/undefined|NaN|null|0\.00/);
   }
   await expect(page.locator('.app-crash')).toHaveCount(0);
@@ -601,7 +681,8 @@ test('المحادثات (H3): القائمة ثم المحادثة كاملة �
   await expect(t).toContainText('كيف أحدد أول معلم؟');
   await expect(t).toContainText('فتحك لها مسجَّل باسمك');
   await expect(t.locator('[data-msg-role="assistant"]')).toContainText('لم يتأكد');
-  await expect(t.locator('[data-msg-role="assistant"]')).toContainText('claude-opus-5-5');
+  // الاسم المقروء ظاهر، والمعرّف الكامل في تلميحه
+  await expect(t.locator('[data-msg-role="assistant"]').getByTitle('claude-opus-5-5')).toHaveText('Opus 5.5');
   await expect(t.locator('[data-hidden]')).toHaveCount(2);
 });
 

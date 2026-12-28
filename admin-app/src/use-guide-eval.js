@@ -16,8 +16,14 @@ export function useGuideEval({ onGate }) {
   const [live, setLive] = useState(null);
   const [results, setResults] = useState(null);
   const alive = useRef(true);
-  const loadRuns = () => L('admin.guide-eval').then((r) => alive.current && setS(r));
-  const loadCases = () => L('admin.guide-eval-cases').then((r) => alive.current && setC(r));
+  // رد سابق يصل بعد أحدث منه لا يكتب فوقه، وتعذّر إعادة القراءة لا يمحو الأسئلة وما كُتب في محرراتها
+  const turn = useRef({}), got = useRef({});
+  const read = (action, set) => { const n = (turn.current[action] || 0) + 1; turn.current[action] = n;
+    return L(action).then((r) => { if (!alive.current || turn.current[action] !== n) return;
+      if (!r.success && got.current[action]) { toast(r.message, 'error'); return; }
+      got.current[action] = r.success; set(r); }); };
+  const loadRuns = () => read('admin.guide-eval', setS);
+  const loadCases = () => read('admin.guide-eval-cases', setC);
   useEffect(() => { alive.current = true; loadRuns(); loadCases(); return () => { alive.current = false; }; }, []);
   const changed = () => { loadCases(); loadRuns(); onGate(); };
 
@@ -63,5 +69,5 @@ export function useGuideEval({ onGate }) {
     toast(r.added ? `أُضيف إلى المسودة ${iso(r.version)}: ${questionsAr(r.added)}. راجعها ثم اعتمدها` : 'لا أسئلة مقترحة جديدة');
     changed();
   };
-  return { s, c, set, busy, live, results, run, showResults, closeResults: () => setResults(null), approve, importProposed, changed, reload: () => { setS(null); setC(null); loadRuns(); loadCases(); } };
+  return { s, c, set, busy, live, results, run, showResults, closeResults: () => setResults(null), approve, importProposed, changed, reload: () => { got.current = {}; setS(null); setC(null); loadRuns(); loadCases(); } };
 }

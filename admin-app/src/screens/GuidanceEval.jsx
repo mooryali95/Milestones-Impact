@@ -65,11 +65,12 @@ export default function EvalSide({ ev, canWrite, goldRun }) {
   const { s, busy, live } = ev;
   const [more, setMore] = useState(false);
   if (!s) return <section><h2>آخر تقييم كامل</h2><p className="stg-m" role="status">لحظة…</p></section>;
-  if (!s.success) return <section><h2>آخر تقييم كامل</h2><LoadError message={s.message} onRetry={ev.reload} /></section>;
+  if (!s.success) return <section><h2>آخر تقييم كامل</h2>{ev.c && !ev.c.success ? <p className="stg-m">لم تصل التقييمات</p> : <LoadError message={s.message} onRetry={ev.reload} />}</section>;
   if (!s.ready) return <section><h2>آخر تقييم كامل</h2><p className="stg-m">{s.ready === false ? 'جداول التقييم لم تُجهَّز في القاعدة بعد، فلا يُشغَّل.' : 'لم تصل التقييمات.'}</p></section>;
   const { last, rest } = evalRuns(s.runs), ck = s.checks || {}, set = s.set || {}, errors = set.errors || [];
   const hasFailed = (s.runs || []).some((r) => !r.diagnostic && ended(r) && r.passed_cases < r.done_cases);
   const older = more ? rest : rest.slice(0, 2);
+  const again = canWrite && hasFailed ? <button type="button" className="stg-act" disabled={!!busy || errors.length > 0} onClick={() => ev.run('failed')}>{busy === 'failed' ? 'يعمل…' : 'أعد الراسبة وحدها'}</button> : null;
   const need = known(ck.need) && known(ck.total) && ck.total > 0 ? `يلزم نجاح ${ck.need} من ${ck.total}${known(s.threshold) ? `، فالحد ${fmtPct(s.threshold * 100)}` : ''}` : '';
   return (
     <>
@@ -86,12 +87,15 @@ export default function EvalSide({ ev, canWrite, goldRun }) {
         <div className="stg-line-acts">
           {last && <button type="button" className="stg-act" onClick={() => ev.showResults(last)} aria-label="النتائج، آخر تقييم كامل">النتائج</button>}
           {canWrite && !goldRun && <button type="button" className="stg-act" disabled={!!busy || errors.length > 0} onClick={() => ev.run()}>{busy === 'full' ? 'يعمل…' : 'شغّل التقييم'}</button>}
-          {canWrite && hasFailed && <button type="button" className="stg-act" disabled={!!busy || errors.length > 0} onClick={() => ev.run('failed')}>{busy === 'failed' ? 'يعمل…' : 'أعد الراسبة وحدها'}</button>}
+          {!rest.length && again}
         </div>
         {rest.length > 0 && <>
           <h3>ما سواه</h3>
           <ul className="gx-runs">{older.map((r) => <RunRow key={r.id} r={r} onResults={ev.showResults} />)}</ul>
-          {rest.length > 2 && <button type="button" className="stg-act" aria-expanded={more} onClick={() => setMore((v) => !v)}>{more ? 'أخفِ الأقدم' : `اعرض الأقدم (${rest.length - 2})`}</button>}
+          <div className="stg-line-acts">
+            {rest.length > 2 && <button type="button" className="stg-act" aria-expanded={more} onClick={() => setMore((v) => !v)}>{more ? 'أخفِ الأقدم' : `اعرض الأقدم (${rest.length - 2})`}</button>}
+            {again}
+          </div>
         </>}
         <details className="gx-fold"><summary>كيف يُحسب؟</summary>
           <p>أصلح سبب الرسوب، ثم اعتمد الأسئلة، ثم شغّل تقييمًا كاملًا واحدًا. إعادة الراسبة وحدها تختبر الإصلاح ولا تفتح المساعد.</p>

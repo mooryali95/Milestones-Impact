@@ -94,7 +94,7 @@ export function GuideAnswers({ draft = null }) {
   return (
     <section aria-labelledby="gd-cards-h" ref={box}>
       <div className="gx-lead">
-        <h2 id="gd-cards-h">{!cards.length ? 'لا بطاقات بعد' : shown === cards.length ? `${cardsAr(shown)}، وكلها منشورة` : shown ? `${shown} منشورة من ${cards.length}` : `${cardsAr(cards.length)}، ولا منشورة`}</h2>
+        <h2 id="gd-cards-h">{!cards.length ? 'لا بطاقات بعد' : shown === cards.length ? `${cardsAr(shown)}، وكلها منشورة` : shown ? `${cardsAr(shown)} ${shown === 2 ? 'منشورتان' : 'منشورة'} من ${cards.length}` : `${cardsAr(cards.length)}، ولا منشورة`}</h2>
         {d.can_write && <div className="stg-line-acts">
           <button type="button" className="stg-act" onClick={() => openForm(blank)}>بطاقة جديدة</button>
           {d.seedable > 0 && <button type="button" className="stg-act" disabled={busy}
@@ -107,9 +107,9 @@ export function GuideAnswers({ draft = null }) {
         return (
           <li key={c.id} className={edit?.id === c.id ? 'is-open' : undefined}>
             <div className="stg-n">{c.title_ar || 'بلا عنوان'}<small title={c.seed ? `من سؤال الاختبار ${c.seed}` : undefined}>{countAr((c.phrasings || []).length, 'صيغة واحدة', 'صيغتان', 'صيغ', 'صيغة')}، {c.module_id ? `${modTitle(c.module_id)}${c.section ? `: ${c.section}` : ''}` : 'بلا مرجع'}</small></div>
-            <p className="gx-state" data-on={c.status === 'published' ? 'yes' : undefined}>{STATUS_AR[c.status] || 'حالها لم تصل'}
+            <p className="gx-state" data-on={c.status === 'published' ? 'yes' : undefined}><b>{STATUS_AR[c.status] || 'حالها لم تصل'}</b>{c.live ? `، النسخة ${c.live.version}` : '، لم تُنشر'}
               {notes.length > 0 && <em>{notes.join('، ')}</em>}
-              <small>{c.live ? <>النسخة {c.live.version}{c.live.approved_by && <>، <bdi dir="ltr">{c.live.approved_by}</bdi></>}</> : 'لم تُنشر'}</small></p>
+              {c.live?.approved_by && <small><span className="sr-only">نشرها </span><bdi dir="ltr">{c.live.approved_by}</bdi></small>}</p>
             {d.can_write && <div className="stg-line-acts" role="group" aria-label={`أفعال: ${c.title_ar}`}>
               <button type="button" className="stg-act" onClick={() => openForm(formOf(c))}>عدّل</button>
               <button type="button" className="stg-act" disabled={busy} onClick={() => act('admin.guide-answer-publish', { id: c.id }, (r) => `نُشرت النسخة ${r.version}`)}>{c.live ? 'انشر من جديد' : 'انشر'}</button>

@@ -8,7 +8,7 @@ import { dateTime as date, L } from './leaders.js';
 import { LoadError, Spinner, useUI } from './ui.jsx';
 import { dollars, Switch } from './ai-ui.jsx';
 import { countAr, lastDaysAr, messagesAr } from '../../supabase/functions/leaders-api/labels.js';
-import { questionsAr } from './guidance-view.js';
+import { modelName, questionsAr } from './guidance-view.js';
 import './agent-admin.css';
 
 const VERDICT_AR = { answered: 'أجاب', unsure: 'لم يتأكد', refused: 'رفض', error: 'تعذّر' };
@@ -48,7 +48,7 @@ export function TranscriptView({ pid }) {
             {m.role === 'assistant' && <FlagReply m={m} question={questionBefore(t.messages, m)} />}
             {m.role === 'assistant' && (m.model || m.cost_micros != null) && (
               <p className="gd-msg-tech">
-                {m.model && <bdi dir="ltr">{m.model}</bdi>}{m.input_tokens != null ? `${m.model ? '، ' : ''}دخل ${m.input_tokens}` : ''}{m.cache_read_tokens ? ` (مخزّن ${m.cache_read_tokens})` : ''}
+                {m.model && <bdi dir="ltr" title={m.model}>{modelName(m.model)}</bdi>}{m.input_tokens != null ? `${m.model ? '، ' : ''}دخل ${m.input_tokens}` : ''}{m.cache_read_tokens ? ` (مخزّن ${m.cache_read_tokens})` : ''}
                 {m.output_tokens != null ? `، خرج ${m.output_tokens}` : ''}{m.usd != null ? `، ${usd(m.usd)}` : ''}
               </p>
             )}

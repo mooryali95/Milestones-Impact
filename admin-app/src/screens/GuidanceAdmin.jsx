@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // الرأس: مسار شروط الفتح الستة، والزر الذهبي للشرط الحالي وحده لمن يملكه. وتحته ألسنة: الاستعمال، والدقة، وبطاقات الإجابة،
 // ومراجعة الأسبوع، والمحادثات. أعداد وكلفة بلا نص محادثة، وسجل المحادثات (H3) للمالك وللمدير الأعلى بمنحه، وكل فتح يُسجَّل.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { LoadError, useUI } from '../ui.jsx';
 import { navigate, readQuery, writeQuery } from '../route.js';
@@ -12,7 +12,7 @@ import { Stage, StagePage } from '../Stage.jsx';
 import AnswersTab from '../GuideAnswers.jsx';
 import { FlagAdded, GuideConversations, transcriptAccess, WeeklyReview } from '../GuideTranscripts.jsx';
 import { useGuideEval } from '../use-guide-eval.js';
-import { guideLine, guidePath, nowLine, plainBlocker, rulesCount, stepNote } from '../guidance-view.js';
+import { guideLine, guidePath, nowLine, plainBlocker, rulesCount, stepNote, withEnabled } from '../guidance-view.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import GuidanceUsage, { RunSide } from './GuidanceUsage.jsx';
 import GuidanceAccuracy from './GuidanceAccuracy.jsx';
@@ -99,6 +99,7 @@ function Loaded({ d, setD, load, canSet, nav }) {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [probe, setProbe] = useState(null);
+  const [want, setWant] = useState(null);
   // لسانا المراجعة والمحادثات لا يُعرضان لمن لا صلاحية له، ويبقى نص المنع لمن يصل إلى المكون مباشرة
   const [transcripts, setTranscripts] = useState(null);
   useEffect(() => { transcriptAccess().then((a) => setTranscripts(!!a?.can_read)); }, []);
@@ -115,12 +116,14 @@ function Loaded({ d, setD, load, canSet, nav }) {
     load();
   };
   const flip = async (v) => {
-    // يظهر التغيير فورًا، ويعود بإعادة التحميل إن رفضه الخادم
-    setD((x) => ({ ...x, settings: { ...x.settings, enabled: v } }));
+    // المفتاح يتحرك فورًا، والجملة والمسار ينتظران تأكيد الخادم، فلا يقال «مفتوح» قبل أن يُفتح. ويعود المفتاح إن رُفض
+    setWant(v);
     setBusy(true);
     const r = await saveGuidance(d, 'admin.guide-toggle', { on: v }, { enabled: v });
     setBusy(false);
+    setWant(null);
     if (!r.success) { toast(r.message, 'error'); load(); return; }
+    setD((x) => withEnabled(x, v));
     toast(v ? 'شُغّل المساعد (يعمل حين تكتمل بقية الشروط)' : 'أُوقف المساعد لكل المشاركين');
     load();
   };
@@ -128,7 +131,7 @@ function Loaded({ d, setD, load, canSet, nav }) {
   const canApprove = ev.c?.success ? !!ev.c.can_approve : null;
   const under = nowLine(path, { set: ev.set, canApprove, checks: ev.s?.checks });
   const panels = {
-    usage: () => <GuidanceUsage d={d} side={<RunSide d={d} path={path} canSet={maySet} busy={busy} onFlip={flip} health={health} onProbe={check} />} />,
+    usage: () => <GuidanceUsage d={d} side={<RunSide d={d} path={path} canSet={maySet} busy={busy} want={want} onFlip={flip} health={health} onProbe={check} />} />,
     accuracy: () => <GuidanceAccuracy ev={ev} canWrite={d.can_write} goldApprove={gold?.is === 'approve'}
       side={<><EvalSide ev={ev} canWrite={d.can_write} goldRun={gold?.is === 'run'} /><RulesPart d={d} canWrite={maySet} draft={ruleDraft} open={rulesOpen} setOpen={setRulesOpen} onSaved={() => { ev.changed(); setRulesOpen(false); }} /></>} />,
     answers: () => <AnswersTab canWrite={d.can_write} />,
@@ -139,10 +142,10 @@ function Loaded({ d, setD, load, canSet, nav }) {
   return (
     <FlagAdded.Provider value={ev.changed}>
       <Stage title={TITLE} nav={nav} className="gx" id="gd-h" brief={on !== 'usage'} aria="gd" say={<>{guideLine(path)}</>}
-        sub={under || (path.open ? 'اكتملت الشروط الستة، ويُوقف من مفتاحه تحت «الاستعمال»' : null)}
-        more={health && !health.ok ? <p className="stg-late">الاتصال بالنموذج متعذّر، فلا تصل إجاباته</p> : null}
+        sub={under || (path.open ? (d.settings.model_mode === 'off' ? 'اكتملت الشروط، وإجابة النموذج مطفأة من الإعدادات، فما لا جواب جاهزًا له يُحال إلى الكتاب' : 'اكتملت الشروط الستة، ويُوقف من مفتاحه تحت «الاستعمال»') : null)}
+        more={health && !health.ok ? <p className="stg-late">تعذّر آخر اتصال مسجَّل بالنموذج، وسببه تحت «الاستعمال»</p> : null}
         act={gold ? <button type="button" className="stg-go" onClick={gold.run}>{gold.label}</button> : null}
-        fig={<Path d={d} path={path} health={health} canApprove={canApprove} />}
+        fig={<Path d={d} path={path} health={health} canApprove={canApprove && !d.can_write ? null : canApprove} />}
         tabs={tabs.map(([key, label]) => ({ key, label }))} on={on} onTab={setTab} tabsLabel="أقسام التوجيه والإرشاد" />
       {/* اللسان الذي فُتح يبقى مرسومًا ومخفيًا، فلا تضيع مسودة ولا نتيجة عند التبديل، وحارس المغادرة يسأل عنها */}
       {tabs.map(([k]) => (k === on || seen[k]) && <div key={k} role="tabpanel" id={`gd-panel-${k}`} aria-labelledby={`gd-tab-${k}`} hidden={k !== on}>{panels[k]()}</div>)}
@@ -154,11 +157,18 @@ export default function GuidanceAdmin({ canSet = false, nav }) {
   const { toast } = useUI();
   const [d, setD] = useState(null);
   // القراءة الأولى تنضم إلى طلب رأس القسم (ai-hub-data.js)، وإعادة التحميل بعد التشغيل أو الإيقاف طلب جديد
-  const load = (first) => aiLoad('admin.guide-dashboard', { reuse: first === true }).then((r) => {
+  // ورد سابق يصل بعد أحدث منه لا يكتب فوقه
+  const turn = useRef(0);
+  // المشهد يُعاد رسمه حين تصل الحال: من وصل بالأسهم يبقى تركيزه على لسانه
+  const held = useRef(null);
+  useLayoutEffect(() => { if (held.current) document.getElementById(held.current)?.focus(); held.current = null; }, [d?.success]);
+  const load = (first) => { const n = ++turn.current; return aiLoad('admin.guide-dashboard', { reuse: first === true }).then((r) => {
+    if (n !== turn.current) return;
+    held.current = document.activeElement?.closest?.('.ai-nav button')?.id || null;
     // تعذّر إعادة القراءة لا يمحو الصفحة ولا مسوداتها: يبقى آخر ما وصل ويُقال السبب
     if (!r.success && first !== true) toast(r.message, 'error');
     setD((old) => (r.success || !old?.success ? r : old));
-  });
+  }); };
   useEffect(() => { load(true); }, []);
   if (!d) return <><Stage title={TITLE} nav={nav} className="gx" low busy say={<>لحظة…</>} /><StagePage className="gx-pg"><span className="sk" /></StagePage></>;
   if (!d.success) return <><Stage title={TITLE} nav={nav} className="gx" low say={<>لم تصل حال المساعد</>} /><StagePage className="gx-pg"><LoadError message={d.message} onRetry={() => { setD(null); load(); }} /></StagePage></>;
