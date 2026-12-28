@@ -15,6 +15,7 @@ import { lazyRetry } from '../../../shared/ui/lazy-retry.js';
 import { SectionBoundary } from '../ErrorBoundary.jsx';
 import SusCard from '../SusCard.jsx';
 import AccountSwitch from '../AccountSwitch.jsx';
+import { useAddressOnce } from '../address-once.js';
 import { xpCall, xpSession } from '../api.js';
 import { StaffThread } from '../ChapterThread.jsx';
 import { askConfirm } from '../ConfirmDialog.jsx';
@@ -105,12 +106,9 @@ const HALL_ACTION = { state: 'xp.hall', open: 'xp.hall-open', step: 'xp.hall-ste
 // يُمسح من الشريط صالحًا كان أو تالفًا، فلا يبقى الرمز في العنوان ولا في سجل المتصفح
 const INVITE_STALE = 'رابط الدعوة استُخدم أو انتهى. ادخل ببريدك، ونرسل لك رمزًا.';
 const INVITE_BROKEN = 'رابط الدعوة غير مكتمل. ادخل ببريدك، ونرسل لك رمزًا.';
-function takeInvite() {
-  if (!location.hash.startsWith('#invite=')) return null;
-  const invite = readExpertInvite(location.hash);
-  history.replaceState(null, '', location.pathname + location.search);
-  return invite || { broken: true };
-}
+const hasInvite = () => location.hash.startsWith('#invite=');
+const invited = () => (hasInvite() ? readExpertInvite(location.hash) || { broken: true } : null);
+const dropInvite = () => { if (hasInvite()) history.replaceState(null, '', location.pathname + location.search); };
 
 // قبل الاعتماد: المدعو يستكمل ملفه، ومن أرسله يرى أنه بانتظار المراجعة ويعدّله إن شاء
 // reviewer: عضو لجنة مدعو بلا دور في الرحلة، يؤكد اسمه ونبذته وإطاره وحدها، وبعد اعتماده يُفتح له الكتاب
@@ -2154,7 +2152,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
 export default function ExpertPortal() {
   // مظهر البوابة بما يختاره المستخدم (xp-theme.js): يُطبَّق على الجذر ما دامت البوابة معروضة، دخولًا ولوحةً
   const [theme, setTheme] = useThemePref();
-  const [invite] = useState(takeInvite);
+  const invite = useAddressOnce(invited, dropInvite);
   const pending = invite && !invite.broken;
   const [inside, setInside] = useState(() => !pending && !!xpSession.get());
   const [err, setErr] = useState(invite?.broken ? INVITE_BROKEN : '');

@@ -60,12 +60,14 @@ const drafts = new Map();
 export const draftOf = (key) => drafts.get(key) || '';
 export const keepDraft = (key, text) => { if (text) drafts.set(key, text); else drafts.delete(key); };
 
-/** سؤال يفتحه رابط بريد الرد (/?tab=handbook&note=…): يُقرأ مرة ويُحذف من العنوان */
+/** سؤال يفتحه رابط بريد الرد (/?tab=handbook&note=…)، ومسحه من العنوان بعد قراءته (address-once.js) */
 export function askedNote() {
+  const id = new URLSearchParams(location.search).get('note');
+  return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+}
+export function dropAskedNote() {
   const q = new URLSearchParams(location.search);
-  const id = q.get('note');
-  if (!id) return null;
+  if (!q.has('note')) return;
   q.delete('note');
   history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
-  return /^[0-9a-f-]{36}$/i.test(id) ? id : null;
 }
