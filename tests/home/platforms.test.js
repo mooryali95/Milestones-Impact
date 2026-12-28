@@ -1,7 +1,7 @@
 // صفحة «منصات Milestone Impact» (المرحلة د1): تُولَّد من مصدر القائمة الواحد، ولا تُحرَّر باليد، ولا تجمع شيئًا.
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { build, GATE_LABEL, mainOf, platforms, PLATFORMS_PATH, PLATFORMS_TEXT, PLATFORMS_URL, SHOT_SIZE, SHOTS } from '../../scripts/site/build-platforms.mjs';
+import { build, GATE_LABEL, mainOf, platforms, PLATFORMS_PATH, PLATFORMS_TEXT, PLATFORMS_URL, MARK_LINE, MARKS, SHOTS } from '../../scripts/site/build-platforms.mjs';
 import { ECO_TOOLS } from '../../leaders-app/src/eco.js';
 import { SITES } from '../../supabase/functions/_shared/sites.js';
 
@@ -24,10 +24,10 @@ describe('صفحة المنصات في الموقع الأم', () => {
       const i = main.indexOf(`id="pf-${t.key}"`);
       expect(i).toBeGreaterThan(at);
       at = i;
-      expect(main).toContain(`<a href="${t.url}" class="plan__cta" data-platform="${t.key}">`);
+      expect(main).toContain(`<a href="${t.url}" class="pf-go" data-platform="${t.key}">`);
       expect(main).toContain(t.about);
     }
-    expect((main.match(/<article class="plan"/g) || []).length).toBe(list.length);
+    expect((main.match(/<section class="pf-ch /g) || []).length).toBe(list.length);
   });
 
   it('باب إلى الدخول المعتاد وحده: لا نموذج ولا نص برمجي ولا تذكرة ولا سعر في متن الصفحة', () => {
@@ -45,17 +45,41 @@ describe('صفحة المنصات في الموقع الأم', () => {
     expect(readFileSync('home/sitemap.xml', 'utf8')).toContain(`<loc>${PLATFORMS_URL}</loc>`);
   });
 
-  it('د3: لكل لقطة منصة في القائمة وملف مودع بقياسه المعلن، والصورة زينة يصفها نص القسم', () => {
+  it('لكل لقطة منصة في القائمة، وملفاها للحاسوب والهاتف بقياسهما المعلن، والصورة زينة يصفها نص القسم', () => {
+    // قياس WebP من ترويسة الملف (VP8 بلا شفافية): 14 بتًا للعرض ومثلها للارتفاع
+    const size = (f) => { const b = readFileSync(f); expect(b.toString('latin1', 12, 16), f).toBe('VP8 '); return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff }; };
     const keys = platforms().map((t) => t.key), main = mainOf();
-    for (const k of SHOTS) {
+    for (const [k, s] of Object.entries(SHOTS)) {
       expect(keys, k).toContain(k);
-      expect(existsSync(`home/assets/platforms/${k}.webp`), k).toBe(true);
-      expect(main).toContain(`<img src="/assets/platforms/${k}.webp" alt="" width="${SHOT_SIZE.w}" height="${SHOT_SIZE.h}" loading="lazy" decoding="async" />`);
+      expect(size(`home/assets/platforms/${k}.webp`), k).toEqual({ w: s.w, h: s.h });
+      expect(size(`home/assets/platforms/${k}-m.webp`), k).toEqual({ w: s.mw, h: s.mh });
+      expect(main).toContain(`<img src="/assets/platforms/${k}.webp" alt="" width="${s.w}" height="${s.h}" loading="lazy" decoding="async" />`);
     }
-    expect((main.match(/<figure class="pf-shot"/g) || []).length).toBe(SHOTS.length);
+    expect((main.match(/class="pf-shot"/g) || []).length).toBe(Object.keys(SHOTS).length);
+    expect(existsSync('home/assets/platforms/gem.webp')).toBe(true);
     expect(main).toContain(PLATFORMS_TEXT.shotNote);
-    // منصة تُضاف إلى السجل بلا لقطة: بطاقتها تكفي والصفحة لا تنكسر
-    expect(mainOf([{ key: 'new', name: 'جديدة', about: 'وصف', url: 'https://x.example', label: 'مجانية' }])).not.toContain('pf-look');
+    // منصة تُضاف إلى السجل بلا لقطة ولا شعار: قسمها بالمعيّن البسيط ونصه، والصفحة لا تنكسر
+    const plain = mainOf([{ key: 'new', name: 'جديدة', about: 'وصف', url: 'https://x.example', label: 'مجانية' }]);
+    expect(plain).toContain('pf-ch--plain');
+    expect(plain).not.toMatch(/pf-shot|undefined|<source/);
+    expect(plain).not.toContain(PLATFORMS_TEXT.shotNote);
+  });
+
+  it('شعار كل منصة: القادة والمصفوفة من ملف الهوية المسلَّم نفسه، ولكل شعار معيّن ذهبي واحد', () => {
+    for (const [k, brand] of [['leaders', 'pm-leaders'], ['matrix', 'impact-matrix']]) {
+      const file = readFileSync(`brand/sub-brands/${brand}/svg/${brand}-symbol-dark.svg`, 'utf8');
+      expect(file).toContain(MARKS[k].replace(/currentColor/g, '#F7F8F6'));
+    }
+    for (const t of platforms()) {
+      expect((MARKS[t.key].match(/fill="#A97A2E"/g) || []).length, t.key).toBe(1);
+      expect(mainOf()).toContain(MARK_LINE[t.key]);
+      expect(mainOf()).toContain(`<li><a href="#look-${t.key}">`);
+    }
+  });
+
+  it('شعار الرأس يُقرأ: الأبيض فوق مشهد هذه الصفحة الداكن وحده، والداكن في صفحات الوثائق الفاتحة', () => {
+    expect(page).toContain("logo__img{content:url('/assets/brand/svg/milestone-impact-inverted.svg')}");
+    for (const f of ['main.css', '05-sections.css']) expect(readFileSync(`home/assets/program/css/${f}`, 'utf8'), f).not.toMatch(/:has\(\.doc-hero\)[^{]*logo__img/);
   });
 
   it('الروابط إليها عنوانها واحد: اللوحات الثلاث وترويسة الموقع الأم', () => {
