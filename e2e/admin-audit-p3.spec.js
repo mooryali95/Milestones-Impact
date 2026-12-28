@@ -319,7 +319,7 @@ test.describe('المرحلة 3', () => {
     await expect(page.getByRole('dialog', { name: 'المدخل' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('dialog[open]')).toHaveCount(0);
-    expect(await page.evaluate(() => location.hash)).toContain('#/leaders/book');
+    await expect.poll(() => page.evaluate(() => location.hash)).toContain('#/leaders/book');
     // المستوى يخفي ما خُص بغيره
     await page.getByRole('button', { name: 'إعدادات القراءة' }).click();
     await page.getByRole('radiogroup', { name: 'اعرض الكتاب كما يراه مستوى' }).getByRole('radio', { name: 'تأسيسي' }).check();
