@@ -155,8 +155,8 @@ describe('الربط في الدالة واللوحة', () => {
   it('تبويب «رحلة البريد» في مركز البريد برابطه، والعرض يقرأ الفهرس نفسه', () => {
     expect(MAIL_TABS.map(([k]) => k)).toEqual(['status', 'lost', 'journey', 'send']);
     expect(mailTab('journey')).toBe('journey');
-    // «قواعد التنبيهات» صفحة برابطها القديم، وليست تبويبًا
-    expect(mailTab('routing')).toBe('routing');
+    // «قواعد التنبيهات» صفحة برابطها القديم ولها تبويباتها، وليست تبويبًا في البريد
+    for (const k of ['routing', 'routing-people', 'routing-experts']) expect(mailTab(k)).toBe(k);
     expect(mailTab('lost')).toBe('lost');
     expect(mailTab(null)).toBe('status');
     expect(src('admin-app/src/screens/MailJourney.jsx')).toMatch(/from '\.\.\/\.\.\/\.\.\/supabase\/functions\/leaders-api\/mail-catalog\.js'/);

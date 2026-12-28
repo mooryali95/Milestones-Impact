@@ -38,7 +38,7 @@ export async function notifySettings(client: Client): Promise<NotifySettings> {
 export const resetNotifySettings = () => { cache = null; };
 export const expireNotifySettings = () => { if (cache) cache.at = 0; };
 
-// مفتاح دفعة المالك القديم (payment_settings.notify.owner) انتقل إلى صفّي «دفعة جديدة» و«استرداد دفعة» في المركز (التصور 6.1).
+// مفتاح دفعة المالك القديم (payment_settings.notify.owner) انتقل إلى صفّي «دفعة مالية جديدة» و«استرداد دفعة مالية» في المركز (التصور 6.1).
 // في الانتقال: إعداد المركز إن حُفظ مرة (saved)، وإلا فالقيمة القديمة: «مفتوح» كان بريدًا لكل دفعة، فيبقى البريد مع سطر Slack والملخص.
 // و«مغلق» (الافتراضي) لا يُسكت الدفعة: سطر Slack فوري والملخص بقرار المالك (القسم 11)
 export function withPaymentFallback(settings: NotifySettings, legacyOwner: unknown): NotifySettings {

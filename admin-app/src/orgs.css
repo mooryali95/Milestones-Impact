@@ -1,6 +1,6 @@
 /* الجهات (screens/OrgStage.jsx وOrgs.jsx، بلغة الصفحات المعتمدة 2026-12-24): سطر لكل جهة بمقاعدها وأعمدة رحلة مشاركيها وما
    ينتظرك منها، وملف الجهة أعمدته بعرض الرأس وتبويباته بلا بطاقات ولا إطارات. المقاسات خصائص هنا */
-.og-pg, .ogf { --o-name: minmax(0, 1fr); --o-hold: 208px; --o-steps: 330px; --o-wait: 178px; --o-menu: 44px; --o-h: 34px; --o-bar: 10px; --o-tick: 2px; --o-dm: 13px; --o-big: 40px; --o-side: 3px; --o-num: 32px; }
+.og-pg, .ogf { --o-name: minmax(0, 1fr); --o-hold: 208px; --o-steps: 330px; --o-wait: 178px; --o-menu: 44px; --o-h: 34px; --o-bar: 10px; --o-tick: 2px; --o-dm: 13px; --o-big: 40px; --o-side: 3px; }
 
 /* ── أعمدة الرحلة: خمس مراحل، طول العمود من المسجلين ── */
 .og-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 var(--s3); font-size: var(--fs-md); }
@@ -105,7 +105,7 @@
 .og-file .cp-add { padding: 0 0 var(--s5); border: 0; border-radius: 0; background: none; gap: var(--s4); }
 .og-file .cp-add .la-row { display: flex; align-items: center; gap: var(--p26); }
 .og-file :is(.of-label, .ot-assign label) { color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
-.og-file :is(.cp-tpl, .cp-add, .ot-assign, .sc-form) :is(input:not([type="checkbox"]), select) { min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-body); }
+.og-file :is(.cp-tpl, .cp-add, .ot-assign) :is(input:not([type="checkbox"]), select) { min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-body); }
 
 /* ── الرحلة والفريق ── */
 .og-file .oj-setup { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s9); margin: 0 0 var(--s7); }
@@ -139,21 +139,6 @@
 .og-src h3 { margin-top: var(--s2); color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
 .og-src li { display: grid; gap: var(--s1); padding: var(--s2) 0; }
 .og-src li > span:first-child { overflow-wrap: anywhere; }
-
-/* ── الرعاية ── */
-.og-nums { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s9); margin: var(--s5) 0 var(--s7); }
-.og-nums span { color: var(--brand-muted); }
-.og-nums b { display: block; font-size: var(--o-num); font-weight: 200; line-height: 1.35; color: var(--ui-text-graphite); }
-.og-nums .is-late b { color: var(--st-bad); }
-.og-file .og-prog { --o-h: 64px; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 var(--p26); max-width: 720px; margin-bottom: var(--s5); }
-.og-prog li > div { justify-items: start; }
-.og-prog b { font-size: var(--p26); font-weight: 200; }
-.og-prog span { text-align: start; }
-.og-prog small { margin-inline-start: var(--s2); font-size: var(--fs-sm); }
-.og-chips { color: var(--brand-muted); }
-.og-file .sc-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); align-items: end; gap: var(--s4) var(--s6); margin-top: var(--s5); }
-.og-file .sc-form label { display: grid; gap: var(--s1); min-width: 0; }
-.og-file .sc-form label :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; }
 
 /* ── العمود الجانبي ── */
 .og-url { padding: var(--s2) 0; font-size: var(--fs-body); color: var(--ui-text-graphite); overflow-wrap: anywhere; text-align: end; }
@@ -191,9 +176,6 @@
   .stg-pg .stg-rows.og-ready > li { grid-template-columns: var(--o-dm) minmax(0, 1fr); }
   .og-ready > li > .stg-act { grid-column: 2; justify-self: start; }
   .og-file .ot-dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .og-nums { gap: var(--s4) var(--s7); }
-  .og-file .og-prog { gap: 0 var(--p10); }
-  .og-prog small { display: block; margin: 0; }
   .og-file .data-table td:has(> .la-link:first-child) { min-width: 150px; }
 }
 /* مشاركو الجهة على الهاتف: سطر لكل مشارك، اسمه ثم حاله وآخر دخوله، ثم مسماه ومساره وانضمامه */

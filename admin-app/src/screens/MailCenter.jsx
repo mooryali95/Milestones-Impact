@@ -11,7 +11,7 @@ import { DELIVERY_AR, deliveryAr, etaAr, KIND_AR, SOURCE_AR, STATUS_AR } from '.
 import NotifyRouting from './NotifyRouting.jsx';
 import MailJourney from './MailJourney.jsx';
 import Broadcast from './Broadcast.jsx';
-import { MAIL_TABS, MailHead, mailTab, msgs, undelivered } from './MailStage.jsx';
+import { isRules, MAIL_TABS, MailHead, mailTab, msgs, undelivered } from './MailStage.jsx';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { OpsHealthCard } from '../OpsHealth.jsx';
 import { useOpsHealth } from '../ops-watch.js';
@@ -292,7 +292,7 @@ function Today({ d }) {
 export default function MailCenter({ canWrite, isSuper = false, onPerson, view = null, onView = () => {} }) {
   const tab = mailTab(view);
   // «قواعد التنبيهات» صفحة بنفسها: لا تحتاج أرقام البريد ولا تبويباته
-  return tab === 'routing' ? <NotifyRouting /> : <Center canWrite={canWrite !== false} isSuper={isSuper} onPerson={onPerson} tab={tab} onView={onView} />;
+  return isRules(tab) ? <NotifyRouting view={tab} onView={onView} /> : <Center canWrite={canWrite !== false} isSuper={isSuper} onPerson={onPerson} tab={tab} onView={onView} />;
 }
 
 function Center({ canWrite, isSuper, onPerson, tab, onView }) {

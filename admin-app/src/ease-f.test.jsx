@@ -13,7 +13,8 @@ vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useWide: () => net.wid
 vi.mock('./ops-watch.js', async (orig) => ({ ...(await orig()), useOpsHealth: () => ({ data: { slack: { configured: true }, alerts: {} }, failed: false }) }));
 
 const { UIProvider, useUI } = await import('./ui.jsx');
-const { Settings, RatersQueue, default: Impact } = await import('./screens/Impact.jsx');
+const { RatersQueue, default: Impact } = await import('./screens/Impact.jsx');
+const { Settings } = await import('./screens/ImpactRules.jsx');
 const { default: SusPanel } = await import('./screens/SusPanel.jsx');
 const { default: NotifyRouting } = await import('./screens/NotifyRouting.jsx');
 const { default: MailGallery } = await import('./screens/MailGallery.jsx');
@@ -55,16 +56,21 @@ const popped = () => act(async () => { await new Promise((r) => { window.addEven
 describe('إعدادات الحكم بالتغير (130)', () => {
   const model = { rci_sd: 10, rci_reliability: 0.8, impact_min_n: 30, rater_threshold: 5, rci_practice: 3 };
   const field = (k) => host.querySelector(`input[name="${k}"]`);
+  // كل إعداد سطر، و«عدّل» يفتح حقله مكانه
+  const edit = (name) => click(host.querySelector(`button[aria-label="عدّل ${name}"]`));
   it('الحقل المفرَّغ يُرفض تحته ولا يُرسل صفرًا، والخارج عن مداه كذلك', async () => {
     await show(<Settings model={model} canWrite onSaved={() => {}} />);
-    expect(btn('احفظ الإعدادات').disabled).toBe(true);
+    expect(btn('احفظ الإعدادات')).toBeUndefined();
+    await edit('فرق تقدير المدير والذاتي');
+    expect(document.activeElement).toBe(field('rater_threshold'));
     await type(field('rater_threshold'), '');
-    expect(document.getElementById('im-d-rater_threshold').textContent).toContain('القيمة الافتراضية');
+    expect(document.getElementById('im-d-rater_threshold').textContent).toContain('القيمة الافتراضية 15');
     await click('احفظ الإعدادات');
     expect(sent('admin.save')).toEqual([]);
     expect(document.activeElement).toBe(field('rater_threshold'));
-    expect(field('rater_threshold').getAttribute('aria-describedby')).toBe('im-e-rater_threshold');
+    expect(field('rater_threshold').getAttribute('aria-describedby').split(' ')[0]).toBe('im-e-rater_threshold');
     await type(field('rater_threshold'), '5');
+    await edit('ثبات القياس');
     await type(field('rci_reliability'), '1.4');
     await click('احفظ الإعدادات');
     expect(document.getElementById('im-e-rci_reliability').textContent).toContain('بين 0 و1');
@@ -74,11 +80,12 @@ describe('إعدادات الحكم بالتغير (130)', () => {
     const onSaved = vi.fn();
     await show(<Settings model={model} canWrite onSaved={onSaved} />);
     expect(document.getElementById('im-d-min_behavior_items')).not.toBeNull();
+    await edit('العدد الكافي من المشاركين');
     await type(field('impact_min_n'), '40');
     await click('احفظ الإعدادات');
     expect(sent('admin.save')).toEqual([{ entity: 'placement_model', row: { id: 1, impact_min_n: 40 } }]);
     expect(onSaved).toHaveBeenCalledOnce();
-    expect(btn('احفظ الإعدادات').disabled).toBe(true);
+    expect(btn('احفظ الإعدادات')).toBeUndefined();
   });
 });
 

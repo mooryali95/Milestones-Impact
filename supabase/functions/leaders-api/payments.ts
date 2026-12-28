@@ -278,7 +278,7 @@ async function notifyPaid(payId: string, obj: any = null) {
     if (sent) await saveLedger(pay.id, { receipt_sent_at: new Date().toISOString() });
   }
   // لا يُنتظر سلاك: رد الخطاف لمزود الدفع لا يتأخر بمهلته
-  const title = over ? 'دفعة أعلى من المطلوب' : 'دفعة جديدة';
+  const title = over ? 'دفعة مالية أعلى من المطلوب' : 'دفعة مالية جديدة';
   const shown = paid?.total || amount;
   const rows: [string, string][] = [['المشارك', who.name || who.email], ['البند', ITEM_AR[pay.item as Item]],
     ...(over ? [['المطلوب', money(over.expected, pay.currency)], ['المدفوع قبل الضريبة', money(over.paid, pay.currency)]] as [string, string][] : []),
@@ -297,7 +297,7 @@ async function notifyRefunded(pay: any, cents: number | null, partial = false, o
   const amount = money(cents ?? pay.amount_cents, pay.currency);
   const of = partial ? money(pay.amount_cents, pay.currency) : '';
   const subject = partial ? 'استُردّ جزء من دفعتك' : 'استُردّت دفعتك';
-  const title = partial ? 'استرداد جزئي' : 'دفعة مستردة';
+  const title = partial ? 'استرداد جزئي' : 'دفعة مالية مستردة';
   if (on.refund && who.email) await sendMail(who.email, subject, paymentRefundMail(who.name, ITEM_AR[pay.item as Item], amount, of, opened), [], { category: 'essential', ref: `participant:${pay.participant_id}` }).catch((e) => console.error('pay refund mail', e));
   ownerNoticeLater('payment_refund', {
     line: `↩️ ${title} · ${ITEM_AR[pay.item as Item]} · ${amount}`, ref: `payment:${pay.id}`, settings: await ownerSettings(on.owner),

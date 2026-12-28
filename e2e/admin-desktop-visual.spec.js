@@ -24,12 +24,19 @@ const stop = (key, name, o, metrics) => {
   return { key, name, total, stages, stuck: stages.profile + stages.assessment_todo + stages.assessment_doing, waiting: stages.approval + stages.placed, approved_pct: 75, active_pct: 60, completed_pct: 0, metrics: { registered: total, awaiting_admin: stages.approval + stages.placed, ...metrics } };
 };
 const STOPS = { profile: 4, assessment_todo: 2, assessment_doing: 1, approval: 6, placed: 2, enrolled: 36, completed: 1, out: 1 };
+// رسالة بأنماطها المضمّنة كما في قوالب البريد، بلا خط خارجي
+const letter = (key, family, label, subject) => ({ key, family, label, subject, html: `<!doctype html><html dir="rtl" lang="ar"><body style="margin:0;background:#F1EEE7;color:#0B272F;font-family:Arial,sans-serif"><table role="presentation" width="100%"><tr><td align="center" style="padding:40px 12px"><table role="presentation" width="100%" style="max-width:580px;background:#FBF8EF"><tr><td style="padding:36px 40px"><h1 style="font-size:23px;line-height:1.6;margin:0 0 18px">${subject}</h1><p style="font-size:15px;line-height:1.9;margin:0 0 18px">أهلًا سارة، هذه رسالة للتجربة.</p></td></tr></table></td></tr></table></body></html>` });
 const FIXED = {
   'admin.insight': {
     success: true, experts: [],
     by_org: { groups: [stop('o1', 'هيئة المثال', { ...STOPS, enrolled: 20 }), stop('o2', 'وزارة المثال', { enrolled: 16 })], total: stop('all', 'الإجمالي', STOPS) },
     by_cohort: { groups: [stop('c1', 'دفعة نوفمبر', STOPS)], total: stop('all', 'الإجمالي', STOPS) },
   },
+  'admin.mail-gallery': { success: true, mails: [
+    letter('signin', 'access', 'رمز دخول المشارك', 'رمز الدخول إلى رحلتك'), letter('register', 'access', 'إكمال التسجيل', 'أكمل تسجيلك في برنامج القادة'),
+    letter('approved', 'journey', 'اعتماد المستوى', 'اعتُمد مستواك في برنامج القادة'), letter('workshop-invite', 'sessions', 'دعوة الجلسة التدريبية', 'دعوة إلى جلسة تدريبية'),
+    letter('coord-invite', 'organization', 'دعوة منسق الجهة', 'دعوتك إلى لوحة الجهة'), letter('coord-weekly', 'admin', 'ملخص الأسبوع', 'ملخص أسبوع البرنامج'),
+  ] },
 };
 // يثبّت ما يتحرك وحده: المؤشر، والانتقالات، وأشرطة التمرير
 const FREEZE = '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;scroll-behavior:auto!important}';
