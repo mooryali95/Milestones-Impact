@@ -66,8 +66,10 @@ test('الرئيسية: عدد ما ينتظر القرار وأسطره، وا�
   await expect(page.locator('[data-metric="in_program"] .im-say')).toContainText('مشارك واحد في البرنامج الآن');
   await page.getByRole('group', { name: 'أقسام الأثر والتحليل' }).getByRole('button', { name: 'المستويات' }).click();
   await page.getByRole('button', { name: /M1I1L2/ }).click();
-  await expect(page.getByRole('heading', { name: 'مسار البداية' })).toBeVisible();
-  await expect(page.locator('.la-md b')).toHaveText('مهم');
+  await expect(page.getByRole('heading', { name: 'البداية', exact: true })).toBeVisible();
+  // متن الباب بتنسيقه في تبويب «الكتاب»
+  await page.getByRole('tab', { name: /^الكتاب/ }).click();
+  await expect(page.locator('.trk-md b')).toHaveText('مهم');
 });
 
 test('التحليل في «الأثر والتحليل»: المستوى العام والجهات والقياس والكتاب وقياس الأثر، والصندوق في القائمة الكاملة', async ({ page }) => {
@@ -117,9 +119,11 @@ test('التحليل في «الأثر والتحليل»: المستوى الع
 test('المسارات: اللوحة وتحرير هوية المسار', async ({ page }) => {
   const calls = await setup(page);
   await tab(page, 'المسارات الـ27');
-  await expect(page.locator('.tx-cell')).toHaveCount(27);
-  await page.locator('.tx-cell', { hasText: 'M1I1L2' }).click();
-  await page.getByRole('button', { name: 'تحرير هوية المسار' }).click();
+  // الفهرس يصل بالأسماء كلها، والرمز في التلميح وحده
+  const index = page.getByRole('tabpanel', { name: 'الأسماء' }).getByRole('listitem');
+  await expect(index).toHaveCount(27);
+  await index.locator('button[title*="(M1I1L2)"]').click();
+  await page.getByRole('button', { name: 'حرّر هوية المسار' }).click();
   await page.getByLabel('اسم المسار').fill('مسار البداية الجديد');
   await page.getByRole('button', { name: 'حفظ' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.save')).toMatchObject({ entity: 'tracks', row: { key: 'M1I1L2', title_ar: 'مسار البداية الجديد' } });
@@ -159,11 +163,11 @@ test('المرحلة 18 و22: Alt مع السهم على صف النشاط في 
 test('القياس: الفقرة وخياراتها ودرجاتها من المستودع، واللوحة تحرر التلميح وحده (D01)', async ({ page }) => {
   const calls = await setup(page);
   await tab(page, 'أسئلة القياس');
-  await expect(page.getByText('ما المعلم؟')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ما المعلم؟' })).toBeVisible();
   await expect(page.getByRole('note').filter({ hasText: 'نص الأسئلة ودرجاتها عند لجنة القياس' })).toBeVisible();
   for (const name of ['إصدار جديد', 'تفعيل هذا الإصدار', /^\+ سؤال في/]) await expect(page.getByRole('button', { name })).toHaveCount(0);
-  await page.getByRole('button', { name: 'التلميح', exact: true }).click();
-  const form = page.getByRole('dialog', { name: /^سؤال / });
+  await page.getByRole('button', { name: 'اكتب تلميحًا', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'تلميح السؤال' });
   await expect(form.getByLabel('الخيار 1', { exact: true })).toHaveCount(0);
   await expect(form.getByLabel('نص السؤال')).toHaveCount(0);
   await expect(form.getByRole('button', { name: 'حذف' })).toHaveCount(0);
@@ -178,11 +182,54 @@ test('المستويات: حاسبة التسكين وحفظ المعيار', as
   await tab(page, 'المستويات والتسكين');
   await page.getByRole('button', { name: 'احسب' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'المؤشر المركّب' })).toContainText('51');
-  await expect(page.getByRole('button', { name: 'حفظ المعيار' })).toBeDisabled();
+  await expect(page.getByText('لا تعديل بعد')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'احفظ المعيار' })).toHaveCount(0);
   await page.getByLabel('المؤشر للمتوسط من 100').fill('60');
-  await page.getByRole('button', { name: 'حفظ المعيار' }).click();
+  await page.getByRole('button', { name: 'احفظ المعيار' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.save')).toMatchObject({ entity: 'placement_model', row: { id: 1, min_intermediate: 60, min_advanced: 80 } });
 });
+
+test('المستويات: مؤشر بلغ الحد ومنعه الحد الأدنى يُقال سببه، ولوحة المفاتيح تحسب وتفتح المعنى', async ({ page }) => {
+  const calls = await setup(page);
+  await tab(page, 'المستويات والتسكين');
+  await page.getByLabel('المعرفة بالمئة').fill('100');
+  await page.getByLabel('الممارسة بالمئة').fill('100');
+  await page.getByLabel('المواقف بالمئة').fill('20');
+  await expect(page.getByText('تغيّرت الأرقام، فاحسب من جديد')).toBeVisible();
+  await page.keyboard.press('Enter');
+  const out = page.getByRole('status').filter({ hasText: 'المؤشر المركّب' });
+  await expect(out).toContainText('تأسيسي');
+  await expect(out).toContainText('يكفي لمستوى متوسط، لكن المواقف 20% دون الحد الأدنى 25%');
+  const title = page.getByRole('button', { name: 'أساس المعالم، إدارة المشروعات، تأسيسي' });
+  await title.focus();
+  await page.keyboard.press('Enter');
+  const form = page.getByRole('dialog', { name: 'إدارة المشروعات، تأسيسي' });
+  await form.getByLabel('عنوان المسار').fill('أساس الإدارة');
+  await form.getByRole('button', { name: 'حفظ' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'admin.save')).toMatchObject({ entity: 'grid_cells', row: { dimension: 'milestone', level: 'beginner', path_title_ar: 'أساس الإدارة' } });
+  // الوصف جزء من الخانة: نقرته تفتح النموذج كذلك
+  await expect(form).toBeHidden();
+  await page.locator('.lv-cell').first().locator('p').click({ force: true });
+  await expect(form).toBeVisible();
+});
+
+for (const width of [360, 390, 1440]) {
+  test(`المستويات بعرض ${width}: بلا تمرير أفقي ولا تراكب في أسماء المقياس، ولمس 44 على الهاتف`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await setup(page);
+    await page.evaluate(() => { location.hash = '#/leaders/levels'; });
+    await expect(page.getByRole('heading', { name: 'المتوسط من 55، والاحترافي من 80' })).toBeVisible();
+    // حدان متقاربان عند الطرف: أصعب حال لأسماء النطاقات
+    await page.getByLabel('المؤشر للاحترافي من 100').fill('97');
+    await page.getByLabel('المؤشر للمتوسط من 100').fill('94');
+    const m = await page.evaluate(() => {
+      const xs = [...document.querySelectorAll('.lv-ax span')].map((e) => e.getBoundingClientRect()), bar = document.querySelector('.lv-bar').getBoundingClientRect();
+      return { ox: document.documentElement.scrollWidth - innerWidth, apart: xs.every((r, i) => !i || r.right <= xs[i - 1].left + 1), inside: xs.every((r) => r.left >= bar.left - 1 && r.right <= bar.right + 1),
+        low: innerWidth > 800 ? [] : [...document.querySelectorAll('.lv :is(input, button), .lv-pg :is(input, button)')].map((e) => e.getBoundingClientRect().height).filter((h) => h < 44) };
+    });
+    expect(m).toEqual({ ox: 0, apart: true, inside: true, low: [] });
+  });
+}
 
 // جلسة رمز البريد: شريط «للقراءة فقط» بزر «فعّل الكتابة» في إطار اللوحة، وحالتاه في admin-write-access.spec.js
 

@@ -10,7 +10,7 @@ const reply = (map, action, body) => { srv.sent.push([action, body]); const r = 
 vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: (a, b) => reply(srv.L, a, b) }));
 vi.mock('./api.js', async (orig) => ({ ...(await orig()), call: (a, b) => reply(srv.call, a, b) }));
 vi.mock('../../src/lib/api.js', async (orig) => ({ ...(await orig()), publicRead: (q) => Promise.resolve(q.startsWith('app_content') ? srv.texts : []) }));
-vi.mock('./screens/ItemQuality.jsx', () => ({ default: () => <p>جودة</p> }));
+vi.mock('./screens/ItemQuality.jsx', () => ({ default: ({ tool, onBack }) => <div><h2>جودة</h2>{tool}<button onClick={onBack}>أسئلة القياس</button></div> }));
 const { UIProvider } = await import('./ui.jsx');
 const { Assessment, Levels } = await import('./screens/Methodology.jsx');
 const { default: Matrix } = await import('./screens/Matrix.jsx');
@@ -47,44 +47,131 @@ const sentOf = (a) => srv.sent.filter(([x]) => x === a).map(([, b]) => b);
 
 const MODEL = { id: 1, w_knowledge: 30, w_skill: 45, w_behavior: 25, min_intermediate: 55, min_advanced: 80, floor_intermediate: 25, floor_advanced: 50, borderline: 5 };
 describe('المستويات ومعيار التسكين', () => {
-  const field = (label) => all('.la-mf').find((l) => l.textContent.includes(label)).querySelector('input');
-  const levels = () => show(<Levels catalog={{ grid_cells: [], placement_model: [MODEL] }} reload={() => {}} canWrite />);
+  const field = (name) => host.querySelector(`input[aria-label="${name}"]`);
+  const CELLS = [{ dimension: 'milestone', level: 'beginner', path_title_ar: 'أساس المعالم', description_ar: 'بداية' }, { dimension: 'impact', level: 'advanced', path_title_ar: 'قيادة الأثر' }];
+  const levels = (o = {}) => show(<Levels catalog={{ grid_cells: CELLS, placement_model: [MODEL], ...o.catalog }} reload={o.reload || (() => {})} canWrite={o.canWrite ?? true} />);
+  const status = () => host.querySelector('.lv-out[role="status"]').textContent;
+  const gold = () => all('.stg-go').map((b) => b.textContent.trim());
 
   it('خطأ الحد تحت خانته حتى يتغير، ومعه التركيز، ولا حفظ', async () => {
     await levels();
-    type(field('المؤشر للاحترافي'), '40');
-    await click('حفظ المعيار');
-    const input = field('المؤشر للاحترافي');
+    type(field('المؤشر للاحترافي من 100'), '40');
+    await click('احفظ المعيار');
+    const input = field('المؤشر للاحترافي من 100');
     expect(document.activeElement).toBe(input);
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(document.getElementById(input.getAttribute('aria-describedby')).textContent).toContain('أعلى من حد المتوسط');
     expect(sentOf('admin.save')).toEqual([]);
     type(input, '85');
-    expect(field('المؤشر للاحترافي').getAttribute('aria-invalid')).toBeNull();
-    expect(host.querySelector('.act-err')).toBeNull();
+    expect(field('المؤشر للاحترافي من 100').getAttribute('aria-invalid')).toBeNull();
+    expect(host.querySelector('.lv-err')).toBeNull();
   });
-  it('الحفظ معطل بلا تغيير، والمغادرة بتغيير تسأل، وبعد الحفظ لا تسأل', async () => {
+  it('الحقل المفرّغ لا يُحفظ صفرًا', async () => {
+    await levels();
+    type(field('الحد الأدنى للمتوسط'), '');
+    await click('احفظ المعيار');
+    expect(document.activeElement).toBe(field('الحد الأدنى للمتوسط'));
+    expect(host.querySelector('.lv-err').textContent).toBe('اكتب رقمًا من 0 إلى 100');
+    expect(sentOf('admin.save')).toEqual([]);
+  });
+  it('لا حفظ بلا تغيير ويُقال ذلك، والمغادرة بتغيير تسأل، وبعد الحفظ لا تسأل', async () => {
     window.history.replaceState(null, '', '#/leaders/levels');
     await levels();
-    expect(btn('حفظ المعيار').disabled).toBe(true);
-    type(all('.la-mf input')[0], '10');
+    expect(btn('احفظ المعيار')).toBeUndefined();
+    expect(host.textContent).toContain('لا تعديل بعد');
+    expect(gold()).toEqual(['احسب']);
+    type(field('وزن المواقف'), '10');
     expect(host.textContent).toContain('تعديلات لم تُحفظ');
+    expect(gold()).toEqual(['احفظ المعيار']);
     await go('#/leaders/certificates');
     expect(dialog().textContent).toContain('في معيار التسكين');
     expect(window.location.hash).toBe('#/leaders/levels');
     await click('إلغاء');
-    await click('حفظ المعيار');
+    await click('احفظ المعيار');
     expect(sentOf('admin.save')[0].row.w_skill).toBe(10);
+    // زر الحفظ يزول مع نجاحه، فالتركيز في سطره لا في لا مكان
+    expect(document.activeElement.textContent).toContain('لا تعديل بعد');
     await go('#/leaders/certificates');
     expect(dialog()).toBeNull();
   });
-  it('نتيجة التجربة بلا فاصلين متتاليين', async () => {
+  it('نتيجة التجربة بلا فاصلين متتاليين، وعلاماتها ظاهرة', async () => {
     await levels();
-    type(all('.la-calc input')[0], '90'); type(all('.la-calc input')[1], '90'); type(all('.la-calc input')[2], '90');
+    type(field('المعرفة بالمئة'), '90'); type(field('المواقف بالمئة'), '90'); type(field('الممارسة بالمئة'), '20');
+    expect(status()).toBe('تغيّرت الأرقام، فاحسب من جديد');
     await click('احسب');
-    const text = host.querySelector('.la-calc [role="status"]').textContent;
-    expect(text).toContain('المستوى');
-    expect(text).not.toMatch(/·\s*·/);
+    expect(status()).toContain('المؤشر المركّب');
+    expect(status()).toContain('المستوى');
+    expect(status()).toContain('اختبار مرتفع وممارسة ذاتية منخفضة');
+    expect(status()).not.toMatch(/·|undefined|NaN/);
+    type(field('المعرفة بالمئة'), '900');
+    await click('احسب');
+    expect(status()).toBe('أدخل نسبًا صحيحة من 0 إلى 100');
+  });
+  it('التجربة بالمكتوب قبل حفظه ويُقال ذلك، والصدر من المحفوظ', async () => {
+    await levels();
+    expect(host.textContent).not.toContain('قبل حفظها');
+    type(field('المؤشر للمتوسط من 100'), '20');
+    type(field('الحد الأدنى للمتوسط'), '10');
+    await click('احسب');
+    expect(host.textContent).toContain('بالأرقام المكتوبة الآن، قبل حفظها');
+    expect(status()).toContain('متوسط');
+    expect(host.querySelector('.stg-line').textContent).toBe('المتوسط من 55، والاحترافي من 80');
+    expect(host.querySelector('.lv-ax').textContent).toContain('20 متوسط');
+  });
+  it('أوزان مجموعها غير 100 تُقبل ويُقال كيف تُحسب', async () => {
+    await levels();
+    type(field('وزن المواقف'), '130');
+    type(field('وزن المواقف'), '95');
+    expect(host.textContent).toContain('مجموعها 150، فيُحسب كل وزن بنسبته منه');
+    await click('احفظ المعيار');
+    expect(sentOf('admin.save')[0].row.w_skill).toBe(95);
+  });
+  it('جدول المعاني: العنوان يفتح النموذج نفسه، والغائب له نصه، وما يراه المشارك مذكور', async () => {
+    await levels();
+    expect(all('.lv-cell')).toHaveLength(9);
+    expect(host.textContent).toContain('بلا عنوان مسار');
+    expect(host.textContent).toContain('بلا وصف بعد');
+    expect(host.textContent).toContain('ولا يراه المشارك');
+    await click('أساس المعالم، إدارة المشروعات، تأسيسي');
+    expect(document.querySelector('[role="dialog"]').textContent).toContain('وصف المستوى (مرجع الفريق، لا يظهر للمشارك)');
+    expect(document.querySelector('[role="dialog"] input').value).toBe('أساس المعالم');
+  });
+  it('من لا يملك التحرير يقرأ كل شيء ويجرّب، ولا حقل معيار ولا حفظ', async () => {
+    await levels({ canWrite: false, catalog: { running_cohort: 'نوفمبر' } });
+    expect(all('.lv-cols input, .lv-cell button')).toEqual([]);
+    expect(host.querySelector('.lv-cols').textContent).toContain('55');
+    expect(host.textContent).toContain('أساس المعالم');
+    expect(host.querySelector('[role="note"]').textContent).toContain('دفعة «نوفمبر» جارية');
+    expect(host.textContent).not.toContain('لا تعديل بعد');
+    expect(btn('احسب')).toBeTruthy();
+  });
+  it('بعد الحفظ تبقى الحقول مقفلة حتى يصل الكتالوج، فلا يضيع ما يُكتب قبله', async () => {
+    let arrive;
+    await levels({ reload: () => new Promise((r) => { arrive = r; }) });
+    type(field('المؤشر للمتوسط من 100'), '60');
+    await click('احفظ المعيار');
+    expect(sentOf('admin.save')).toHaveLength(1);
+    expect(field('المؤشر للمتوسط من 100').readOnly).toBe(true);
+    await act(async () => { arrive(); });
+    expect(field('المؤشر للمتوسط من 100').readOnly).toBe(false);
+  });
+  it('وزن فارغ لا يُقرأ لقارئ الشاشة صفرًا', async () => {
+    await levels();
+    expect(host.textContent).toContain('نصيب كل جانب من المؤشر: المواقف 45%، المعرفة 30%، الممارسة 25%');
+    type(field('وزن المعرفة'), '');
+    expect(host.textContent).not.toMatch(/نصيب كل جانب|المعرفة 0%|مجموعها/);
+  });
+  it('رد {success:true} وحده لا يُسقط الصفحة ولا يعرض افتراضيًا كأنه المحفوظ', async () => {
+    const reload = vi.fn();
+    await show(<Levels catalog={{ success: true }} reload={reload} canWrite />);
+    expect(host.textContent).toContain('لم يصل معيار التسكين');
+    expect(host.textContent).toContain('لم تصل معاني المستويات');
+    expect(host.textContent).not.toMatch(/undefined|NaN|المتوسط من/);
+    expect(all('input')).toEqual([]);
+    // فعل واحد لإعادة القراءة: الكتالوج واحد
+    expect(btn('حاول مرة أخرى')).toBeUndefined();
+    await click('أعد القراءة');
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -98,16 +185,22 @@ describe('أسئلة القياس', () => {
     window.history.replaceState(null, '', '#/leaders/assessment');
     await page();
     type(host.querySelector('select'), 'i2');
-    await click(all('.la-subtabs button')[1]);
-    await click('جودة الأسئلة');
+    await click(all('.stg-tabs button')[1]);
+    await click('راجع جودة الأسئلة');
     expect(window.location.hash).toBe('#/leaders/assessment?tool=post-v2&dim=impact&view=quality');
     act(() => root.render(null));
     await page();
     expect(host.querySelector('select').value).toBe('i2');
+    expect(host.querySelector('h2').textContent).toBe('جودة');
+    await click('أسئلة القياس');
+    expect(window.location.hash).toBe('#/leaders/assessment?tool=post-v2&dim=impact');
+    expect(host.querySelector('select').value).toBe('i2');
+    expect(host.querySelector('.stg-tabs [aria-pressed="true"]').textContent).toContain('تحويل المشروع إلى أثر');
     expect(host.textContent).toContain('سؤال الأثر');
-    expect(btn('جودة الأسئلة').getAttribute('aria-pressed')).toBe('true');
-    expect(btn('التلميح')).toBeTruthy();
-    expect(host.querySelector('.la-note').textContent).not.toMatch(/supabase|ترحيل|المستودع/);
+    await click('سؤال الأثر');
+    expect(btn('اكتب تلميحًا')).toBeTruthy();
+    expect(host.querySelector('[role="note"]').textContent).toContain('لجنة القياس');
+    expect(host.querySelector('[role="note"]').textContent).not.toMatch(/supabase|ترحيل|المستودع/);
   });
 });
 
@@ -266,10 +359,11 @@ describe('بنك المحتوى', () => {
   const catalog = { tracks: [{ key: 'M1I2L1', title_ar: 'مسار الأثر' }], content_items: [{ id: 'c1', kind: 'link', title_ar: 'مقال', url: 'https://x.co', dimension: null, active: false, required: true, sort: 1, track_keys: ['M1I1L1'] }] };
   it('الموقوفة تقول ذلك وأزرارها بلا شطب، والمسارات تُختار بأسمائها', async () => {
     await show(<ContentBank catalog={catalog} reload={() => {}} canWrite />);
-    const row = host.querySelector('li.cb-off');
+    const row = host.querySelector('.bk-sec li.is-off');
     expect(row.textContent).toContain('موقوفة');
     expect(row.classList.contains('off')).toBe(false);
-    await click('تحرير');
+    await click('أفعال أخرى: مقال');
+    await click([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === 'تحرير'));
     const set = all('.la-multi')[0];
     expect(set.querySelectorAll('input[type=checkbox]')).toHaveLength(27);
     type(set.querySelector('input[type=search]'), 'الأثر');

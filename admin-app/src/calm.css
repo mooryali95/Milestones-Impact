@@ -249,12 +249,10 @@
 .mx-text > [title] > :is(b, small) { display: block; font-size: var(--fs-sm); }
 .calm .la-multi-find { display: grid; align-content: start; max-height: 14em; overflow-y: auto; }
 /* المادة الموقوفة: عنوانها مشطوب، وأزرارها كما هي */
-.cb-off .cb-t { color: var(--brand-muted); text-decoration: line-through; }
 /* منح منصة: البريد بعرضه بجانب المنصة */
 .dash-body.calm .eco-grant .search-input { flex: 0 1 20em; }
 .lab-tools .lt-on span { display: none; }
 @media (max-width: 720px) {
-  .cb-acts :is(.la-mv, .la-link) { display: inline-flex; align-items: center; justify-content: center; min-width: var(--c-tap); min-height: var(--c-tap); }
   .dash-body.calm .eco-grant .search-input { flex: 1 1 100%; }
   .calm .la-multi-find label.la-check { min-height: var(--c-tap); }
   /* أدوات المختبر: الاسم، ثم من يراها والتفعيل، ثم الأرقام في سطر، ثم الأفعال */

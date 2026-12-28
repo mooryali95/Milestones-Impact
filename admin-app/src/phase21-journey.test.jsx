@@ -66,7 +66,7 @@ describe('المصطلحات من مصدر واحد (labels.js)', () => {
     for (const s of stages) expect(stageRuleSummary(s, stages)).not.toMatch(/متطلب|عند الحاجة|اختيارية مقترحة/);
   });
   it('الأسطح الإدارية لا تكتب المصطلحات القديمة ولا الرمز التقني نصًا', () => {
-    const m = src('./screens/Methodology.jsx') + src('./screens/ProgramJourney.jsx');
+    const m = src('./screens/Questions.jsx') + src('./screens/Levels.jsx') + src('./screens/ProgramJourney.jsx');
     for (const bad of ['عند الحاجة', 'اختيارية مقترحة', 'آلي من حالة المشارك', '<code>{r.code}</code>', "'+ متطلب'", '>+ متطلب<']) expect(m).not.toContain(bad);
     expect(src('../../supabase/functions/leaders-api/labels.js')).not.toContain('آلي من حالة المشارك');
   });

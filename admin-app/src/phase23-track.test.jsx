@@ -14,6 +14,7 @@ vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast:
 const { Journey } = await import('./screens/Methodology.jsx');
 const { default: Tracks } = await import('./screens/Tracks.jsx');
 const { PUBLISH_DRAFT_AR, publishLine } = await import('./program-state.js');
+const { readPersonQueue } = await import('./review-queue.js');
 const { sameJourney, cardFrameworks, trackRequirements } = await import('./track-page.js');
 const { trackManifest } = await import('../../supabase/functions/leaders-api/track-manifest.js');
 
@@ -79,7 +80,7 @@ describe('رحلة المسار: من بطاقة المسار ومراحل ال�
   it('المتطلبات المنطبقة على مستويات المسار وحدها', () => {
     expect(trackRequirements(catalog, K).map((r) => r.id)).toEqual(['r1', 'r3']);
   });
-  it('صف لكل إطار بمستواه، والبند باسمه ومرحلته ورابط مرحلته، وأبوابه في الكتاب، والنجمة على إطار الأولوية', () => {
+  it('صف لكل إطار بمستواه، والبند باسمه ومرحلته ورابط مرحلته، وأبوابه في الكتاب، والتعمق على إطار الأولوية', () => {
     const rows = cardFrameworks(man, catalog, [{ id: 'h1', dimension: 'milestone', title: 'باب المعالم' }, { id: 'h2', dimension: 'impact', title: 'باب الأثر' }]);
     expect(rows.map((r) => r.dimension)).toEqual(['milestone', 'impact', 'leadership']);
     expect(rows.map((r) => r.level)).toEqual(['intermediate', 'beginner', 'advanced']);
@@ -103,45 +104,112 @@ describe('صفحة المسار', () => {
     levels: man.levels, participants: [], handbook: [], project: { text: 'مشروع' }, strengths: 'أقوى أطرك: القيادة.',
     profile: { title_ar: 'ملف المسار', title_en: 'Profile', summary_ar: 'أولويتك الآن إدارة المشروعات', journey_ar: 'الكتاب\nالمختبر' },
   };
-  const media = (wide) => { window.matchMedia = () => ({ matches: wide, addEventListener() {}, removeEventListener() {} }); };
-  afterEach(() => { delete window.matchMedia; });
-  it('على الهاتف: تبويبان «ما يراه المشارك» و«إعدادات الإدارة»', async () => {
-    media(false);
-    reply = { 'admin.track': track };
-    await mount(<Tracks catalog={catalog} reload={() => {}} canWrite trackKey={K} onOpen={() => {}} onPerson={() => {}} />);
-    const tabs = [...host.querySelectorAll('.tr-tabs [role="tab"]')];
-    expect(tabs.map((t) => t.textContent)).toEqual(['ما يراه المشارك', 'إعدادات الإدارة']);
-    expect(host.querySelector('#tr-pane-admin').hidden).toBe(true);
-    await act(async () => { tabs[1].click(); });
-    expect(host.querySelector('#tr-pane-admin').hidden).toBe(false);
-    expect(host.querySelector('#tr-pane-participant').hidden).toBe(true);
+  const page = (over = {}) => mount(<Tracks catalog={catalog} reload={() => {}} canWrite trackKey={K} onOpen={() => {}} onPerson={() => {}} {...over} />);
+  const tabs = () => [...host.querySelectorAll('[role="tab"]')];
+  const go = async (label) => { await act(async () => { tabs().find((t) => t.textContent.startsWith(label)).click(); }); };
+  beforeEach(() => { window.location.hash = `#/leaders/tracks/${K}`; reply = { 'admin.track': track }; });
+  it('أربعة تبويبات، واللوحة الظاهرة لوحة تبويبها، والتبويب في الرابط', async () => {
+    await page();
+    expect(tabs().map((t) => t.textContent)).toEqual(['ما يراه المشارك', 'الرحلة', 'الكتاب 0', 'المشاركون 0']);
+    for (const [label, key] of [['الرحلة', 'journey'], ['الكتاب', 'book'], ['المشاركون', 'people'], ['ما يراه المشارك', 'seen']]) {
+      await go(label);
+      const panels = host.querySelectorAll('[role="tabpanel"]');
+      expect(panels.length).toBe(1);
+      expect(panels[0].id).toBe(`trk-panel-${key}`);
+      expect(tabs().find((t) => t.getAttribute('aria-selected') === 'true').getAttribute('aria-controls')).toBe(panels[0].id);
+      expect(window.location.hash).toBe(key === 'seen' ? `#/leaders/tracks/${K}` : `#/leaders/tracks/${K}?tab=${key}`);
+    }
   });
-  it('الترتيب: البطل الخفيف، ثم الإطار والحقول، ثم الرحلة، ثم الكتاب، ثم المشاركون؛ ونص الملف مرة واحدة', async () => {
-    media(true);
-    reply = { 'admin.track': track };
-    await mount(<Tracks catalog={catalog} reload={() => {}} canWrite trackKey={K} onOpen={() => {}} onPerson={() => {}} />);
-    const hero = host.querySelector('.la-track-hero');
-    expect(hero.querySelector('h2').textContent).toBe('ملف المسار');
-    expect(hero.querySelector('.tr-why').textContent).toContain('لماذا هذا المسار');
-    const heads = [...host.querySelectorAll('section.la-card h3, .tr-pane h3')].map((h) => h.textContent).filter((x) => !x.startsWith('باب'));
-    expect(heads).toEqual(['ما يراه المشارك', 'إعدادات الإدارة', 'رحلة المسار', 'كتاب المسار كما يقرؤه المشارك', 'المشاركون في هذا المسار']);
+  it('ما يراه المشارك: نص الملف مرة واحدة، والحقول الداخلية للإدارة وحدها، وأين يُحرَّر كل جزء', async () => {
+    await page();
+    expect(host.querySelector('.stg').textContent).toContain('داخلي');
+    expect(host.querySelector('.stg').textContent).toContain('يراه المشارك باسم «ملف المسار»');
+    expect(host.querySelector('.trk-st3 .deep').textContent).toContain('ومنه يبدأ تعمّقه');
     expect(host.textContent.split('أولويتك الآن').length - 1).toBe(1);
-    expect(host.querySelectorAll('.tr-seen li').length).toBe(4);
-    expect(host.querySelector('.tr-admin [role="note"]').textContent).toContain('هذه الحقول داخلية؛ المشارك يرى نص الملف');
-    expect(host.querySelector('details.tr-custom summary').textContent).toBe('تخصيص');
-    expect(host.querySelectorAll('.tr-where').length).toBeGreaterThanOrEqual(5);
-    // عارض البطاقة الواحد، لا خط زمني ثانٍ للبيانات نفسها
-    expect(host.querySelector('.tr-journey .jt-act')).toBeNull();
-    expect(host.querySelectorAll('.tr-journey .tr-fw-row').length).toBe(3);
-    expect(host.querySelector('.tr-journey').textContent).toContain('أبوابه في الكتاب');
-    const link = host.querySelector('.tr-fw a.la-link');
+    expect(host.textContent).toContain('أقوى أطرك: القيادة.');
+    expect([...host.querySelectorAll('#trk-panel-seen h2')].map((h) => h.textContent)).toEqual(['كيف تتوجه رحلته', 'أولويات التطوير', 'المشروع التطبيقي']);
+    expect([...host.querySelectorAll('.trk-num li')].map((x) => x.textContent)).toEqual(['أولى', 'ثانية']);
+    expect(host.querySelector('.stg-side [role="note"]').textContent).toContain('هذه الحقول داخلية؛ المشارك يرى نص الملف «ملف المسار»');
+    // توجيه المسار المطابق لنص الملف يُطوى باسمه ولا يتكرر ظاهرًا
+    expect(host.querySelector('.stg-side details summary').textContent).toBe('توجيه الرحلة المخصص');
+    expect(host.querySelectorAll('.trk-wh li').length).toBe(5);
+    expect(host.querySelector('.trk-wh').textContent).not.toContain('.json');
+  });
+  it('الرحلة: عارض البطاقة الواحد بثلاثة أطر، والبند يفتح مرحلته', async () => {
+    await page(); await go('الرحلة');
+    const j = host.querySelector('#trk-panel-journey');
+    expect(j.querySelector('.jt-act')).toBeNull();
+    expect(j.querySelectorAll('.trk-fw-row').length).toBe(3);
+    expect(j.textContent).toContain('أبوابه في الكتاب');
+    expect(j.textContent).toContain('يبدأ تعمّقه من');
+    expect(j.textContent).toContain('الإطار الأولى بالتطوير في مستوياته');
+    expect(j.textContent).toContain(`الجهد التقديري ${man.card.support.estimate_hours[0]} إلى ${man.card.support.estimate_hours[1]} ساعة`);
+    const link = j.querySelector('.trk-fw a');
     expect(link.getAttribute('href')).toBe('#/leaders/journey/p1?stage=s1');
     expect(link.getAttribute('aria-label').startsWith(link.textContent)).toBe(true);
   });
-  it('القارئ بلا صلاحية كتابة: لا «إعدادات الإدارة»', async () => {
+  it('الكتاب: فهرس بأبوابه يقفز إلى الباب، وتعديل الباب لمن له الكتابة', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    reply = { 'admin.track': { ...track, handbook: [{ id: 'h1', dimension: 'milestone', title: 'باب المعالم', md: 'نص' }, { id: 'h2', dimension: 'impact', title: 'باب الأثر', md: '' }] } };
+    await page(); await go('الكتاب');
+    const nav = host.querySelector('nav[aria-label="أبواب الكتاب"]');
+    const items = [...nav.querySelectorAll('button')];
+    expect(items.map((b) => b.textContent)).toEqual(['باب المعالم', 'باب الأثر']);
+    await act(async () => { items[1].click(); });
+    expect(document.activeElement.id).toBe('hb-h2');
+    expect(host.textContent).toContain('هذا الباب بلا محتوى بعد.');
+    expect(host.querySelectorAll('[aria-label^="تعديل الباب"]').length).toBe(2);
+    await page({ canWrite: false });
+    expect(host.querySelectorAll('[aria-label^="تعديل الباب"]').length).toBe(0);
+  });
+  it('المشاركون: فتح الملف يحمل ترتيب أعضاء المسار والرجوع إلى تبويبهم', async () => {
+    const onPerson = vi.fn();
+    reply = { 'admin.track': { ...track, participants: [{ id: 'a', full_name: 'أول', email: 'a@x.sa', status: 'enrolled', approved: true }, { id: 'b', full_name: 'ثان', email: 'b@x.sa', status: 'placed', approved: false }] } };
+    await page({ onPerson }); await go('المشاركون');
+    expect(host.textContent).toContain('مشاركان، المعتمد منهم 1');
+    expect(host.querySelectorAll('.trk-not').length).toBe(1);
+    await act(async () => { host.querySelector('[data-pid="b"]').click(); });
+    expect(onPerson).toHaveBeenCalledWith('b');
+    const q = readPersonQueue();
+    expect(q).toMatchObject({ ids: ['a', 'b'], back: `#/leaders/tracks/${K}?tab=people` });
+  });
+  it('القارئ بلا صلاحية كتابة: لا حقول إدارة ولا تحرير، والاسم من هوية المسار', async () => {
     reply = { 'admin.track': { ...track, profile: null } };
-    await mount(<Tracks catalog={catalog} reload={() => {}} canWrite={false} trackKey={K} onOpen={() => {}} onPerson={() => {}} />);
-    expect(host.querySelector('.tr-admin')).toBeNull();
-    expect(host.querySelector('.la-track-hero h2').textContent).toBe('مسار داخلي');
+    await page({ canWrite: false });
+    expect(host.querySelector('.trk-in')).toBeNull();
+    expect(host.querySelector('.stg-go')).toBeNull();
+    expect(host.querySelector('.stg').textContent).toContain('يراه المشارك بهذا الاسم');
+    expect(host.textContent).toContain('وصف داخلي');
+  });
+  it('رد ناقص {success:true}: كل تبويب يقول ما لم يصل، ولا يُفتح نموذج فارغ فوق هوية قائمة', async () => {
+    reply = { 'admin.track': { success: true } };
+    await page();
+    expect(host.textContent).toContain('لم تصل هوية المسار');
+    expect(host.querySelector('.stg-go')).toBeNull();
+    await go('الرحلة'); expect(host.querySelectorAll('.trk-fw-row').length).toBe(3);
+    await go('الكتاب'); expect(host.textContent).toContain('لم تصل أبواب الكتاب');
+    await go('المشاركون'); expect(host.textContent).toContain('لم تصل قائمة المشاركين');
+    expect(host.textContent).not.toMatch(/undefined|NaN/);
+  });
+  it('رمز ليس من المسارات في الرابط: رسالة الخادم وإعادة المحاولة، ولا سقوط', async () => {
+    reply = { 'admin.track': { success: false, message: 'رمز مسار غير صالح' } };
+    await page({ trackKey: 'ZZZ' });
+    expect(host.textContent).toContain('رمز مسار غير صالح');
+    expect(host.querySelector('.trk-st3')).toBeNull();
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'حاول مرة أخرى')).toBe(true);
+  });
+  it('مسار بلا هوية في القاعدة: زر الإنشاء، والتعذر برسالته وإعادة المحاولة', async () => {
+    reply = { 'admin.track': { success: true, track: { key: K }, levels: man.levels, profile: null, participants: [], handbook: [], project: null } };
+    await page();
+    expect(host.querySelector('.stg-go').textContent).toBe('أنشئ هوية المسار');
+    expect(host.textContent).toContain('مسار بلا هوية بعد');
+    await act(async () => root.render(null));
+    reply = { 'admin.track': { success: false, message: 'انقطع' } };
+    await page();
+    expect(host.textContent).toContain('انقطع');
+    reply = { 'admin.track': track };
+    await act(async () => { [...host.querySelectorAll('button')].find((b) => b.textContent === 'حاول مرة أخرى').click(); });
+    await flush();
+    expect(tabs().length).toBe(4);
   });
 });
