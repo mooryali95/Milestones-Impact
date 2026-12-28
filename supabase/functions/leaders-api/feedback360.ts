@@ -6,7 +6,7 @@
 // (raterCheck، D19)، والموافقة (logConsent في raterSubmit، D18)، والبريد بمرجع rater:<id> وحصته (sendMail
 // بنوع bulk يدخل الطابور عند الحد)، والسجل (audit).
 // للتطوير وحده: لا يقرؤه التقييم الختامي ولا الشهادة ولا تقارير الجهة الفردية (يحرسه eval360.test.js).
-// المشارك يرى بعد فتح النافذة حالة بلا أعداد (participantProgress)، لا من أرسل ومن لم يرسل ولا كم أرسل. أما تقريره بعد التسليم ففيه أعداد (feedbackReport).
+// المشارك يرى بعد فتح النافذة حالة بلا أعداد (participantProgress)، لا من أرسل ومن لم يرسل ولا كم أرسل. وتقريره بعد التسليم بلا أعداد كذلك (participantReportView).
 import { actionDeadline, audit, CONFIG, db, enqueueMail, Fail, FEEDBACK_MAIL, feedbackMail, hash, must, notify, randomToken, raterMail, resolveNotes, sendMail } from './core.ts';
 import { advisorOf, myParticipantIds } from './advisor.ts';
 import { lastBaseline } from './participant.ts';
@@ -17,7 +17,7 @@ import { RATER_FLAG_AR, RATER_VERIFICATION_AR } from './domains.js';
 import { isEmail, journeyApproved, normalizeEmail } from './logic.js';
 import { requireWrite, type Admin } from './admin.ts';
 import {
-  closesAtRiyadh, CYCLE_STATUS_AR, feedbackPromiseAr, feedbackReport, groupCaps, groupCounts, nextWave, NOMINEE_GROUPS, nominationCheck, orgTotals, participantProgress, raterItems, remindersDue, reportItems,
+  closesAtRiyadh, CYCLE_STATUS_AR, feedbackPromiseAr, feedbackReport, groupCaps, groupCounts, nextWave, NOMINEE_GROUPS, nominationCheck, orgTotals, participantProgress, participantReportView, raterItems, remindersDue, reportItems,
 } from './feedback360.js';
 import { FEEDBACK_GROUP_AR, XP_SUP_AR } from './labels.js';
 import { personScopes, stampScope } from './person-scope.ts';
@@ -457,7 +457,7 @@ export async function resumeFrozen(by: string, now = Date.now()) {
 
 
 // ── المرحلة 3: التقرير والاستلام ──
-// التقرير من feedbackReport وحدها (feedback360.js)، لكل جمهور البيانات نفسها: المشارك بعد التسليم، والمستشار
+// التقرير من feedbackReport وحدها (feedback360.js)، بالمتوسطات نفسها لكل جمهور: المشارك بعد التسليم وبلا أعداد، والمستشار
 // الفعلي من الإغلاق، والإدارة للدعم الفني بسطر في السجل. للموجة الثانية تُضاف أرقام الأولى لكل إطار.
 async function buildReport(c: any, s: Settings) {
   const [qs, raters] = await Promise.all([
@@ -478,7 +478,7 @@ export async function participantReport(p: any, b: Body) {
   const c = await ownCycle(p, b.cycle_id);
   if (c.status !== 'released') throw new Fail('يسلّمك مستشارك تقريرك في جلسة التوجيه، فتقرؤه معه أول مرة', 403, 'not_released');
   const s = (await appSettings()).feedback360;
-  return { success: true, ...reportMeta(c, p.full_name), report: await buildReport(c, s) };
+  return { success: true, ...reportMeta(c, p.full_name), report: participantReportView(await buildReport(c, s)) };
 }
 
 // خطة التطوير بعد الاستلام: سلوكان أو ثلاثة وما سيفعله في كل منها

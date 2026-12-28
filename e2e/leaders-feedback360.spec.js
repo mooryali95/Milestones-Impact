@@ -1,6 +1,7 @@
 // تقييم 360 للتطوير (تصور 2026-11-11، اعتمده المالك): المشارك يقدّر نفسه ويرشح مقيّميه بالمجموعات على الجوال
 // بلوحة المفاتيح، والمقيّم يقدّر بسلم الإعدادات ووعد مجموعته، والمستشار يعتمد القائمة. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { participantReportView } from '../supabase/functions/leaders-api/feedback360.js';
 
 const APP = 'http://localhost:4304/';
 const LIKERT = ['نادرًا أو أبدًا', 'في أقل من نصف المرات', 'في نحو نصف المرات', 'في أغلب المرات', 'في كل المرات تقريبًا'].map((label, k) => ({ k, label }));
@@ -451,6 +452,9 @@ const REPORT = {
   comments: { continue: ['يلخص المواقف حين يحتد النقاش'], start: [], stop: ['يقاطع قبل أن يكتمل العرض'] },
 };
 
+// ما يصل المشارك: التقرير نفسه بلا أعداد (participantReportView)
+const MINE = participantReportView(REPORT);
+
 test('المشارك بعد التسليم: يقرأ تقريره على الجوال ويحفظ خطته', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const calls = [];
@@ -460,7 +464,7 @@ test('المشارك بعد التسليم: يقرأ تقريره على الج�
     calls.push(b);
     const r = {
       me, 'f360.mine': { success: true, enabled: true, ready: true, settings: SETTINGS, groups: GROUPS, next: { ok: false, reason: 'gap' }, cycles: [cycle], self_items: [], self_answers: {} },
-      'f360.report': { success: true, cycle: { id: 'c1', wave: 't1', status: 'released', plan: null }, participant: 'سارة الأحمد', report: REPORT },
+      'f360.report': { success: true, cycle: { id: 'c1', wave: 't1', status: 'released', plan: null }, participant: 'سارة الأحمد', report: MINE },
       'f360.plan': { success: true, plan: { items: [] } },
     }[b.action];
     await route.fulfill({ json: r ?? { success: true, sessions: [] } });
@@ -477,7 +481,8 @@ test('المشارك بعد التسليم: يقرأ تقريره على الج�
   await expect(both.filter({ hasText: 'إدارة المشروعات' })).toContainText('أنت 4.2مديرك 3.5زملاؤك 3.6آخرون 3.7الجميع 3.6');
   await expect(both.filter({ hasText: 'تحويل المشروع إلى أثر' }).first()).not.toContainText('آخرون');
   await rep.getByText('كيف تقرأ هذا التقرير؟').click();
-  await expect(rep.getByText('ضُمّ «أصحاب المصلحة» لأنه دون حد الإخفاء', { exact: false })).toBeVisible();
+  await expect(rep.getByText('لا نعرض كم أرسل ولا من أرسل', { exact: false })).toBeVisible();
+  await expect(rep).not.toContainText('أصحاب المصلحة');
   await expect(rep.getByRole('region', { name: 'قوة قد لا تراها' })).toContainText('يشارك الفريق نتائج القياس');
   await expect(rep.getByRole('region', { name: 'نقطة عمياء محتملة' })).toContainText('يرفع المخاطر مبكرًا');
   await expect(rep.getByRole('region', { name: 'ما قالوه' })).toContainText('«يلخص المواقف حين يحتد النقاش»');

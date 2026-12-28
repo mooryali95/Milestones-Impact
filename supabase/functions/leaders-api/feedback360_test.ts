@@ -100,6 +100,8 @@ Deno.test('360: بعد التسليم يقرأ المشارك تقريره، و�
   });
   const r: any = await FB.participantReport(P, { cycle_id: CYCLE });
   assertEquals([r.report.releasable, r.report.dims[0].cells.all.avg, r.report.dims[0].self], [true, 4, 3]);
+  // ما يصل متصفح المشارك بلا أي عدد، ولو في حقل لا تعرضه الشاشة
+  assertEquals([r.report.response, r.report.counts, r.report.items[0].na, r.report.items[0].cells.all], [undefined, undefined, undefined, { avg: 4 }]);
   await FB.savePlan(P, { cycle_id: CYCLE, items: [1, 2, 3, 4].map((n) => ({ behavior: `سلوك ${n}`, action: 'أفعل' })) });
   assertEquals((t.feedback_cycles as Row[])[0].plan.items.length, 3);
 });

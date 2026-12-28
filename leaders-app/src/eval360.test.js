@@ -317,6 +317,39 @@ describe('المرحلة 3: التقرير والاستلام', async () => {
     expect(l2.cells.manager).toMatchObject({ avg: 5 });
     expect(l2.na).toBe(1);
   });
+  // الاستنتاج بالطرح: من حُجبت خليته لا يترك أثرًا في أي رقم ظاهر، وإلا عُرف متوسطه من «كل المقيّمين» أو من متوسط الإطار
+  it('تقدير المحجوب لا يغيّر رقمًا ظاهرًا: «كل المقيّمين» ومتوسط الإطار والفجوات والتباين', () => {
+    const team = (k) => [rater('report', { ...all(3), l1: k }), rater('report', { ...all(3), l1: k }), rater('report', { ...all(3), l1: 5 })];
+    const rest = [rater('manager', all(4)), rater('peer', all(3)), rater('peer', all(2)), rater('peer', all(3))];
+    const make = (k) => F.feedbackReport({ items, selfAnswers: self, raters: [...rest, ...team(k)], s: S, seed: 'c' });
+    const [low, high] = [make(0), make(4)];
+    const l1 = low.items.find((x) => x.id === 'l1');
+    expect([l1.cells.report, l1.cells.all]).toEqual([null, { avg: 4, n: 4 }]);
+    expect(high).toEqual(low);
+  });
+  it('متوسط الإطار لا يكشف درجة من ترك عبارة: يُحسب من متوسطات العبارات الظاهرة وحدها', () => {
+    const peers = [all(3), all(3), all(1), { ...all(0), m1: 5 }].map((ks) => rater('peer', ks));
+    const r = F.feedbackReport({ items, selfAnswers: self, raters: peers, s: S });
+    const [m1, m2] = ['m1', 'm2'].map((id) => r.items.find((x) => x.id === id).cells.peer.avg);
+    expect(r.dims.find((d) => d.dimension === 'milestone').cells.peer.avg).toBeCloseTo((m1 + m2) / 2, 1);
+  });
+  it('مجموعات محجوبة تبلغ الحد معًا تدخل «كل المقيّمين»، فلا يضيع ما يؤمن عرضه', () => {
+    const raters = ['peer', 'report'].flatMap((g) => [all(3), all(3), { ...all(3), l1: 5 }].map((ks) => rater(g, ks)));
+    const l1 = F.feedbackReport({ items, selfAnswers: self, raters, s: S }).items.find((x) => x.id === 'l1');
+    expect(l1.cells).toEqual({ peer: null, report: null, all: { avg: 4, n: 4 } });
+  });
+  // نص العمود ممن دُعي: شخص واحد من أصحاب المصلحة لا يُعرف من التقرير أأرسل أم لا
+  it('نسخة المشارك بلا أي عدد ولا اسم مجموعة ضُمّت، ولا يفرّق نصها بين من أرسل ومن لم يرسل', () => {
+    const peers = [rater('manager', all(4)), ...[1, 2, 3, 4].map(() => rater('peer', all(3)))];
+    const make = (last) => F.participantReportView(F.feedbackReport({ items, selfAnswers: self, raters: [...peers, last], s: S, seed: 'c' }));
+    const sent = make(rater('stakeholder', all(3)));
+    expect(sent).toEqual(make({ relation: 'stakeholder', status: 'invited' }));
+    expect(sent.columns).toContainEqual({ key: 'peer', label_ar: 'الزملاء', joined: true });
+    const keys = new Set();
+    JSON.stringify(sent, (k, v) => { keys.add(k); return v; });
+    for (const k of ['n', 'na', 'counts', 'response', 'need', 'merged', 'gap_firm', 'gap_firm_min', 'range', 'code', 'diff']) expect(keys.has(k), k).toBe(false);
+    expect(F.participantReportView(F.feedbackReport({ items, raters: peers.slice(0, 3), s: S }))).toEqual({ releasable: false });
+  });
   it('القوة الخفية والنقطة العمياء بفرق الإعدادات، والأعلى والأدنى بلا تداخل', () => {
     const raters = [rater('peer', all(2)), rater('peer', all(2)), rater('peer', all(2))];
     const r = F.feedbackReport({ items, selfAnswers: self, raters, s: S });
@@ -354,6 +387,16 @@ describe('المرحلة 3: التقرير والاستلام', async () => {
     expect(t.dims.find((d) => d.dimension === 'impact')).toEqual({ dimension: 'impact', self: 3, all: 3 });
     expect(JSON.stringify(t)).not.toMatch(/items|comments/);
   });
+  it('الجهة: إطار محجوب في أكثر التقارير لا يعرض متوسط من بقي', () => {
+    const one = F.feedbackReport({ items, selfAnswers: self, raters: [1, 2, 3].map(() => rater('peer', all(0))), s: S });
+    const blank = F.feedbackReport({ items, selfAnswers: self, raters: [1, 2, 3].map((n) => rater('peer', { ...all(3), ...(n === 1 ? { i1: 5 } : {}) })), s: S });
+    const t = F.orgTotals([one, ...Array(S.org_min - 1).fill(blank)], S);
+    expect(t.dims.map((d) => [d.dimension, d.all == null])).toEqual(t.dims.map((d) => [d.dimension, d.dimension === 'impact']));
+  });
+  it('الذات تُقارن على العبارات التي ظهر فيها غيره وحدها', () => {
+    const raters = [all(4), all(4), { ...all(4), m2: 5 }].map((ks) => rater('peer', ks));
+    expect(F.feedbackReport({ items, selfAnswers: { m1: 4, m2: 0 }, raters, s: S }).dims.find((d) => d.dimension === 'milestone')).toMatchObject({ self: 5, cells: { all: { avg: 5 } } });
+  });
 
   const srv = read('supabase/functions/leaders-api/feedback360.ts');
   it('المشارك لا يرى تقريره قبل أن يسلّمه المستشار، والمستشار الفعلي وحده يسلّم ويُسجَّل اطلاعه', () => {
@@ -374,6 +417,8 @@ describe('المرحلة 3: التقرير والاستلام', async () => {
   });
   it('مصدر واحد للتقرير: الشاشات الثلاث تعرض ناتج feedbackReport بمكوّن واحد', () => {
     expect(srv.match(/feedbackReport\(/g).length).toBe(2);
+    // المشارك وحده بنسخته بلا أعداد، والمستشار والإدارة بأعدادهما
+    expect(srv.match(/participantReportView\(await buildReport\(c, s\)\)/g)).toHaveLength(1);
     for (const f of ['leaders-app/src/screens/Feedback360.jsx', 'leaders-app/src/screens/Advisor360.jsx', 'admin-app/src/screens/Feedback360Report.jsx']) {
       expect(read(f), f).toMatch(/from '\.\.\/\.\.\/\.\.\/src\/lib\/Report360\.jsx';/);
     }
