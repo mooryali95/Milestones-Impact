@@ -51,7 +51,8 @@ const day = 864e5;
 // قواعد الدورة: تُنسخ من الإعدادات في صفها عند بدئها ولا تُكتب بعده، فيقرأ بها كل ما وُعد به المقيّم وما يُحسب له وعنه
 // (الدعوة والتذكير والنموذج وحالة النافذة والتقرير). تغيير الإعدادات يسري على ما يبدأ بعده وحده: حد يتغير بعد التسليم
 // يُخرج نسختين من تقرير واحد، ومن قارنهما استخرج تقدير فرد بالطرح
-export const CYCLE_RULES = ['min_group', 'min_others', 'gap_points', 'scale_labels'];
+// والسقوف معها: حد إصدار ثابت بسقوف تنخفض بعده يترك قائمة لا تكتمل أبدًا
+export const CYCLE_RULES = ['min_group', 'min_others', 'max_peer', 'max_report', 'max_stakeholder', 'gap_points', 'scale_labels'];
 export const cycleRules = (s) => Object.fromEntries(CYCLE_RULES.map((k) => [k, s[k]]));
 /** إعدادات اليوم بقواعد الدورة نفسها. دورة بلا قواعد (سبقت العمود) على إعدادات اليوم كما كانت @param {any} cycle @param {any} s @returns {any} */
 export const rulesOf = (cycle, s) => ({ ...s, ...(cycle?.rules || {}) });

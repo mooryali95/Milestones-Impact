@@ -40,6 +40,8 @@ describe('التحقق', () => {
   });
   it('حد الإصدار لا يقل عن حد الإخفاء', () => {
     expect(cleanGroup('feedback360', { min_group: 5, min_others: 4 }).errors._).toMatch(/لا يقل/);
+    expect(cleanGroup('feedback360', { min_others: 16 }).errors._).toMatch(/مجموع سقوف/);
+    expect(cleanGroup('feedback360', { min_others: 15 }).ok).toBe(true);
   });
   it('المراسي خمس غير فارغة', () => {
     expect(cleanGroup('feedback360', { scale_labels: ['أ', 'ب'] }).ok).toBe(false);

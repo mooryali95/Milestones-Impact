@@ -5,7 +5,7 @@ import { assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 const { db, Fail, hash } = await import('./core.ts');
 const FB = await import('./feedback360.ts');
 const { resetSettingsCache } = await import('./settings.ts');
-const { raterGet } = await import('./impact.ts');
+const { raterGet, raterSubmit } = await import('./impact.ts');
 const { cycleRules } = await import('./feedback360.js');
 const { DEFAULTS } = await import('./settings.js');
 
@@ -255,4 +255,23 @@ Deno.test('360: مجاميع الجهة من الأرقام المحفوظة ن�
   t.raters.pop();
   assertEquals(await FB.orgFeedback([P.id]), before);
   assertEquals([before?.invited, before?.submitted], [4, 4]);
+});
+
+Deno.test('360: سقوف المجموعات من قواعد الدورة، فخفضها بعد البدء لا يترك قائمة لا تكتمل', async () => {
+  const t: any = frozenWorld({ status: 'nominating', rules: { ...RULES, max_peer: 4 } }, []);
+  t.organizations = [];
+  setLimits(t, { max_peer: 3 });
+  for (const n of [1, 2, 3, 4]) await FB.nominate(P, { cycle_id: CYCLE, email: `p${n}@other.sa`, relation: 'peer' });
+  await assertRejects(() => FB.nominate(P, { cycle_id: CYCLE, email: 'p5@other.sa', relation: 'peer' }), Fail, 'الحد');
+});
+
+Deno.test('360: تقدير يصل والدورة تُغلق أثناء إرساله يُرد، فلا ملاحظة بلا تقديرها', async () => {
+  const mark = await hash('t'.repeat(43));
+  const t: any = frozenWorld({ status: 'open' }, [rated('r1', 'peer', 4), rated('r2', 'peer', 4), rated('r3', 'peer', 5),
+    { id: 'r4', cycle_id: CYCLE, participant_id: P.id, instrument_id: 'i1', phase: 'f360', relation: 'peer', status: 'invited', token_hash: mark, token_hashes: [mark], expires_at: new Date(Date.now() + 864e5).toISOString(), participants: { full_name: P.full_name } }]);
+  const from = (db as any).from;
+  // الإغلاق يقع بعد الفحص الأول: حين تُقرأ عبارات النموذج
+  Object.assign(db as any, { from: (n: string) => { if (n === 'questions') cyc(t).status = 'closed'; return from(n); } });
+  const e: any = await assertRejects(() => raterSubmit({ t: 't'.repeat(43), contact_freq: 'weekly', answers: { q1: { now: 0 } }, open: {} }), Fail, 'أُغلقت');
+  assertEquals([e.code, t.raters[3].status], ['closed', 'invited']);
 });

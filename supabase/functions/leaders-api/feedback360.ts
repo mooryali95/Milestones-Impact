@@ -151,8 +151,8 @@ async function nomineeRow(p: any, cycleId: string, instrumentId: string, email: 
 }
 
 export async function nominate(p: any, b: Body) {
-  const s = (await appSettings()).feedback360;
   const c = await ownCycle(p, b.cycle_id);
+  const s = rulesOf(c, (await appSettings()).feedback360);
   if (c.status !== 'nominating') throw new Fail('أُرسلت القائمة، فلا تُعدَّل إلا إن أعادها المستشار', 409, 'locked');
   const email = normalizeEmail(b.email);
   if (!isEmail(email)) throw new Fail('البريد غير صحيح');
@@ -214,6 +214,9 @@ async function requireEffectiveAdvisor(e: any, participantId: string) {
   return p as any;
 }
 
+// أعداد التقرير المحفوظ بترتيب المجموعات نفسه (jsonb لا يحفظ ترتيب المفاتيح، والشاشة تعرضها بترتيبها)
+const savedCounts = (c: any) => (c.report?.counts ? Object.fromEntries(NOMINEE_GROUPS.map((g) => [g, c.report.counts[g]])) : null);
+
 export async function advisorList(e: any) {
   if (!journeyApproved(e)) return { success: true, approvals: [], reports: [] };
   const ids = await myParticipantIds(e.id);
@@ -234,7 +237,7 @@ export async function advisorList(e: any) {
     }
     // جلسات المشارك مع هذا المستشار: يختار منها جلسة الاستلام عند التسليم
     const { data: sessions } = await db.from('coaching_sessions').select('id, starts_at, status').eq('participant_id', c.participant_id).eq('expert_id', e.id).order('starts_at', { ascending: false }).limit(10);
-    return { kind: 'report', row: { ...base, closes_at: c.closes_at, closed_at: c.closed_at, released_at: c.released_at, counts: c.report?.counts ?? groupCounts(raters), sessions: sessions || [] } };
+    return { kind: 'report', row: { ...base, closes_at: c.closes_at, closed_at: c.closed_at, released_at: c.released_at, counts: savedCounts(c) ?? groupCounts(raters), sessions: sessions || [] } };
   }));
   const rows = built.filter(Boolean) as any[];
   const scopes = await personScopes(rows.map((x) => x.row.participant_id));
