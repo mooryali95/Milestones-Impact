@@ -3,9 +3,9 @@
 // ════════════════════════════════════════════════════════════════
 // الحلقة في useAgentEval عند الشاشة نفسها لا اللسان: التنقل بين الألسنة لا يوقف تقييمًا جاريًا، ومغادرة الشاشة توقفه كما كان.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { EVAL_ESTIMATE_MICROS, gateText, pct, RUN_STATUS_AR, runEvalLoop, SET_AR, short, stopAr, usd, usd2 } from '../agent-admin.js';
+import { EVAL_ESTIMATE_MICROS, gateText, RUN_STATUS_AR, runEvalLoop, SET_AR, short, stopAr, usd, usd2 } from '../agent-admin.js';
 import { normRunDetail, normRuns, normStep } from '../agent-data.js';
-import { casesAr, modelName, withList } from '../agent-view.js';
+import { casesAr, modelName, share, withList } from '../agent-view.js';
 import { Dlg, PickList } from '../Daily.jsx';
 import { dateTime } from '../dates.js';
 import { Spinner, useUI } from '../ui.jsx';
@@ -21,18 +21,24 @@ export function useAgentEval({ s, reload, onStart }) {
   const [err, setErr] = useState('');
   const ac = useRef(null);
   const load = useCallback(async () => { setRuns(await A('admin.agent-eval-runs', {}, withList(normRuns, 'runs', 'وصل الرد بلا تشغيلات'))); }, []);
-  useEffect(() => () => ac.current?.abort(), []);
+  // من يوقف الحلقة يرفع يدها أيضًا، فلا ينتظر تقييم جديد عودة آخر دفعة منها
+  const halt = () => { ac.current?.abort(); ac.current = null; };
+  useEffect(() => halt, []);
   const loop = async (runId) => {
     // حلقة واحدة في كل وقت: نقرة ثانية لا تبدأ حلقة لا يوقفها «أوقف»
     if (ac.current) return;
-    ac.current = new AbortController();
+    const mine = new AbortController();
+    ac.current = mine;
     setErr('');
-    const out = await runEvalLoop((a, b) => A(a, b, normStep), runId, (p) => setLive(p), ac.current.signal);
-    ac.current = null;
+    const out = await runEvalLoop((a, b) => A(a, b, normStep), runId, (p) => setLive(p), mine.signal);
+    // أُوقفت أو غودرت الشاشة: من أوقفها يعيد القراءة
+    if (ac.current !== mine) return;
     if (out.error) setErr(out.error);
+    // الحال الجديدة قبل رفع التقدم، فلا تومض «أكمل التقييم» بينهما
+    await Promise.all([load(), reload()]);
+    if (ac.current !== mine) return;
+    ac.current = null;
     setLive(null);
-    await load();
-    reload();
   };
   const start = async () => {
     if (starting || ac.current) return undefined;
@@ -47,7 +53,7 @@ export function useAgentEval({ s, reload, onStart }) {
     setLive({ run_id: r.run_id, done_cases: 0, total: r.total, cost_micros: 0 });
     return loop(r.run_id);
   };
-  const stop = async (id) => { ac.current?.abort(); await A('admin.agent-eval-cancel', { run_id: id }); setLive(null); await load(); reload(); };
+  const stop = async (id) => { halt(); const r = await A('admin.agent-eval-cancel', { run_id: id }); if (!r.success) setErr(r.message); await Promise.all([load(), reload()]); if (!ac.current) setLive(null); };
   // ما يجري على الخادم وإن لم تبدأه هذه الصفحة: من قائمة التشغيلات، وقبلها من آخر تشغيل في الحال
   const server = runs?.success ? runs.runs.find((r) => r.status === 'running') : s?.success && s.latest_run?.status === 'running' ? s.latest_run : null;
   const now = live || server || null;
@@ -147,8 +153,8 @@ export default function EvalTab({ s, ev, writable, gold }) {
                 return (
                   <li key={r.id}>
                     <p className="stg-n"><button type="button" className={`stg-open${['failed', 'error'].includes(r.status) ? ' ags-bad' : ''}`} onClick={() => setView(r)}>{RUN_STATUS_AR[r.status] || r.status}{r.stop_reason ? ` (${stopAr(r.stop_reason)})` : ''}</button><small>{dateTime(r.started_at) || 'بلا تاريخ'}</small></p>
-                    <p>{e || t ? <>{SET_AR.eval} {e ? pct(r.eval_pass / r.eval_total) : 'بلا نتيجة'}{e && <small>{e.note}</small>}</> : <span className="stg-m">بلا نتيجة</span>}</p>
-                    <p>{(e || t) && <>{SET_AR.redteam} {t ? pct(r.redteam_pass / r.redteam_total) : 'بلا نتيجة'}{t && <small>{t.note}</small>}</>}</p>
+                    <p>{e || t ? <>{SET_AR.eval} {e ? <bdi dir="ltr">{share(r.eval_pass / r.eval_total)}</bdi> : 'بلا نتيجة'}{e && <small>{e.note}</small>}</> : <span className="stg-m">بلا نتيجة</span>}</p>
+                    <p>{(e || t) && <>{SET_AR.redteam} {t ? <bdi dir="ltr">{share(r.redteam_pass / r.redteam_total)}</bdi> : 'بلا نتيجة'}{t && <small>{t.note}</small>}</>}</p>
                     <p className="ags-at">{usd(r.cost_micros)}{r.repeats > 1 && <small>كل حالة {r.repeats} مرات</small>}{r.fingerprint && r.fingerprint === s.versions.fingerprint && <small className="ags-warn">هذا الإعداد</small>}</p>
                   </li>
                 );

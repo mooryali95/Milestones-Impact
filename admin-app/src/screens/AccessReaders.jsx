@@ -5,7 +5,7 @@ import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { date } from '../dates.js';
 import SquareSwitch from '../SquareSwitch.jsx';
 import { Spinner, useUI } from '../ui.jsx';
-import { ReadError } from './AgentParts.jsx';
+import { Mail, ReadError } from './AgentParts.jsx';
 
 export default function AccessReaders() {
   const { toast } = useUI();
@@ -30,7 +30,7 @@ export default function AccessReaders() {
         <ul className="ags-grants" aria-label="المديرون">
           {g.admins.map((x) => (
             <li key={x.id}>
-              <p><label id={`gd-grant-${x.id}-l`} htmlFor={`gd-grant-${x.id}`}>{x.email}</label>{x.granted && x.granted_at ? <small id={`gd-grant-${x.id}-d`}>منذ {date(x.granted_at)}</small> : <small>{x.granted ? 'يطّلع' : 'لا يطّلع'}</small>}</p>
+              <p><label id={`gd-grant-${x.id}-l`} htmlFor={`gd-grant-${x.id}`}><Mail>{x.email}</Mail></label>{x.granted && x.granted_at ? <small id={`gd-grant-${x.id}-d`}>منذ {date(x.granted_at)}</small> : <small>{x.granted ? 'يطّلع' : 'لا يطّلع'}</small>}</p>
               <SquareSwitch id={`gd-grant-${x.id}`} labelledBy={`gd-grant-${x.id}-l`} describedBy={x.granted && x.granted_at ? `gd-grant-${x.id}-d` : undefined} checked={x.granted} onChange={(on) => flip(x, on)} />
             </li>
           ))}
@@ -38,7 +38,7 @@ export default function AccessReaders() {
       )}
       <h3>آخر من اطّلع</h3>
       {!reads ? <p className="stg-m">لم يصل سجل الاطلاع.</p> : !reads.length ? <p className="stg-m">لم يفتح أحد محادثة بعد.</p> : (
-        <ul className="ags-reads">{reads.map((r, i) => <li key={i}><b>{r.by}</b> فتح محادثة {r.name || 'مشارك محذوف'}{r.messages != null ? ` (${countAr(r.messages, 'رسالة واحدة', 'رسالتان', 'رسائل', 'رسالة')})` : ''}<small>{date(r.at)}</small></li>)}</ul>
+        <ul className="ags-reads">{reads.map((r, i) => <li key={i}><b><Mail>{r.by}</Mail></b> فتح محادثة {r.name || 'مشارك محذوف'}{r.messages != null ? ` (${countAr(r.messages, 'رسالة واحدة', 'رسالتان', 'رسائل', 'رسالة')})` : ''}<small>{date(r.at)}</small></li>)}</ul>
       )}
     </>
   );

@@ -440,6 +440,8 @@ test('إتاحة التوجيه: إغلاق جهة وتفعيل دفعة تجر�
   await expect.poll(() => calls.filter((c) => c.action === 'admin.guide-pilot-set').map((c) => c.on)).toEqual([true, false]);
   // جملة الصدر تتبع التبديل
   await expect(page.getByRole('tabpanel', { name: 'الإتاحة' }).locator('.stg-line')).toHaveText('المساعد مغلق لكل الجهات، ولا دفعة مفعّلة');
+  await expect(page.getByRole('region', { name: 'الجهات', exact: true })).toContainText('مسموح 0 من 1');
+  await expect(pilots).toContainText('مفعّل 0 من 1');
 });
 
 test('إتاحة التوجيه: «فعّل دفعة» ينقل إلى مفتاحها ولا يغيّر شيئًا', async ({ page }) => {

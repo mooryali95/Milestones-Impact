@@ -4,7 +4,7 @@ import { L } from '../leaders.js';
 import { dateTime } from '../dates.js';
 import { agoAr } from '../../../supabase/functions/leaders-api/ops-health.js';
 import { normAction } from '../agent-data.js';
-import { chartSay, missingDays, spendChart } from '../agent-view.js';
+import { chartSay, missingDays, money, spendChart } from '../agent-view.js';
 import { Stage, StagePage } from '../Stage.jsx';
 
 // كل رد يمر بموحّده (agent-data.js) قبل أن يُرسم: شكل واحد مضمون، فلا يكسر الشاشة صف ناقص أو قديم من الإنتاج
@@ -23,12 +23,18 @@ export function SpendBars({ u, cap, split = false }) {
   return (
     <div className="ags-bars" role="img" aria-label={chartSay(c, u.spent, cap)}>
       <div className="ags-plot">
-        {c.capAt != null && <span className="ags-cap" style={{ '--at': `${c.capAt}%` }}><b>السقف اليومي {(cap / 1e6).toFixed(2)} دولار</b></span>}
+        {c.capAt != null && <span className="ags-cap" style={{ '--at': `${c.capAt}%` }}><b>السقف اليومي {money(cap)} دولار</b></span>}
         <ol>{c.bars.map((b, i) => <li key={b.day} title={b.title} className={`${i === c.bars.length - 1 ? 'is-now' : ''}${b.h == null ? ' is-lost' : ''}`} style={{ '--v': `${b.h ?? 0}%` }}>{eva && b.eval > 0 && <i style={{ '--e': `${b.h ? (b.eval / b.h) * 100 : 0}%` }} />}</li>)}</ol>
       </div>
-      <p className="ags-ends"><span>قبل 30 يومًا</span>{eva && <span className="ags-key">منه التقييم</span>}{c.missing > 0 && <span>{missingDays(c)}</span>}<b>{u.spent == null ? 'اليوم لم يصل' : `اليوم ${(u.spent / 1e6).toFixed(2)}`}</b></p>
+      <p className="ags-ends"><span>قبل 30 يومًا</span>{eva && <span className="ags-key">منه التقييم</span>}{c.missing > 0 && <span>{missingDays(c)}</span>}<b>{u.spent == null ? 'اليوم لم يصل' : `اليوم ${money(u.spent)}`}</b></p>
     </div>
   );
+}
+
+// بريد طويل يُكسر قبل @ لا وسط الكلمة
+export function Mail({ children, className }) {
+  const [name, ...host] = String(children || '').split('@');
+  return <bdi className={className}>{name}{host.length > 0 && <><wbr />@{host.join('@')}</>}</bdi>;
 }
 
 /** أرقام كبيرة وأسماؤها تحتها */

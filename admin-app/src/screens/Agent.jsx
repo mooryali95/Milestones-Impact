@@ -2,10 +2,10 @@
 // مساعد الموقع: مشهد يقول الحال وسببه وفعلًا يزيله، وتحته خمسة ألسنة (الحالة، المحادثات، التقييم، الإنفاق، المفتاح)
 // ════════════════════════════════════════════════════════════════
 // للمدير الأعلى والمالك (المالك بدور آخر يرى بلا كتابة). الحقائق من admin.agent-* والحكم في agent-admin.js، وجملة الصدر في agent-view.js.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import StepUp from '../StepUp.jsx';
 import { useUI } from '../ui.jsx';
-import { siteSay, siteState, siteUsage } from '../agent-view.js';
+import { siteSay, siteState, siteUsage, spendChart } from '../agent-view.js';
 import { aiLoad } from '../ai-hub-data.js';
 import { readQuery, writeQuery } from '../route.js';
 import { Stage, StagePage } from '../Stage.jsx';
@@ -32,11 +32,15 @@ export default function Agent({ isSuper = false, nav }) {
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState(null);
   const [toKey, setToKey] = useState(0);
-  // القراءة الأولى تنضم إلى طلب جارٍ (ai-hub-data.js)، وإعادة التحميل بعد أي تغيير طلب جديد دائمًا
+  const turn = useRef(0);
+  // القراءة الأولى تنضم إلى طلب جارٍ (ai-hub-data.js)، وإعادة التحميل بعد أي تغيير طلب جديد دائمًا. والرد المتأخر لقراءة أقدم يُهمل
   const load = useCallback(async (first) => {
+    turn.current += 1;
+    const mine = turn.current;
     const o = { reuse: first === true };
     const read = (action, norm) => aiLoad(action, o).then(norm, () => norm(null));
     const [a, b] = await Promise.all([read('admin.agent-state', siteState), read('admin.agent-usage', siteUsage)]);
+    if (mine !== turn.current) return;
     setS(a); setU(b);
   }, []);
   const loadRecent = useCallback(() => { setRecent(null); readConversations(monthFilter()).then(setRecent); }, []);
@@ -86,17 +90,17 @@ export default function Agent({ isSuper = false, nav }) {
   const [body, side, sideLabel] = TAB[view];
   return (
     <>
-      <Stage title={TITLE} nav={nav} className="ags" aria="ag" brief={view !== 'state'} say={<>{say.say}</>} sub={say.sub}
-        more={!writable && <p className="ags-ro"><b>عرض فقط.</b> {isSuper ? 'الكتابة تتطلب الدخول بمفتاح المرور أو تطبيق المصادقة.' : 'الكتابة للمدير الأعلى وحده، وأنت ترى كل شيء للاطلاع.'}</p>}
+      <Stage title={TITLE} nav={nav} className={`ags on-${view}`} aria="ag" brief={view !== 'state'} say={<>{say.say}</>} sub={say.sub}
+        more={<>{s.lost.length > 0 && <p className="ags-ro"><button type="button" className="stg-in-link ags-see" onClick={() => load()}>أعد القراءة</button></p>}{!writable && <p className="ags-ro"><b>عرض فقط.</b> {isSuper ? 'الكتابة تتطلب الدخول بمفتاح المرور أو تطبيق المصادقة.' : 'الكتابة للمدير الأعلى وحده، وأنت ترى كل شيء للاطلاع.'}</p>}</>}
         act={gold && <button type="button" className="stg-go" disabled={busy || ev.starting} onClick={DO[gold]}>{say.label}</button>}
-        fig={u.success && u.days.length > 0 && <SpendBars u={u} cap={cap} split={view === 'spend'} />}
+        fig={u.success && spendChart(u.days, cap) && <SpendBars u={u} cap={cap} split={view === 'spend'} />}
         tabs={VIEWS.map(([k, label]) => ({ key: k, label, n: k === 'conversations' && u.success && u.conversations != null ? u.conversations : undefined, hint: k === 'conversations' ? `${u.conversations} في 30 يومًا` : undefined }))}
         on={view} onTab={open} tabsLabel="أقسام مساعد الموقع" />
       <div role="tabpanel" id={`ag-panel-${view}`} aria-labelledby={`ag-tab-${view}`}>
         <StagePage className={`ags-pg is-${view}`} side={side} sideLabel={sideLabel}>{body}</StagePage>
       </div>
       {talk && <Transcript id={talk} onClose={() => setTalk(null)} />}
-      {ask && <StepUp title={ask.title} onCancel={() => setAsk(null)} onDone={() => { const { done } = ask; setAsk(null); done(); }} />}
+      {ask && <div className="ags-step"><StepUp title={ask.title} onCancel={() => setAsk(null)} onDone={() => { const { done } = ask; setAsk(null); done(); }} /></div>}
     </>
   );
 }

@@ -12,7 +12,7 @@ import AiNav from '../ai-nav.jsx';
 import { AiSkeleton } from '../ai-ui.jsx';
 import '../agent-admin.css';
 
-// كل شاشة تُحمَّل عند أول فتح لتبويبها، وملفاتها كما كانت 
+// كل شاشة تُحمَّل عند أول فتح لتبويبها، وملفاتها كما كانت (Agent وGuidanceAdmin وGuidanceAccess)
 const Agent = lazyRetry(() => import('./Agent.jsx'));
 const GuidanceAdmin = lazyRetry(() => import('./GuidanceAdmin.jsx'));
 const GuidanceAccess = lazyRetry(() => import('./GuidanceAccess.jsx'));

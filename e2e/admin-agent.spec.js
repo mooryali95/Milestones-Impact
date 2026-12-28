@@ -157,6 +157,7 @@ test('التفعيل معطل حتى ينجح التقييم: ثلاث دفعا�
   await expect(say(page)).toHaveText('مساعد الموقع مطفأ وجاهز للتشغيل');
   await go(page, 'الحالة');
   await expect(sw).toBeEnabled();
+  await expect(status).toContainText('مطفأ');
   await status.getByRole('button', { name: 'تفاصيل الإعداد' }).click();
   await expect(status).toContainText('آخر تقييم ناجح لهذا الإعداد: أسئلة الجودة 90٪ واختبار الحماية 100٪');
   await expect(stage(page).getByRole('button', { name: 'شغّل المساعد' })).toBeVisible();
@@ -423,6 +424,13 @@ test('التقييم يبقى جاريًا عند التنقل بين الألس
   await stage(page).getByRole('button', { name: 'تابع التقييم' }).click();
   await pane(page, 'التقييم').getByRole('button', { name: 'أوقف' }).click();
   await expect.poll(() => calls.some((c) => c.action === 'admin.agent-eval-cancel' && c.body.run_id === 'run-0002-aaaa')).toBe(true);
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  // يبدأ تقييم جديد والدفعة الأولى لم تعد بعد
+  await stage(page).getByRole('button', { name: 'شغّل التقييم' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'شغّل' }).click();
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.agent-eval-step').length).toBe(2);
+  await pane(page, 'التقييم').getByRole('button', { name: 'أوقف' }).click();
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.agent-eval-cancel').length).toBe(2);
   release();
   await expect(page.getByRole('progressbar')).toHaveCount(0);
   await page.reload();

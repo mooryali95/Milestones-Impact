@@ -10,7 +10,7 @@ import { convMeta, convStatus, dayOf, localeAr, modelCalls, pageAr, withList } f
 import { Dlg } from '../Daily.jsx';
 import { dateTime, riyadhTime } from '../dates.js';
 import { Pager, Spinner } from '../ui.jsx';
-import { A, ReadError } from './AgentParts.jsx';
+import { A, Mail, ReadError } from './AgentParts.jsx';
 
 const dayInput = (ms) => new Date(ms + 3 * 36e5).toISOString().slice(0, 10);
 // المدة نفسها التي يُعدّ بها رقم اللسان وأرقام «الحالة»: اليوم وما قبله حتى ثلاثين
@@ -49,7 +49,7 @@ export function ConvRows({ rows, onOpen, brief = false, label }) {
       {rows.map((r) => (
         <li key={r.id}>
           <p className="stg-n">
-            <button type="button" className="stg-open" onClick={() => onOpen(r.id)}>{r.contact ? r.name : r.label}{!r.contact && <> <bdi className={brief ? 'sr-only' : 'ags-id'}>#{r.short_id}</bdi></>}{!brief && r.contact && r.email && <> <bdi className="ags-mail">{r.email}</bdi></>}</button>
+            <button type="button" className="stg-open" onClick={() => onOpen(r.id)}>{r.contact ? r.name : r.label}{!r.contact && <> <bdi className={brief ? 'sr-only' : 'ags-id'}>#{r.short_id}</bdi></>}{!brief && r.contact && r.email && <> <Mail className="ags-mail">{r.email}</Mail></>}</button>
             <small title={r.product || undefined}>{pageAr(r.product)}{!brief && `، ${localeAr(r.locale)}`}</small>
           </p>
           <p>{convStatus(r.status)}<small>{convMeta(r)}</small></p>
@@ -85,7 +85,7 @@ export default function ConversationsTab({ f, setF, onOpen }) {
     : d.total ? `${countAr(d.total, 'محادثة واحدة', 'محادثتان', 'محادثات', 'محادثة')} ${f.who === 'contact' ? 'لمن طلب التواصل' : 'لزوار بلا تواصل'}` : 'لا محادثات في المدة';
   return (
     <>
-      <h2 className="ags-lead" role="status">{lead}</h2>
+      <div role="status"><h2 className="ags-lead">{lead}</h2></div>
       <div className="ags-filters" role="group" aria-label="فلاتر المحادثات">
         <div className="ags-pick" role="radiogroup" aria-label="نوع المحادثة">
           {WHO.map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={f.who === k} onClick={() => setF({ ...f, who: k, page: 1 })}>{t}</button>)}

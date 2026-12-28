@@ -47,6 +47,7 @@ export default function GuidanceAccess({ nav }) {
   const [dash, setDash] = useState(null);
   const orgBox = useRef(null), pilotBox = useRef(null);
   const takeDash = (r) => { setCanWrite(!!r?.can_write); setDash(r); };
+  const readDash = () => aiLoad('admin.guide-dashboard').then(takeDash, () => takeDash({ success: false }));
   // ما يمنع فتح التوجيه يتبع الجهات والدفعات (guide-admin.ts)، فكل تغيير ناجح هنا يقرأ لوحته من جديد: تتحدث جملة
   // الصدر، ولا يأخذ تبويب «التوجيه والإرشاد» ردًا قديمًا
   const refreshDash = () => aiLoad('admin.guide-dashboard').then(takeDash, () => {});
@@ -56,7 +57,7 @@ export default function GuidanceAccess({ nav }) {
     transcriptAccess().then((r) => setOwner(!!r?.owner));
     loadOrgs();
     loadPilots();
-    aiLoad('admin.guide-dashboard', { reuse: true }).then(takeDash, () => {});
+    aiLoad('admin.guide-dashboard', { reuse: true }).then(takeDash, () => takeDash({ success: false }));
   }, [loadOrgs, loadPilots]);
   if (!orgs || !pilots) return <StageLoading nav={nav} title="الإتاحة" say="نقرأ الجهات والدفعات" />;
   const flipOrg = async (o, on) => {
@@ -73,8 +74,9 @@ export default function GuidanceAccess({ nav }) {
     toast(on ? `«${c.name}» دفعة تجريبية للمساعد` : `أُوقف المساعد لـ«${c.name}»`);
     refreshDash();
   };
-  const orgList = orgs.success && Array.isArray(orgs.orgs) ? orgs.orgs : null;
-  const cohList = pilots.success && Array.isArray(pilots.cohorts) ? pilots.cohorts : null;
+  // ما لم يُرحَّل يعود قائمة فارغة: ليس «لا جهات»
+  const orgList = orgs.success && orgs.ready !== false && Array.isArray(orgs.orgs) ? orgs.orgs : null;
+  const cohList = pilots.success && pilots.ready !== false && Array.isArray(pilots.cohorts) ? pilots.cohorts : null;
   const gOpen = dash?.success && Array.isArray(dash.blockers) ? dash.blockers.length === 0 : null;
   const say = accessSay(orgList, cohList);
   // الفعل ينقل إلى مفاتيح ما ينقص، والاختيار نفسه بالمفتاح
@@ -85,9 +87,10 @@ export default function GuidanceAccess({ nav }) {
   };
   return (
     <>
-      <Stage title="الإتاحة" nav={nav} low className="ags" say={<>{say.say}</>}
+      <Stage title="الإتاحة" nav={nav} low className="ags" say={<>{orgs.ready === false && pilots.ready === false ? 'إتاحة المساعد لم تُجهَّز بعد' : say.say}</>}
         sub={gOpen == null ? 'الجهة تسمح به، والدفعة تفعّله' : <>التوجيه والإرشاد {guideWord(gOpen)}{!gOpen && <>، <button type="button" className="stg-in-link ags-see" onClick={() => navigate({ ctx: 'leaders', tab: 'ai', id: 'guidance' })}>انظر شروط فتحه</button></>}</>}
-        more={!canWrite && <p className="ags-ro"><b>عرض فقط.</b> التغيير لمن يملك الكتابة.</p>}
+        more={dash && !canWrite && (dash.success ? <p className="ags-ro"><b>عرض فقط.</b> التغيير لمن يملك الكتابة.</p>
+          : <p className="ags-ro"><b>المفاتيح للعرض الآن.</b> تعذّرت قراءة صلاحيتك، <button type="button" className="stg-in-link ags-see" onClick={readDash}>أعد القراءة</button></p>)}
         act={canWrite && say.act && <button type="button" className="stg-go" onClick={jump}>{say.act === 'org' ? 'اسمح لجهة' : 'فعّل دفعة'}</button>} />
       <StagePage className="ags-pg is-access" sideLabel="من يطّلع على المحادثات" side={owner && (
         <section aria-labelledby="gd-tg-h">
@@ -97,13 +100,13 @@ export default function GuidanceAccess({ nav }) {
         </section>
       )}>
         <section aria-labelledby="gd-orgs-h" ref={orgBox}>
-          <h2 id="gd-orgs-h">الجهات</h2>
+          <div className="stg-h"><h2 id="gd-orgs-h">الجهات</h2>{orgList?.length > 0 && <span className="stg-m">مسموح {orgList.filter((o) => o.allowed).length} من {orgList.length}</span>}</div>
           <p className="stg-m">الجهة المغلقة لا يعمل المساعد لأي من مشاركيها، أيًا كانت دفعته. الأفراد بلا جهة تحكمهم الدفعة وحدها.</p>
           {orgs.success && orgs.ready === false ? <p className="ags-nil">مفتاح الجهات لم يُرحَّل بعد.</p> : !orgList ? <ReadError message={orgs.success ? 'وصل الرد بلا جهات' : orgs.message} onRetry={loadOrgs} /> : !orgList.length ? <p className="ags-nil">لا جهات بعد. تظهر هنا كل جهة تُضاف من «الجهات».</p>
             : <Switches prefix="gd-org" label="الجهات" on="مسموح" off="مغلق" disabled={!canWrite} onFlip={flipOrg} rows={orgList.map((o) => ({ id: o.id, label: o.name, on: !!o.allowed, row: o }))} />}
         </section>
         <section className="stg-sec" aria-labelledby="gd-pilots-h" ref={pilotBox}>
-          <h2 id="gd-pilots-h">الدفعات التجريبية</h2>
+          <div className="stg-h"><h2 id="gd-pilots-h">الدفعات التجريبية</h2>{cohList?.length > 0 && <span className="stg-m">مفعّل {cohList.filter((c) => c.pilot).length} من {cohList.length}</span>}</div>
           <p className="stg-m">المساعد لا يعمل إلا لأعضاء دفعة مفعّلة هنا، وبعد اجتياز التقييم ونسخة السياسة. كل تغيير يُسجَّل.</p>
           {pilots.success && pilots.ready === false ? <p className="ags-nil">عمود الدفعة التجريبية لم يُرحَّل بعد.</p> : !cohList ? <ReadError message={pilots.success ? 'وصل الرد بلا دفعات' : pilots.message} onRetry={loadPilots} /> : !cohList.length ? <p className="ags-nil">لا دفعات بعد. تظهر هنا كل دفعة تُنشأ من «البرامج والدفعات».</p>
             : <Switches prefix="gd-coh" label="الدفعات" on="مفعّل" off="متوقف" disabled={!canWrite} onFlip={flipPilot} rows={cohList.map((c) => ({ id: c.id, label: `${c.name}${c.is_default ? ' (المفتوحة)' : ''}`, on: !!c.pilot, row: c }))} />}

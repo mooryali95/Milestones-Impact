@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // يكمّل agent-admin.js وagent-data.js ولا يغيّر معنى دالة فيهما. وما لم يصل يبقى null فيُقال إنه لم يصل، لا صفرًا.
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
-import { EVAL_ESTIMATE_MICROS, KEY_ERROR_AR, peakDay, seriesScale, usd } from './agent-admin.js';
+import { EVAL_ESTIMATE_MICROS, KEY_ERROR_AR, pct, peakDay, ringLevel, seriesScale, usd } from './agent-admin.js';
 import { normState, normUsage } from './agent-data.js';
 import { dayOnly, riyadhDay } from './dates.js';
 
@@ -18,6 +18,8 @@ export const money = (micros) => {
   const d = v / 1e6;
   return d.toFixed(d !== 0 && Math.abs(d) < 0.01 ? 4 : 2);
 };
+// النسبة بالرمز نفسه في الرقم الكبير والسطر
+export const share = (x) => pct(x).replace('٪', '%');
 export const casesAr = (n) => countAr(n, 'حالة واحدة', 'حالتان', 'حالات', 'حالة');
 export const messagesAr = (n) => (n ? countAr(n, 'رسالة واحدة', 'رسالتان', 'رسائل', 'رسالة') : 'بلا رسائل');
 
@@ -72,8 +74,10 @@ export const missingDays = (c) => (c?.missing ? missingAr(c.missing) : '');
 
 // ── جملة الصدر ──
 const newer = (a, b) => !!a && (!b || a > b);
-// المفتاح مرفوض: آخر خطأ رفض لا عطل عابر، ولم ينجح بعده استدعاء ولا وُضع مفتاح جديد
-export const keyRejected = (k) => ['http_401', 'http_403'].includes(k?.error) && newer(k.error_at, k.ok_at) && !(k.source === 'db' && newer(k.set_at, k.error_at));
+// آخر استدعاء تعذّر: لم ينجح بعده غيره، ولا وُضع بعده مفتاح جديد
+const lastFailed = (k) => newer(k?.error_at, k?.ok_at) && !(k.source === 'db' && newer(k.set_at, k.error_at));
+// المفتاح مرفوض: آخر خطأ رفض لا عطل عابر
+export const keyRejected = (k) => ['http_401', 'http_403'].includes(k?.error) && lastFailed(k);
 
 /** السبب الذي يمنع الرد الآن، بترتيب enableBlock نفسه (agent-admin.js) */
 export function siteCause(s) {
@@ -107,7 +111,7 @@ export function siteSay(s, u, run = null) {
       if (run) return { say: 'يجري تقييم مساعد الموقع الآن', sub: going, act: run.live ? 'watch' : 'resume', label: run.live ? 'تابع التقييم' : 'أكمل التقييم' };
       const full = cap != null && spent != null && spent + EVAL_ESTIMATE_MICROS > cap;
       const act = full ? { act: null } : { act: 'eval', label: 'شغّل التقييم' };
-      const wait = full && 'لا يتسع سقف اليوم للتقييم، فيُشغَّل غدًا';
+      const wait = full && (cap < EVAL_ESTIMATE_MICROS ? 'السقف اليومي أقل من تكلفة التقييم، ويُضبط في الخادم' : 'لا يتسع سقف اليوم للتقييم، فيُشغَّل غدًا');
       if (s.gate.reason === 'failed') return { say: `مساعد الموقع ${off}، ورسب آخر تقييم له`, sub: wait || (on ? inPanel : moved), ...act };
       if (on) return { say: 'مساعد الموقع متوقف حتى ينجح تقييمه', sub: wait || 'مشغّل في اللوحة، لكن إعداده تغيّر بعد تقييمه', ...act };
       return { say: 'مساعد الموقع مطفأ حتى ينجح تقييمه', sub: wait || moved || 'لم يُشغَّل بعد', ...act };
@@ -117,11 +121,18 @@ export function siteSay(s, u, run = null) {
     default: {
       if (cap === 0) return { say: 'سقف مساعد الموقع صفر، فلا يجيب', sub: 'السقف يُضبط في الخادم', act: null };
       if (cap != null && spent != null && spent >= cap) return { say: 'بلغ مساعد الموقع سقف اليوم', sub: 'يُعرض على الزائر ترك رسالته حتى يتجدد السقف غدًا', act: null };
-      if (newer(s.key.error_at, s.key.ok_at)) return { say: 'مساعد الموقع مشغّل، وتعذّر آخر رد', sub: `${KEY_ERROR_AR[s.key.error] || 'خطأ غير معروف'} في ${dayOf(s.key.error_at)}`, act: null };
+      if (lastFailed(s.key)) return { say: 'مساعد الموقع مشغّل، وتعذّر آخر رد', sub: `${KEY_ERROR_AR[s.key.error] || 'خطأ غير معروف'} في ${dayOf(s.key.error_at)}`, act: null };
       if (s.gate.reason === 'failed') return { say: 'مساعد الموقع يعمل، ورسب آخر تقييم له', sub: moved, act: null };
       return { say: 'مساعد الموقع يعمل ويرد الآن', sub: [moved, going && `ويجري تقييمه، ${going}`].filter(Boolean).join('، '), act: null };
     }
   }
+}
+
+// ── إنفاق اليوم من سقفه بجملة ──
+export function todaySay(spent, cap) {
+  if (spent == null) return 'إنفاق اليوم لم يصل';
+  if (cap == null) return `اليوم ${money(spent)} دولار، والسقف لم يصل`;
+  return cap ? `اليوم ${money(spent)} من ${money(cap)} دولار، ${ringLevel(spent, cap).word}` : `اليوم ${money(spent)} دولار، والسقف صفر`;
 }
 
 // ── حال المفتاح بكلمة ──
@@ -129,7 +140,7 @@ export function keyWord(k) {
   if (!k) return { word: 'لم يصل', tone: '' };
   if (!k.source) return { word: 'غير موضوع', tone: 'bad' };
   if (keyRejected(k)) return { word: 'مرفوض', tone: 'bad' };
-  if (newer(k.error_at, k.ok_at) && !(k.source === 'db' && newer(k.set_at, k.error_at))) return { word: 'تعذّر آخر استدعاء', tone: 'warn' };
+  if (lastFailed(k)) return { word: 'تعذّر آخر استدعاء', tone: 'warn' };
   return k.ok_at ? { word: 'سليم', tone: 'ok' } : { word: 'لم يُستعمل بعد', tone: '' };
 }
 
@@ -139,7 +150,8 @@ export function modelName(id) {
   const m = /^claude-(haiku|sonnet|opus)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(String(id || ''));
   return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : String(id || '') || 'لم يصل اسمه';
 }
-const PAGE = { 'MI-HOME': 'من الصفحة الرئيسية', 'MI-LEADERS': 'من صفحة القادة', 'MI-ASSESSMENT': 'من مقياس الجاهزية' };
+// صفحات agent-chat كلها (PAGES في handler.ts)
+const PAGE = { 'MI-HOME': 'من الصفحة الرئيسية', 'MI-LEADERS': 'من صفحة القادة', 'MI-ASSESSMENT': 'من مقياس الجاهزية', 'MI-PROJECTS': 'من صفحة المشاريع', 'MI-GOVERNANCE': 'من صفحة الحوكمة', 'MI-PRICING': 'من صفحة الأسعار', 'MI-LEGAL': 'من الصفحات القانونية' };
 export const pageAr = (p) => PAGE[p] || (p ? 'من صفحة أخرى' : 'الصفحة غير معروفة');
 export const localeAr = (l) => ({ ar: 'بالعربية', en: 'بالإنجليزية', fr: 'بالفرنسية' }[l] || (l ? 'بلغة أخرى' : 'اللغة غير معروفة'));
 export const convStatus = (s) => ({ bot: 'مع المساعد', waiting: 'حُوّلت إلى الفريق', closed: 'أُغلقت' }[s] || 'حالها غير معروفة');

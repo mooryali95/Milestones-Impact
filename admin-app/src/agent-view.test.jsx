@@ -3,8 +3,10 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { enableBlock } from './agent-admin.js';
-import { accessSay, chartSay, convMeta, keyWord, localeAr, modelName, money, monthNums, pageAr, siteCause, siteSay, siteState, siteUsage, spendChart, spendDays, withList } from './agent-view.js';
+import { accessSay, chartSay, convMeta, keyWord, localeAr, modelName, money, monthNums, pageAr, share, siteCause, siteSay, siteState, siteUsage, spendChart, spendDays, todaySay, withList } from './agent-view.js';
 import { UIProvider } from './ui.jsx';
 
 const calls = [];
@@ -45,6 +47,17 @@ describe('جملة الصدر: الحال وسببه، وفعل يزيل الس�
     const full = use({ today: { day: '2026-12-27', spent_micros: 1e6, cap_micros: 1e6 } });
     expect(sayOf(live, full)).toMatchObject({ say: 'بلغ مساعد الموقع سقف اليوم', act: null });
     expect(sayOf({}, full)).toMatchObject({ act: null, sub: 'لا يتسع سقف اليوم للتقييم، فيُشغَّل غدًا' });
+  });
+  it('سقف أقل من تكلفة التقييم: لا يُقال «غدًا»، فالغد لا يغيّره', () => {
+    const tiny = use({ today: { day: '2026-12-27', spent_micros: 0, cap_micros: 5e4 } });
+    expect(sayOf({ cap_cents: 5 }, tiny)).toMatchObject({ act: null, sub: 'السقف اليومي أقل من تكلفة التقييم، ويُضبط في الخادم' });
+  });
+  it('تعذّر آخر رد ثم وُضع مفتاح جديد: الصدر والمفتاح لا يقولان إنه تعذّر', () => {
+    const key = { source: 'db', error: 'timeout', error_at: '2026-12-26T10:00:00Z', ok_at: '2026-12-26T09:00:00Z', last4: 'abcd' };
+    expect(sayOf({ ...live, key })).toMatchObject({ say: 'مساعد الموقع مشغّل، وتعذّر آخر رد', act: null });
+    const fresh = { ...key, set_at: '2026-12-26T11:00:00Z' };
+    expect(sayOf({ ...live, key: fresh }).say).toBe('مساعد الموقع يعمل ويرد الآن');
+    expect(keyWord(fresh).tone).not.toBe('warn');
   });
   it('مفتاح مرفوض سابقًا ونجح بعده استدعاء أو وُضع غيره: ليس مرفوضًا', () => {
     const old = { error: 'http_401', error_at: '2026-12-25T10:00:00Z' };
@@ -88,6 +101,9 @@ describe('الإنفاق: الناقص ناقص، والصفر صفر', () => {
     expect(use({ today: {} }).spent).toBeNull();
     expect(siteState(raw({ cap_cents: null })).cap_micros).toBeNull();
   });
+  it('إنفاق اليوم من سقفه: السقف الصفر سقف لا غيابه', () => {
+    expect([todaySay(42e4, 2e6), todaySay(0, 0), todaySay(0, null), todaySay(null, 1e6)]).toEqual(['اليوم 0.42 من 2.00 دولار، ضمن السقف', 'اليوم 0.00 دولار، والسقف صفر', 'اليوم 0.00 دولار، والسقف لم يصل', 'إنفاق اليوم لم يصل']);
+  });
   it('أرقام الشهر: الغائب باسمه، وبلا محادثات لا نسبة ولا متوسط', () => {
     expect(monthNums(use({ conversations: 0, avg_cost_micros: 0, canned_share: 0 }))).toEqual({ none: true, nums: [], lost: [] });
     const m = monthNums(use({ handoffs: 2 }));
@@ -102,6 +118,13 @@ describe('الأسماء', () => {
   it('الصفحة واللغة والرسائل بلا رمز', () => {
     expect([pageAr('MI-HOME'), pageAr('X'), localeAr('ur')]).toEqual(['من الصفحة الرئيسية', 'من صفحة أخرى', 'بلغة أخرى']);
     expect(convMeta({ visitor_messages: 2, rating: 4 })).toBe('رسالتان، قُيّمت 4 من 5');
+  });
+  it('كل صفحة يقبلها المساعد لها اسم، والنسبة برمز واحد', () => {
+    const src = readFileSync(resolve(process.cwd(), 'supabase/functions/agent-chat/handler.ts'), 'utf8');
+    const pages = src.match(/const PAGES = [^;]*;/)[0].match(/MI-[A-Z]+/g);
+    expect(pages.length).toBeGreaterThan(6);
+    expect(pages.filter((p) => pageAr(p) === 'من صفحة أخرى')).toEqual([]);
+    expect(share(0.889)).toBe('88.9%');
   });
   it('المفتاح بكلمة', () => {
     expect([keyWord(null), keyWord({}), keyWord({ source: 'env' }), keyWord({ source: 'env', ok_at: '2' })].map((x) => x.word)).toEqual(['لم يصل', 'غير موضوع', 'لم يُستعمل بعد', 'سليم']);
@@ -169,5 +192,50 @@ describe('الشاشتان بردود ناقصة وفعل المفتاح', () =>
     expect(calls.some(([a]) => a === 'admin.agent-enable')).toBe(false);
     await click('فعّل');
     expect(calls.find(([a]) => a === 'admin.agent-enable')?.[1]).toEqual({ enabled: true });
+  });
+  it('الأقدم وصولًا لا يغلب الأحدث: قراءتان متداخلتان تبقيان على حال الثانية', async () => {
+    const wait = [];
+    reply['admin.agent-state'] = raw(ok);
+    await show(<Agent isSuper />);
+    reply['admin.agent-enable'] = { success: true };
+    reply['admin.agent-state'] = () => new Promise((r) => wait.push(r));
+    for (let i = 0; i < 2; i += 1) { await click('شغّل المساعد'); await click('فعّل'); }
+    expect(wait).toHaveLength(2);
+    await act(async () => wait[1](raw(live))); await settle();
+    expect(host.querySelector('.stg-line').textContent).toBe('مساعد الموقع يعمل ويرد الآن');
+    await act(async () => wait[0](raw(ok))); await settle();
+    expect(host.querySelector('.stg-line').textContent).toBe('مساعد الموقع يعمل ويرد الآن');
+  });
+  it('بعد «أوقف» يبدأ تقييم جديد فورًا، ولا ينتظر عودة آخر دفعة من السابق', async () => {
+    const steps = [];
+    let runs = 0;
+    reply = { 'admin.agent-state': raw(), 'admin.agent-eval-runs': { success: true, runs: [] }, 'admin.agent-eval-cancel': { success: true },
+      'admin.agent-eval-start': () => { runs += 1; return { success: true, run_id: `run-${runs}`, total: 60 }; },
+      'admin.agent-eval-step': (b) => new Promise((r) => steps.push([b.run_id, r])) };
+    await show(<Agent isSuper />);
+    const start = async () => { await act(async () => host.querySelector('.stg-go').click()); await settle(); await act(async () => document.querySelector('[role="alertdialog"] .ok').click()); await settle(); };
+    await start();
+    await click('أوقف');
+    expect(host.querySelector('[role="progressbar"]')).toBeNull();
+    await start();
+    expect(steps.map(([id]) => id)).toEqual(['run-1', 'run-2']);
+    await act(async () => steps[0][1]({ success: true, run_id: 'run-1', done: false, status: 'running', done_cases: 6, total: 60 })); await settle();
+    expect(host.querySelector('[role="progressbar"]')).not.toBeNull();
+    expect(steps).toHaveLength(2);
+  });
+  it('الإتاحة: ما لم يُرحَّل ليس قائمة فارغة، وتعذر الصلاحية ليس «عرض فقط»، والعدد بجانب كل قائمة', async () => {
+    reply = { 'admin.guide-orgs': { success: true, ready: false, orgs: [] }, 'admin.guide-pilots': { success: true, ready: false, cohorts: [] }, 'admin.guide-dashboard': { success: false } };
+    await show(<GuidanceAccess />);
+    expect(host.querySelector('.stg-line').textContent).toBe('إتاحة المساعد لم تُجهَّز بعد');
+    expect(host.textContent).toContain('مفتاح الجهات لم يُرحَّل بعد');
+    expect(host.textContent).toContain('تعذّرت قراءة صلاحيتك');
+    expect(host.textContent).not.toContain('عرض فقط');
+    act(() => root.unmount()); root = createRoot(host); resetAiData();
+    reply = { 'admin.guide-orgs': { success: true, ready: true, orgs: [{ id: 'a', name: 'جهة أولى', allowed: true }, { id: 'b', name: 'جهة ثانية', allowed: false }] }, 'admin.guide-pilots': { success: true, ready: true, cohorts: [{ id: 'c', name: 'دفعة', pilot: false }] }, 'admin.guide-dashboard': { success: true, can_write: false, blockers: [] } };
+    await show(<GuidanceAccess />);
+    expect(host.textContent).toContain('مسموح 1 من 2');
+    expect(host.textContent).toContain('مفعّل 0 من 1');
+    expect(host.textContent).toContain('عرض فقط.');
+    expect([...host.querySelectorAll('[role="switch"]')].every((b) => b.disabled || b.getAttribute('aria-disabled') === 'true')).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 // لسان «الإنفاق» في مساعد الموقع: اليوم من سقفه، والثلاثون يومًا بقيمها، ووفر الذاكرة، وملاحظة الفوترة، وسقف التوجيه
 import React, { useState } from 'react';
-import { pct, ringLevel, usd } from '../agent-admin.js';
-import { missingDays, money, spendChart } from '../agent-view.js';
+import { ringLevel, usd } from '../agent-admin.js';
+import { missingDays, money, share, spendChart, todaySay } from '../agent-view.js';
 import { dayOnly } from '../dates.js';
 import TableWrap from '../TableWrap.jsx';
 import { Spinner } from '../ui.jsx';
@@ -19,8 +19,8 @@ export function SpendSide({ u }) {
           <h2>ما خفّف التكلفة</h2>
           <dl className="stg-dl">
             <div><dt>وفّرته الذاكرة المؤقتة</dt><dd>{usd(c.saved_micros)}</dd></div>
-            <div><dt>ما قُرئ منها</dt><dd>{pct(c.hit_ratio)}</dd></div>
-            <div><dt>الأجوبة الجاهزة من الردود</dt><dd>{pct(u.canned_share)}</dd></div>
+            <div><dt>ما قُرئ منها</dt><dd>{share(c.hit_ratio)}</dd></div>
+            <div><dt>الأجوبة الجاهزة من الردود</dt><dd>{share(u.canned_share)}</dd></div>
           </dl>
         </section>
       )}
@@ -38,13 +38,11 @@ export default function SpendTab({ u, cap, reload }) {
   if (!u) return <Spinner />;
   if (!u.success) return <ReadError message={u.message} onRetry={reload} />;
   const c = spendChart(u.days, cap);
-  const r = u.spent != null && cap != null ? ringLevel(u.spent, cap) : null;
+  const r = u.spent != null && cap ? ringLevel(u.spent, cap) : null;
   const days = [...u.days].reverse();
   return (
     <>
-      <h2 className={`ags-lead${r && r.level !== 'green' ? ' is-late' : ''}`}>
-        {u.spent == null ? 'إنفاق اليوم لم يصل' : `اليوم ${money(u.spent)}${cap == null ? ' دولار، والسقف لم يصل' : ` من ${money(cap)} دولار، ${r.word}`}`}
-      </h2>
+      <h2 className={`ags-lead${(r && r.level !== 'green') || cap === 0 ? ' is-late' : ''}`}>{todaySay(u.spent, cap)}</h2>
       {!c ? <p className="ags-nil">لم تصل أرقام الأيام الثلاثين.</p> : (
         <>
           <BigNums items={[
