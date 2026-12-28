@@ -7,10 +7,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MAIL_CATEGORIES, MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import { DQ_UI } from '../../../supabase/functions/leaders-api/decision-queue.js';
-import { briefOf, cleanMessage, groupMessages } from '../../../supabase/functions/_shared/message-brief.js';
+import { groupMessages } from '../../../supabase/functions/_shared/message-brief.js';
 import { Empty, ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
+import { Count, MessageBody, metaLine, PrefList, when } from './message-parts.jsx';
+import MessageRows from './MessageRows.jsx';
 
-const DG = MESSAGES_TEXT.digest;
+export { metaLine };
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 // ردّ منقوص لا يُسقط المركز: كل قائمة يقرؤها العرض تبدأ فارغة إن غابت
 export const withDefaults = (r) => ({
@@ -64,49 +66,30 @@ function Delivery({ v, busy, onSave }) {
     </section>
   );
 }
-// مضمون الرسالة كما يُعرض في كل مركز: موجز بسطرين أو ثلاثة و«اقرأ المزيد» لبقيته، وزر الفعل إن حمل النص رابطًا.
-// التنظيف من cleanMessage (المصدر الواحد مع الخادم)، فالرسائل المخزنة قبل التنظيف تظهر نظيفة بلا ترحيل
-const safeHref = (h) => /^https:\/\//i.test(h || '');
-function MessageBody({ m, T, onOpen }) {
-  const [open, setOpen] = useState(false);
-  const { body, action } = cleanMessage(m.excerpt, { title: m.title });
-  const { brief, more } = briefOf(body);
-  if (!body && !(action && safeHref(action.href))) return null;
-  return (
-    <div className="msgs-body">
-      {body && <p className="small msgs-brief" style={{ whiteSpace: 'pre-line' }}>{open ? body : brief}</p>}
-      <div className="row wrap msgs-acts">
-        {more && <button type="button" className="link small" aria-expanded={open} onClick={() => { setOpen(!open); if (!open) onOpen?.(); }}>{open ? T.readLess : T.readMore}</button>}
-        {action && safeHref(action.href) && <a className="btn ghost sm" href={action.href} onClick={() => onOpen?.()}>{action.label || T.openLink}</a>}
-      </div>
-    </div>
-  );
-}
-const Count = ({ n, T }) => (n > 1 ? <> <span className="la-chip msgs-count" aria-label={`${n} ${T.repeats}`}>×{n}</span></> : null);
-
-const when = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
-
 /**
  * @param {{ call: (action: string, body?: object) => Promise<any>, actions: { list: string, read?: string, prefs: string },
  *   inbox?: boolean, text?: Partial<typeof MESSAGES_TEXT>, onBack?: () => void, backLabel?: string, onUnread?: (n: number) => void, focus?: string,
  *   actionAnchor?: (ref: string) => string | null, onAction?: (anchor: string) => void }} props
  * actionAnchor: موضع إنجاز عنصر «ينتظرك» بمرجعه (قسم في لوحة صاحبه)، وonAction يفتحه فيها بلا إعادة تحميل
  * actions.done (الخبير، لجنة التحكيم المرحلة الثالثة): مركز الإشعارات بثلاثة أوجه (ينتظرك/الكل/المنجز)، وفعل مباشر لكل عنصر،
- * و«تم» يغلقه (resolved_at). بلاه (المشارك) يبقى المركز كما كان
+ * و«تم» يغلقه (resolved_at). بلاه (المشارك) رسائله أسطر (MessageRows.jsx)
  */
-// سطر البيانات: الأجزاء الحاضرة وحدها بفاصل واحد، فلا فاصل فارغ لفئة غير معروفة
-export const metaLine = (parts) => parts.filter(Boolean).join(' · ');
-
 export default function MessageCenter({ call, actions, inbox = true, text, onBack, backLabel = 'رجوع', onUnread, focus: initialFocus, actionAnchor, onAction }) {
   const T = { ...MESSAGES_TEXT, ...(text || {}) };
   const [d, setD] = useState(null);
+  const last = useRef(null);
+  last.current = d;
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, say] = useNotice();
+  const [prefNote, setPrefNote] = useState(null);
   const prefsRef = useRef(null);
+  const landed = useRef(false);
   const [view, setView] = useState('action');
   const [focus] = useState(() => { if (initialFocus != null) return initialFocus; try { return new URLSearchParams(location.search).get('prefs') || ''; } catch { return ''; } });
 
+  const centre = inbox && !!actions.done;
+  const rows = inbox && !centre;
   const load = useCallback(async () => {
     setErr('');
     const r = await call(actions.list);
@@ -114,27 +97,31 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
     setD(withDefaults(r)); onUnread?.(r.unread);
   }, [onUnread, call, actions.list]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { if (d && focus) prefsRef.current?.scrollIntoView?.({ block: 'start' }); }, [d, focus]);
+  // رابط البريد ينزل إلى التفضيلات مرة واحدة: قراءة رسالة أو تبديل فئة بعدها لا يسحب الصفحة
+  useEffect(() => { if (d && focus && !landed.current) { landed.current = true; prefsRef.current?.scrollIntoView?.({ block: 'start' }); } }, [d, focus]);
 
   const read = async (ids) => {
     const r = await call(actions.read, ids ? { ids } : { all: true });
     if (!r.success) { say(r.message, true); return; }
-    const at = new Date().toISOString();
-    setD((x) => {
-      const items = x.items.map((i) => (!i.read_at && (!ids || ids.includes(i.id)) ? { ...i, read_at: at } : i));
-      const unread = ids ? Math.max(0, x.unread - items.filter((i, k) => i.read_at && !x.items[k].read_at).length) : 0;
-      onUnread?.(unread);
-      return { ...x, items, unread };
-    });
+    // «افتحه» يغادر الصفحة قبل وصول الرد: العدد يصل الترويسة ولو أُغلق المركز، فلا يُحسب داخل setD
+    const at = new Date().toISOString(), x = last.current;
+    const items = x.items.map((i) => (!i.read_at && (!ids || ids.includes(i.id)) ? { ...i, read_at: at } : i));
+    const unread = ids ? Math.max(0, x.unread - items.filter((i, k) => i.read_at && !x.items[k].read_at).length) : 0;
+    last.current = { ...x, items, unread };
+    setD(last.current);
+    onUnread?.(unread);
   };
   const toggle = async (key) => {
+    if (busy) return;
     const muted = d.muted.includes(key) ? d.muted.filter((k) => k !== key) : [...d.muted, key];
-    setBusy(true);
+    setBusy(true); setPrefNote(null);
     const r = await call(actions.prefs, { muted });
     setBusy(false);
-    if (!r.success) { say(r.message, true); return; }
+    // رسائل المشارك: النتيجة بجانب المفتاح نفسه لا في رأس الصفحة
+    const tell = rows ? (text, bad) => setPrefNote({ text, bad }) : say;
+    if (!r.success) { tell(r.message, true); return; }
     setD((x) => ({ ...x, muted: r.muted }));
-    say(T.saved);
+    tell(T.saved);
   };
 
   // يظهر الاختيار فورًا ويعود إلى ما كان إن رفضه الخادم
@@ -152,7 +139,6 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
   // «ينتظرك»: ما له مهلة ولم يُغلق بعد، الأقرب مهلةً أولًا (المرحلة 2ج)
   const waiting = (d?.items || []).filter((i) => i.action_until && !i.resolved_at).sort((a, b) => String(a.action_until).localeCompare(String(b.action_until)));
   const due = (iso) => (Date.parse(iso) < Date.now() ? T.overdue : `${T.until} ${when(iso)}`);
-  const centre = inbox && !!actions.done;
   // «تم»: يُغلق فورًا ويعود إن رفضه الخادم
   // البند المجمَّع (groupMessages) يحمل معرّفات صفوفه كلها: «تم» يغلقها جميعًا، وإلا عاد ما بقي منها بعد التحميل.
   // «ينتظرك» مرتب بالمهلة الأقرب، فممثل المجموعة صاحب أقرب مهلة فيها
@@ -166,13 +152,16 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
   };
   const doneItems = (d?.items || []).filter((i) => i.resolved_at);
   const viewItems = groupMessages(view === 'action' ? waiting : view === 'done' ? doneItems : d?.items || []);
-  const allItems = groupMessages(d?.items || []);
 
-  if (err && !d) return <div className="page narrow stack"><h1>{T.title}</h1><ErrorBox message={err} onRetry={load} />{onBack && <button type="button" className="link small" onClick={onBack}>{backLabel}</button>}</div>;
+  if (err && !d) return <div className={rows ? 'page stp' : 'page narrow stack'}><h1>{rows ? T.tab : T.title}</h1><ErrorBox message={err} onRetry={load} />{onBack && <button type="button" className="link small" onClick={onBack}>{backLabel}</button>}</div>;
   if (!d) return (
     <div className="page narrow stack" aria-busy="true" aria-label="جارٍ التحميل">
       <Skel h={28} w="40%" />{[0, 1, 2].map((i) => <div key={i} className="card"><Skel h={16} w="60%" /><Skel h={12} style={{ marginTop: 8 }} /></div>)}
     </div>
+  );
+  if (rows) return (
+    <MessageRows T={T} d={d} waiting={waiting} due={due} actionAnchor={actionAnchor} onAction={onAction} onRead={read} onToggle={toggle} busy={busy}
+      note={<Notice note={note} onClose={() => say(null)} />} prefNote={prefNote} prefsRef={prefsRef} focus={focus} onBack={onBack} backLabel={backLabel} />
   );
   return (
     <div className="page narrow stack msgs">
@@ -181,22 +170,6 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
         <p className="muted">{T.lead}</p>
       </header>
       <Notice note={note} onClose={() => say(null)} />
-      {inbox && d.digest?.lines?.length > 0 && (
-        <section className="card stack msgs-digest" aria-labelledby="msgs-digest-h" data-testid="journey-digest">
-          <h2 id="msgs-digest-h">{DG.title}{d.digest.fresh && <span className="la-chip" style={{ marginInlineStart: 8 }}>{DG.fresh}</span>}</h2>
-          <p className="small muted">{DG.lead}</p>
-          <ul className="stack" role="list">
-            {d.digest.lines.map((l) => (
-              <li key={l.title} className="row between">
-                <span className="grow">{l.unread > 0 ? <b>{l.title}</b> : l.title}{l.unread > 0 && <span className="sr-only"> ({DG.fresh})</span>}</span>
-                {l.count > 1 && <span className="la-chip" aria-label={`${l.count} ${DG.times}`}>{l.count}</span>}
-              </li>
-            ))}
-            {d.digest.more > 0 && <li className="small muted">{DG.others} ({d.digest.more})</li>}
-          </ul>
-          <button type="button" className="link small" onClick={() => { const h = document.getElementById('msgs-h'); h?.scrollIntoView({ block: 'start' }); h?.focus(); }}>{DG.more}</button>
-        </section>
-      )}
       {centre && (
         <section className="card stack msgs-centre" aria-labelledby="msgs-h" data-testid="notify-centre">
           <div className="row between wrap">
@@ -237,67 +210,11 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
           )}
         </section>
       )}
-      {inbox && !centre && waiting.length > 0 && (
-        <section className="card stack msgs-waiting" aria-labelledby="msgs-wait-h">
-          <h2 id="msgs-wait-h">{T.waiting} <span className="la-chip">{waiting.length}</span></h2>
-          <p className="small muted">{T.waitingLead}</p>
-          <ul className="stack" role="list">
-            {waiting.map((m) => {
-              const anchor = actionAnchor?.(m.ref);
-              return (
-              <li key={m.id} className="row between msgs-wait-item">
-                <span className="grow"><b>{m.title}</b>
-                  {anchor && T.waitingGo && <> · <a className="link small" href={`${location.pathname}#${anchor}`}
-                    onClick={(e) => { if (onAction) { e.preventDefault(); onAction(anchor); } }}>{T.waitingGo}</a></>}</span>
-                <span className={`small${Date.parse(m.action_until) < Date.now() ? ' bad' : ' muted'}`}>{due(m.action_until)}</span>
-              </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-      {inbox && !centre && (
-      <section className="card stack" aria-labelledby="msgs-h">
-        <div className="row between">
-          <h2 id="msgs-h" tabIndex={-1}>{T.tab}{d.unread > 0 && <span className="la-chip" style={{ marginInlineStart: 8 }}>{d.unread} {T.unread}</span>}</h2>
-          {d.unread > 0 && <button type="button" className="link small" onClick={() => read(null)}>{T.markAll}</button>}
-        </div>
-        {allItems.length === 0 ? <Empty title={T.empty} /> : (
-          <ul className="msgs-list" role="list">
-            {allItems.map((m) => (
-              <li key={m.id} className={`msgs-item${m.read_at ? '' : ' unread'}`} data-testid="msg-item">
-                <div className="msgs-head">
-                  {!m.read_at && <span className="sr-only">{T.unread}: </span>}
-                  <b>{m.title}</b><Count n={m.count} T={T} />
-                  <span className="small muted"> · {metaLine([MAIL_CATEGORIES[m.category]?.label, when(m.created_at), !m.emailed && T.muted, m.resolved_at && T.resolved])}</span>
-                </div>
-                <MessageBody m={m} T={T} onOpen={() => { if (!m.read_at) read(m.ids); }} />
-                {!m.read_at && <button type="button" className="link small" onClick={() => read(m.ids)}>{T.markRead}</button>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      )}
       {d.delivery?.active && <Delivery v={d.delivery} busy={busy} onSave={saveDelivery} />}
       <section ref={prefsRef} id="prefs" className="card stack" aria-labelledby="prefs-h">
         <h2 id="prefs-h">{T.prefs}</h2>
         <p className="small muted">{T.prefsLead}</p>
-        <ul className="stack" role="list">
-          {d.categories.map((c) => (
-            <li key={c.key} className={`row between msgs-pref${focus === c.key ? ' focus' : ''}`}>
-              <label className="grow" htmlFor={`pref-${c.key}`}>
-                <b>{c.label}</b>
-                <span className="small muted" style={{ display: 'block' }}>{c.hint}</span>
-              </label>
-              {c.locked
-                ? <span className="small muted" id={`pref-${c.key}`}>{T.locked}</span>
-                : <input id={`pref-${c.key}`} type="checkbox" role="switch" checked={!d.muted.includes(c.key)} disabled={busy} onChange={() => toggle(c.key)}
-                    aria-describedby={`pref-${c.key}-s`} />}
-              {!c.locked && <span id={`pref-${c.key}-s`} className="sr-only">{d.muted.includes(c.key) ? T.muted : ''}</span>}
-            </li>
-          ))}
-        </ul>
+        <PrefList d={d} T={T} focus={focus} busy={busy} onToggle={toggle} />
       </section>
       {onBack && <button type="button" className="link small" onClick={onBack}>{backLabel}</button>}
     </div>

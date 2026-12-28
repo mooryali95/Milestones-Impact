@@ -149,7 +149,8 @@ for (const width of [1280, 390]) {
       await stuck.click();
       const drawer = await opened(page, s, { from: 'stuck', chip: 'الموارد والتكلفة · التكلفة مع الاحتياطي', shot: 'stuck', width });
       await drawer.locator('[data-path="expert"]').click();
-      await expect(drawer.getByRole('radiogroup', { name: 'ما الذي تحتاجه؟' })).toBeVisible();
+      await drawer.getByText('غيّر الخبير أو الموعد').click();
+      await expect(drawer.getByRole('radiogroup', { name: 'نوع حاجتك' })).toBeVisible();
       await expect(drawer.getByRole('textbox')).toHaveValue(/^فصل «الموارد والتكلفة» في وثيقة مبادرتي \(التكلفة مع الاحتياطي/);
       if (SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/m2-stuck-expert-${width}.png` }); }
       await closesTo(page, stuck);

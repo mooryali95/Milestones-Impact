@@ -24,12 +24,12 @@ test('زر الرجوع في المتصفح يعيد إلى القسم السا�
   await open(page, { named: true, profileDone: true, assessed: true, approved: true });
   const bar = page.locator('nav.tabbar');
   await bar.getByRole('button', { name: 'ملفي' }).click();
-  await expect(page.getByRole('heading', { name: 'ملفي الشخصي' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'ملفي' })).toBeVisible();
   await page.goBack();
   await expect(page.locator('.j-home')).toBeVisible();
   await expect(page).toHaveURL(APP);
   await page.goForward();
-  await expect(page.getByRole('heading', { name: 'ملفي الشخصي' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'ملفي' })).toBeVisible();
 });
 
 test('القسم المقفل يقول سبب قفله عند لمسه', async ({ page }) => {

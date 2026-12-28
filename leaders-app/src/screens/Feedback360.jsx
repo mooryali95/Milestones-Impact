@@ -386,14 +386,5 @@ export function Feedback360Entry({ onOpen }) {
   useEffect(() => { call('f360.mine').then((r) => setD(r?.success ? r : null)); }, []);
   if (!d || (!d.enabled && !d.cycles?.length)) return null;
   const c = (d.cycles || []).filter((x) => x.status !== 'cancelled').at(-1);
-  return (
-    <div className="page narrow" style={{ paddingTop: 0 }}>
-      <section className="card stack" aria-labelledby="f360-entry">
-        <h2 className="as-h3" id="f360-entry">تقييم 360 للتطوير</h2>
-        <p className="small muted">كيف يراك مديرك وزملاؤك وفريقك، مقارنة بتقديرك لنفسك. للتطوير وحده، ويسلّمك مستشارك تقريره في جلسة توجيه.</p>
-        {c && <p className="small"><span className="chip">{CYCLE_STATUS_AR[c.status]}</span></p>}
-        <div className="row"><button className="btn sm" onClick={onOpen}>{c ? 'افتح تقييم 360' : 'ابدأ تقييم 360'}</button></div>
-      </section>
-    </div>
-  );
+  return <RowLink title="تقييم 360 للتطوير" value={c ? CYCLE_STATUS_AR[c.status] : 'ابدأه حين تريد'} data-testid="f360-entry" onClick={onOpen} />;
 }

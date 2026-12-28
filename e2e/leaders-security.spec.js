@@ -1,6 +1,7 @@
 // حماية الدخول والأجهزة في منصة القادة: التحقق البشري حين يطلبه الخادم،
 // وقائمة الأجهزة وإنهاء جلساتها. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openRow } from './doc-rows.js';
 
 const APP = 'http://localhost:4304/';
 const TURNSTILE = `window.turnstile = { render(el, o) { el.textContent = 'تحقق'; setTimeout(() => o.callback('tok-human-0123456789'), 50); return 'w1'; }, remove() {} };`;
@@ -179,7 +180,8 @@ test('أجهزتك: الاسم في الشريط يفتح الملف، وإنه�
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-security-0000000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'سارة الأحمد' }).click();
-  await expect(page.getByRole('heading', { name: 'أجهزتك' })).toBeVisible();
+  await expect(page.locator('details[data-row="devices"] > summary')).toContainText('جهازان');
+  await openRow(page, 'devices');
   await expect(page.getByText('Safari على iPhone أو iPad')).toBeVisible();
   await expect(page.getByText('هذا الجهاز', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'اخرج من الأجهزة الأخرى' }).click();
@@ -201,7 +203,7 @@ test('مفاتيح المرور: الحذف بلوح تأكيد «احذف ال�
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-security-0000000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'سارة الأحمد' }).click();
-  const box = page.getByRole('heading', { name: 'مفاتيح المرور' }).locator('..');
+  const box = await openRow(page, 'security');
   await box.getByRole('button', { name: 'حذف' }).click();
   const ask = page.getByRole('alertdialog');
   await expect(ask).toContainText('حذف مفتاح «iPhone»؟');
