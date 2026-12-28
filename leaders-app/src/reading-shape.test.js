@@ -25,16 +25,30 @@ describe('تقرير 360 للمشارك', () => {
     expect(h.match(/<h[1-6]/)[0]).toBe('<h2');
     expect(text(h)).toMatch(/أنت 4 مديرك 3 الجميع 3\.5/);
     expect(h.slice(h.indexOf('أنت والآخرون'), h.indexOf('ما قالوه'))).not.toContain('ضُمّ إليهم');
-    expect(text(h)).toContain('ضُمّ «أصحاب المصلحة» لأنه دون حد الإخفاء');
   });
-  it('ما يهمه قبل المقارنة، والتنبيه حين يقل المقيّمون', () => {
-    const h = html(report({ gap_firm: false, gap_firm_min: 5 }), 'participant');
-    expect(h.indexOf('فرق يستحق النقاش: تقديرك أعلى')).toBeLessThan(h.indexOf('أنت والآخرون'));
-    expect(h).toContain('لا نتيجة مؤكدة');
-    expect(h).not.toContain('نقطة عمياء');
+  it('ما يهمه قبل المقارنة، والتنبيه نفسه أيًّا كان عدد المقيّمين', () => {
+    const [few, many] = [false, true].map((gap_firm) => html(report({ gap_firm, gap_firm_min: 5 }), 'participant'));
+    expect(few).toBe(many);
+    expect(few.indexOf('نقطة عمياء محتملة')).toBeLessThan(few.indexOf('أنت والآخرون'));
+    expect(few).toContain('لا نتيجة مؤكدة');
+    expect(html(report({ gap_firm: false, gap_firm_min: 5 }), 'advisor')).toContain('فرق يستحق النقاش');
+  });
+  it('المشارك لا يقرأ كم أرسل ولا من ضُمّ، ولو وصلت الأعداد إلى الشاشة', () => {
+    const t = text(html(report({ items: [{ id: 'x', text: 'يفوّض القرار', self: 4, cells: { manager: { avg: 3 } }, na: 2 }] }), 'participant'));
+    expect(t).not.toMatch(/أرسل \d|وأرسل|لم يستطع الحكم|أصحاب المصلحة/);
+    const joined = report({ columns: [{ key: 'peer', label_ar: 'الزملاء', joined: true }], dims: [{ dimension: 'milestone', self: 4, cells: { peer: { avg: 3 } }, prev: null }] });
+    // يُقال مرة واحدة فوق القائمة، لا في كل سطر
+    expect(text(html(joined, 'participant')).match(/رقم «زملاؤك» قد يضم مجموعة أصغر/g)).toHaveLength(1);
+    // المدير مستثنى من وعد السرية صراحة: تقديره معروض باسم دوره
+    expect(text(html(joined, 'participant'))).toContain('تقدير مديرك يظهر باسم دوره');
+    expect(text(html(report(), 'advisor'))).toContain('وقد لا تدخل تقديراتها في «كل المقيّمين»');
   });
   it('دون الحد لا تقرير، والمستشار والإدارة على جدولهما', () => {
-    expect(html(report({ releasable: false, need: 2 }), 'participant')).toContain('ينقص 2');
+    const none = html(report({ releasable: false, need: 2 }), 'participant');
+    expect(none).toContain('لا تقرير لهذه الموجة');
+    expect(text(none)).not.toMatch(/\d/);
+    expect(html(report({ releasable: false, need: 2 }), 'advisor')).toContain('ينقص 2');
+    expect(html({ releasable: false }, 'participant')).toContain('لا تقرير لهذه الموجة');
     expect(html(report(), 'advisor')).toContain('<table');
   });
 });

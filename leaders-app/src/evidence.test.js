@@ -185,16 +185,15 @@ describe('360: a gap from few raters is a discussion point', () => {
     expect(feedbackReport({ items, selfAnswers: { q1: 1 }, raters: raters(3), s }).gap_firm).toBe(false);
     expect(feedbackReport({ items, selfAnswers: { q1: 1 }, raters: raters(GAP_FIRM_MIN), s }).gap_firm).toBe(true);
   });
-  it('a framework score is the mean of rater means, so a rater who judged more items weighs the same', () => {
+  it('a framework score is the mean of its visible item averages, so it reveals nothing the items do not', () => {
     const two = [{ id: 'q1', dimension: 'leadership', options: items[0].options }, { id: 'q2', dimension: 'leadership', options: items[0].options }];
     const rs = [
-      { status: 'submitted', relation: 'peer', answers: { q1: { now: 4 }, q2: { now: 4 } } },
-      { status: 'submitted', relation: 'peer', answers: { q1: { now: 0 } } },
+      ...Array.from({ length: 3 }, () => ({ status: 'submitted', relation: 'peer', answers: { q1: { now: 4 }, q2: { now: 4 } } })),
       { status: 'submitted', relation: 'peer', answers: { q1: { now: 0 } } },
     ];
     const r = feedbackReport({ items: two, selfAnswers: {}, raters: rs, s });
-    // متوسطات المقيّمين 5 و1 و1 ← 2.3، لا متوسط الإجابات الأربع (5، 5، 1، 1 ← 3)
-    expect(r.dims[0].cells.all.avg).toBe(2.3);
+    // متوسطا العبارتين 4 و5 ← 4.5. متوسط متوسطات المقيّمين (5، 5، 5، 1 ← 4) يكشف بالطرح درجة من ترك العبارة الثانية
+    expect(r.dims[0].cells.all.avg).toBe(4.5);
   });
 });
 
