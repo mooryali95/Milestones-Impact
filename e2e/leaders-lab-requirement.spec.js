@@ -95,12 +95,14 @@ test('الإدارة: معاينة الأداة كمشارك بكل مستوى،
 
 test('الإدارة: تحليل البطاقات يرتّب الأضعف أولًا بأكثر خانة خاطئة ومتوسط التلميح', async ({ page }) => {
   await admin(page);
-  await page.getByRole('button', { name: `تحليل بطاقات ${ITEM.title}` }).click();
+  await page.getByRole('button', { name: `حلّل بطاقات ${ITEM.title}` }).click();
   const sec = page.getByRole('region', { name: `تحليل بطاقات ${ITEM.title}` });
-  await expect(sec.getByText(/2 إجابة \(بلا الحساب التجريبي وحسابات الاختبار\)/)).toBeVisible();
-  const first = sec.locator('tbody tr').first();
+  await expect(sec.getByText(/النسبة لمن أصاب، من إجابتين/)).toBeVisible();
+  await expect(sec.getByText('بلا الحساب التجريبي وحسابات الاختبار')).toBeVisible();
+  const first = sec.locator('.lx-cards > li').first();
   await expect(first).toContainText('إدارة الجودة');
   await expect(first).toContainText('0%');
-  await expect(first).toContainText('المتابعة والتحكم × إدارة جودة المشروع (2)');
-  await expect(first).toContainText('1');
+  await expect(first).toContainText('المتابعة والتحكم، إدارة جودة المشروع');
+  await expect(first).toContainText('أكثر خطأ، مرتين');
+  await expect(first).toContainText('متوسط درجة التلميح 1');
 });

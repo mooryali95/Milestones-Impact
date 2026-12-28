@@ -120,7 +120,7 @@ describe('مفتاح المرافق في نموذج الجهة وتبويب ال
     expect(NAV_GROUPS.flatMap(([, k]) => k).filter((k) => k === 'ai')).toHaveLength(1);
   });
   it('لا شرطة طويلة ولا متوسطة في الملفات الجديدة', () => {
-    const files = ['agent-admin.js', 'agent-admin.css', 'screens/Agent.jsx', 'screens/AiHub.jsx', 'leaders-tabs.js', '../../supabase/functions/leaders-api/agent-admin.ts', '../../supabase/functions/agent-chat/runtime.ts',
+    const files = ['agent-admin.js', 'agent-admin.css', 'agent-view.js', 'agent-stage.css', 'screens/Agent.jsx', 'screens/AgentParts.jsx', 'screens/AgentStatus.jsx', 'screens/AgentConversations.jsx', 'screens/AgentEval.jsx', 'screens/AgentSpend.jsx', 'screens/AgentKey.jsx', 'screens/GuidanceAccess.jsx', 'screens/AccessReaders.jsx', 'screens/AiHub.jsx', 'leaders-tabs.js', '../../supabase/functions/leaders-api/agent-admin.ts', '../../supabase/functions/agent-chat/runtime.ts',
       '../../supabase/functions/agent-chat/version.ts', '../../supabase/functions/agent-chat/evals/runner.ts', '../../supabase/functions/admin-api/step_up.ts', '../../supabase/migrations/20261115230000_leaders_agent_admin.sql'];
     for (const f of files) expect(/[\u2013\u2014]/.test(readFileSync(join(__dirname, f), 'utf8')), f).toBe(false);
   });

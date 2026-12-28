@@ -102,7 +102,7 @@
       radial-gradient(farthest-side at 0 50%, rgba(var(--rgb-brand-graphite), .2), rgba(var(--rgb-brand-graphite), 0)) left / 10px 100% no-repeat scroll,
       radial-gradient(farthest-side at 100% 50%, rgba(var(--rgb-brand-graphite), .2), rgba(var(--rgb-brand-graphite), 0)) right / 10px 100% no-repeat scroll; }
   /* الورقة الكريمية (Stage.jsx): ظل الحافة وحده، بلا بقع بيضاء */
-  :root[data-mobile-ui="on"] .stg-body :is(.table-wrap, .la-tscroll) { background: none; }
+  :root[data-mobile-ui="on"] .stg-body.stg-body :is(.table-wrap, .la-tscroll) { background: none; }
   :root[data-mobile-ui="on"] .dash-body .la-tscroll:has(> .la-cards) { background: none; }
   /* نصوص خافتة بالشفافية أو بلون ثابت: تُقرأ في الوضعين */
   :root[data-mobile-ui="on"] .dash-body .mb-status { --mb-status-ink: var(--brand-muted); --mb-status-strong: var(--ink); }
@@ -118,7 +118,6 @@
   :root[data-mobile-ui="on"] .drawer { height: 100dvh; }
   :root[data-mobile-ui="on"] .settings-modal { max-height: calc(100dvh - 28px); }
   :root[data-mobile-ui="on"] .of { max-height: 100dvh; }
-  :root[data-mobile-ui="on"] .ag-panel { max-block-size: calc(100dvh - 32px); }
   :root[data-mobile-ui="on"] .cj-gen { max-height: calc(100dvh - 48px); }
   :root[data-mobile-ui="on"] .pv-toc { max-height: calc(100dvh - 24px); }
   :root[data-mobile-ui="on"] .ct-pane { max-height: calc(100dvh - var(--la-head-h) - 38px); }

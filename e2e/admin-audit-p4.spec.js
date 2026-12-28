@@ -159,7 +159,7 @@ test('التوجيه ببيانات كاملة ولوحة أول يوم: لا ا
   expect(errors).toEqual([]);
   errors = await setup(page, '#/leaders/ai/guidance', { guide: GUIDE_SPARSE });
   // اللوحة وصلت وعُرضت قبل قراءة نصها، فلا يُقرأ هيكل التحميل
-  await expect(page.locator('#gd-spend')).toBeAttached();
+  await expect(page.locator('#gd-h')).toHaveText('لا مانع معروف، ولم تصل حال كل الشروط');
   await expect(page.locator('.la-err[role=alert], .app-crash')).toHaveCount(0);
   await expect(page.getByRole('heading').first()).toBeVisible();
   expect(await leaks(page)).toEqual([]);

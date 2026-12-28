@@ -52,12 +52,33 @@ const FIXED = {
 };
 // ردود تخص قسمًا وحده: كتالوج بنك المحتوى بموادّه، وبلا أثر على الأقسام الأخرى التي تقرأ الكتالوج نفسه
 const material = (id, dimension, title_ar, minutes, x = {}) => ({ id, dimension, title_ar, minutes, kind: 'video', url: 'https://example.com/v.mp4', sort: Number(id.slice(1)), active: true, required: true, track_keys: [], exclude_tracks: [], ...x });
+// المختبر وبنك كاتون: أدوات ومنح، وموضوعات بحالاتها، وإلا صُوّر «لم تصل» بدل الصفحة
+const labTool = (id, kind, dimension, title_ar, people, mastered, avg_best, x = {}) => ({ id, kind, dimension, title_ar, min_level: 'beginner', minutes: 20, points: 50, audience: 'all', active: true, length_cues: [], stats: { people, attempts: people * 2, avg_best, mastered }, ...x });
+const sentences = (id, n) => ['true', 'false', 'true', 'false', 'opinion', 'true'].slice(0, n).map((key, i) => ({ id: `${id}${i}`, question: 'what', key, text_ar: 'المعلم نقطة قرار.', answers: 0, distribution: {}, tasks: {} }));
+const katonTopic = (id, status, title_ar, n, issues = []) => ({ id, status, title_ar, dimension: 'milestone', layers: {}, issues, sentences: sentences(id, n) });
+// المسارات الـ27 كلها، وأربعة منها فيها مشاركون
+const TRACK_KEYS = [1, 2, 3].flatMap((m) => [1, 2, 3].flatMap((i) => [1, 2, 3].map((l) => `M${m}I${i}L${l}`)));
+const people = (total, active, pending) => ({ total, active, pending, completed: 0 });
 const BY_ROUTE = {
+  'leaders/lab': { 'admin.lab': { success: true, mastery: 70, audiences: { granted: 'لمن تُفتح لهم فقط', all: 'لكل المعتمدين بحسب المستوى' }, orgs: [{ id: 'o1', name: 'هيئة المثال' }],
+    items: [labTool('t1', 'tool', 'milestone', 'خريطة العمليات', 18, 8, 66, { length_cues: [{ step: 2, prompt: 'سؤال' }] }), labTool('t2', 'scenario', 'leadership', 'حوار مع راعٍ متردد', 4, 2, 69, { active: false }), labTool('t3', 'tool', 'impact', 'خط الأساس', 0, 0, null)],
+    grants: [{ id: 'g1', organization_id: 'o1', item_id: null, live: true, expires_at: null }, { id: 'g2', participant_id: 'p1', participants: { full_name: 'قائد 01' }, item_id: 't1', live: false, expires_at: '2026-11-20T20:59:59Z' }] } },
+  'leaders/katon': { 'admin.katon': { success: true, program_id: 'pr1', program_name: 'برنامج المثال', stances: [], points: { right: { 1: 1, 2: 2, 3: 3 }, wrong: { 1: 0, 2: -2, 3: -6 } }, points_check: { ok: true, issues: [], thresholds: { c1_c2: 0.67, c2_c3: 0.8 } },
+    topics: [katonTopic('k1', 'draft', 'المعالم نقاط قرار', 6), katonTopic('k2', 'draft', 'الراعي وحدود القرار', 2, ['جملتان خاطئتان على الأقل لكل موضوع (الآن 1)']), katonTopic('k3', 'published', 'خط الأساس قبل الوعد', 6)] } },
+  'leaders/tracks': { 'admin.catalog': { ...CATALOG, tracks: TRACK_KEYS.map((key) => ({ key, title_ar: `مسار المثال ${key}` })), track_stats: { M1I1L1: people(6, 4, 2), M1I1L2: people(5, 5, 0), M2I1L2: people(9, 7, 2), M3I2L3: people(1, 0, 1) } } },
   'leaders/content': { 'admin.catalog': { success: true, tracks: [{ key: 'M1I2L1', title_ar: 'مسار التأسيس بعين الأثر' }], content_items: [
     material('c1', null, 'كيف تقرأ مسارك', 10), material('c2', null, 'دليل كتابة وثيقة المبادرة', 25, { kind: 'file', required: false }),
     material('c3', 'milestone', 'سجل المعالم بمثال محلول', 12, { min_level: 'intermediate' }), material('c4', 'milestone', 'مقال عن بوابات القرار', null, { kind: 'link', active: false }),
     material('c5', 'impact', 'من المخرج إلى المنفعة', 90, { track_keys: ['M1I2L1'] }),
   ] } },
+  'leaders/proofs': {
+    'admin.level-opening': { success: true, mode: 'provisional', ready: true },
+    'admin.proofs': { success: true, mode: 'provisional', items: [['p1', 'سلمان القرني', '2026-11-08T08:00:00Z', ['milestone', 'impact']], ['p2', 'بدر الشهراني', '2026-11-10T08:00:00Z', ['stakeholders']]].map(([id, full_name, at, dims]) => ({
+      participant: { id, full_name }, organization_name: 'شركة الأفق', submitted_at: at, waiting_since: at, dims: dims.map((dimension) => ({ id: `${id}-${dimension}`, dimension, work: 'read' })) })) },
+  },
+  'leaders/f360': { 'admin.f360': { success: true, ready: true, totals: null, cycles: [['f1', 'هند الغامدي', 'approval', 0], ['f2', 'ماجد العنزي', 'approval', 0], ['f3', 'ريم الحربي', 'open', 3]].map(([id, participant, status, sent]) => ({
+    id, participant_id: id, participant, wave: 't1', status, status_ar: '', is_test: false, closes_at: status === 'open' ? '2026-11-24T08:00:00Z' : null, invited: 5, submitted: sent, counts: { manager: { invited: 1, submitted: sent ? 1 : 0 }, peer: { invited: 4, submitted: sent ? sent - 1 : 0 } } })) } },
+  'leaders/hall': { 'admin.programs': { success: true, programs: [], cohorts: [{ id: 'c1', name: 'دفعة نوفمبر', status: 'active', members: 24 }, { id: 'c2', name: 'دفعة الجامعة', status: 'open', members: 12 }] } },
 };
 // يثبّت ما يتحرك وحده: المؤشر، والانتقالات، وأشرطة التمرير
 const FREEZE = '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;scroll-behavior:auto!important}';
