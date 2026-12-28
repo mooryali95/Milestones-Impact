@@ -12,7 +12,7 @@ const GROUPS = { manager: 'المدير المباشر', peer: 'الزملاء',
 const f360 = { success: true, enabled: true, ready: true, settings: SETTINGS, groups: GROUPS, next: { ok: false, reason: 't1_running' }, self_answers: {},
   cycles: [{ id: 'c1', wave: 't1', status: 'nominating', self_done: false, nominees: [], counts: {} }],
   self_items: [{ id: 'q1', dimension: 'milestone', text: 'أوضح للفريق ما المطلوب في المرحلة القادمة.', options: [...LIKERT, { k: 5, label: 'لا ينطبق على عملي' }] }] };
-const rater = { success: true, done: false, participant: 'سارة الأحمد', relation: 'المدير المباشر', rater: null, questions: [
+const rater = { success: true, done: false, participant: 'سارة الأحمد', relation: 'المدير المباشر', rater: null, open: [{ k: 'coach', label: 'ما الذي لو بدأه أو زاد منه لصار أكثر أثرًا؟', hint: 'اكتب ما رأيته في عمله، بلا أسماء ولا تفاصيل شخصية.' }], questions: [
   { id: 'q1', dimension: 'milestone', text: 'يختم الاجتماع بقرار موثق.', options: [...LIKERT, { k: 5, label: 'لا أستطيع الحكم' }] }] };
 
 // المرحلة 4د: «ملفي» والرسائل وطلب الخبير أسطرًا، تُفحص وكل ما فيها مفتوح
@@ -48,7 +48,7 @@ const RATER_STEPS = [
   ['قبل البرنامج', async (page) => { await page.getByRole('radio', { name: 'في أغلب المرات' }).click(); await expect(page.getByRole('radiogroup', { name: /قبل البرنامج$/ })).toBeVisible(); }],
   ['سؤال مكتوب', async (page) => { await page.getByRole('radio', { name: 'في نحو نصف المرات' }).click(); await expect(page.getByRole('textbox')).toBeVisible(); }],
   ['الختام', async (page) => {
-    for (const n of [1, 2, 3]) { await expect(page.getByTestId('quiz-pos')).toContainText(`سؤال ${n} من 3`); await page.getByRole('button', { name: 'تخطَّ' }).click(); }
+    await page.getByRole('button', { name: 'تخطَّ' }).click();
     await expect(page.getByRole('button', { name: 'أرسل التقدير' })).toBeVisible();
   }],
 ];

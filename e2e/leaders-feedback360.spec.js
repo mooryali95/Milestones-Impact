@@ -22,7 +22,7 @@ const SELF_ITEMS = [
   { id: 'q2', dimension: 'leadership', text: 'أطلب رأي الفريق قبل القرار حين يمسهم.', options: [...LIKERT, NA] },
 ];
 const person = (id, relation, email, full_name = null) => ({ id, email, full_name, relation, verification_ar: null, flags_ar: [] });
-const nominating = (o = {}) => ({ id: 'c1', wave: 't1', status: 'nominating', self_done: false, nominees: [], counts: counts(), ...o });
+const nominating = (o = {}) => ({ id: 'c1', wave: 't1', status: 'nominating', self_done: false, nominees: [], progress: null, ...o });
 
 // خادم 360 للمشارك: حالة الدورة هنا، والردود كلها تعيد mine كما في الخادم. refuse: فعل يُرفض برسالته
 async function mount360(page, { cycle = null, self = {}, settings = SETTINGS, next = null, refuse = {}, size = { width: 390, height: 844 } } = {}) {
@@ -300,7 +300,7 @@ test('عدّل تقديره المحفوظ وخرج: القائمة لا تُر�
 // كل شاشات المشارك قبل التسليم بأصغر عرض: زر ذهبي واحد على الأكثر، وبلا بطاقات، وأهداف لمس 44، وبلا تمرير أفقي، وaxe نظيف
 const LONG = 'abdulrahman.alqahtani.projects@very-long-organization-name.gov.sa';
 const FULL = [person('m', 'manager', LONG, 'عبدالرحمن بن عبدالعزيز القحطاني'), person('a', 'peer', LONG), person('b', 'peer', 'p2@org.sa'), person('c', 'report', 't1@org.sa')];
-const COUNTED = { self_done: true, closes_at: '2026-11-26T00:00:00Z', counts: counts({ manager: { invited: 1, submitted: 0 }, peer: { invited: 4, submitted: 2 } }) };
+const COUNTED = { self_done: true, closes_at: '2026-11-26T00:00:00Z', progress: { manager: 'waiting', others: 'not_enough' } };
 const heading = (page, name) => expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 const VIEWS = [
   ['الدعوة', {}, 1, (page) => heading(page, 'كيف يراك من يعمل معك؟')],
@@ -336,25 +336,25 @@ for (const [name, state, gold, reach] of VIEWS) {
   });
 }
 
-test('المشارك بعد فتح النافذة: أعداد لكل مجموعة لا أسماء', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const cycle = { id: 'c1', wave: 't1', status: 'open', self_done: true, nominees: [], closes_at: '2026-11-26T00:00:00Z', counts: counts({ manager: { invited: 1, submitted: 1 }, peer: { invited: 4, submitted: 2 } }) };
-  await page.route(/functions\/v1\/leaders-api/, async (route) => {
-    const b = JSON.parse(route.request().postData() || '{}');
-    const r = { me, 'f360.mine': { success: true, enabled: true, ready: true, settings: SETTINGS, groups: GROUPS, next: { ok: false }, cycles: [cycle], self_items: [], self_answers: {} } }[b.action];
-    await route.fulfill({ json: r ?? { success: true, sessions: [] } });
+// بعد فتح النافذة: حالة بلا أعداد، والمدير بحالته وحده
+const STATES = [
+  ['لم يكتمل', { manager: 'sent', others: 'not_enough' }, /لم يكتمل العدد الذي يصدر به تقريرك/, 'أرسل ✓'],
+  ['اكتمل', { manager: 'waiting', others: 'enough' }, /سيصدر تقريرك\. وكلما زاد من يرسل/, 'لم يرسل بعد'],
+  ['قائمة قصيرة', { manager: null, others: 'short_list' }, /نذكّر من لم يرسل دون أن نخبرك من هو/, null],
+];
+for (const [name, progress, text, manager] of STATES) {
+  test(`المشارك بعد فتح النافذة (${name}): حالة بلا أعداد ولا أسماء`, async ({ page }) => {
+    await mount360(page, { cycle: nominating({ status: 'open', self_done: true, closes_at: '2026-11-26T00:00:00Z', progress }), size: { width: 390, height: 844 } });
+    await open360(page);
+    const box = page.getByRole('region', { name: 'التقديرات حتى الآن' });
+    await expect(box).toContainText(text);
+    await expect(box).toContainText(/تُغلق النافذة الخميس/);
+    await expect(box.getByRole('listitem')).toHaveText(manager ? [`المدير المباشر${manager}`] : []);
+    // لا رقم غير اسم التقييم ويوم الإغلاق
+    await expect.poll(async () => (await box.innerText()).match(/\d+/g)).toEqual(['360', '26']);
+    await expect(box).not.toContainText(/@|الزملاء|من \d/);
   });
-  await page.goto(APP);
-  await page.evaluate(() => { localStorage.setItem('mi_leaders_session', 't'); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
-  await page.reload();
-  await page.locator('.tabbar').getByRole('button', { name: 'ملفي' }).click();
-  await page.getByTestId('f360-entry').click();
-  const box = page.getByRole('region', { name: 'التقديرات حتى الآن' });
-  await expect(box).toContainText('الزملاء');
-  await expect(box).toContainText('2 من 4');
-  await expect(box).toContainText('أرسل ✓');
-  await expect(box).not.toContainText('@');
-});
+}
 
 test('المقيّم في 360: تقدير واحد بسلم الإعدادات ووعد مجموعته، والغرض تطويري', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -364,7 +364,7 @@ test('المقيّم في 360: تقدير واحد بسلم الإعدادات �
     if (b.action === 'rater.submit') sent = b;
     const r = {
       'rater.get': { success: true, done: false, phase: 'f360', participant: 'سارة الأحمد', relation: 'زميل', rater: 'أحمد',
-        promise: 'يُجمع تقديرك مع مقيّمَين آخرين على الأقل من مجموعتك، ولا يظهر منفردًا.', questions: [
+        promise: 'يُجمع تقديرك مع تقدير مقيّمَين آخرين على الأقل، ولا يظهر منفردًا.', questions: [
           { id: 'q1', dimension: 'leadership', text: 'يطلب رأي الفريق قبل القرار حين يمسهم.', options: [...LIKERT, { k: 5, label: 'لا أستطيع الحكم' }] },
         ] },
       'rater.submit': { success: true },
@@ -373,7 +373,7 @@ test('المقيّم في 360: تقدير واحد بسلم الإعدادات �
   });
   await page.goto(APP + 'rate?t=abcdefghijklmnopqrstuvwxyz');
   await expect(page.getByText('تقييم 360 للتطوير')).toBeVisible();
-  await expect(page.getByText('يُجمع تقديرك مع مقيّمَين آخرين على الأقل من مجموعتك، ولا يظهر منفردًا.')).toBeVisible();
+  await expect(page.getByText('يُجمع تقديرك مع تقدير مقيّمَين آخرين على الأقل، ولا يظهر منفردًا.')).toBeVisible();
   await page.getByRole('button', { name: 'ابدأ' }).click();
   await page.getByRole('radio', { name: 'شهريًا' }).click();
   // تقدير واحد: لا «قبل البرنامج»
@@ -383,7 +383,7 @@ test('المقيّم في 360: تقدير واحد بسلم الإعدادات �
   await q.getByRole('radio', { name: 'في أغلب المرات' }).click();
   // الأسئلة المكتوبة واحدًا واحدًا، والوعد مع أولها، وكلها اختيارية
   await expect(page.getByTestId('quiz-pos')).toContainText('سؤال 1 من 3');
-  await expect(page.getByText('يُجمع تقديرك مع مقيّمَين آخرين على الأقل من مجموعتك، ولا يظهر منفردًا.')).toBeVisible();
+  await expect(page.getByText('يُجمع تقديرك مع تقدير مقيّمَين آخرين على الأقل، ولا يظهر منفردًا.')).toBeVisible();
   await page.getByRole('textbox').fill('يلخص المواقف حين يحتد النقاش');
   await page.getByRole('button', { name: 'التالي' }).click();
   for (const n of [2, 3]) {
@@ -454,7 +454,7 @@ const REPORT = {
 test('المشارك بعد التسليم: يقرأ تقريره على الجوال ويحفظ خطته', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const calls = [];
-  const cycle = { id: 'c1', wave: 't1', status: 'released', self_done: true, nominees: [], counts: counts(), released_at: '2026-11-20T10:00:00Z' };
+  const cycle = { id: 'c1', wave: 't1', status: 'released', self_done: true, nominees: [], progress: null, released_at: '2026-11-20T10:00:00Z' };
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b);

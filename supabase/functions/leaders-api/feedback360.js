@@ -62,6 +62,19 @@ export function groupCounts(raters = []) {
   return out;
 }
 
+// ما يصل المشارك عن النافذة المفتوحة: حالة بلا أعداد، فالعدد يكشف من أرسل حين تقل الأسماء. المدير بحالته (دوره معلن له)،
+// وغيره حالة واحدة تُحسب بما أُرسل قبل آخر منتصف ليل في الرياض، فلا تتبدل لحظة إرسال أحدهم. وقائمة قصيرة (أقل من
+// الحد باثنين) لا حالة لها: اكتمالها أو نقصها يكاد يسمّي من بقي
+export function participantProgress(raters = [], s, now = Date.now()) {
+  const live = raters.filter((r) => NOMINEE_GROUPS.includes(r.relation) && r.status !== 'revoked');
+  const mgr = live.find((r) => r.relation === 'manager');
+  const others = live.filter((r) => r.relation !== 'manager');
+  const midnight = Math.floor((now + RIYADH_OFFSET_MS) / day) * day - RIYADH_OFFSET_MS;
+  const sent = others.filter((r) => r.status === 'submitted' && Date.parse(r.submitted_at) < midnight).length;
+  return { manager: mgr ? (mgr.status === 'submitted' ? 'sent' : 'waiting') : null,
+    others: others.length < s.min_others + 2 ? 'short_list' : sent >= s.min_others ? 'enough' : 'not_enough' };
+}
+
 // هل تكفي القائمة لإرسالها إلى المستشار: لا تتجاوز سقفًا، ومن غير المدير ما يكفي لإصدار التقرير (min_others).
 // الإرسال يحتاج كذلك تقديرك الذاتي، فالتقرير يقارن به
 export function nominationCheck(nominees, s, { selfDone = true } = {}) {
@@ -105,7 +118,7 @@ export function remindersDue(cycle, s, now = Date.now()) {
 export function feedbackPromiseAr(relation, s) {
   if (relation === 'manager') return 'تقديرك يظهر للمشارك باسم دورك (المدير المباشر)، ولا يظهر اسمك. والملاحظات المكتوبة تظهر حرفيًا بلا نسبة إلى أحد.';
   const more = Math.max(1, s.min_group - 1);
-  return `يُجمع تقديرك مع ${more === 1 ? 'مقيّم آخر' : more === 2 ? 'مقيّمَين آخرين' : `${more} مقيّمين آخرين`} على الأقل من مجموعتك، ولا يظهر منفردًا. والملاحظات المكتوبة تظهر حرفيًا بلا نسبة إلى أحد.`;
+  return `يُجمع تقديرك مع تقدير ${more === 1 ? 'مقيّم آخر' : more === 2 ? 'مقيّمَين آخرين' : `${more} مقيّمين آخرين`} على الأقل، ولا يظهر منفردًا. والملاحظات المكتوبة تظهر حرفيًا بلا نسبة إلى أحد.`;
 }
 
 // ── المرحلة 3: التقرير ──

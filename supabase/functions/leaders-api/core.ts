@@ -7,7 +7,7 @@ import { batchActive, batchedFrom, batchedRpc } from './batch-reads.ts';
 import { STUCK_MAIL_SUBJECT, stuckMailText } from './onboarding.js';
 import { askLine, ORG_ASK_AR } from './org-ask.js';
 import { stageText } from './nudge.js';
-import { ORG_SEES_AR, ORG_SEES_COORD_AR, RATER_SEES_AR } from './confidentiality-copy.js';
+import { MANAGER_SEES_AR, ORG_SEES_AR, ORG_SEES_COORD_AR, RATER_SEES_AR } from './confidentiality-copy.js';
 import { RETAKE_BUTTON, RETAKE_MAIL_SUBJECT, RETAKE_TITLE, retakeText } from './retake.js';
 import { alertWebhook, slackAlertDelivered, bdi, esc, MAIL_FROM_DEFAULT, type MailAttachment, mailButton, mailCode, mailCounts, type MailKind, mailNote, mailRows, mailShell, mailText, type MailFamily, type MailTitle, mailTitle, sendCounted } from '../_shared/mail.ts';
 import { SITES } from '../_shared/sites.js';
@@ -990,8 +990,9 @@ export function nameConfirmMail(name: string, url: string) {
 export const raterBehaviorsLeadAr = (who: string, pre: boolean) => (pre
   ? `اختار ${bdi(who)} سلوكين يعمل عليهما في البرنامج، وتقديرك الآن ثم بعده يقيس تغيرهما:`
   : `اختار ${bdi(who)} سلوكين عمل عليهما في البرنامج، فانتبه لهما وأنت تقدّر تغير ممارسته:`);
+// manager: خانة المدير، فيُقال له إن مستشار المشارك يقرأ إجاباته وما كتبه (MANAGER_SEES_AR)
 // behaviors: السلوكان من اتفاق التعلم لمدير قياس الأثر (المرحلة 3، behaviorsFor في agreement-confirm.ts)، سياقًا بلا سؤال جديد
-export function raterMail(rater: string | null, who: string, link: string, phase: 'pre' | 'post' | 'f360' = 'post', f360?: { promise: string; closes: string; reminder?: boolean }, behaviors: string[] = []) {
+export function raterMail(rater: string | null, who: string, link: string, phase: 'pre' | 'post' | 'f360' = 'post', f360?: { promise: string; closes: string; reminder?: boolean }, behaviors: string[] = [], manager = false) {
   if (phase === 'f360' && f360) {
     return shell('journey', f360.reminder ? mailTitle`تذكير: تقديرك لـ${who}` : mailTitle`طلب تقدير من ${who}`,
       mailText(`${hello(rater)} ${f360.reminder ? `لم يصلنا تقديرك بعد لـ${bdi(who)}، والنافذة تُغلق ${bdi(f360.closes)}.` : `يشارك ${bdi(who)} في برنامج القادة من Milestone Impact، ورشّحك مستشاره لتقييم 360 للتطوير: مرآة لممارسته يناقشها معه في جلسة توجيه، ولا تدخل أي تقييم أو شهادة.`}`)
@@ -1002,14 +1003,15 @@ export function raterMail(rater: string | null, who: string, link: string, phase
       `عشر دقائق لتقييم 360 لـ${who}`, '');
   }
   const pre = phase === 'pre';
+  const sees = manager ? MANAGER_SEES_AR : RATER_SEES_AR;
   return shell('journey', mailTitle`طلب تقدير من ${who}`,
     mailText(`${hello(rater)} يشارك ${bdi(who)} في برنامج القادة من Milestone Impact، ${pre ? 'ويطلب تقديرك لممارسته الحالية في العمل قبل أن يبدأ البرنامج.' : 'ويطلب تقديرك لتغير ممارسته في العمل خلال البرنامج.'}`)
     + mailText(pre
-      ? `عبارات قصيرة تقدّر كلًّا منها مرة واحدة كما رأيته في الأشهر الثلاثة الأخيرة، وسنطلب منك التقدير نفسه بعد البرنامج لنقارن. يستغرق ذلك نحو ثلاث دقائق. ${RATER_SEES_AR}`
-      : `عبارات قصيرة، لكل منها تقديران: كيف يمارسها الآن، وكيف كان قبل البرنامج. يستغرق ذلك نحو خمس دقائق. ${RATER_SEES_AR}`)
+      ? `عبارات قصيرة تقدّر كلًّا منها مرة واحدة كما رأيته في الأشهر الثلاثة الأخيرة، وسنطلب منك التقدير نفسه بعد البرنامج لنقارن. يستغرق ذلك نحو ثلاث دقائق. ${sees}`
+      : `عبارات قصيرة، لكل منها تقديران: كيف يمارسها الآن، وكيف كان قبل البرنامج. يستغرق ذلك نحو خمس دقائق. ${sees}`)
     + (behaviors.length ? mailText(raterBehaviorsLeadAr(who, pre)) + behaviors.map((l) => mailText(bdi(l))).join('') : '')
     + mailButton(link, 'ابدأ التقدير')
-    + mailNote(`الرابط خاص بك وصالح 30 يومًا. نحفظ اسمك وبريدك وصلتك به وتقديرك لقياس أثر البرنامج وحده، وتجد إشعار الخصوصية كاملًا في <a href="${CONFIG.appUrl}/legal/privacy">سياسة الخصوصية</a>.`),
+    + mailNote(`الرابط خاص بك وصالح 30 يومًا. نحفظ اسمك وبريدك وصلتك به وتقديرك ${manager ? 'لقياس أثر البرنامج وتوجيه المشارك فيه' : 'لقياس أثر البرنامج وحده'}، وتجد إشعار الخصوصية كاملًا في <a href="${CONFIG.appUrl}/legal/privacy">سياسة الخصوصية</a>.`),
     `${pre ? 'ثلاث' : 'خمس'} دقائق لتقدير ممارسة ${who}`, '');
 }
 
@@ -1671,9 +1673,9 @@ export const MAIL_GALLERY: { key: string; family: MailFamily; label: string; sub
   { key: 'certificate', family: 'journey', label: 'صدور شهادة الإتمام بنجاح', subject: 'شهادة إتمامك بنجاح برنامج القادة', html: () => certificateMail('سارة', `${CONFIG.appUrl}/v/MI-LDR-2026-SAMPLE`) },
   { key: 'final-extend', family: 'journey', label: 'قرار ختامي: يُمدَّد', subject: FINAL_MAIL_SUBJECT.extend, html: () => finalDecisionMail('سارة', 'extend', 'أكمل فصل المخاطر في وثيقة المبادرة.') },
   { key: 'final-fail', family: 'journey', label: 'قرار ختامي: لم يجتز', subject: FINAL_MAIL_SUBJECT.fail, html: () => finalDecisionMail('سارة', 'fail', null) },
-  { key: 'rater', family: 'journey', label: 'طلب تقدير الأثر بعد البرنامج', subject: 'طلب تقدير من سارة', html: () => raterMail('أحمد', 'سارة الحربي', CONFIG.appUrl, 'post', undefined, ['أفوض المهام بوضوح وأتابع النتائج لا الخطوات', 'أستمع حتى النهاية قبل أن أقترح حلًا']) },
-  { key: 'f360-invite', family: 'journey', label: 'تقييم 360: دعوة المقيّم', subject: 'طلب تقدير من سارة', html: () => raterMail('أحمد', 'سارة الحربي', CONFIG.appUrl, 'f360', { promise: 'يُجمع تقديرك مع مقيّمَين آخرين على الأقل من مجموعتك، ولا يظهر منفردًا.', closes: 'الأحد 22 نوفمبر' }) },
-  { key: 'f360-reminder', family: 'journey', label: 'تقييم 360: تذكير المقيّم', subject: 'تذكير: تقديرك لسارة', html: () => raterMail('أحمد', 'سارة الحربي', CONFIG.appUrl, 'f360', { promise: 'يُجمع تقديرك مع مقيّمَين آخرين على الأقل من مجموعتك، ولا يظهر منفردًا.', closes: 'الأحد 22 نوفمبر', reminder: true }) },
+  { key: 'rater', family: 'journey', label: 'طلب تقدير الأثر بعد البرنامج', subject: 'طلب تقدير من سارة', html: () => raterMail('أحمد', 'سارة الحربي', CONFIG.appUrl, 'post', undefined, ['أفوض المهام بوضوح وأتابع النتائج لا الخطوات', 'أستمع حتى النهاية قبل أن أقترح حلًا'], true) },
+  { key: 'f360-invite', family: 'journey', label: 'تقييم 360: دعوة المقيّم', subject: 'طلب تقدير من سارة', html: () => raterMail('أحمد', 'سارة الحربي', CONFIG.appUrl, 'f360', { promise: 'يُجمع تقديرك مع تقدير مقيّمَين آخرين على الأقل، ولا يظهر منفردًا.', closes: 'الأحد 22 نوفمبر' }) },
+  { key: 'f360-reminder', family: 'journey', label: 'تقييم 360: تذكير المقيّم', subject: 'تذكير: تقديرك لسارة', html: () => raterMail('أحمد', 'سارة الحربي', CONFIG.appUrl, 'f360', { promise: 'يُجمع تقديرك مع تقدير مقيّمَين آخرين على الأقل، ولا يظهر منفردًا.', closes: 'الأحد 22 نوفمبر', reminder: true }) },
   { key: 'f360-list', family: 'journey', label: 'تقييم 360: القائمة بانتظار المستشار', subject: FEEDBACK_MAIL.list.subject('سارة'), html: () => feedbackMail('list', 'د. منى', 'سارة الحربي', { url: `${CONFIG.appUrl}/x` }) },
   { key: 'f360-returned', family: 'journey', label: 'تقييم 360: أعاد المستشار القائمة', subject: FEEDBACK_MAIL.returned.subject(), html: () => feedbackMail('returned', 'سارة', 'سارة', { note: 'أضف زميلًا من خارج فريقك المباشر.', url: CONFIG.appUrl }) },
   { key: 'f360-ready', family: 'journey', label: 'تقييم 360: التقرير جاهز للمستشار', subject: FEEDBACK_MAIL.ready.subject('سارة'), html: () => feedbackMail('ready', 'د. منى', 'سارة الحربي', { url: `${CONFIG.appUrl}/x` }) },

@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
-import { ORG_SEES_AR, ORG_SEES_COORD_AR, RATER_SEES_AR } from '../../supabase/functions/leaders-api/confidentiality-copy.js';
+import { MANAGER_SEES_AR, ORG_SEES_AR, ORG_SEES_COORD_AR, RATER_SEES_AR } from '../../supabase/functions/leaders-api/confidentiality-copy.js';
 import { draftHidden } from '../../supabase/functions/leaders-api/chapter-phase.js';
 import { managerView } from '../../supabase/functions/leaders-api/manager-rating.js';
 import { ORG_SHARE_CONSENT_REQUIRED } from '../../supabase/functions/leaders-api/org-share.js';
@@ -66,15 +66,25 @@ describe('ما يُقال بدلها يطابق الكود', () => {
     expect(managerView([{ dimension: 'impact', rater: { now: 71, before: 52, n: 1, answers: { q1: 3 } } }])).toEqual({ impact: { now: 71, before: 52 } });
     expect(RATER_SEES_AR).toBe('يرى المشارك متوسط تقديرك لكل إطار، ولا يرى إجاباتك.');
     const rater = read('leaders-app/src/screens/Rater.jsx');
-    expect(rater).toContain('data.promise || RATER_SEES_AR');            // وعد 360 من الخادم يسبق
-    expect(rater).toContain("{f360 ? '' : `${RATER_SEES_AR} `}");        // ولا يُقال لمقيّم 360 ما ليس له
+    expect(rater).toContain('const sees = data.promise || RATER_SEES_AR;');   // وعد 360 وخانة المدير من الخادم يسبق
+    expect(rater).toContain("{f360 ? '' : `${sees} `}");                      // ولا يُقال لمقيّم 360 ما ليس له
     // الوعد في البداية قبل زر البدء، ويعود عند أول سؤال مكتوب قبل أن يكتب، وإشعار الخصوصية كاملًا في الختام فوق زر الإرسال
     const at = (t) => { const i = rater.indexOf(t); expect(i, t).toBeGreaterThan(-1); return i; };
-    expect(at("if (at === 'intro')")).toBeLessThan(at('<p>{data.promise || RATER_SEES_AR}</p>'));
-    expect(at('<p>{data.promise || RATER_SEES_AR}</p>')).toBeLessThan(at('onClick={begin}'));
+    expect(at("if (at === 'intro')")).toBeLessThan(at('<p>{sees}</p>'));
+    expect(at('<p>{sees}</p>')).toBeLessThan(at('onClick={begin}'));
     expect(at("if (at.startsWith('o:'))")).toBeLessThan(at('{n === 0 && data.promise && <p className="q-help">{data.promise}</p>}'));
     expect(at('data-run="review"')).toBeLessThan(at('<p className="rater-privacy">نحفظ اسمك وبريدك وصلتك بالمشارك وتقديرك'));
     expect(at('بإرسالك التقدير توافق على ذلك وفق')).toBeLessThan(at('onClick={submit}'));
+  });
+  it('خانة المدير: يُقال له إن المستشار يقرأ إجاباته وما كتبه، قبل أن يكتب وفي الدعوة، والقديم لا يُعرض', () => {
+    expect(MANAGER_SEES_AR).toBe('يرى المشارك متوسط تقديرك لكل إطار، ولا يرى إجاباتك ولا ما تكتبه. ويقرؤهما مستشاره، وقد يناقش الفكرة معه دون أن ينسبها إليك.');
+    expect(MANAGER_SEES_AR).not.toMatch(/[-‐-―−ـ]/);
+    const imp = read('supabase/functions/leaders-api/impact.ts');
+    const items = imp.slice(imp.indexOf('export async function managerItemsFor'));
+    expect(items).toContain('r.open_answers?.[COACH_OPEN_AR.k]');
+    expect(items).not.toMatch(/OPEN_KEYS|FEEDBACK_OPEN_AR|r\.comment\b/);
+    // المشارك: لا يصله ما كُتب من أي قراءة لمقيّميه
+    expect(imp.slice(imp.indexOf('const raterView'), imp.indexOf('// D19: حكم التحقق'))).not.toMatch(/open_answers|contact_freq/);
   });
   it('الجهة: لا إجابات ولا تأملات، وما أُرسل من الوثيقة وحده، بلا شرطة', () => {
     for (const t of [ORG_SEES_AR, ORG_SEES_COORD_AR]) {

@@ -1318,6 +1318,8 @@ export const COMPLETION_AR = { auto: AUTO_DONE_AR, evidence: 'مرتبط بمك�
 export const FEEDBACK_GROUP_AR = { self: 'أنت', manager: 'المدير المباشر', peer: 'الزملاء', report: 'أعضاء الفريق', stakeholder: 'أصحاب المصلحة', others: 'آخرون' };
 // سؤال الصلة في أول نموذج المقيّم: وزن للجودة لا للحساب، ويعلّم المقيّم البعيد
 export const CONTACT_FREQ_AR = { weekly: 'أسبوعيًا', monthly: 'شهريًا', less: 'أقل من ذلك' };
+// وحدها بلا الخيارين قبلها (بطاقة المستشار)
+export const contactAr = (k) => (k === 'less' ? 'أقل من مرة في الشهر' : CONTACT_FREQ_AR[k] || null);
 // الأسئلة المفتوحة الثلاثة (اختيارية)، وحدها FEEDBACK_OPEN_MAX حرفًا لكل منها
 export const FEEDBACK_OPEN_AR = {
   continue: 'ما الذي يفعله وتريده أن يستمر عليه؟',
@@ -1325,6 +1327,8 @@ export const FEEDBACK_OPEN_AR = {
   stop: 'ما الذي لو قلّل منه لصار أكثر أثرًا؟',
 };
 export const FEEDBACK_OPEN_MAX = 600;
+// سؤال خانة المدير المكتوب في قياس الأثر (pre وpost): واحد اختياري يقرؤه المستشار وحده مادةً لحديث الجلسة (managerItemsFor)
+export const COACH_OPEN_AR = { k: 'coach', label: FEEDBACK_OPEN_AR.start, hint: 'اكتب ما رأيته في عمله، بلا أسماء ولا تفاصيل شخصية.' };
 
 // ════════════════════════════════════════════════════════════════
 // وثيقة المبادرة المطبوعة والمصدّرة (قرار المالك 2026-11-25). كتلة مستقلة

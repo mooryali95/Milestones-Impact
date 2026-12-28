@@ -40,6 +40,8 @@ export async function exportData(p: any) {
     // جدول لم يُطبَّق ترحيله بعد لا يفشل النسخة، ويُذكر في بيانها
     if (error) { skipped.push(t); return; }
     const keep = (rows || []).filter((r: any) => exportable(t, r));
+    // ترتيب ثابت: ترتيب القاعدة بلا مفتاح يتبع آخر من حُدّث صفه، فيلمح إلى من أجاب من المقيّمين
+    if (t === 'raters') keep.sort((a: any, b: any) => String(a.id).localeCompare(String(b.id)));
     if (keep.length) data[t] = keep.map((r: any) => scrubRow(t, r));
   }));
   // الإجابات والنتائج تتبع القياس لا المشارك مباشرة

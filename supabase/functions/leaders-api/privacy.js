@@ -113,7 +113,7 @@ export function exportable(table, row) {
   if (table === 'capstone_resets') return row?.archived?.context?.reason === 'new_program';
   return true;
 }
-const F360_RATER_HIDDEN = ['status', 'opened_at', 'submitted_at', 'verified_at'];
+const F360_RATER_HIDDEN = ['status', 'opened_at', 'submitted_at', 'verified_at', 'expires_at'];   // المهلة تُمدّ لمن لم يرسل وحده
 // إجابات القياس: للقياس المُرسَل وحده، وبلا درجة السؤال. الدرجة أثناء القياس تكشف مفتاح الإجابة سؤالًا سؤالًا
 export const EXPORT_ANSWER_COLUMNS = 'assessment_id, question_id, value, answered_at';
 export const answersExportable = (assessment) => assessment?.status === 'submitted';

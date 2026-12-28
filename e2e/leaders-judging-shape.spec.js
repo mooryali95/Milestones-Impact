@@ -9,12 +9,14 @@ const DRAFT = `mi-rater-draft:${T}`;
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' }, viewport: { width: 320, height: 640 } });
 
 const SCALE = ['نادرًا جدًا', 'نادرًا', 'أحيانًا', 'غالبًا', 'دائمًا'].map((label, k) => ({ k, label }));
-const JUDGE = [...SCALE, { k: 5, label: 'لا أستطيع الحكم' }];
+const JUDGE = [...SCALE, { k: 5, label: 'لا أستطيع الحكم', na: true }];
 const Q1 = 'يختم الاجتماع بقرار موثق.', Q2 = 'يطلب رأي الفريق قبل القرار حين يمسهم.';
-const SEES = 'يرى المشارك متوسط تقديرك لكل إطار، ولا يرى إجاباتك.';
+const SEES = 'يرى المشارك متوسط تقديرك لكل إطار، ولا يرى إجاباتك ولا ما تكتبه. ويقرؤهما مستشاره، وقد يناقش الفكرة معه دون أن ينسبها إليك.';
+const PEER_SEES = 'يرى المشارك متوسط تقديرك لكل إطار، ولا يرى إجاباتك.';
+const COACH = { k: 'coach', label: 'ما الذي لو بدأه أو زاد منه لصار أكثر أثرًا؟', hint: 'اكتب ما رأيته في عمله، بلا أسماء ولا تفاصيل شخصية.' };
 const PROMISE = 'يُجمع تقديرك مع غيرك فلا يُنسب إليك. والملاحظات المكتوبة تظهر حرفيًا بلا نسبة إلى أحد.';
 const OPEN = ['ما الذي يفعله وتريده أن يستمر عليه؟', 'ما الذي لو بدأه أو زاد منه لصار أكثر أثرًا؟', 'ما الذي لو قلّل منه لصار أكثر أثرًا؟'];
-const FORM = { success: true, done: false, phase: 'post', participant: 'سارة عبدالله الأحمد', relation: 'المدير المباشر', rater: 'أحمد',
+const FORM = { success: true, done: false, phase: 'post', participant: 'سارة عبدالله الأحمد', relation: 'المدير المباشر', rater: 'أحمد', promise: SEES, open: [COACH],
   behaviors: ['أفوض المهام بوضوح وأتابع النتائج', 'أستمع حتى النهاية قبل أن أقترح حلًا'],
   questions: [{ id: 'q1', dimension: 'milestone', text: Q1, options: JUDGE }, { id: 'q2', dimension: 'leadership', text: Q2, options: JUDGE }] };
 
@@ -134,22 +136,19 @@ test('المقيّم من البداية إلى الشكر: كل شاشة عنو
   await radio(page, 'نادرًا').click();
   await expect(heading(page, Q2)).toBeFocused();
   await radio(page, 'لا أستطيع الحكم').click();
-  // «لا أستطيع الحكم» في «الآن» لا يغني عن التقدير الثاني: الخادم يلزم الاثنين
-  await expect(page.getByRole('radiogroup', { name: `${Q2} قبل البرنامج`, exact: true }).getByRole('radio')).toHaveCount(6);
-  await radio(page, 'لا أستطيع الحكم').click();
-  for (const [i, q] of OPEN.entries()) {
-    await expect(heading(page, q)).toBeFocused();
-    await shape(page, 0, `المكتوب ${i + 1} فارغًا`);
-    if (i === 0) {
-      await page.getByLabel(q).fill('يلخص المواقف');
-      await expect(page.getByRole('textbox')).toHaveAttribute('maxlength', '600');
-      await shape(page, 1, 'المكتوب بعد الكتابة');
-    }
-    await button(page, i === 0 ? 'التالي' : 'تخطَّ').click();
-  }
+  // «لا أستطيع الحكم» في «الآن» تكفي وحدها: ينتقل إلى السؤال المكتوب الواحد ووعده معه
+  await expect(heading(page, COACH.label)).toBeFocused();
+  await expect(page.getByText(COACH.hint, { exact: true })).toBeVisible();
+  await expect(page.getByText(SEES, { exact: true })).toBeVisible();
+  await shape(page, 0, 'المكتوب فارغًا');
+  await page.getByLabel(COACH.label).fill('يلخص المواقف');
+  await expect(page.getByRole('textbox')).toHaveAttribute('maxlength', '600');
+  await shape(page, 1, 'المكتوب بعد الكتابة');
+  await button(page, 'التالي').click();
   await expect(heading(page, 'أجبت عن عبارتين')).toBeFocused();
   await expect(page.locator('.rater-privacy')).toBeVisible();
   await expect(page.locator('.rater-privacy')).toContainText(SEES);
+  await expect(page.locator('.rater-privacy')).toContainText('لقياس أثر البرنامج وتوجيه المشارك فيه');
   await expect(page.locator('details .rater-privacy')).toHaveCount(0);
   await shape(page, 1, 'الختام');
   await button(page, 'أرسل التقدير').click();
@@ -183,7 +182,8 @@ test('المقيّم: «الآن» يُطوى بإجابته، و«غيّر» ي
   await radio(page, 'أحيانًا').click();
   await expect(heading(page, Q2)).toBeFocused();
   await button(page, 'التالي').click();
-  for (const q of OPEN) { await expect(heading(page, q)).toBeVisible(); await button(page, 'تخطَّ').click(); }
+  await expect(heading(page, COACH.label)).toBeVisible();
+  await button(page, 'تخطَّ').click();
   await button(page, 'أرسل التقدير').click();
   await expect(heading(page, 'شكرًا لك')).toBeVisible();
   expect(calls.find((c) => c.action === 'rater.submit')).toMatchObject({ t: T, contact_freq: 'weekly', open: {}, answers: { q1: { now: 2, before: 1 }, q2: { now: 1, before: 1 } } });
@@ -196,9 +196,9 @@ test('المقيّم: من عاد بمسودة يرى الوعد و«تابع»�
   await expect(heading(page, Q2)).toBeFocused();
   await expect(button(page, /^الآن: أحيانًا/)).toBeVisible();
   await radio(page, 'نادرًا جدًا').click();
-  await expect(heading(page, OPEN[0])).toBeVisible();
-  await page.getByLabel(OPEN[0]).fill('يلخص المواقف');
-  await expect.poll(() => stored(page)).toEqual({ answers: { q1: { now: 3, before: 1 }, q2: { now: 2, before: 0 } }, contact: 'monthly', open: { continue: 'يلخص المواقف' } });
+  await expect(heading(page, COACH.label)).toBeVisible();
+  await page.getByLabel(COACH.label).fill('يلخص المواقف');
+  await expect.poll(() => stored(page)).toEqual({ answers: { q1: { now: 3, before: 1 }, q2: { now: 2, before: 0 } }, contact: 'monthly', open: { coach: 'يلخص المواقف' } });
   // إعادة التحميل: كل ما كتبه باقٍ، ومن أكمل الأسئلة يصل إلى الختام
   await page.reload();
   await button(page, 'تابع (3 من 3)').click();
@@ -224,9 +224,32 @@ test('المقيّم: النقرة المزدوجة على خيار تنقل ش�
 });
 
 for (const width of [320, 390]) {
+  test(`المقيّم: النقرة المزدوجة على سؤال المدير تصل الختام ولا ترسل ولا تفتح رابطًا بعرض ${width}`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 640 });
+    const calls = await openRater(page, { draft: { answers: { q1: { now: 3, before: 1 }, q2: { now: 2, before: 2 } }, contact: 'weekly', open: {} } });
+    await button(page, 'تابع (3 من 3)').click();
+    await expect(heading(page, COACH.label)).toBeFocused();
+    await button(page, 'تخطَّ').dblclick();
+    await page.waitForTimeout(700);
+    await expect(heading(page, 'أجبت عن عبارتين')).toBeVisible();
+    expect([calls.filter((c) => c.action === 'rater.submit').length, context.pages().length]).toEqual([0, 1]);
+    // ونقرة ثانية بدأت في العبارة السابقة لا تتخطى السؤال قبل أن يراه
+    await button(page, 'السابق').click();
+    await expect(heading(page, COACH.label)).toBeFocused();
+    await page.waitForTimeout(700);
+    await button(page, 'تخطَّ').dispatchEvent('click', { detail: 2 });
+    await page.waitForTimeout(200);
+    await expect(heading(page, COACH.label)).toBeVisible();
+    await button(page, 'تخطَّ').click();
+    await expect(heading(page, 'أجبت عن عبارتين')).toBeFocused();
+    await page.waitForTimeout(700);
+    // وبعد المهلة يعمل الزر كما هو
+    await button(page, 'أرسل التقدير').click();
+    await expect(heading(page, 'شكرًا لك')).toBeVisible();
+  });
   test(`المقيّم: النقرة المزدوجة على «تخطَّ» تنقل سؤالًا واحدًا بعرض ${width}، فلا يفوته سؤال ولا يعود`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
-    const calls = await openRater(page, { form: { phase: 'pre' }, draft: { answers: { q1: { now: 3 }, q2: { now: 2 } }, contact: 'weekly', open: {} } });
+    const calls = await openRater(page, { form: { phase: 'f360', behaviors: undefined, promise: PROMISE, open: undefined }, draft: { answers: { q1: { now: 3 }, q2: { now: 2 } }, contact: 'weekly', open: {} } });
     await button(page, 'تابع (3 من 3)').click();
     for (const next of [OPEN[1], OPEN[2], 'أجبت عن عبارتين']) {
       await button(page, 'تخطَّ').dblclick();
@@ -238,7 +261,7 @@ for (const width of [320, 390]) {
 }
 
 test('المقيّم: تعديل إجابة من الختام يعيده إليه، والمراجعة تعرض ما اختاره', async ({ page }) => {
-  await openRater(page, { form: { phase: 'pre' }, draft: { answers: { q1: { now: 3 }, q2: { now: 2 } }, contact: 'weekly', open: { continue: 'يلخص' } } });
+  await openRater(page, { form: { phase: 'pre' }, draft: { answers: { q1: { now: 3 }, q2: { now: 2 } }, contact: 'weekly', open: { coach: 'يلخص' } } });
   await button(page, 'تابع (3 من 3)').click();
   await expect(heading(page, 'أجبت عن عبارتين')).toBeFocused();
   await page.locator('details[data-row="answers"] > summary').click();
@@ -254,7 +277,7 @@ test('المقيّم: تعديل إجابة من الختام يعيده إلي�
 
 test('المقيّم: فشل الشبكة عند الإرسال يُقال وتبقى المسودة، والإعادة ترسل الإجابات نفسها', async ({ page }) => {
   let down = true;
-  const draft = { answers: { q1: { now: 3, before: 1 }, q2: { now: 2, before: 2 } }, contact: 'weekly', open: { stop: 'المقاطعة' } };
+  const draft = { answers: { q1: { now: 3, before: 1 }, q2: { now: 2, before: 2 } }, contact: 'weekly', open: { coach: 'المقاطعة' } };
   const calls = await openRater(page, { draft, replies: { 'rater.submit': () => (down ? null : { success: true }) } });
   await button(page, 'تابع (3 من 3)').click();
   await button(page, 'أرسل التقدير').click();
@@ -290,8 +313,52 @@ test('المقيّم: تعذّر فتح الصفحة لا يمسح المسود�
   await expect.poll(() => stored(page)).toEqual({});
 });
 
+test('المقيّم: «لا أستطيع الحكم» في «الآن» تمسح ما قبله وتكفي، والعودة عنها تسأل عنه من جديد', async ({ page }) => {
+  const calls = await openRater(page, { draft: { answers: { q1: { now: 3, before: 1 } }, contact: 'weekly', open: {} } });
+  await button(page, 'تابع (2 من 3)').click();
+  await expect(heading(page, Q2)).toBeFocused();
+  await button(page, 'السابق').click();
+  await button(page, /^الآن: غالبًا/).click();
+  await radio(page, 'لا أستطيع الحكم').click();
+  await expect(heading(page, Q2)).toBeFocused();
+  await expect.poll(() => stored(page)).toEqual({ answers: { q1: { now: 5 } }, contact: 'weekly', open: {} });
+  await button(page, 'السابق').click();
+  await expect(page.getByRole('radiogroup', { name: `${Q1} الآن`, exact: true })).toBeVisible();
+  await expect(page.getByText(/^قبل البرنامج:/)).toHaveCount(0);
+  await radio(page, 'دائمًا').click();
+  await expect(page.locator('[data-pair="before"]')).toBeFocused();
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+  await radio(page, 'أحيانًا').click();
+  await expect(heading(page, Q2)).toBeFocused();
+  await radio(page, 'لا أستطيع الحكم').click();
+  await expect(heading(page, COACH.label)).toBeFocused();
+  await button(page, 'تخطَّ').click();
+  await page.locator('details[data-row="answers"] > summary').click();
+  await expect(button(page, /^يطلب رأي الفريق[^،]*لا أستطيع الحكم/)).toBeVisible();
+  await button(page, 'أرسل التقدير').click();
+  await expect(heading(page, 'شكرًا لك')).toBeVisible();
+  expect(calls.find((c) => c.action === 'rater.submit').answers).toEqual({ q1: { now: 4, before: 2 }, q2: { now: 5 } });
+});
+
+test('المقيّم: خادم أسبق بلا علامة «لا أستطيع الحكم» يُسأل معه عن التقديرين، وبلا سؤال مكتوب ينتقل إلى الختام', async ({ page }) => {
+  const plain = JUDGE.map(({ k, label }) => ({ k, label }));
+  const calls = await openRater(page, { form: { promise: undefined, open: undefined, questions: FORM.questions.map((q) => ({ ...q, options: plain })) },
+    draft: { answers: { q1: { now: 3, before: 1 } }, contact: 'weekly', open: { continue: 'نص من نسخة سابقة' } } });
+  await expect(page.getByText(PEER_SEES, { exact: true })).toBeVisible();
+  await button(page, 'تابع (2 من 3)').click();
+  await radio(page, 'لا أستطيع الحكم').click();
+  await expect(page.getByRole('radiogroup', { name: `${Q2} قبل البرنامج`, exact: true })).toBeVisible();
+  await radio(page, 'لا أستطيع الحكم').click();
+  await expect(heading(page, 'أجبت عن عبارتين')).toBeFocused();
+  await expect(page.locator('.rater-privacy')).toContainText('لقياس أثر البرنامج وحده');
+  await button(page, 'أرسل التقدير').click();
+  await expect(heading(page, 'شكرًا لك')).toBeVisible();
+  // ما كُتب لسؤال لم يُسأل هنا لا يُرسل
+  expect(calls.find((c) => c.action === 'rater.submit')).toMatchObject({ open: {}, answers: { q1: { now: 3, before: 1 }, q2: { now: 5, before: 5 } } });
+});
+
 test('مقيّم 360: وعد الإخفاء في البداية وعند أول سؤال مكتوب، وإشعار الخصوصية في الختام بلا وعد لا يخصه', async ({ page }) => {
-  await openRater(page, { form: { phase: 'f360', behaviors: undefined, promise: PROMISE }, draft: { answers: { q1: { now: 3 } }, contact: 'weekly', open: {} } });
+  await openRater(page, { form: { phase: 'f360', behaviors: undefined, promise: PROMISE, open: undefined }, draft: { answers: { q1: { now: 3 } }, contact: 'weekly', open: {} } });
   await expect(page.getByText(PROMISE, { exact: true })).toBeVisible();
   await expect(page.getByText(SEES)).toHaveCount(0);
   await button(page, 'تابع (2 من 3)').click();

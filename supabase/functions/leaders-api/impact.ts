@@ -17,7 +17,8 @@ import {
 } from './logic.js';
 import { cleanOpenAnswers, CONTACT_FREQ, feedbackPromiseAr, OPEN_KEYS, raterItems } from './feedback360.js';
 import { appSettings } from './settings.ts';
-import { FEEDBACK_OPEN_AR } from './labels.js';
+import { COACH_OPEN_AR, contactAr, FEEDBACK_OPEN_AR, FEEDBACK_OPEN_MAX } from './labels.js';
+import { MANAGER_SEES_AR } from './confidentiality-copy.js';
 import { missingColumn } from './missing-column.ts';
 import { FEATURE_OFF_AR, RATER_PAUSED_AR } from './features.js';
 import { features } from './features.ts';
@@ -433,7 +434,7 @@ export async function invite(p: any, b: Body) {
   const link = `${CONFIG.appUrl}/rate?t=${encodeURIComponent(token)}`;
   // ref المقيّم: منه نسب استجابة المقيّمين في سجل الإرسال (D15)
   const behaviors = await behaviorsOf({ participant_id: p.id, relation, phase });
-  await sendMail(email, `طلب تقدير من ${p.full_name || 'مشارك في برنامج القادة'}`, raterMail(name, p.full_name || 'زميلك', link, phase, undefined, behaviors), [], { category: 'request', ref: `rater:${saved.id}` });
+  await sendMail(email, `طلب تقدير من ${p.full_name || 'مشارك في برنامج القادة'}`, raterMail(name, p.full_name || 'زميلك', link, phase, undefined, behaviors, relation === 'manager'), [], { category: 'request', ref: `rater:${saved.id}` });
   await audit('participant', p.id, 'rater.invite', 'raters', saved.id, null, { email, relation, phase, verification: check.verdict });
   return mine(p);
 }
@@ -509,7 +510,7 @@ export async function confirmRater(by: { kind: 'expert' | 'coordinator' | 'admin
     invited_at: now, expires_at: new Date(Date.now() + 30 * 864e5).toISOString() }).eq('id', id).eq('status', 'awaiting'));
   const link = `${CONFIG.appUrl}/rate?t=${encodeURIComponent(token)}`;
   const behaviors = await behaviorsOf(r);
-  await sendMail(r.email, `طلب تقدير من ${r.participants?.full_name || 'مشارك في برنامج القادة'}`, raterMail(r.full_name, r.participants?.full_name || 'زميلك', link, r.phase, undefined, behaviors), [], { category: 'request', ref: `rater:${id}` });
+  await sendMail(r.email, `طلب تقدير من ${r.participants?.full_name || 'مشارك في برنامج القادة'}`, raterMail(r.full_name, r.participants?.full_name || 'زميلك', link, r.phase, undefined, behaviors, r.relation === 'manager'), [], { category: 'request', ref: `rater:${id}` });
   await audit(actorType, who, 'rater.confirm', 'raters', id, null, { participant_id: r.participant_id, ...as });
   await resolveNotes(`rater-confirm:${id}`);
   return { success: true, decision: 'confirm' };
@@ -568,8 +569,12 @@ async function raterQuestions(instrumentId: string, relation: string) {
 // ومدير قياس الأثر (pre وpost): ثماني فقرات من فقرات المرحلة نفسها (تصور المرحلة 3 §5.1، managerItems). العرض والتحقق بها معًا
 async function raterForm(r: any) {
   const qs = await raterQuestions(r.instrument_id, r.relation);
-  return r.relation === 'manager' && IMPACT_PHASES.includes(String(r.phase || 'post')) ? managerItems(qs) : qs;
+  return impactManager(r) ? managerItems(qs) : qs;
 }
+// خانة المدير في قياس الأثر: وحدها يقرأ المستشار إجاباتها وما كُتب فيها (managerItemsFor)
+const impactManager = (r: any) => r.relation === 'manager' && IMPACT_PHASES.includes(String(r.phase || 'post'));
+const NA_AR = 'لا أستطيع الحكم';
+const isNa = (q: any, k: unknown) => Number(q?.options?.[Number(k)]?.score) < 0;
 
 
 // مقيّم 360 برابطه حين يُخفى 360 (feedback360.enabled): الدورة متجمدة، لا نموذج ولا إرسال، ورده «متوقف مؤقتًا» بلا اسم
@@ -586,17 +591,17 @@ export async function raterGet(b: Body) {
   const qs = await raterForm(r);
   // تقييم 360: مراسي السلم ووعد الإخفاء من الإعدادات العامة (scale_labels وmin_group)، بحسب مجموعة المقيّم
   const f360 = r.phase === 'f360' ? (await appSettings()).feedback360 : null;
-  const label = (o: any) => (o.score < 0 ? 'لا أستطيع الحكم' : f360 ? f360.scale_labels[Number(o.score)] ?? o.label : o.label);
+  const label = (o: any) => (o.score < 0 ? NA_AR : f360 ? f360.scale_labels[Number(o.score)] ?? o.label : o.label);
   // اتفاق التعلم (المرحلة 3): السلوكان سياقًا لمدير قياس الأثر وحده، بلا سؤال جديد، ولا يُرسل الحقل لغيره
   const behaviors = await behaviorsOf(r);
   return {
     success: true, done: r.status === 'submitted', phase: r.phase || 'post',
     participant: r.participants?.full_name || null, relation: RELATION_AR[r.relation] || null, rater: r.full_name,
-    ...(f360 ? { promise: feedbackPromiseAr(r.relation, f360), closes_at: r.expires_at } : {}),
+    ...(f360 ? { promise: feedbackPromiseAr(r.relation, f360), closes_at: r.expires_at } : { open: impactManager(r) ? [COACH_OPEN_AR] : [], ...(impactManager(r) ? { promise: MANAGER_SEES_AR } : {}) }),
     ...(behaviors.length ? { behaviors } : {}),
     questions: qs.map((q) => ({
       id: q.id, dimension: q.dimension, text: q.text_rater_ar || q.text_ar,
-      options: (q.options || []).map((o: any, k: number) => ({ k, label: label(o) })),
+      options: (q.options || []).map((o: any, k: number) => ({ k, label: label(o), ...(o.score < 0 ? { na: true } : {}) })),
     })),
   };
 }
@@ -614,18 +619,23 @@ export async function raterSubmit(b: Body) {
   // سؤال الصلة في أول النموذج: إلزامي بنقرة واحدة
   const contact_freq = CONTACT_FREQ.includes(b.contact_freq) ? b.contact_freq : null;
   if (!contact_freq) throw new Fail('اختر كم مرة ترى عمله', 400, 'incomplete');
-  const open_answers = cleanOpenAnswers(b.open) as Record<string, string> | null;
+  // المكتوب: أسئلة 360 الثلاثة، أو سؤال خانة المدير الواحد. وغيرهما لا يُسأل فلا يُحفظ له نص، ولو أرسلته نسخة واجهة سابقة
+  const coach = impactManager(r) ? String(b.open?.[COACH_OPEN_AR.k] ?? '').trim().slice(0, FEEDBACK_OPEN_MAX) : '';
+  const f360 = r.phase === 'f360';
+  const open_answers = (f360 ? cleanOpenAnswers(b.open) : coach ? { [COACH_OPEN_AR.k]: coach } : null) as Record<string, string> | null;
   // تقدير الآن وحده قبل البرنامج وفي تقييم 360، وتقديران (الآن وقبل البرنامج) في تقدير الأثر البعدي وحده
   const pre = r.phase !== 'post';
   const answers: Record<string, { now: number; before?: number }> = {};
   for (const q of qs) {
     const a = input[q.id];
     const ok = (k: unknown) => Number.isInteger(k) && (k as number) >= 0 && (k as number) < (q.options || []).length;
-    if (!a || !ok(a.now) || (!pre && !ok(a.before))) throw new Fail(pre ? 'أكمل التقدير لكل عبارة' : 'أكمل التقديرين لكل عبارة', 400, 'incomplete');
-    answers[q.id] = pre ? { now: a.now } : { now: a.now, before: a.before };
+    // من لم يستطع الحكم على «الآن» لا يُسأل عما قبله ولا يُحفظ له، فلا تقدير «قبل» بلا مقابل
+    const alone = pre || (ok(a?.now) && isNa(q, a.now));
+    if (!a || !ok(a.now) || (!alone && !ok(a.before))) throw new Fail(pre ? 'أكمل التقدير لكل عبارة' : 'أكمل التقديرين لكل عبارة', 400, 'incomplete');
+    answers[q.id] = alone ? { now: a.now } : { now: a.now, before: a.before };
   }
-  // الملاحظة القديمة الواحدة باقية لنسخة واجهة سابقة، والأسئلة الثلاثة في open_answers
-  const comment = b.comment ? String(b.comment).trim().slice(0, 2000) || null : null;
+  // الملاحظة القديمة الواحدة باقية لنسخة واجهة سابقة في 360 وحده، والمكتوب في open_answers
+  const comment = f360 && b.comment ? String(b.comment).trim().slice(0, 2000) || null : null;
   // D18: سطر موافقة المقيّم بإرساله تقديره بعد إشعار الخصوصية، قبل الحفظ: تعذّره يفشل الإرسال فيعيده، ولا تقدير بلا موافقته
   await logConsent('rater', r.id, 'accept');
   const base = { answers, status: 'submitted', submitted_at: new Date().toISOString() };
@@ -771,18 +781,21 @@ async function transferStats(ids: string[]) {
     .map((x) => ({ code: x.code, text: x.text, n: x.n, agree_pct: Math.round((x.agree / x.n) * 100), mean: Math.round((x.sum / x.n) * 100) / 100 }));
 }
 
-// ما يراه المستشار وحده (تصور المرحلة 3، القرار 4): فقرات تقدير خانة المدير بنصها وإجاباتها، مادةً لحديث الجلسة.
+// ما يراه المستشار وحده (تصور المرحلة 3، القرار 4): فقرات تقدير خانة المدير بنصها وإجاباتها وما كتبه، مادةً لحديث الجلسة.
 // لا يصل المشارك ولا الجهة. تعذّر القراءة يعيد null فلا يسقط ملف المشارك
 export async function managerItemsFor(participantId: string) {
-  const { data, error } = await db.from('raters').select('phase, relation, answers, submitted_at, instrument_id')
+  const { data, error } = await db.from('raters').select('phase, relation, answers, submitted_at, instrument_id, contact_freq, open_answers, comment_hidden')
     .eq('participant_id', participantId).eq('status', 'submitted').eq('relation', 'manager').in('phase', IMPACT_PHASES);
   if (error || !data?.length) return null;
   const ids = [...new Set(data.flatMap((r: any) => Object.keys(r.answers || {})))];
   const { data: qs } = ids.length ? await db.from('questions').select('id, dimension, text_rater_ar, text_ar, options').in('id', ids) : { data: [] as any[] };
   const byId = new Map((qs || []).map((q: any) => [q.id, q]));
-  const label = (q: any, k: unknown) => (k == null ? null : (q?.options || [])[Number(k)]?.label ?? null);
+  const label = (q: any, k: unknown) => (k == null ? null : isNa(q, k) ? NA_AR : (q?.options || [])[Number(k)]?.label ?? null);
   return data.map((r: any) => ({
     phase: r.phase, submitted_at: r.submitted_at,
+    contact_ar: contactAr(r.contact_freq),
+    // ما كتبه عن سؤاله وحده: النصوص القديمة كُتبت قبل أن يُقال له من يقرؤها، فلا تُعرض
+    idea: r.comment_hidden ? null : r.open_answers?.[COACH_OPEN_AR.k] || null,
     items: Object.entries(r.answers || {}).map(([id, a]: [string, any]) => {
       const q = byId.get(id);
       return { dimension: q?.dimension || null, text: q?.text_rater_ar || q?.text_ar || '', now: label(q, a?.now), before: label(q, a?.before) };

@@ -112,13 +112,14 @@ test('المشارك: من بدّل «الآن» إلى «لا ينطبق» لا
   await expect.poll(() => sent).toEqual([['q1', 5, null], ['q1', 4, null], ['q1', 4, 2]]);
 });
 
+const SEES = 'يرى المشارك متوسط تقديرك لكل إطار، ولا يرى إجاباتك ولا ما تكتبه. ويقرؤهما مستشاره، وقد يناقش الفكرة معه دون أن ينسبها إليك.';
 test('المقيّم: تقديران لكل عبارة من رابط البريد', async ({ page }) => {
   let sent = null;
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     if (b.action === 'rater.submit') sent = b;
     const replies = {
-      'rater.get': { success: true, done: false, participant: 'سارة الأحمد', relation: 'المدير المباشر', rater: null, questions: [
+      'rater.get': { success: true, done: false, participant: 'سارة الأحمد', relation: 'المدير المباشر', rater: null, promise: SEES, open: [{ k: 'coach', label: 'ما الذي لو بدأه أو زاد منه لصار أكثر أثرًا؟', hint: 'اكتب ما رأيته في عمله، بلا أسماء ولا تفاصيل شخصية.' }], questions: [
         { id: 'q1', dimension: 'milestone', text: 'يختم الاجتماع بقرار موثق.', options: [...LIKERT, { k: 5, label: 'لا أستطيع الحكم' }] },
       ] },
       'rater.submit': { success: true },
@@ -126,10 +127,10 @@ test('المقيّم: تقديران لكل عبارة من رابط البري�
     await route.fulfill({ json: replies[b.action] ?? { success: false, message: 'غير متوقع' } });
   });
   await page.goto('http://localhost:4304/rate?t=abcdefghijklmnopqrstuvwxyz');
-  // تقييم 360، المرحلة 1: دليل قصير قبل البدء، ثم سؤال الصلة، ثم العبارات، ثم ثلاثة أسئلة مفتوحة اختيارية، كل منها في شاشة
+  // تقييم 360، المرحلة 1: دليل قصير قبل البدء، ثم سؤال الصلة، ثم العبارات، ثم سؤال المدير المكتوب الاختياري
   await expect(page.getByRole('heading', { name: 'كيف تغيّرت ممارسة سارة الأحمد؟' })).toBeVisible();
   await expect(page.getByText('قدّر ما رأيته فعلًا في الأشهر الثلاثة الأخيرة، ثم كما كان قبل البرنامج، لا انطباعك العام عنه.')).toBeVisible();
-  await expect(page.getByText('يرى المشارك متوسط تقديرك لكل إطار، ولا يرى إجاباتك.')).toBeVisible();
+  await expect(page.getByText(SEES)).toBeVisible();
   await page.getByRole('button', { name: 'ابدأ' }).click();
   // اسم المشارك فوق كل سؤال، ولا إرسال ولا تخطٍّ لسؤال لازم قبل إجابته
   const who = page.locator('.quiz-who');
@@ -148,17 +149,13 @@ test('المقيّم: تقديران لكل عبارة من رابط البري�
   await expect(next).toHaveCount(0);
   await expect(send).toHaveCount(0);
   await before.getByRole('radio', { name: 'نادرًا', exact: true }).click();
-  await page.getByLabel('ما الذي يفعله وتريده أن يستمر عليه؟').fill('يلخص المواقف في اجتماع المراجعة');
+  await page.getByLabel('ما الذي لو بدأه أو زاد منه لصار أكثر أثرًا؟').fill('يفوض أبكر');
   await next.click();
-  for (const q of ['ما الذي لو بدأه أو زاد منه لصار أكثر أثرًا؟', 'ما الذي لو قلّل منه لصار أكثر أثرًا؟']) {
-    await expect(page.getByLabel(q)).toBeVisible();
-    await page.getByRole('button', { name: 'تخطَّ' }).click();
-  }
-  await expect(page.locator('.rater-privacy')).toContainText('يرى المشارك متوسط تقديرك لكل إطار، ولا يرى إجاباتك.');
+  await expect(page.locator('.rater-privacy')).toContainText(SEES);
   await expect(page.locator('.rater-privacy')).toContainText('بإرسالك التقدير توافق على ذلك وفق سياسة الخصوصية');
   await send.click();
   await expect(page.getByRole('heading', { name: 'شكرًا لك' })).toBeVisible();
-  expect(sent).toMatchObject({ t: 'abcdefghijklmnopqrstuvwxyz', answers: { q1: { now: 3, before: 1 } }, contact_freq: 'weekly', open: { continue: 'يلخص المواقف في اجتماع المراجعة' } });
+  expect(sent).toMatchObject({ t: 'abcdefghijklmnopqrstuvwxyz', answers: { q1: { now: 3, before: 1 } }, contact_freq: 'weekly', open: { coach: 'يفوض أبكر' } });
 });
 
 test('المقيّم على الجوال: الدليل والنموذج بلوحة المفاتيح وبلا تمرير أفقي', async ({ page }) => {

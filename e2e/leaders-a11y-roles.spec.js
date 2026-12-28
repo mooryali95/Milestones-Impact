@@ -10,7 +10,7 @@ const BASE = process.env.LEADERS_BASE || 'http://localhost:4304';
 const T = 'abcdefghijklmnopqrstuvwxyz';
 const LIKERT = ['نادرًا أو أبدًا', 'في أقل من نصف المرات', 'في نحو نصف المرات', 'في أغلب المرات', 'في كل المرات تقريبًا'].map((label, k) => ({ k, label }));
 
-const rater = { success: true, done: false, participant: 'سارة الأحمد', relation: 'المدير المباشر', rater: null,
+const rater = { success: true, done: false, participant: 'سارة الأحمد', relation: 'المدير المباشر', rater: null, open: [{ k: 'coach', label: 'ما الذي لو بدأه أو زاد منه لصار أكثر أثرًا؟', hint: 'اكتب ما رأيته في عمله، بلا أسماء ولا تفاصيل شخصية.' }],
   questions: [{ id: 'q1', dimension: 'milestone', text: 'يختم الاجتماع بقرار موثق.', options: [...LIKERT, { k: 5, label: 'لا أستطيع الحكم' }] }] };
 const expert = {
   success: true,
@@ -66,7 +66,7 @@ const RATER_STEPS = [
   ['قبل البرنامج', async (page) => { await page.getByRole('radio', { name: 'في أغلب المرات' }).click(); await expect(page.getByRole('radiogroup', { name: /قبل البرنامج$/ })).toBeVisible(); }],
   ['سؤال مكتوب', async (page) => { await page.getByRole('radio', { name: 'في نحو نصف المرات' }).click(); await expect(page.getByRole('textbox')).toBeVisible(); }],
   ['الختام', async (page) => {
-    for (const n of [1, 2, 3]) { await expect(page.getByTestId('quiz-pos')).toContainText(`سؤال ${n} من 3`); await page.getByRole('button', { name: 'تخطَّ' }).click(); }
+    await page.getByRole('button', { name: 'تخطَّ' }).click();
     await expect(page.getByRole('button', { name: 'أرسل التقدير' })).toBeVisible();
   }],
 ];
