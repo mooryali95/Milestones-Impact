@@ -52,7 +52,16 @@ const FIXED = {
 };
 // ردود تخص قسمًا وحده: كتالوج بنك المحتوى بموادّه، وبلا أثر على الأقسام الأخرى التي تقرأ الكتالوج نفسه
 const material = (id, dimension, title_ar, minutes, x = {}) => ({ id, dimension, title_ar, minutes, kind: 'video', url: 'https://example.com/v.mp4', sort: Number(id.slice(1)), active: true, required: true, track_keys: [], exclude_tracks: [], ...x });
+// المختبر وبنك كاتون: أدوات ومنح، وموضوعات بحالاتها، وإلا صُوّر «لم تصل» بدل الصفحة
+const labTool = (id, kind, dimension, title_ar, people, mastered, avg_best, x = {}) => ({ id, kind, dimension, title_ar, min_level: 'beginner', minutes: 20, points: 50, audience: 'all', active: true, length_cues: [], stats: { people, attempts: people * 2, avg_best, mastered }, ...x });
+const sentences = (id, n) => ['true', 'false', 'true', 'false', 'opinion', 'true'].slice(0, n).map((key, i) => ({ id: `${id}${i}`, question: 'what', key, text_ar: 'المعلم نقطة قرار.', answers: 0, distribution: {}, tasks: {} }));
+const katonTopic = (id, status, title_ar, n, issues = []) => ({ id, status, title_ar, dimension: 'milestone', layers: {}, issues, sentences: sentences(id, n) });
 const BY_ROUTE = {
+  'leaders/lab': { 'admin.lab': { success: true, mastery: 70, audiences: { granted: 'لمن تُفتح لهم فقط', all: 'لكل المعتمدين بحسب المستوى' }, orgs: [{ id: 'o1', name: 'هيئة المثال' }],
+    items: [labTool('t1', 'tool', 'milestone', 'خريطة العمليات', 18, 8, 66, { length_cues: [{ step: 2, prompt: 'سؤال' }] }), labTool('t2', 'scenario', 'leadership', 'حوار مع راعٍ متردد', 4, 2, 69, { active: false }), labTool('t3', 'tool', 'impact', 'خط الأساس', 0, 0, null)],
+    grants: [{ id: 'g1', organization_id: 'o1', item_id: null, live: true, expires_at: null }, { id: 'g2', participant_id: 'p1', participants: { full_name: 'قائد 01' }, item_id: 't1', live: false, expires_at: '2026-11-20T20:59:59Z' }] } },
+  'leaders/katon': { 'admin.katon': { success: true, program_id: 'pr1', program_name: 'برنامج المثال', stances: [], points: { right: { 1: 1, 2: 2, 3: 3 }, wrong: { 1: 0, 2: -2, 3: -6 } }, points_check: { ok: true, issues: [], thresholds: { c1_c2: 0.67, c2_c3: 0.8 } },
+    topics: [katonTopic('k1', 'draft', 'المعالم نقاط قرار', 6), katonTopic('k2', 'draft', 'الراعي وحدود القرار', 2, ['جملتان خاطئتان على الأقل لكل موضوع (الآن 1)']), katonTopic('k3', 'published', 'خط الأساس قبل الوعد', 6)] } },
   'leaders/content': { 'admin.catalog': { success: true, tracks: [{ key: 'M1I2L1', title_ar: 'مسار التأسيس بعين الأثر' }], content_items: [
     material('c1', null, 'كيف تقرأ مسارك', 10), material('c2', null, 'دليل كتابة وثيقة المبادرة', 25, { kind: 'file', required: false }),
     material('c3', 'milestone', 'سجل المعالم بمثال محلول', 12, { min_level: 'intermediate' }), material('c4', 'milestone', 'مقال عن بوابات القرار', null, { kind: 'link', active: false }),

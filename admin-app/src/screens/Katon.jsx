@@ -6,13 +6,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DIM, L } from '../leaders.js';
 import Form from '../Form.jsx';
-import '../katon.css';
-import { Empty, LoadError, Spinner, useUI } from '../ui.jsx';
+import { Empty, LoadError, useUI } from '../ui.jsx';
+import { Stage, StagePage } from '../Stage.jsx';
+import { answersAr, answersOf, CONF_AR, firstTab, GROUPS, katonSay, tabOf } from '../katon-view.js';
 import { KATON_KEY_AR, KATON_QUESTION_AR } from '../../../supabase/functions/leaders-api/logic.js';
-import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
+import KatonTopic from './KatonTopic.jsx';
+import KatonPoints from './KatonPoints.jsx';
+import '../katon.css';
 
+const NAME = 'بنك «كاتون»';
 const STATUS = { draft: 'مسودة', published: 'منشور', archived: 'مؤرشف' };
-const sign = (n) => (n > 0 ? `+${n}` : `${n}`);
 const topicFields = [
   { name: 'title_ar', label: 'عنوان الموضوع' },
   { name: 'dimension', label: 'الإطار', type: 'select', options: DIM, empty: 'كل الأطر' },
@@ -33,37 +36,40 @@ const sentFields = [
   { name: 't_eval', label: 'مهمة فريق التقييم' },
 ];
 const lines = (a) => (a || []).join('\n');
-const CONF_AR = { 1: 'أرجّح', 2: 'واثق', 3: 'متيقن' };
 
-// توزيع جملة في سطر: الأحكام بدرجاتها ثم وسوم الموقف
-function distLine(d, stances) {
-  const parts = [];
-  for (const v of ['true', 'false']) {
-    const n = (d[`${v}1`] || 0) + (d[`${v}2`] || 0) + (d[`${v}3`] || 0);
-    if (n) parts.push(`${v === 'true' ? '✓' : '✕'} ${n} (${[1, 2, 3].map((c) => `${CONF_AR[c]} ${d[`${v}${c}`] || 0}`).join('، ')})`);
-  }
-  if (d.none) parts.push(`• بلا حكم ${d.none}`);
-  for (const s of stances) if (d[s.key]) parts.push(`${s.glyph} ${s.ar} ${d[s.key]}`);
-  return parts.join('، ');
+const NONE_AR = { draft: 'لا مسودات. الموضوع الجديد يبدأ هنا حتى يُنشر.', live: 'لا موضوع منشورًا، فلا يرى المشاركون في «كاتون» شيئًا.', off: 'لا موضوعات مؤرشفة.' };
+
+function How() {
+  const box = useRef(null);
+  useEffect(() => { box.current?.focus(); }, []);
+  return <section className="kt-how" id="kt-how" ref={box} tabIndex={-1} aria-label="كيف يعمل"><p>كل موضوع ست جمل تجيب عن الأسئلة الستة (لماذا، ماذا، كيف، ماذا لو، من، متى). يحكم المشارك على كل جملة، صحيحة أو خاطئة، بدرجة ثقة من ثلاث، ويضع وسوم موقفه بلا نقاط، ويُكشف المفتاح بعد إتمامه الموضوع. البنك المستورد من ملف الأسس يبدأ مسودة.</p></section>;
 }
-
-const GROUPS = [['draft', 'مسودات', (t) => t.status !== 'published' && t.status !== 'archived'], ['live', 'منشورة', (t) => t.status === 'published'], ['off', 'مؤرشفة', (t) => t.status === 'archived']];
 
 export default function KatonBank({ canWrite, programId }) {
   const { toast, confirm } = useUI();
   const [d, setD] = useState(null);
   const [form, setForm] = useState(null);
   const [open, setOpen] = useState(null);
-  const fix = useRef(null);
-  const load = useCallback(async () => setD(await L('admin.katon', programId ? { program_id: programId } : {})), [programId]);
+  const [tab, setTab] = useState(null);
+  const [how, setHow] = useState(false);
+  const fix = useRef(null), panel = useRef(null), saving = useRef(false), asked = useRef(0);
+  // رد قراءة سابقة (برنامج تغيّر، أو حفظان متقاربان) لا يكتب فوق رد أحدث منها
+  const load = useCallback(async () => { const n = ++asked.current, r = await L('admin.katon', programId ? { program_id: programId } : {}); if (n === asked.current) setD(r); }, [programId]);
   useEffect(() => { load(); }, [load]);
-  if (!d) return <Spinner />;
-  if (!d.success) return <LoadError message={d.message} onRetry={load} />;
+  if (!d) return <Stage low title={NAME} busy say="نقرأ البنك" />;
+  if (!d.success) return <><Stage low title={NAME} say="لم تصل بيانات البنك" /><StagePage><LoadError message={d.message} onRetry={load} /></StagePage></>;
 
+  const topics = Array.isArray(d.topics) ? d.topics : null;
+  const on = tab || firstTab(topics || []);
   const editTopic = (t = {}) => setForm({
     title: t.id ? `موضوع: ${t.title_ar}` : 'موضوع جديد', fields: topicFields,
     values: { ...t, competencies: lines(t.layers?.competencies), principles: lines(t.layers?.principles), assumptions: lines(t.layers?.assumptions), logic: t.layers?.logic || '', status: t.status || 'draft' },
-    onSave: (v) => L('admin.katon-topic-save', { row: { ...v, id: t.id } }),
+    onSave: async (v) => {
+      const r = await L('admin.katon-topic-save', { row: { ...v, id: t.id } });
+      // الموضوع الجديد يبدأ مسودة، والمحرَّر قد تتغير حاله من النموذج: يُفتح تبويبه فيُرى ما حُفظ
+      if (r.success) setTab(tabOf(r.row || (t.id ? v : {})));
+      return r;
+    },
   });
   const editSent = (topic, s = {}) => setForm({
     title: s.id ? 'تحرير جملة' : `جملة جديدة في «${topic.title_ar}»`, fields: sentFields,
@@ -77,88 +83,58 @@ export default function KatonBank({ canWrite, programId }) {
   const editPoints = () => setForm({
     title: `جدول نقاط «كاتون»${d.program_name ? `، ${d.program_name}` : ''}`,
     fields: [1, 2, 3].flatMap((c) => [
-      { name: `right${c}`, label: `${CONF_AR[c]} وأصاب`, type: 'number', help: c === 1 ? 'الافتراضي Gardner-Medwin: 1/2/3 للصواب و0/−2/−6 للخطأ؛ تقاطعا القيمة المتوقعة عند 67% و80%' : undefined },
-      { name: `wrong${c}`, label: `${CONF_AR[c]} وأخطأ`, type: 'number' },
+      { name: `right${c}`, label: `${CONF_AR[c]} وأصاب`, type: 'number', dir: 'ltr', help: c === 1 ? 'الافتراضي: للصواب 1 ثم 2 ثم 3، وللخطأ 0 ثم \u2066-2\u2069 ثم \u2066-6\u2069. فيكسب «واثق» أكثر حين يكون توقع الصواب فوق 67%، و«متيقن» فوق 80%.' : undefined },
+      { name: `wrong${c}`, label: `${CONF_AR[c]} وأخطأ`, type: 'number', dir: 'ltr' },
     ]),
-    values: Object.fromEntries([1, 2, 3].flatMap((c) => [[`right${c}`, d.points.right[c]], [`wrong${c}`, d.points.wrong[c]]])),
+    values: Object.fromEntries([1, 2, 3].flatMap((c) => [[`right${c}`, d.points.right?.[c]], [`wrong${c}`, d.points.wrong?.[c]]])),
     onSave: (v) => L('admin.katon-points', { program_id: d.program_id, points: { right: { 1: v.right1, 2: v.right2, 3: v.right3 }, wrong: { 1: v.wrong1, 2: v.wrong2, 3: v.wrong3 } } }),
   });
   const publish = async (t, status) => {
+    if (saving.current) return;
     // المؤرشف لا يراه المشاركون، فإعادته مسودة بلا سؤال. والسؤال لمن يُسحب من عندهم
     if (status === 'draft' && t.status === 'published') {
-      const n = t.sentences.reduce((a, s) => a + s.answers, 0);
-      const lines = ['يختفي من «كاتون» عند المشاركين حتى يُنشر من جديد.', ...(n ? [`تبقى إجاباته محفوظة (${countAr(n, 'إجابة واحدة', 'إجابتان', 'إجابات', 'إجابة')}).`] : [])];
-      if (!(await confirm(`إيقاف «${t.title_ar}»؟`, { ok: 'إيقاف', lines }))) return;
+      const n = answersOf(t);
+      const about = ['يختفي من «كاتون» عند المشاركين حتى يُنشر من جديد.', ...(n ? [`تبقى إجاباته محفوظة (${answersAr(n)}).`] : [])];
+      if (!(await confirm(`إيقاف «${t.title_ar}»؟`, { ok: 'إيقاف', lines: about }))) return;
     }
+    saving.current = true;
     const r = await L('admin.katon-topic-save', { row: { id: t.id, title_ar: t.title_ar, dimension: t.dimension, ...t.layers, status } });
-    toast(r.success ? STATUS[status] : r.message, !r.success && 'error'); if (r.success) load();
+    saving.current = false;
+    toast(r.success ? STATUS[status] : r.message, !r.success && 'error');
+    if (!r.success) return;
+    setTab(on);   // ينتقل الموضوع إلى تبويب حاله ويبقى المدير حيث هو، ولو كان آخر ما فيه
+    await load();
+    setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) panel.current?.focus({ preventScroll: true }); }, 0);
   };
   // موضوع ناقص يرفض الخادم نشره: زره يفتح جمله ويضع التركيز عليها، والنواقص فوقها
   const complete = (t) => { setOpen(t.id); setTimeout(() => { fix.current?.scrollIntoView?.({ block: 'nearest' }); fix.current?.focus({ preventScroll: true }); }, 0); };
-  const th = d.points_check?.thresholds;
 
-  const count = (n, ar) => countAr(n, ...ar);
-  const row = (t) => {
-    const off = t.status === 'archived', live = t.status === 'published';
-    const wrong = t.sentences.filter((s) => s.key === 'false').length, answers = t.sentences.reduce((a, s) => a + s.answers, 0);
-    return (
-      <li key={t.id} data-topic={t.id}>
-        <div>
-          <p className="dy-n">{t.title_ar}</p>
-          <p className="dy-s">{[count(t.sentences.length, ['جملة واحدة', 'جملتان', 'جمل', 'جملة']), wrong ? `${wrong} منها خاطئة` : 'بلا جملة خاطئة', answers > 0 && count(answers, ['إجابة واحدة', 'إجابتان', 'إجابات', 'إجابة']), t.source?.replace(/-(?=\d)/g, '-\u2060')].filter(Boolean).join('، ')}</p>
-          {t.issues?.length > 0 && <ul className="kt-issues">{t.issues.map((i) => <li key={i}>{i}</li>)}</ul>}
-        </div>
-        <div className="dy-a">
-          <button type="button" className="stg-act quiet" onClick={() => setOpen(open === t.id ? null : t.id)} aria-expanded={open === t.id}>{open === t.id ? 'إخفاء الجمل' : 'الجمل'}</button>
-          {canWrite && <button type="button" className="stg-act quiet" onClick={() => editTopic(t)}>تحرير</button>}
-          {canWrite && live && <button type="button" className="stg-act quiet" onClick={() => publish(t, 'draft')}>إيقاف</button>}
-          {canWrite && !live && (t.issues?.length
-            ? <button type="button" className={`stg-act${off ? ' quiet' : ''}`} onClick={() => complete(t)}>أكمل الجمل</button>
-            : <button type="button" className={`stg-act${off ? ' quiet' : ''}`} onClick={() => publish(t, 'published')}>نشر</button>)}
-          {canWrite && off && <button type="button" className="stg-act" onClick={() => publish(t, 'draft')}>أعده مسودة</button>}
-        </div>
-        {open === t.id && (
-          <ol className="la-reqs dy-full" ref={fix} tabIndex={-1} aria-label={`جمل «${t.title_ar}»`}>
-            {t.sentences.map((s) => (
-              <li key={s.id}>
-                <p className="dy-s">{KATON_QUESTION_AR[s.question]}<span className={s.key === 'false' ? 'is-false' : s.key === 'true' ? 'is-true' : undefined}>{KATON_KEY_AR[s.key]}</span></p>
-                <div><p className="dy-w">{s.text_ar}</p>{s.answers > 0 && <p className="dy-s">{distLine(s.distribution, d.stances)}</p>}</div>
-                {canWrite && <button type="button" className="stg-act quiet" aria-label={`تحرير الجملة: ${s.text_ar}`} onClick={() => editSent(t, s)}>تحرير</button>}
-              </li>
-            ))}
-            {canWrite && <li><button type="button" className="stg-act" onClick={() => editSent(t)}>+ جملة</button></li>}
-          </ol>
-        )}
-      </li>
-    );
-  };
-
+  const tabs = GROUPS.map(([key, label, test]) => ({ key, label, n: (topics || []).filter(test).length }));
+  const list = (topics || []).filter(GROUPS.find(([key]) => key === on)[2]);
+  const add = canWrite && topics && <button type="button" className="stg-go" onClick={() => editTopic()}>موضوع جديد</button>;
   return (
-    <div className="dy kt">
-      <div className="kt-top">
-        <div>
-          <p>كل موضوع ست جمل يحكم عليها المشارك بدرجة ثقة.</p>
-          <details><summary>كيف يعمل؟</summary><p>كل موضوع ست جمل تجيب عن الأسئلة الستة (لماذا، ماذا، كيف، ماذا لو، من، متى). يحكم المشارك على كل جملة، صحيحة أو خاطئة، بدرجة ثقة من ثلاث، ويضع وسوم موقفه بلا نقاط، ويُكشف المفتاح بعد إتمامه الموضوع. البنك المستورد من ملف الأسس يبدأ مسودة.</p></details>
-        </div>
-        {canWrite && d.topics.length > 0 && <button type="button" className="dy-gold" onClick={() => editTopic()}>موضوع جديد</button>}
-      </div>
-      {!d.topics.length && <Empty title="لا موضوعات بعد" hint="الموضوع جلسة قاعة: جمل يجيب عنها المشاركون ثم يناقشونها. أضف موضوعًا لتفتح به قاعة.">{canWrite && <button className="dy-gold" type="button" onClick={() => editTopic()}>موضوع جديد</button>}</Empty>}
-      {GROUPS.map(([key, title, test]) => {
-        const list = d.topics.filter(test);
-        return list.length > 0 && (
-          <section key={key} aria-labelledby={`kt-${key}`} className={`kt-${key}`}>
-            <h2 className="dy-h" id={`kt-${key}`}>{title} <b>{list.length}</b></h2>
-            <ul className="dy-list" role="list">{list.map(row)}</ul>
-          </section>
-        );
-      })}
-      <section aria-labelledby="kt-points">
-        <h2 className="dy-h" id="kt-points">النقاط{d.program_name && <small>{d.program_name}</small>}{canWrite && d.program_id && <button type="button" className="stg-act" onClick={editPoints}>تعديل النقاط</button>}</h2>
-        {d.points_check && !d.points_check.ok && <p className="kt-bad" role="alert">جدول النقاط ليس قاعدة تسجيل سليمة</p>}
-        <dl className="kt-points">{[1, 2, 3].map((c) => <div key={c}><dt>{CONF_AR[c]}</dt><dd><bdi dir="ltr">{sign(d.points.right[c])}</bdi> <small>للصواب</small></dd><dd><bdi dir="ltr">{sign(d.points.wrong[c])}</bdi> <small>للخطأ</small></dd></div>)}</dl>
-        {th && <p className="dy-s">يربح الصدق فوق {Math.round(th.c1_c2 * 100)}% و{Math.round(th.c2_c3 * 100)}%</p>}
-      </section>
+    <>
+      <Stage low className="kt-top" title={NAME} say={topics ? katonSay(topics) : 'لم تصل موضوعات البنك'} sub="كل موضوع ست جمل يحكم عليها المشارك بدرجة ثقة." aria="kt" linksClose
+        links={<button type="button" aria-expanded={how} aria-controls={how ? 'kt-how' : undefined} onClick={() => setHow(!how)}>كيف يعمل؟</button>}
+        act={add} tabs={topics?.length ? tabs : undefined} on={on} onTab={setTab} tabsLabel="موضوعات البنك" />
+      <StagePage className="kt" sideLabel="النقاط" side={<KatonPoints d={d} canWrite={canWrite} onEdit={editPoints} />}>
+        {how && <How />}
+        {!topics ? <LoadError message="لم تصل موضوعات البنك" onRetry={load} />
+          : !topics.length ? <Empty title="لا موضوعات بعد" hint="الموضوع جلسة قاعة: جمل يجيب عنها المشاركون ثم يناقشونها. أضف موضوعًا لتفتح به قاعة." />
+            : (
+              <div id={`kt-panel-${on}`} role="tabpanel" aria-labelledby={`kt-tab-${on}`} ref={panel} tabIndex={-1} className="kt-panel">
+                {list.length ? (
+                  <>
+                    <div className="kt-h" aria-hidden="true"><span>الجمل</span><span>الموضوع</span></div>
+                    <ul className={`stg-rows kt-rows${on === 'off' ? ' is-old' : ''}`}>
+                      {list.map((t) => <KatonTopic key={t.id} t={t} open={open === t.id} stances={d.stances} canWrite={canWrite} boxRef={fix} onToggle={() => setOpen(open === t.id ? null : t.id)} onEdit={editTopic} onPublish={publish} onComplete={complete} onSent={editSent} />)}
+                    </ul>
+                  </>
+                ) : <p className="stg-m">{NONE_AR[on]}</p>}
+              </div>
+            )}
+      </StagePage>
       {form && <Form {...form} className="dy-form" onClose={(saved) => { setForm(null); if (saved) { toast('تم الحفظ'); load(); } }} />}
-    </div>
+    </>
   );
 }
