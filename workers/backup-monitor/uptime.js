@@ -9,6 +9,21 @@ export const REALERT_MS = 6 * 36e5;
 export const HEARTBEAT_MS = 55 * 6e4;
 export const STALE_MS = 2 * 36e5;
 const TIMEOUT_MS = 20000;
+// الهدف الذي لا طلب له: المهمة التي تعمل كل ساعة داخل leaders-api، ويقول ردها على system.ping هل اكتمل تشغيل حديث
+export const HOURLY = 'hourly';
+const GRACE = 12;
+const LATE_WHY = 'لم يكتمل تشغيل منذ أكثر من 3 ساعات';
+// اسم كل هدف كما يصل المالك، وما الذي يفعله إن توقف
+const FN_FIX = 'افتح حالة Supabase، ثم سجل الدالة في لوحتها.';
+const SITE_FIX = 'افتح الموقع بنفسك. إن لم يفتح فآخر نشر في Cloudflare Pages.';
+export const NAME_AR = {
+  'leaders-api': ['خادم برنامج القادة', FN_FIX, 'https://status.supabase.com'], 'admin-api': ['خادم الإدارة', FN_FIX, 'https://status.supabase.com'],
+  'user-api': ['خادم مصفوفة التأثير', FN_FIX, 'https://status.supabase.com'], 'send-otp': ['نموذج التواصل', FN_FIX, 'https://status.supabase.com'],
+  'creem-webhook': ['استقبال المدفوعات', FN_FIX, 'https://status.supabase.com'], 'leaders-hooks': ['استقبال الحجوزات', FN_FIX, 'https://status.supabase.com'],
+  leaders: ['موقع المشارك', SITE_FIX, 'https://leaders.sunkvalue.com'], home: ['الموقع الرئيسي', SITE_FIX, 'https://mi.sunkvalue.com'], admin: ['لوحة الإدارة', SITE_FIX, 'https://admin.sunkvalue.com'],
+  [HOURLY]: ['المهمة التي تعمل كل ساعة', 'التذكيرات والبريد المؤجل متوقفة. افتح صحة المنصة واقرأ سطر «المهمة الساعية».', 'https://admin.sunkvalue.com/#/leaders/health'],
+};
+const nameAr = (n) => NAME_AR[n]?.[0] || n;
 // حد فحص R2 اليومي نفسه (backup-check.mjs في restore-drill.yml). جدولة GitHub تتأخر ساعات، فبين ليلتين ناجحتين حتى نحو 32 ساعة،
 // وليلة فائتة تجعلها نحو 48
 export const MAX_HOURS = 36;
@@ -39,7 +54,8 @@ export async function check(t, env, fetcher = fetch) {
     const ms = Date.now() - t0;
     if (t.expect) {
       const text = await r.text();
-      return text.includes(t.expect) ? { name: t.name, ok: true, ms } : { name: t.name, ok: false, ms, why: `HTTP ${r.status} بلا ${t.expect}` };
+      const hourly = /"hourly":"(ok|late|unknown)"/.exec(text)?.[1];
+      return text.includes(t.expect) ? { name: t.name, ok: true, ms, ...(hourly ? { hourly } : {}) } : { name: t.name, ok: false, ms, why: `HTTP ${r.status} بلا ${t.expect}` };
     }
     // 403 من جدار حماية النطاق لعنوان الفاحص ليس تعطلًا (كما في probe.yml): يُسأل النشر نفسه على pages.dev، ولا يُقبل إلا بعنوان المنصة
     if (r.status === 403 && t.fallback && /cloudflare/i.test(r.headers.get('server') || '')) {
@@ -54,6 +70,20 @@ export async function check(t, env, fetcher = fetch) {
 }
 
 /**
+ * نتيجة المهمة الساعية من رد leaders-api. ما لا يُعرف (الخادم لا يجيب، أو نسخة لا تقولها، أو سجل لم يُقرأ) لا يُحكم به:
+ * skip يبقي حالته السابقة كما هي، فلا إنذار كاذب ولا «عاد» كاذبة، وتعطل الخادم له تنبيهه وحده. وتوقف معروف لا يُقرأ سجله
+ * يُعاد التنبيه به كل 6 ساعات كغيره. ونسخة تجيب بلا الكلمة (تراجع إلى نشر أقدم) تُخرج الهدف من الحالة، فلا يبقى متوقفًا بلا نهاية.
+ * وبعد عودة الخادم تُمهل المهمة موعدها التالي (GRACE فحصًا كل 5 دقائق، فوق ساعة): تأخرها حينها من تعطله، لا عطل ثانٍ.
+ * lag: ما مضى على التوقف قبل أن يُعرف، فمدة العطل عند العودة من أوله.
+ */
+export function hourlyResult(results) {
+  const r = results.find((x) => x.name === 'leaders-api');
+  if (r?.hourly === 'late') return { name: HOURLY, ok: false, why: LATE_WHY, lag: 3 * 36e5 };
+  if (r?.hourly === 'ok') return { name: HOURLY, ok: true };
+  return { name: HOURLY, skip: true, ...(r?.ok && !r.hourly ? { gone: true } : {}), ...(r?.hourly === 'unknown' ? { blind: true } : {}) };
+}
+
+/**
  * الحالة التالية وما يُنبَّه له. خالصة: prev = { [name]: { fails, down_at, alerted_at, up_at? } }
  * up_at: خدمة عادت ولم يصل بلاغ عودتها (يبقيها uptime في index.js)، فيُعاد البلاغ بمدة العطل نفسها، ويسقط بعد 6 ساعات.
  * @returns {{ state: object, down: {name:string, why:string, since:string}[], up: {name:string, minutes:number}[], changed: boolean }}
@@ -64,6 +94,17 @@ export function step(prev, results, now = Date.now()) {
   let changed = Object.keys(prev || {}).some((n) => !results.some((r) => r.name === n));
   for (const r of results) {
     const was = prev?.[r.name];
+    if (r.skip) {
+      if (!was) continue;
+      if (r.gone) { changed = true; continue; }
+      state[r.name] = was;
+      if (r.blind && was.alerted_at && !was.up_at && now - Date.parse(was.alerted_at) >= REALERT_MS) {
+        down.push({ name: r.name, why: 'كانت متوقفة، وتعذرت قراءة سجلها الآن', since: was.down_at });
+        state[r.name] = { ...was, alerted_at: new Date(now).toISOString() };
+        changed = true;
+      }
+      continue;
+    }
     if (r.ok) {
       if (!was) continue;
       changed = true;
@@ -72,8 +113,8 @@ export function step(prev, results, now = Date.now()) {
       continue;
     }
     // عطل بعد عودة لم يُبلَّغ بها عطل جديد يُحسب من أوله
-    const p = was && !was.up_at ? was : { fails: 0 };
-    const s = { fails: p.fails + 1, down_at: p.down_at || new Date(now).toISOString(), alerted_at: p.alerted_at || null, why: r.why };
+    const p = was && !was.up_at ? was : { fails: r.name === HOURLY && prev?.['leaders-api'] ? -GRACE : 0 };
+    const s = { fails: p.fails + 1, down_at: p.down_at || new Date(now - (r.lag || 0)).toISOString(), alerted_at: p.alerted_at || null, why: r.why };
     const due = s.fails >= FAILS_TO_ALERT && (!s.alerted_at || now - Date.parse(s.alerted_at) >= REALERT_MS);
     if (due) { down.push({ name: r.name, why: r.why, since: s.down_at }); s.alerted_at = new Date(now).toISOString(); }
     state[r.name] = s;
@@ -85,9 +126,12 @@ export function step(prev, results, now = Date.now()) {
 /** ما لا يجيب الآن من الحالة المحفوظة: العائد الذي لم يصل بلاغه ليس متوقفًا */
 export const downNow = (state) => Object.keys(state || {}).filter((n) => !state[n].up_at);
 
+const unitAr = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`);
+const minAr = (n) => unitAr(n, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة');
+const minutesAr = (n) => (n < 60 ? minAr(n) : `${unitAr(Math.floor(n / 60), 'ساعة', 'ساعتين', 'ساعات', 'ساعة')}${n % 60 ? ` و${minAr(n % 60)}` : ''}`);
 export function uptimeText({ down, up }) {
-  const lines = [];
-  if (down.length) lines.push(`🔴 لا يجيب: ${down.map((d) => `${d.name} (${d.why})`).join('، ')}. الدليل: RUNBOOK.md §3`);
-  if (up.length) lines.push(`🟢 عاد: ${up.map((u) => `${u.name} بعد ${u.minutes} دقيقة`).join('، ')}`);
-  return lines.join('\n');
+  return [
+    ...down.map((d) => { const [name, fix, link] = NAME_AR[d.name] || [d.name, 'الدليل: RUNBOOK.md §3', '']; return `🔴 متوقف: ${name}\n${fix}${link ? `\n${link}` : ''}\nالسبب: ${d.why} (${d.name})`; }),
+    ...up.map((u) => `🟢 عاد: ${nameAr(u.name)}، وكان متوقفًا ${minutesAr(u.minutes)}`),
+  ].join('\n\n');
 }

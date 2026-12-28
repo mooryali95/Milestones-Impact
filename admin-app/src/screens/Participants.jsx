@@ -4,7 +4,7 @@
 import { IN_PROGRAM, PROGRAM_VIEW } from '../today.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteFollowUp } from '../erase-follow.js';
-import { ErasureBanner, ErasureCard, ErasureLogLine, ErasureSheet, takeOpen } from './Erasure.jsx';
+import { ErasureBanner, ErasureCard, dropOpen, ErasureLogLine, ErasureSheet, wantsOpen } from './Erasure.jsx';
 import ImportParticipants from './ImportParticipants.jsx';
 import { PersonAccess } from './Payments.jsx';
 import Form from '../Form.jsx';
@@ -605,7 +605,8 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const [go, setGo] = useState(null);   // مرحلة نُقرت في مسار الرأس، فتُفتح في تبويب الرحلة
   // طلب الحذف: بطاقته أعلى الملف، وورقته تُفتح من البطاقة أو الشريط أو رابط بريد المالك (?erasure=open)
   const [erasure, setErasure] = useState(null);
-  const [erasureOpen, setErasureOpen] = useState(() => takeOpen(id) || /(^|&)erasure=open(&|$)/.test(readQuery()));
+  const [erasureOpen, setErasureOpen] = useState(() => wantsOpen(id) || /(^|&)erasure=open(&|$)/.test(readQuery()));
+  useEffect(() => { dropOpen(id); }, [id]);
   const loadErasure = useCallback(() => L('admin.erasure-get', { participant_id: id }).then((x) => setErasure(x.success ? x : null)), [id]);
   useEffect(() => { loadErasure(); }, [loadErasure]);
   const closeErasure = () => { setErasureOpen(false); setQs('erasure', null); };

@@ -15,9 +15,9 @@ import {
 // طلب فتح الورقة عند الوصول إلى الملف من الشريط (المسار يُبدَّل قبل أن يُركَّب الملف)
 const OPEN_KEY = 'mi_erasure_open';
 export function askOpen(id) { try { sessionStorage.setItem(OPEN_KEY, id); } catch { /* تخزين محجوب: يفتح الملف وتبقى البطاقة */ } }
-export function takeOpen(id) {
-  try { if (sessionStorage.getItem(OPEN_KEY) !== id) return false; sessionStorage.removeItem(OPEN_KEY); return true; } catch { return false; }
-}
+// القراءة أثناء الرسم خالصة، والمسح بعد أن يثبت: الشاشة كسولة، فقد يُلغى رسمها الأول ويُعاد، والمسح فيه كان يضيّع فتح الورقة
+export const wantsOpen = (id) => { try { return sessionStorage.getItem(OPEN_KEY) === id; } catch { return false; } };
+export const dropOpen = (id) => { if (wantsOpen(id)) { try { sessionStorage.removeItem(OPEN_KEY); } catch { /* محجوب */ } } };
 
 /** الشريط أعلى قائمة المشاركين: يقول ماذا تفعل، وزر لكل طلب يفتح ورقته */
 export function ErasureBanner({ data, isSuper, onOpen }) {

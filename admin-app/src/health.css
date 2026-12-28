@@ -34,6 +34,13 @@ section.hx-line:is(.is-bad, .is-warn) > h3 { color: var(--hx); }
 .hx-line code { display: inline-block; margin-inline-end: var(--s2); }
 .hx-line > .stg-act { min-height: 0; }
 
+/* تنبيهات لم تصلك: سطر لكل تنبيه وفعله في طرفه */
+.hx-pg .hx-lost { grid-template-columns: var(--w-lab) minmax(0, 1fr); }
+.hx-lost li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--s6); padding-bottom: var(--p10); }
+.hx-lost li b { font-weight: 600; color: var(--ui-text-graphite); }
+.hx-lost li small { display: block; color: var(--brand-muted); font-size: var(--fs-md); }
+.hx-lost li .stg-act { min-height: 0; }
+
 /* الجاهزية في العمود الرملي */
 .hx-of { color: var(--brand-muted); }
 .hx-of b { font-size: var(--f-of); font-weight: 200; line-height: 1.2; color: var(--ui-text-graphite); }
@@ -72,7 +79,8 @@ section.hx-line:is(.is-bad, .is-warn) > h3 { color: var(--hx); }
   .hx-hist li { grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s4); }
   .hx-days { grid-column: 1 / -1; grid-row: 2; }
   .hx-pg .hx-line { grid-template-columns: minmax(0, 1fr); gap: var(--p2); }
-  .hx-line > .stg-act { min-height: var(--s-tap); justify-self: start; }
+  .hx-lost li { grid-template-columns: minmax(0, 1fr); }
+  .hx-line > .stg-act, .hx-lost li .stg-act { min-height: var(--s-tap); justify-self: start; }
   .hx-env .demo-links-form { grid-template-columns: minmax(0, 1fr); }
   .hx-env .demo-links-form .btn-sm { justify-self: start; }
   .hx-hist li > div:first-child, .hx-line > :is(p, div) { min-width: 0; }

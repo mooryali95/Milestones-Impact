@@ -296,7 +296,7 @@ Deno.test('تنبيه سقف المساعد: سجل system.alert والرابط 
       const mails = resend(calls);
       assertEquals(mails.length, 1);
       assertEquals(mails[0].body.to, ['owner@x.sa']);
-      assertEquals(String(mails[0].body.subject).includes('agent_spend_cap'), true);
+      assertEquals(mails[0].body.subject, 'تنبيه: بلغ المساعد سقف إنفاقه اليومي');
       assertEquals(String(mails[0].body.html).includes('agent-chat'), true);
     });
   } finally { restore(); Object.assign(CONFIG, saved); Deno.env.delete('LEADERS_ALERT_WEBHOOK'); }

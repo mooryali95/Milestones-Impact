@@ -8,6 +8,7 @@
 // وغياب الجدول (قبل ترحيله) ينشر بلا سلاسل ويبقى يعمل.
 // لا يُنشر رمز ولا متن رسالة ولا بريد كامل: الحالة والغرض وبريد مقنّع (mon***@gmail.com) والدالة، وتفاصيل التنبيه مطموسة (alertLine).
 
+import { alertText } from './alert-copy.js';
 import { SITES } from './sites.js';
 
 // digest: سلسلة «الملخص اليومي» (مركز الإشعارات 6.3). قيدها في القاعدة بترحيل 20261116190000، وقبله يُرفض حجز
@@ -257,13 +258,15 @@ export const panelLinks = (escaped: string) => escaped.replace(PANEL_LINK, '<$1|
 // عميل القاعدة الذي تُحفظ فيه السلاسل (كل دالة تمرر عميلها مرة)
 export function slackUse(client: Client) { if (client) lastClient = client; }
 
+// التنبيه أطول من سطر بريد: رسالة ما لم يصل عشرة أسطر بروابطها، والمقتطع منها ضائع
+const ALERT_CHARS = 3000;
 // النشر نفسه: لا ينتظره المستدعي، ولا يرمي أبدًا. الوعد يُنتظر في الاختبار والمهمة الساعية وحدهما
 export function slackPost(category: SlackCategory, text: string, { client, onResult, links }: { client?: Client; onResult?: (ok: boolean) => void; links?: boolean } = {}): Promise<void> {
   try {
     if (!slackConfigured() || !SLACK_CATEGORIES[category]) { onResult?.(false); return Promise.resolve(); }
     slackUse(client);
     if (pausedUntil > Date.now() || pendingCount >= SLACK.maxPending) { dropped++; onResult?.(false); return pump ?? Promise.resolve(); }
-    const plain = slackEscape(String(text || '').slice(0, 600));
+    const plain = slackEscape(String(text || '').slice(0, category === 'alerts' ? ALERT_CHARS : 600));
     const line = links ? panelLinks(plain) : plain;
     const list = pending.get(category) ?? [];
     list.push(line);
@@ -352,9 +355,10 @@ function maskDetail(v: unknown, key = '', depth = 0): unknown {
 // التفاصيل نفسها مطموسة لكل قناة غير البريد (رابط التنبيه في mail.ts كذلك): لا قناة تحمل ما تخفيه أختها
 export const maskAlertDetail = (detail: Record<string, unknown>) => maskDetail(detail) as Record<string, unknown>;
 export function alertLine(kind: string, detail: Record<string, unknown>) {
-  let d = '';
-  try { d = JSON.stringify(maskDetail(detail)); } catch { d = ''; }
-  return `*${maskText(kind)}* ${d}`.slice(0, 1200);
+  // الرابط نصًا كما هو: طبقة النشر تهرّب < و> (slackEscape)، وسلاك يفتحه.
+  // عنوان عربي وخطوة الإصلاح ومكانه، ثم التفاصيل مطموسة (alert-copy.js). الرابط من فهرس الشاشات ومعرّف UUID وحدهما
+  try { return alertText(maskText(kind), maskAlertDetail(detail), { title: (t) => `*${t}*` }, detail).slice(0, ALERT_CHARS); }
+  catch (e) { console.error('alert line:', e); return `*${maskText(kind)}*`; }
 }
 export const slackCode = (client: Client, o: Parameters<typeof codeLine>[0]) => slackPost('codes', codeLine(o), { client });
 export const slackMail = (client: Client, o: Parameters<typeof mailLine>[0]) => slackPost('mail', mailLine(o), { client });

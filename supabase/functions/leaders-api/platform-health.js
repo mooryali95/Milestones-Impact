@@ -5,6 +5,7 @@
 // level: ok (أخضر) أو warn (كهرماني) أو bad (أحمر) أو unknown (تعذّرت القراءة: لا يُقال «سليم» عما لم يُقرأ).
 // لا يحمل قيمة سر: LEADERS_ALERT_EMAIL مضبوط أم لا فقط.
 
+import { riyadhTime } from '../_shared/alert-copy.js';
 import { EVENTS } from '../_shared/notify-routing.js';
 import { countAr } from './labels.js';
 
@@ -19,7 +20,14 @@ export const DIGEST_STALE_HOURS = 48;
 export const CRON_PROOF_HOURS = 30;
 export const CRON_FIRE_HOURS = 3;
 const HOUR = 36e5;
-const stamp = (t) => String(t).slice(0, 16).replace('T', ' ');
+// آخر تشغيل ساعي انتهى (leaders.cron_runs): حكم واحد لصحة المنصة وللمراقب الخارجي (system.ping). ما لم يُقرأ أو لم يُسجَّل
+// بعد «غير معروف» لا «متأخر»، فلا إنذار كاذب
+/** @param {string|null|undefined} last @param {number} [now] @returns {'ok'|'late'|'unknown'} */
+export function hourlyState(last, now = Date.now()) {
+  const t = Date.parse(String(last || ''));
+  return Number.isFinite(t) ? (now - t > CRON_FIRE_HOURS * HOUR ? 'late' : 'ok') : 'unknown';
+}
+const stamp = riyadhTime;
 const row = (key, label, level, line, remedy = '') => ({ key, label, level, line, remedy: level === 'ok' ? '' : remedy });
 
 /**
@@ -27,6 +35,7 @@ const row = (key, label, level, line, remedy = '') => ({ key, label, level, line
  *   cron?: { readable: boolean, exists?: boolean, active?: boolean, last_status?: string | null, last_run?: string | null } | null,
  *   digest?: { readable: boolean, last?: string | null } | null,
  *   ran?: { readable: boolean, last?: string | null } | null,
+ *   finished?: string | null,
  *   sponsors?: { readable: boolean, without: { id: string, name: string }[] } | null }} f
  * @param {number} [now]
  */
@@ -44,11 +53,16 @@ export function platformChecks(f, now = Date.now()) {
     : row('alert_email', 'بريد التنبيه', 'bad', 'LEADERS_ALERT_EMAIL غير مضبوط', 'اضبطه في أسرار دوال Supabase، فبدونه لا يصل فريق البرنامج ملخص النماذج ولا التنبيهات.'));
   // 3) المهمة الساعية
   const c = f.cron;
-  if (!c || !c.readable) out.push(row('cron', 'المهمة الساعية', 'unknown', `تعذّرت قراءة حالة ${PLATFORM_CRON_JOB}`, 'طبّق ترحيل 20261128100000 أو راجع صلاحية قراءة cron.job من لوحة Supabase.'));
+  // متأخرة بسجلها: عطل أيًا كان ما تقوله الجدولة أو تعذّرت قراءته، فالسطر الذي يحيل إليه المراقب الخارجي يقول ما قاله
+  const late = hourlyState(f.finished, now) === 'late';
+  const lateAr = late ? `متوقفة، وآخر تشغيل اكتمل ${stamp(f.finished)}. ` : '';
+  if (!c || !c.readable) out.push(row('cron', 'المهمة الساعية', late ? 'bad' : 'unknown', `${lateAr}تعذّرت قراءة حالة ${PLATFORM_CRON_JOB}`, 'طبّق ترحيل 20261128100000 أو راجع صلاحية قراءة cron.job من لوحة Supabase.'));
   else if (!c.exists) out.push(row('cron', 'المهمة الساعية', 'bad', `${PLATFORM_CRON_JOB} غير موجودة`, 'أعد تطبيق ترحيل المهمة (20261031110000) لجدولتها.'));
   else if (!c.active) out.push(row('cron', 'المهمة الساعية', 'bad', `${PLATFORM_CRON_JOB} موقوفة`, 'فعّلها من Database ← Cron في لوحة Supabase.'));
-  else if (c.last_status && !['succeeded', 'running', 'starting'].includes(c.last_status)) out.push(row('cron', 'المهمة الساعية', 'warn', `آخر تشغيل: ${c.last_status}${c.last_run ? ` (${stamp(c.last_run)})` : ''}`, 'افتح سجل تشغيلها في Database ← Cron وراجع الخطأ.'));
-  else if (c.last_run && now - Date.parse(c.last_run) > CRON_FIRE_HOURS * HOUR) out.push(row('cron', 'المهمة الساعية', 'warn', `آخر إطلاق مسجل ${stamp(c.last_run)}`, 'الجدولة لا تُطلقها كل ساعة: افتح سجلها في Database ← Cron، وتحقق من تفعيل pg_cron وpg_net.'));
+  else if (c.last_status && !['succeeded', 'running', 'starting'].includes(c.last_status)) out.push(row('cron', 'المهمة الساعية', late ? 'bad' : 'warn', `${lateAr}آخر تشغيل: ${c.last_status}${c.last_run ? ` (${stamp(c.last_run)})` : ''}`, 'افتح سجل تشغيلها في Database ← Cron وراجع الخطأ.'));
+  else if (c.last_run && now - Date.parse(c.last_run) > CRON_FIRE_HOURS * HOUR) out.push(row('cron', 'المهمة الساعية', late ? 'bad' : 'warn', `آخر إطلاق مسجل ${stamp(c.last_run)}`, 'الجدولة لا تُطلقها كل ساعة: افتح سجلها في Database ← Cron، وتحقق من تفعيل pg_cron وpg_net.'));
+  else if (late) out.push(row('cron', 'المهمة الساعية', 'bad', `متوقفة، وآخر تشغيل اكتمل ${stamp(f.finished)}`, 'الطلب يُرسل ولا يكتمل: راجع سجل الدالة leaders-api في لوحة Supabase، وطابق LEADERS_CRON_SECRET بين أسرار الدوال ومهمة الجدولة.'));
+  else if (hourlyState(f.finished, now) === 'ok') out.push(row('cron', 'المهمة الساعية', 'ok', `تعمل، وآخر تشغيل اكتمل ${stamp(f.finished)}`));
   else {
     // «succeeded» في السجل لا يكفي: الحكم بأثر الدالة نفسها
     const r = f.ran;

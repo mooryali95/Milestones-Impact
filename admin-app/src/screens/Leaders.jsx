@@ -179,7 +179,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   else if (IMPACT_TABS.has(tab)) body = <Impact {...meth} section={tab} f360={flags ? flags.f360 : undefined} orgs={orgData?.orgs || []} onPerson={openPerson} onCapstone={(id) => { at('capstones', id); window.scrollTo({ top: 0 }); }} onTrack={openTrack} onStatus={byStatus} onOrg={openOrg} onTab={go} />;
   else if (tab === 'mail') body = <MailGallery canWrite={canWrite} />;
   else if (tab === 'mailcenter') body = <MailCenter canWrite={canWrite} isSuper={isSuper} onPerson={openPerson} view={route.id} onView={(v) => at('mailcenter', v === 'status' ? null : v)} />;
-  else if (tab === 'health') body = <PlatformHealth canWrite={canWrite} orgs={orgData?.orgs || []} orgsLoaded={orgData != null} reloadOrgs={loadOrgs} />;
+  else if (tab === 'health') body = <PlatformHealth canWrite={canWrite} isOwner={isSuper || isOwner} orgs={orgData?.orgs || []} orgsLoaded={orgData != null} reloadOrgs={loadOrgs} />;
   else if (tab === 'settings') body = <AppSettings canWrite={canWrite} isSuper={isSuper || isOwner} focus={route.id} onSettings={(r) => setFlags(featureFlags(r.values))} />;
   else if (tab === 'ai') body = <AiHub sub={rId} isSuper={isSuper} canSet={canWrite && (isSuper || isOwner)} />;
   else if (tab === 'f360') body = <Feedback360 canWrite={canWrite} onPerson={openPerson} />;

@@ -72,6 +72,7 @@ describe('جملة صحة المنصة', () => {
   const bad = { key: 'ops-red', level: 'bad', where: 'البريد' };
   it('«كل شيء يعمل عدا» حين قُرئ كل ما سواه وسلم وحده', () => {
     expect(healthSay({ rows: [bad], level: 'bad', unread: false })).toBe('كل شيء يعمل عدا البريد');
+    expect(healthSay({ rows: [{ key: 'ph-undelivered', level: 'bad', where: 'صحة المنصة' }], level: 'bad', unread: false })).toBe('تنبيهات لم تصلك');
     expect(healthSay({ rows: [bad, { key: 'system-unread', level: 'warn' }], level: 'bad', unread: true })).toBe('عطل في البريد');
     expect(healthSay({ rows: [bad, { key: 'system', level: 'warn' }], level: 'bad', unread: false })).toBe('عطل في البريد');
     expect(healthSay({ rows: [bad], level: 'bad', unread: true })).toBe('عطل في البريد');
@@ -86,6 +87,22 @@ describe('جملة صحة المنصة', () => {
     expect(host.querySelector('h2').textContent).toBe('عطل في المهمة الساعية');
     await show(<PlatformHealth canWrite orgsLoaded />);
     expect(host.querySelector('h2').textContent).toBe('كل شيء يعمل عدا المهمة الساعية');
+  });
+  it('تنبيهات لم تصل: زر لمكان الإصلاح لمن يفتحه، ونص الخطوة حين لا شاشة لها، ولا «كل شيء يعمل» حين لم تُقرأ', async () => {
+    const at = '2026-12-28T08:00:00Z';
+    const row = (kind, screen) => ({ kind, title: kind, since: at, at, critical: false, screen, button: 'افتح', fix: `خطوة ${kind}` });
+    let undelivered = [row('mail_failed', '#/leaders/mailcenter'), row('agent_eval_stale', '#/leaders/ai/site'), row('internal', '#/leaders/health')];
+    srv.reply = (a) => (a === 'admin.platform-health' ? { success: true, level: 'ok', checks: [], undelivered }
+      : a === 'admin.health' ? { success: true, readiness: [], pending_migrations: [], migrations_ledger: true, missing_secrets: [], mail: { today: 3, cap: 80 } }
+        : a === 'admin.ops-health' ? { success: true, mail: { key: true, cap: 80, sent: 3, queue: { waiting: 0 } }, slack: { configured: true, missing: [] }, alerts: { email: true } } : { success: true });
+    const list = () => [...host.querySelectorAll('[data-testid="ph-undelivered"] li')].map((li) => li.querySelector('a')?.getAttribute('href') || li.querySelector('.hx-remedy').textContent);
+    await show(<PlatformHealth canWrite orgsLoaded isOwner />);
+    expect(list()).toEqual(['#/leaders/mailcenter', '#/leaders/ai/site', 'خطوة internal']);
+    await show(<PlatformHealth canWrite orgsLoaded />);
+    expect(list()[1]).toBe('يصلحه المدير العام');
+    undelivered = null;
+    await show(<PlatformHealth key="again" canWrite orgsLoaded isOwner />);
+    expect(host.querySelector('h2').textContent).toBe('المنصة تعمل، وبعض فحوصها لم يُقرأ');
   });
 });
 

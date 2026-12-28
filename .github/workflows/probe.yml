@@ -78,3 +78,14 @@ jobs:
       - name: Platforms serve what their pages reference
         if: always()
         run: node scripts/ops/verify-live.mjs --site=sspdf,planner,matrix
+      # المهمة الساعية من خارجها: ردها كلمة واحدة في system.ping. «unknown» (سجل لم يُقرأ) ليس توقفًا، فلا يُفشل السير. آخر خطوة: فشلها لا يُسقط فحصًا غيرها
+      - name: The hourly job finished within 3 hours (المهمة التي تعمل كل ساعة)
+        if: always()
+        run: |
+          body=$(curl -s --max-time 20 -X POST -H 'Content-Type: application/json' -H "apikey: $SUPABASE_ANON" -H "Authorization: Bearer $SUPABASE_ANON" \
+            -H 'Origin: https://leaders.sunkvalue.com' -d '{"action":"system.ping"}' "https://$PROJECT_REF.supabase.co/functions/v1/leaders-api?forceFunctionRegion=ap-south-1")
+          echo "$body"
+          if echo "$body" | grep -q '"hourly":"late"'; then
+            echo "::error::المهمة التي تعمل كل ساعة متوقفة منذ أكثر من 3 ساعات: التذكيرات والبريد المؤجل لا تخرج. افتح https://admin.sunkvalue.com/#/leaders/health"
+            exit 1
+          fi

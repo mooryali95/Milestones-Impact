@@ -108,7 +108,7 @@ describe('تنبيه المراقب إلى سلاك والبريد، ونشره 
     const calls = await run({ BACKUPS: b, SLACK_BOT_TOKEN: 'test-token', SLACK_CHANNEL: 'C123' }, okAll);
     expect(calls.map((c) => c.url)).toEqual(['https://slack.com/api/chat.postMessage']);
     expect(calls[0].body.channel).toBe('C123');
-    expect(calls[0].body.text).toMatch(/^⚠️ النسخ الاحتياطي متأخر: آخر نسخة عمرها \d+ ساعة، فوق 36\. الدليل: RUNBOOK\.md §4$/);
+    expect(calls[0].body.text).toMatch(/^⚠️ النسخ الاحتياطي متأخر: آخر نسخة عمرها \d+ ساعة، فوق 36\nافتح آخر تشغيل وأعده: https:\/\/github\.com\/\S+backup\.yml\nالدليل: RUNBOOK\.md §4$/);
     expect(JSON.parse(b.store['monitor/last-alert.json']).sent).toEqual(['slack']);
     expect(await run({ BACKUPS: b, SLACK_BOT_TOKEN: 'test-token', SLACK_CHANNEL: 'C123' }, okAll)).toEqual([]);
   });

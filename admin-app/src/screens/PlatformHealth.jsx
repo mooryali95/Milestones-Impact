@@ -13,8 +13,9 @@ import { Stage, StagePage } from '../Stage.jsx';
 import { DemoLinks, resetConfirmAr, useDemoLinks } from '../DemoLinks.jsx';
 import { readinessSummary } from '../org-hub.js';
 import { date, dateTime } from '../dates.js';
-import { exceptionRows, orgsReadinessRows, phAnchor, systemNotes } from '../today.js';
-import { anchorOf } from '../route.js';
+import { exceptionRows, orgsReadinessRows, phAnchor, systemNotes, UNDELIVERED_AR } from '../today.js';
+import { tabAllowed } from '../leaders-tabs.js';
+import { anchorOf, parseRoute } from '../route.js';
 import { countAr, NO_REVIEWER_VIEW } from '../../../supabase/functions/leaders-api/labels.js';
 import '../health.css';
 
@@ -164,6 +165,27 @@ function History({ rows, at }) {
   );
 }
 
+// تنبيهات أعطال لم تصل أي قناة (core.ts missedAlerts): تظهر هنا حتى تصل مجموعةً في الساعة التالية، ولكل منها مكان إصلاحه
+// مكان الإصلاح، وإن كان هذه الصفحة نفسها (لا شاشة للتنبيه) فالخطوة نصًا بدل زر لا يفتح شيئًا
+function LostFix({ x, owner }) {
+  const { tab } = parseRoute(x.screen);
+  if (tab === 'health') return <span className="hx-remedy">{x.fix}</span>;
+  return tabAllowed(tab, owner) ? <a className="stg-act" href={x.screen}>{x.button}</a> : <span className="hx-remedy">يصلحه المدير العام</span>;
+}
+
+function Undelivered({ list, owner }) {
+  if (!Array.isArray(list) || !list.length) return null;
+  return (
+    <section id="ph-undelivered" tabIndex={-1} className={`hx-line hx-lost ${list.some((x) => x.critical) ? 'is-bad' : 'is-warn'}`} aria-label={UNDELIVERED_AR} data-testid="ph-undelivered">
+      <h3>{UNDELIVERED_AR}</h3>
+      <div>
+        <ul>{list.map((x) => <li key={`${x.kind} ${x.screen}`}><span><b>{x.title}</b> <small>{dateTime(x.since)}</small></span><LostFix x={x} owner={owner} /></li>)}</ul>
+        <p className="hx-remedy">نعيد إرسالها كل ساعة حتى تصل. إن بقيت هنا فقناة التنبيه نفسها متعطلة: راجع البريد وSlack.</p>
+      </div>
+    </section>
+  );
+}
+
 // صحة البريد والتنبيه: بطاقتها الكاملة في مركز البريد (المصدر الواحد)، وهنا حكمها سطرًا برابط إليها
 function MailVerdict({ enabled }) {
   const { verdict, failed } = useOpsHealth(enabled);
@@ -241,6 +263,7 @@ function DemoCard() {
 // جملة المشهد من الأحكام نفسها: العطل باسمه إن كان واحدًا، ولا يُقال «كل شيء يعمل» عما لم يُقرأ
 export function healthSay({ rows, level, unread, checking = false }) {
   const bad = rows.filter((x) => x.level === 'bad');
+  if (bad.length === 1 && bad[0].key === 'ph-undelivered') return UNDELIVERED_AR;
   if (bad.length === 1) return rows.length > 1 || unread || checking ? `عطل في ${bad[0].where}` : `كل شيء يعمل عدا ${bad[0].where}`;
   if (bad.length) return countAr(bad.length, '', 'عطلان يحتاجان إصلاحًا', 'أعطال تحتاج إصلاحًا', 'عطلًا يحتاج إصلاحًا');
   if (level === 'checking') return 'لحظة، تُفحص المنصة';
@@ -248,7 +271,7 @@ export function healthSay({ rows, level, unread, checking = false }) {
   return rows.length ? 'المنصة تعمل' : 'كل شيء يعمل';
 }
 
-export default function PlatformHealth({ orgs = [], orgsLoaded = true, canWrite, reloadOrgs = null }) {
+export default function PlatformHealth({ orgs = [], orgsLoaded = true, canWrite, isOwner = false, reloadOrgs = null }) {
   const writer = canWrite !== false;
   const ops = useOpsHealth(writer);
   const [d, setD] = useState(null);
@@ -286,7 +309,7 @@ export default function PlatformHealth({ orgs = [], orgsLoaded = true, canWrite,
   const rows = exceptionRows({ ops: writer ? ops : null, h, orgs, canWrite: writer, ph });
   const checking = (writer && !ops.verdict && !ops.failed) || (writer && !orgsLoaded);
   const level = rows.some((x) => x.level === 'bad') ? 'bad' : rows.length ? 'warn' : checking ? 'checking' : 'ok';
-  const unread = !h?.success || !ph?.success || (writer && ops.failed) || (ph?.checks || []).some((c) => c.level === 'unknown');
+  const unread = !h?.success || !ph?.success || (writer && ops.failed) || ph?.undelivered === null || (ph?.checks || []).some((c) => c.level === 'unknown');
   const top = rows[0];
   const more = rows.filter((x) => x.level !== 'bad').length;
   // الفعل الذهبي يفتح الأشد: في هذه الصفحة يُنقل إليه وفوقه علاجه، وغيره شاشته
@@ -303,6 +326,7 @@ export default function PlatformHealth({ orgs = [], orgsLoaded = true, canWrite,
         <History rows={ph?.history} at={d.at} />
         <div className="hx-now stg-sec">
           <h2>حالها الآن</h2>
+          <Undelivered list={ph?.undelivered} owner={isOwner} />
           <PlatformChecks r={ph} />
           <MailVerdict enabled={writer} />
           <SystemState h={h} />
