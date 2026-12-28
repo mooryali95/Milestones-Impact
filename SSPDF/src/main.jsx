@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
+import { SspdfMark } from "./components/Brand";
 import { stashEcoHop, stashEcoTicket } from "./lib/ecoSso";
 import { endEcoEarly, mountEcoArrival } from "./lib/ecoFrame";
 import "./index.css";
@@ -22,7 +23,7 @@ class ErrorBoundary extends React.Component {
       return (
         <div dir="rtl" style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#FBF8EF", fontFamily: "Tahoma, sans-serif", padding: 24 }}>
           <div style={{ textAlign: "center", maxWidth: 360 }}>
-            <div style={{ display: "inline-block", background: "#061318", color: "#C79A4B", fontWeight: 900, borderRadius: 8, padding: "6px 14px", marginBottom: 16 }}>SSPDF</div>
+            <div style={{ marginBottom: 16 }}><SspdfMark /></div>
             <h2 style={{ color: "#061318", fontSize: "1.1rem", marginBottom: 8 }}>حدث خطأ غير متوقع</h2>
             <p style={{ color: "#5C6B74", fontSize: "0.85rem", marginBottom: 20 }}>لم تُفقد بياناتك — أعد تحميل الصفحة للمتابعة.</p>
             <button onClick={() => window.location.reload()}

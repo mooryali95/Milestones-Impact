@@ -5,6 +5,9 @@
 ## من يستعمله
 - **تطبيق القادة** (`leaders-app/src/BrandMark.jsx`) يستورد ملفات `sub-brands/pm-leaders/svg/` مباشرة عند البناء، بلا نسخ: الشعار الأفقي في شاشة الدخول والرمز في الترويسة.
 - **منصة مصفوفة التأثير** ولوحة الإدارة (`shared/brand/ImpactMatrixMark.jsx`) تستوردان ملفات `sub-brands/impact-matrix/svg/` بالطريقة نفسها، وأيقونات `public/` في جذر المستودع مولدة من `sub-brands/impact-matrix/icon/`.
+- **SSPDF** (`SSPDF/src/components/Brand.jsx`): نسخة ملفيه في `SSPDF/src/assets/brand/` وأيقوناته يكتبها `scripts/brand/render-sub-brands.mjs`، ويحرس تطابقها الاختبار.
+- **المخطِّط** في مستودعه (`Planner`): `icons/` من `sub-brands/project-planner/icon/`، والمسارات في `src/brandMark.js`.
+- **صفحة المنصات** (`scripts/site/build-platforms.mjs`) تقرأ رموز العلامات الأربع من هنا.
 - أيقونات `leaders-app/public/` ملفات لا بد أن تكون في `public/`، فهي مولدة من هنا لا مرسومة يدويًا. عند تغيير الأيقونة يُعاد توليدها:
   `convert icon/app-icon-1024.png -resize 180x180 -strip apple-touch-icon.png` (و`192` و`512`؛ و`icon-maskable-512.png` نسخة `512` لأن الرمز داخل المنطقة الآمنة 80%).
   `favicon.svg` هناك هو المعيَّن الذهبي وحده من `svg/pm-leaders-symbol-*.svg` (تبسيط معتمد من المالك لمقاس 16 بكسل).
@@ -18,7 +21,9 @@
 | `master-logo/` | إشارة إلى الشعار الأم في `home/assets/brand/` (ملفات `01_LOGO` يضيفها المالك) |
 | `sub-brands/pm-leaders/` | العلامة الفرعية `pm-leaders`: `svg/` `png/` `icon/` |
 | `sub-brands/impact-matrix/` | العلامة الفرعية `impact-matrix`: `svg/` `png/` `icon/` |
-| `sub-brands/usage-rules.*` | دليل استخدام العلامتين (`pdf` و`png` و`html`) |
+| `sub-brands/project-planner/` | العلامة الفرعية `project-planner` (المخطِّط): `svg/` `png/` `icon/` |
+| `sub-brands/sspdf/` | العلامة الفرعية `sspdf`: `svg/` `png/` `icon/` |
+| `sub-brands/usage-rules.*` | دليل استخدام العلامات (`pdf` و`png` و`html`) |
 | `fonts/` | خطا `Noto Kufi Arabic` و`Inter` مع رخصة `OFL` |
 | `CHANGELOG.md` | النسخ والقرارات المعلقة |
 
@@ -46,6 +51,7 @@
 2. تتميز برمزها وحده (ترتيب المعيَّنات أو موضع الذهبي)، والذهبي لا يتجاوز 5%.
 3. نص مخطوط في الملفات المتجهة (بلا `<text>`)، وبألوان اللوحة وحدها، بلا تدرج ولا مرشح.
 4. الطقم كاملًا: 3 تخطيطات × 6 أنساق بالصيغتين `svg` و`png`، وأيقونات `icon/`.
+   يولّدها كلها `scripts/brand/build-sub-brands.py` ثم `render-sub-brands.mjs` من رمز العلامة واسمها.
 5. مجلد `sub-brands/<الاسم>/`، وإضافة الاسم إلى `tests/brand/brand.test.js`، وإدخال في `CHANGELOG.md`.
 
 ## النسخ
@@ -61,7 +67,7 @@ A single reusable reference for the Milestone Impact identity and its sub-brands
 ## Contents
 - `identity/rules.md` — full rules. `tokens/brand.json` — single source of values; `tokens/brand.css` — `--brand-*` variables mirroring it.
 - `master-logo/` — points to the master logo in `home/assets/brand/`; the full `01_LOGO` package is to be added by the owner.
-- `sub-brands/pm-leaders/`, `sub-brands/impact-matrix/` — `svg/`, `png/`, `icon/`. `sub-brands/usage-rules.{pdf,png,html}` — usage guide.
+- `sub-brands/pm-leaders/`, `sub-brands/impact-matrix/`, `sub-brands/project-planner/`, `sub-brands/sspdf/` — `svg/`, `png/`, `icon/`. `sub-brands/usage-rules.{pdf,png,html}` — usage guide.
 - `fonts/` — Noto Kufi Arabic and Inter (SIL OFL 1.1, licence files included). `CHANGELOG.md`.
 
 ## Which file

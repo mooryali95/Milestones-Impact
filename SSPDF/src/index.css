@@ -91,3 +91,10 @@
 .eco-choice-box button.eco-choice-stay { margin-top: 16px; border: 0; background: var(--eco-copper); color: var(--eco-petrol); font-weight: 600; }
 .eco-choice-box button.eco-choice-go { border: 1px solid color-mix(in srgb, var(--eco-copper) 40%, transparent); background: none; color: var(--eco-ink); }
 .eco-choice-box button:focus-visible { outline: 2px solid var(--eco-copper); outline-offset: 2px; }
+
+/* العلامة: الرمز بخط أثخن في مقاس الترويسة كما في أيقونة المتصفح الرسمية، والشعار الكامل كما هو */
+.sspdf-mark { display: inline-flex; align-items: center; gap: 9px; color: #0B272F; }
+.sspdf-sym svg { display: block; width: 34px; height: 34px; }
+.sspdf-sym [stroke] { stroke-width: 2; }
+.sspdf-word { font-family: Inter, "Noto Sans", "Segoe UI", system-ui, sans-serif; font-size: 20px; font-weight: 400; line-height: 1; letter-spacing: 0.02em; }
+.sspdf-logo svg { display: block; width: min(290px, 78vw); height: auto; margin-inline: auto; }

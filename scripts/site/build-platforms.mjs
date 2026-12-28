@@ -38,17 +38,11 @@ export const SHOTS = {
   sspdf: { w: 2240, h: 1232, mw: 704, mh: 728 },
   matrix: { w: 2058, h: 612, mw: 630, mh: 1404 },
 };
-// شعار كل منصة: القادة والمصفوفة من ملفي الهوية المسلَّمين كما هما (brand/sub-brands)، بلا أرضيتهما.
-// والمخطِّط وSSPDF بلغة العائلة نفسها (خط 1.2 ومعيّن ذهبي واحد) من رمزيهما المعتمدين في ECO_GLYPH
+// شعار كل منصة من ملف الهوية المسلَّم كما هو (brand/sub-brands)، بلا أرضيته
 const official = (brand) => readFileSync(join(root, `brand/sub-brands/${brand}/svg/${brand}-symbol-dark.svg`), 'utf8')
   .match(/<g transform="translate\(16 16\)">([\s\S]*?)<\/g>/)[1].replace(/#F7F8F6/g, 'currentColor');
-const LINE = 'fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="miter"';
-export const MARKS = {
-  leaders: official('pm-leaders'),
-  planner: `<path d="M35 12.5H57V20H35Z" ${LINE}/><path d="M21 28.2H45V35.7H21Z" ${LINE}/><path d="M14 40.6L20.6 47.2L14 53.8L7.4 47.2Z" fill="#A97A2E"/>`,
-  sspdf: `<path d="M32 57V37" ${LINE}/><path d="M32 37L21 26" ${LINE}/><path d="M32 37L43 26" ${LINE}/><path d="M16.8 14.8L22.8 20.8L16.8 26.8L10.8 20.8Z" ${LINE}/><path d="M47.2 14.2L53.8 20.8L47.2 27.4L40.6 20.8Z" fill="#A97A2E"/>`,
-  matrix: official('impact-matrix'),
-};
+export const MARK_BRAND = { leaders: 'pm-leaders', planner: 'project-planner', sspdf: 'sspdf', matrix: 'impact-matrix' };
+export const MARKS = Object.fromEntries(Object.entries(MARK_BRAND).map(([k, brand]) => [k, official(brand)]));
 // السطر اللاتيني تحت الاسم كما في الشعارين المعتمدين، وفي SSPDF معنى الاختصار (SSPDF/README.md)
 export const MARK_LINE = { leaders: 'Project Management for Leaders', planner: 'Project Planner', sspdf: 'Strategic Service Portfolio Decision Framework', matrix: 'Impact Matrix' };
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);

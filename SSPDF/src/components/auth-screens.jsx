@@ -1,12 +1,13 @@
 import { B } from "../lib/theme";
+import { SspdfLogo } from "./Brand";
 import { GoldBtn } from "./ui";
 
 export const AuthShell = ({ children }) => (
   <div dir="rtl" className="min-h-screen flex items-center justify-center p-5" style={{ background: B.sand, fontFamily: "'DIN Next LT Arabic', 'Tajawal', 'Segoe UI', Tahoma, sans-serif" }}>
     <div className="w-full max-w-sm">
       <div className="text-center mb-6">
-        <span className="px-3 py-1.5 rounded-lg text-xl font-black font-mono tracking-tight" style={{ background: B.petrol, color: B.gold }}>SSPDF</span>
-        <div className="text-xs mt-2" style={{ color: B.muted }}>إطار قرار محفظة الخدمات الاستراتيجية</div>
+        <SspdfLogo />
+        <div className="text-sm mt-4" style={{ color: B.muted }}>إطار قرار محفظة الخدمات الاستراتيجية</div>
       </div>
       <div className="card p-6" style={{ background: B.card, border: `1px solid ${B.line}`, borderRadius: 16 }}>{children}</div>
     </div>
