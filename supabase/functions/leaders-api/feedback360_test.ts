@@ -30,7 +30,7 @@ function install(tables: Record<string, Row[] | 'missing'>) {
       return { data: single ? hit[0] ?? null : hit, error: null };
     };
     const q: any = {
-      select: () => q, order: () => q, limit: () => q,
+      select: () => q, order: () => q, limit: () => q, range: () => q,
       insert: (v: any) => { op = { kind: 'insert', value: v }; return q; },
       update: (v: any) => { op = { kind: 'update', value: v }; return q; },
       delete: () => { op = { kind: 'delete' }; return q; },
@@ -280,6 +280,12 @@ Deno.test('360: متوسط الجهة يعدّ الأشخاص، ويبقى كم�
   for (const [i, p] of ['f', 'g', 'h', 'i'].entries()) { t.add(p, 12 + i, 5); assertEquals((await t.see())[1], 2); }
   t.add('j', 20, 5);
   assertEquals([await t.see(), t.feedback_org_averages[0].revision], [[12, 3.5], 2]);
+  // خرج أكثرهم من الجهة: تُحجب المتوسطات والمحفوظ كما هو، وتعود بعودتهم
+  const all = t.feedback_cycles;
+  t.feedback_cycles = all.filter((c: Row) => ['a', 'b'].includes(c.participant_id));
+  assertEquals([await t.see(), t.feedback_org_averages[0].revision], [[4, null], 2]);
+  t.feedback_cycles = all;
+  assertEquals(await t.see(), [12, 3.5]);
 });
 
 Deno.test('360: قارئان معًا لمتوسط الجهة يريان المحفوظ نفسه، وتعذّر الحفظ لا يعرض رقمًا لم يُحفظ', async () => {

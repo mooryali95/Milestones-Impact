@@ -7,7 +7,7 @@
 // بنوع bulk يدخل الطابور عند الحد)، والسجل (audit).
 // للتطوير وحده: لا يقرؤه التقييم الختامي ولا الشهادة ولا تقارير الجهة الفردية (يحرسه eval360.test.js).
 // المشارك يرى بعد فتح النافذة حالة بلا أعداد (participantProgress)، لا من أرسل ومن لم يرسل ولا كم أرسل. وتقريره بعد التسليم بلا أعداد كذلك (participantReportView).
-import { actionDeadline, audit, CONFIG, db, enqueueMail, Fail, FEEDBACK_MAIL, feedbackMail, hash, must, notify, randomToken, raterMail, resolveNotes, sendMail } from './core.ts';
+import { actionDeadline, allFor, audit, CONFIG, db, enqueueMail, Fail, FEEDBACK_MAIL, feedbackMail, hash, must, notify, randomToken, raterMail, resolveNotes, sendMail } from './core.ts';
 import { advisorOf, myParticipantIds } from './advisor.ts';
 import { lastBaseline } from './participant.ts';
 import { raterCheck, RELATION_AR, tokenPatch } from './impact.ts';
@@ -653,16 +653,15 @@ export async function adminRaterErase(a: Admin, b: Body) {
 export async function orgFeedback(orgId: string, ids: string[]) {
   if (!ids.length) return null;
   const s = (await appSettings()).feedback360;
-  const { data, error } = await db.from('feedback_cycles').select('*').in('participant_id', ids).in('status', ['open', 'closed', 'released']);
-  if (error) { if (missingTable(error)) return null; throw error; }
-  if (!data?.length) return null;
-  const reports = [], rows = [];
+  const data = await allFor(ids, () => db.from('feedback_cycles').select('*').in('status', ['open', 'closed', 'released']).order('id'));
+  if (!data.length) return null;
+  const reports = [], rows: any[] = [];
   for (const c of data) {
     const r = c.status === 'released' ? await reportNumbersOf(c, s) : { releasable: false, ...(await responseOf(c.id)) };
     reports.push(r);
     if (r.releasable) rows.push({ person: c.participant_id, at: c.released_at, dims: r.dims });
   }
-  return orgTotals(reports, s, await orgAveragesOf(orgId, rows, s.org_min));
+  return orgTotals(reports, s, await orgAveragesOf(orgId, rows, s.org_min), new Set(rows.map((r) => r.person)).size);
 }
 // المحفوظ يُقرأ كما هو حتى يستحق التحديث، ويُكتب بشرط ألا يكون غيره سبقه: قارئان معًا يريان رقمًا واحدًا هو المحفوظ.
 // تعذّر الجدول (قبل الترحيل) أو الكتابة: لا متوسطات، لا رقم لم يُحفظ فيُطرح منه ما بعده

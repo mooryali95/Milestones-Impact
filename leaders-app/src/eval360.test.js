@@ -384,16 +384,18 @@ describe('المرحلة 3: التقرير والاستلام', async () => {
   const DAY = (n) => new Date(Date.UTC(2027, 0, n)).toISOString();
   const report = (v, blankImpact) => F.feedbackReport({ items, selfAnswers: self, raters: [1, 2, 3].map((n) => rater('peer', { ...all(v), ...(blankImpact && n === 1 ? { i1: 5 } : {}) })), s: S });
   const row = (person, day, v = 2, blankImpact = false) => ({ person, at: DAY(day), dims: report(v, blankImpact).dims });
-  const impact = (averages) => F.orgTotals([], S, averages).dims?.find((d) => d.dimension === 'impact').all ?? null;
+  const impact = (averages) => F.orgTotals([], S, averages, 9).dims?.find((d) => d.dimension === 'impact').all ?? null;
   it('الجهة: أعداد ونسبة استجابة دائمًا، والمتوسطات حين يبلغ الأشخاص org_min', () => {
     expect(F.orgTotals([report(2), report(2)], S)).toMatchObject({ reports: 2, dims: null, invited: 6, submitted: 6, response_pct: 100 });
     const { averages, changed } = F.orgAverages([1, 2, 3, 4, 5].map((n) => row(`p${n}`, n)), null, S.org_min);
     expect(changed).toBe(true);
-    const t = F.orgTotals([report(2)], S, averages);
+    const t = F.orgTotals([report(2)], S, averages, 5);
     expect(t.dims.find((d) => d.dimension === 'impact')).toEqual({ dimension: 'impact', self: 3, all: 3 });
     expect(JSON.stringify([t, averages])).not.toMatch(/items|comments|p1/);
     // رفع الحد بعدها يخفي ما بلغه أقل منه
-    expect(F.orgTotals([], { ...S, org_min: 6 }, averages).dims).toBeNull();
+    expect(F.orgTotals([], { ...S, org_min: 6 }, averages, 9).dims).toBeNull();
+    // ومن بقي في الجهة منهم أقل من الحد
+    expect(F.orgTotals([], S, averages, 4).dims).toBeNull();
   });
   it('الجهة: ثلاثة مشاركين بموجتين ستة تقارير لا تبلغ الحد', () => {
     const rows = [1, 2, 3].flatMap((n) => [row(`p${n}`, n), row(`p${n}`, n + 10)]);
@@ -415,7 +417,7 @@ describe('المرحلة 3: التقرير والاستلام', async () => {
   });
   it('الجهة: إطار محجوب في تقرير لا يُحسب له جديدًا، ولا يعرض متوسط من بقي', () => {
     const t = F.orgAverages([row('p1', 1, 0), ...[2, 3, 4, 5].map((n) => row(`p${n}`, n, 3, true))], null, S.org_min).averages;
-    expect(F.orgTotals([], S, t).dims.map((d) => [d.dimension, d.all == null])).toEqual(F.orgTotals([], S, t).dims.map((d) => [d.dimension, d.dimension === 'impact']));
+    expect(F.orgTotals([], S, t, 5).dims.map((d) => [d.dimension, d.all == null])).toEqual(F.orgTotals([], S, t, 5).dims.map((d) => [d.dimension, d.dimension === 'impact']));
     const base = [1, 2, 3, 4, 5].map((n) => row(`p${n}`, n));
     const first = F.orgAverages(base, null, S.org_min).averages;
     const next = F.orgAverages([...base, row('p6', 6, 4), ...[7, 8, 9, 10].map((n) => row(`p${n}`, n, 4, true))], first, S.org_min).averages;
@@ -442,7 +444,7 @@ describe('المرحلة 3: التقرير والاستلام', async () => {
     const coord = read('supabase/functions/leaders-api/coordinator.ts');
     // ومفتاح 360 العام (features.js coordFeedbackShown) يُضاف إلى الصلاحية والرؤية ولا يحل محلهما
     expect(coord).toMatch(/r\.feedback360 = coordFeedbackShown\(coordPermissions\(c\.permissions\)\.scores, \{ coord_f360: vis\.coord_f360 \}, flags\) \? await orgFeedback\(/);
-    expect(srv).toMatch(/return orgTotals\(reports, s, await orgAveragesOf\(orgId, rows, s\.org_min\)\);/);
+    expect(srv).toMatch(/return orgTotals\(reports, s, await orgAveragesOf\(orgId, rows, s\.org_min\), new Set\(rows\.map\(\(r\) => r\.person\)\)\.size\);/);
   });
   it('مصدر واحد للتقرير: الشاشات الثلاث تعرض ناتج feedbackReport بمكوّن واحد', () => {
     // حساب واحد يُحفظ مع الدورة، والموجة الثانية تقرأ أرقام الأولى المحفوظة لا حسابًا ثانيًا لها

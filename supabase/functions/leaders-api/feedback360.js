@@ -318,12 +318,13 @@ export function orgAverages(rows, prev, min) {
 }
 
 // ما تراه الجهة: أعداد ونسبة استجابة دائمًا، والمتوسطات المحفوظة (orgAverages) التي بلغ أشخاصها org_min.
+// people: من لهم تقرير مُسلَّم في الجهة الآن. إن خرجوا منها فقلّوا عن الحد تُحجب متوسطاتهم، وبلوغهم إياه مع dims خالية انتظار لتقارير جديدة
 // لا صف فردي ولو وافق المشارك على اطلاع جهته على مستوياته (360 مستثنى منه)
-/** @param {any[]} reports @param {any} s @param {any} [averages] @returns {any} */
-export function orgTotals(reports = [], s, averages = null) {
+/** @param {any[]} reports @param {any} s @param {any} [averages] @param {number} [people] @returns {any} */
+export function orgTotals(reports = [], s, averages = null, people = 0) {
   const invited = reports.reduce((n, r) => n + (r?.response?.invited || 0), 0);
   const submitted = reports.reduce((n, r) => n + (r?.response?.submitted || 0), 0);
-  const val = (k) => (averages?.[k]?.n >= s.org_min ? averages[k].v : null);
+  const val = (k) => (people >= s.org_min && averages?.[k]?.n >= s.org_min ? averages[k].v : null);
   const dims = DIMENSIONS.map((d) => ({ dimension: d, self: val(`${d}:self`), all: val(`${d}:all`) }));
-  return { reports: reports.filter((r) => r?.releasable).length, min: s.org_min, invited, submitted, response_pct: invited ? Math.round((submitted / invited) * 100) : null, dims: dims.some((d) => d.self != null || d.all != null) ? dims : null };
+  return { reports: reports.filter((r) => r?.releasable).length, people, min: s.org_min, invited, submitted, response_pct: invited ? Math.round((submitted / invited) * 100) : null, dims: dims.some((d) => d.self != null || d.all != null) ? dims : null };
 }
