@@ -7,6 +7,8 @@ const APP = 'http://localhost:4304/';
 const AXE = require.resolve('axe-core/axe.min.js');
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' }, viewport: { width: 320, height: 640 } });
 
+// جدول البرنامج غير الافتراضي: القاعة تعرض ما تُحسب به النقاط لا جدولًا من عندها
+const POINTS = { right: { 1: 1, 2: 3, 3: 5 }, wrong: { 1: 0, 2: -4, 3: -14 } };
 const TEXT = 'المشروع الذي سلّم مخرجاته في موعدها مشروع ناجح بالضرورة.';
 /** me: ما يخص المشارك نفسه في القاعة. patch: ما يخص الاختبار من حال القاعة */
 function hall(stage, { me = {}, session = {}, sentence = {}, ...patch } = {}) {
@@ -14,7 +16,7 @@ function hall(stage, { me = {}, session = {}, sentence = {}, ...patch } = {}) {
   const people = ['سارة', 'خالد', 'نورة'].map((name, i) => ({ id: `p${i}`, name, team: split ? 'guide' : null, table: split ? 5 : null, persona: false, leader: false, joined: true, present: true, hand: false,
     answered: false, choice: null, confidence: null, stances: [], points: null, ...(i === 2 ? me : {}) }));
   return {
-    success: true, me: 'p2', inside: true, cohort: { id: 'c1', name: 'دفعة نوفمبر 2026' }, topic: { id: 't1', title_ar: 'الأثر قبل المخرجات' }, revealed: stage === 'reveal', answered: 1, total: 3,
+    success: true, me: 'p2', inside: true, points: POINTS, cohort: { id: 'c1', name: 'دفعة نوفمبر 2026' }, topic: { id: 't1', title_ar: 'الأثر قبل المخرجات' }, revealed: stage === 'reveal', answered: 1, total: 3,
     session: { id: 's1', mode: 'live', stage, round: 3, version: 5, split_method: 'mixed', ends_at: null, ...session },
     sentence: split ? { id: 'k3', sort: 3, question: 'why', text_ar: TEXT, tasks: {}, ...sentence } : null, sentences: [{ id: 'k3', sort: 3, question: 'why' }],
     people, tables: split ? [{ no: 5, team: 'guide', count: 3 }] : [], distribution: null,
@@ -95,6 +97,23 @@ for (const [name, tab, replies, title, gold] of /** @type {any[]} */ (SCREENS)) 
   });
 }
 
+test('خادم أقدم لا يرسل جدول النقاط: الثقة بنطاقها وحده، بلا أرقام قد تخالف ما يُحسب', async ({ page }) => {
+  await open(page, 'hall', { 'hall.state': () => hall('round', { points: undefined }) });
+  await pick(page, 'خاطئة').click();
+  const sure = page.getByRole('radiogroup', { name: 'درجة ثقتك' });
+  await expect(sure).toContainText('من 67% إلى 80%');
+  await expect(sure).not.toContainText('إن أصبت');
+});
+test('كاتون: «أرجّح لا يخسر» يُقال حين لا يخسر فعلًا في جدول البرنامج', async ({ page }) => {
+  let wrong = { 1: 0, 2: -2, 3: -6 };
+  await open(page, 'katon', { 'katon.mine': () => ({ ...katon([]), points: { right: { 1: 1, 2: 2, 3: 3 }, wrong } }) });
+  await expect(page.getByText('«أرجّح» لا يخسر، والثقة الأعلى تكسب أكثر وتخسر أكثر')).toBeVisible();
+  wrong = { 1: -1, 2: -3, 3: -7 };
+  await page.goto(`${APP}?tab=katon`);
+  await expect(page.getByText('بثقتك الحقيقية: الثقة الأعلى تكسب أكثر وتخسر أكثر')).toBeVisible();
+  await expect(page.getByText('لا يخسر')).toHaveCount(0);
+});
+
 test('الجولة: لا شريط تنقل، والمخرج «رحلتي» في رأسها، والثقة بعد الحكم والموقف بعد الثقة', async ({ page }) => {
   let me = {};
   const calls = await open(page, 'hall', { 'hall.state': () => hall('round', { me }), 'katon.answer': (b) => { me = { answered: true, choice: b.verdict, confidence: b.confidence, stances: b.stances }; return { success: true }; } });
@@ -108,7 +127,8 @@ test('الجولة: لا شريط تنقل، والمخرج «رحلتي» في 
   await pick(page, 'خاطئة').click();
   await expect(pick(page, 'خاطئة')).toHaveAttribute('aria-checked', 'true');
   await expect(sure.getByRole('radio')).toHaveCount(3);
-  await expect(sure).toContainText(/إن أصبت .?\+2.?، وإن أخطأت .?-2/);
+  await expect(sure).toContainText(/من 67% إلى 80%: إن أصبت .?\+3.?، وإن أخطأت .?-4/);
+  await expect(sure).toContainText(/فوق 80%: إن أصبت .?\+5.?، وإن أخطأت .?-14/);
   await expect(page.getByText('تُحفظ إجابتك حين تختار ثقتك.')).toBeVisible();
   // الحكم وحده لا يُرسل ولا يُقال إنه استُلم
   await expect(page.locator('.hall-receipt')).toBeEmpty();

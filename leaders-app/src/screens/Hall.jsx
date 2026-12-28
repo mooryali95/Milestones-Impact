@@ -201,7 +201,7 @@ export default function Hall({ onBack, onHidden, userId = null }) {
           </div>
         ) : (
           // حكم بثقة مدرَّجة ووسوم موقف (CBM الثلاثي)؛ me.choice هو الحكم وme.confidence درجته
-          <KatonAnswer key={`${s.id}:${rejected}`} mine={me?.answered ? { verdict: me.choice, confidence: me.confidence, stances: me.stances || [], note: me.note || '' } : null} disabled={!canAnswer} busy={busy}
+          <KatonAnswer key={`${s.id}:${rejected}`} mine={me?.answered ? { verdict: me.choice, confidence: me.confidence, stances: me.stances || [], note: me.note || '' } : null} points={v.points} disabled={!canAnswer} busy={busy}
             onAnswer={(a) => act('katon.answer', { sentence_id: s.id, ...a })} onAsk={(text) => setAsk({ source: 'sentence', ref_id: s.id, text, label: `جملة «${Q_AR[s.question]}»` })} />
         )}
         <p className="hall-receipt" role="status" aria-live="polite">

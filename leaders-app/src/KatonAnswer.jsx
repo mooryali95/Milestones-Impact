@@ -4,7 +4,7 @@
 // مشترك بين شاشة «كاتون» والقاعة، سؤالًا بعد سؤال: الحكم، ثم الثقة، ثم الموقف. وما أُجيب يبقى ظاهرًا لأن تعديله متاح. يرسل الإجابة حين يكتمل الحكم بثقته أو يتبدل وسم، ويحفظ الملاحظة عند مغادرتها.
 import React, { useEffect, useRef, useState } from 'react';
 import { Choices } from './Choices.jsx';
-import { KATON_CONFIDENCE, KATON_DEFAULT_POINTS, KATON_STANCES, KATON_VERDICT_AR } from '../../supabase/functions/leaders-api/katon.js';
+import { KATON_CONFIDENCE, KATON_STANCES, KATON_VERDICT_AR } from '../../supabase/functions/leaders-api/katon.js';
 
 /** النقاط بإشارتها على يسار الرقم داخل السطر العربي (عزل اتجاه)، في كاتون والقاعة سواء */
 export const signed = (n) => `\u2066${n > 0 ? '+' : ''}${n}\u2069`;
@@ -12,8 +12,9 @@ export const signed = (n) => `\u2066${n > 0 ? '+' : ''}${n}\u2069`;
 /** stanceWith: متى يظهر الموقف: after بعد الثقة (القاعة)، أو confidence معها، لأن آخر إجابة في موضوع كاتون تكشف المفتاح فلا موقف بعدها.
  *  busy: إجابة في طريقها: ما اختاره أثناءها يظهر فورًا ويُرسل آخره حين تصل، فلا تضيع نقرة.
  *  hold: الإرسال يكشف المفتاح، فالموقف بلا حكم ينتظر زرًا صريحًا حتى تُكتب ملاحظته. locked: الإجابة التي تكشف المفتاح في طريقها، فلا تعديل بعدها.
+ *  points: جدول نقاط البرنامج من الخادم، ولا جدول افتراضي هنا: بلا جدول يظهر نطاق الثقة وحده لا أرقام قد تخالف ما يُحسب.
  *  saved: هل وصلت (كاتون). وفي القاعة يقولها سطر الاستلام */
-export default function KatonAnswer({ mine, points = KATON_DEFAULT_POINTS, disabled = false, busy = false, onAnswer, onAsk = null, stanceWith = 'after', hold = false, locked = false, saved = null }) {
+export default function KatonAnswer({ mine, points = null, disabled = false, busy = false, onAnswer, onAsk = null, stanceWith = 'after', hold = false, locked = false, saved = null }) {
   const [verdict, setVerdict] = useState(mine?.verdict || null);
   const [confidence, setConfidence] = useState(mine?.confidence || null);
   const [stances, setStances] = useState(mine?.stances || []);
@@ -60,7 +61,7 @@ export default function KatonAnswer({ mine, points = KATON_DEFAULT_POINTS, disab
       <p className="retro-label">كم أنت واثق؟</p>
       {!disabled && <p className="q-help q-hint" role="status">{hold && !locked ? 'اختيار ثقتك يكشف المفتاح ويقفل الإجابات.' : saved === null || !confidence ? 'تُحفظ إجابتك حين تختار ثقتك.' : saved ? 'حُفظت إجابتك.' : 'جارٍ الحفظ…'}</p>}
       <Choices label="درجة ثقتك" value={confidence} onPick={sure} disabled={disabled} busy={locked}
-        options={[1, 2, 3].map((c) => ({ k: c, label: KATON_CONFIDENCE[c].ar, sub: `${KATON_CONFIDENCE[c].band}: إن أصبت ${signed(points.right[c])}، وإن أخطأت ${signed(points.wrong[c])}` }))} />
+        options={[1, 2, 3].map((c) => ({ k: c, label: KATON_CONFIDENCE[c].ar, sub: `${KATON_CONFIDENCE[c].band}${points ? `: إن أصبت ${signed(points.right[c])}، وإن أخطأت ${signed(points.wrong[c])}` : ''}` }))} />
     </React.Fragment>
   );
   const stanceBlock = (

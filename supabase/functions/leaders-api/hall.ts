@@ -143,6 +143,8 @@ async function buildState(session: any, viewer: { kind: 'participant' | 'admin';
   // نص الجملة في قائمة الخبير وحده (يختار وهو يقرأ)؛ للمشارك المعرّف والترتيب ونوع السؤال فقط
   const sentences = viewer.kind === 'admin' ? sh.sentences : (sh.sentences as any[]).map((x) => ({ id: x.id, sort: x.sort, question: x.question }));
   const out: Body = { success: true, ...view, cohort: { id: cohort.id, name: cohort.name }, topic: sh.topic, sentences };
+  // جدول البرنامج الذي تُحسب به النقاط (hallView): المشارك يختار ثقته على الأرقام نفسها
+  if (viewer.kind === 'participant') out.points = sh.points;
   // للخبير: الجلسة التي يُكتب فيها الحضور، ومن يستحقه لو أُغلقت الآن
   if (viewer.kind === 'admin') {
     const att = await attendanceOf(session, members.map((m: any) => m.id));

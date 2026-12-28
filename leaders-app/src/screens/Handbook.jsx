@@ -29,7 +29,8 @@ import BookText, { bookText, sectionLabel } from './BookText.jsx';
 import BookPanel from './BookPanel.jsx';
 import ChapterNotes from './BookNotes.jsx';
 import MyNotes from './MyNotes.jsx';
-import { askedNote, useBookNotes } from '../book-notes.js';
+import { askedNote, dropAskedNote, useBookNotes } from '../book-notes.js';
+import { useAddressOnce } from '../address-once.js';
 
 const COVER = 'cover';   // الغلاف أول صفحة في القارئ، ويُفتح أولًا لمن لم يقرأ بعد
 export const PART = { milestone: 'الجزء الأول', impact: 'الجزء الثاني', leadership: 'الجزء الثالث' };
@@ -422,8 +423,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
     return () => clearTimeout(t);
   }, [data, current, mine]);
   // رابط البريد «اقرأ الجواب»: سؤاله مفتوحًا في «ملاحظاتي»
-  const asked = useRef(undefined);
-  if (asked.current === undefined) asked.current = askedNote();
+  const asked = useRef(useAddressOnce(askedNote, dropAskedNote));
   useEffect(() => { if (asked.current && notes.items) { if (notes.items.some((x) => x.id === asked.current)) { setNoteId(asked.current); setTab('notes'); } asked.current = null; } }, [notes.items]);
 
   // «استشارة» (ConsultLauncher): الباب المفتوح سياق شريحة «عن:»، يراه المشارك في نص طلبه ويعدّله، ولا يُرسل منه شيء

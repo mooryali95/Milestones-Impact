@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   beforePercents, comparableComposite, compareAssessments, cronbachAlpha, effectLabel, impactVerdict, normalizedChange,
-  pairComparable, pairedStats, PAIR_MISMATCH_AR, raterPercents, reliableChange,
+  pairComparable, pairedStats, PAIR_MISMATCH_AR, raterPercents, reliableChange, retroBefore,
 } from '../../supabase/functions/leaders-api/logic.js';
 import POST_SQL from '../../supabase/migrations/20261024150000_leaders_post_assessment.sql?raw';
 
@@ -127,6 +127,20 @@ describe('retrospective and rater ratings', () => {
     const before = beforePercents(qs, values);
     expect(before.milestone.behavior).toBe(37.5);
     expect(before.impact.behavior).toBeNull();
+  });
+  it('keeps now and before on the same statements when "now" turns into "not applicable"', () => {
+    const five = ['a', 'b', 'c', 'd', 'e'].map((id) => likert(id, 'milestone'));
+    const values = { ...Object.fromEntries(['a', 'b', 'c', 'd'].map((id) => [id, { k: 2, before: 1 }])), e: { k: 5, before: 4 } };
+    expect(beforePercents(five, values).milestone.behavior).toBe(25);
+    // ودون الحد الأدنى من العبارات لا نسبة في الجهتين معًا
+    const three = five.slice(2);
+    expect(beforePercents(three, values, { minBehavior: 3 }).milestone.behavior).toBeNull();
+  });
+  it('counts a "before" only beside a valid "now", and never a "not applicable" one', () => {
+    const q = likert('a', 'milestone');
+    expect(retroBefore(q, { k: 3, before: 0 })).toBe(0);
+    for (const v of [undefined, {}, { before: 2 }, { k: 3 }, { k: 3, before: null }, { k: 5, before: 2 }, { k: 3, before: 5 }, { k: 3, before: 9 }]) expect(retroBefore(q, v)).toBeNull();
+    expect(retroBefore({ ...q, retro: false }, { k: 3, before: 2 })).toBeNull();
   });
   it('averages a rater now and before, skipping "cannot judge"', () => {
     const r = raterPercents(qs, { a: { now: 4, before: 2 }, b: { now: 5, before: 1 }, c: { now: 3, before: 1 } });

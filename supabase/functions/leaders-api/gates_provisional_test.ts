@@ -306,3 +306,49 @@ Deno.test('المدير يعدّل إطارًا ثبت من عمله: صف إث�
   const by = Object.fromEntries(w.tables.level_proofs.map((r) => [r.dimension, [r.final_level, r.decided_by ?? null]]));
   assertEquals([by.impact, by.milestone[0]], [['advanced', OWNER.email], 'intermediate']);
 }));
+
+// القياس البعدي الرجعي: «الآن» و«قبل البرنامج» على العبارات نفسها. من قدّر الاثنين ثم بدّل «الآن» إلى «لا ينطبق»
+// كان تقديره القديم يبقى محفوظًا لا يراه، ويدخل نسبة «قبل» وحدها فيغيّر فرق ممارسته
+const NA_AT = 5;
+const RETRO = [0, 1, 2, 3, 4].map((i) => ({
+  id: U(885000 + i), instrument_id: U(885900), dimension: 'milestone', code: `retro-${i}`, tier: 'behavior', kind: 'likert', text_ar: `عبارة ${i}`, active: true, sort: i, form: null,
+  retro: true, anchor_code: null, min_level: null, options: [0, 1, 2, 3, 4, -1].map((score) => ({ label: `خيار ${score}`, score })),
+}));
+async function posting(fn: (w: W, id: string, value: (i: number) => any) => Promise<void>) {
+  await using('provisional', async (w) => {
+    await w.submit(1);
+    w.tables.questions = [...w.tables.questions, ...RETRO];
+    w.tables.instruments.push({ id: U(885900), key: 'post', kind: 'post', active: true, title_ar: 'البعدي', version: 1 });
+    const id = U(885950);
+    w.tables.assessments.push({ id, participant_id: w.pid, instrument_id: U(885900), status: 'in_progress', form: null, post_form: 'full', started_at: new Date().toISOString() });
+    // مفتاح الجدول الأساسي كما في القاعدة: إعادة الإجابة تحل محل سابقتها
+    const from = (db as any).from;
+    (db as any).from = (t: string) => { const q = from(t); if (t === 'assessment_answers') { const up = q.upsert; q.upsert = (v: any) => up(v, { onConflict: 'assessment_id,question_id' }); } return q; };
+    await fn(w, id, (i) => w.tables.assessment_answers.find((x) => x.assessment_id === id && x.question_id === RETRO[i].id)?.value);
+  });
+}
+const row = (w: W, id: string) => w.tables.assessment_results.find((x) => x.assessment_id === id && x.dimension === 'milestone')!;
+
+Deno.test('البعدي: «لا ينطبق» في الآن يمحو «قبل» المحفوظ، فتُحسب الجهتان على العبارات نفسها', () => posting(async (w, id, value) => {
+  const say = (i: number, k: number, before: number | null) => P.assessmentAnswer(w.p(), { assessment_id: id, question_id: RETRO[i].id, k, before });
+  for (const i of [0, 1, 2, 3]) await say(i, 2, 1);
+  await say(4, 3, 4);
+  assertEquals(value(4), { k: 3, before: 4 });
+  await say(4, NA_AT, 4);
+  assertEquals(value(4), { k: NA_AT, before: null });
+  await P.assessmentSubmit({ ...w.p() }, { assessment_id: id });
+  assertEquals([row(w, id).behavior_pct, row(w, id).behavior_before_pct], [50, 25]);
+}));
+
+Deno.test('البعدي: إجابة حُفظت قبل الإصلاح لا تدخل الحساب عند الإرسال', () => posting(async (w, id) => {
+  RETRO.forEach((q, i) => w.tables.assessment_answers.push({ assessment_id: id, question_id: q.id, value: i === 4 ? { k: NA_AT, before: 4 } : { k: 2, before: 1 } }));
+  await P.assessmentSubmit({ ...w.p() }, { assessment_id: id });
+  assertEquals([row(w, id).behavior_pct, row(w, id).behavior_before_pct], [50, 25]);
+}));
+
+Deno.test('البعدي: «لا ينطبق» في «قبل» ليس تقديرًا: لا يُرفض ولا يُحفظ، ويُطلب قبل الإرسال', () => posting(async (w, id, value) => {
+  for (const i of [0, 1, 2, 3, 4]) await P.assessmentAnswer(w.p(), { assessment_id: id, question_id: RETRO[i].id, k: 2, before: i ? 1 : NA_AT });
+  assertEquals(value(0), { k: 2, before: null });
+  const err: any = await assertRejects(() => P.assessmentSubmit({ ...w.p() }, { assessment_id: id }));
+  assertEquals([err.code, err.message], ['incomplete', 'بقي تقدير "قبل البرنامج" في 1 من العبارات']);
+}));
