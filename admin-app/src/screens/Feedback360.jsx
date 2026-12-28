@@ -9,7 +9,7 @@ import '../f360-stage.css';
 import { date, L } from '../leaders.js';
 import { LoadError, Spinner, useUI } from '../ui.jsx';
 import { readQuery, writeQuery } from '../route.js';
-import { CYCLE_AR, CYCLE_LIMIT, CYCLE_TABS, cyclesIn, firstTab, groupsAr, listed, ratersAr, responseOf, sayOf, TAB_KEYS } from '../f360-view.js';
+import { CYCLE_AR, CYCLE_LIMIT, CYCLE_TABS, cyclesIn, firstTab, groupsAr, HINT_AR, listed, ratersAr, responseOf, sayOf, TAB_KEYS } from '../f360-view.js';
 import { Stage, StagePage } from '../Stage.jsx';
 import { DECIDER_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import Feedback360Report from './Feedback360Report.jsx';
@@ -72,7 +72,7 @@ export default function Feedback360({ canWrite, onPerson }) {
     if (!alone) return undefined;
     let live = true;
     setPart(null);
-    L('admin.f360', { status: tab }).then((r) => { if (live) setPart(r); });
+    L('admin.f360', { status: tab }).then((r) => { if (live) setPart({ tab, r }); });
     return () => { live = false; };
   }, [alone, tab, d]);
   const pick = (k) => { setPicked(k); writeQuery(`status=${k}`); };
@@ -110,9 +110,10 @@ export default function Feedback360({ canWrite, onPerson }) {
     return of || [];
   };
 
-  const source = alone ? (part?.success && Array.isArray(part.cycles) ? part.cycles : null) : cycles;
+  const own = alone && part?.tab === tab ? part.r : null; // رد حالة أخرى لا يُعرض لحظة تحت هذه
+  const source = alone ? (own?.success && Array.isArray(own.cycles) ? own.cycles : null) : cycles;
   const rows = source && cyclesIn(source, tab);
-  const failed = [d, alone && part].find((r) => r && !(r.success && Array.isArray(r.cycles)));
+  const failed = [d, own].find((r) => r && !(r.success && Array.isArray(r.cycles)));
   const resp = rows && responseOf(rows);
   const oldest = canWrite && rows?.length > 0 && { approval: ['اعتمد الأقدم', () => decide(rows[0], 'approve')], closed: ['سلّم الأقدم', () => release(rows[0])] }[tab];
   return (
@@ -131,7 +132,7 @@ export default function Feedback360({ canWrite, onPerson }) {
           {failed ? <LoadError message={failed.success ? 'لم تصل الدورات.' : failed.message} onRetry={load} /> : !rows ? <Spinner /> : <>
             {full && <p className="stg-m f3-cap">{`المعروض أحدث ${CYCLE_LIMIT} دورة. افتح حالة بعينها لترى ما فيها.`}</p>}
             {rows.length > 0 ? <ul className="stg-rows f3-rows">{rows.map((c) => { const [act, ...more] = actsOf(c); return <Row key={c.id} c={c} all={tab === 'all'} act={act} more={more} onPerson={onPerson} />; })}</ul>
-              : d.ready !== false && <p className="stg-m">تظهر الدورة هنا حين يبدأ المشارك تقييمه في رحلته.</p>}
+              : d.ready !== false && HINT_AR[tab] && <p className="stg-m">{HINT_AR[tab]}</p>}
           </>}
         </div>
       </StagePage>

@@ -26,7 +26,7 @@ export const ratersAr = (n) => countAr(n, 'مقيّم', 'مقيّمان', 'مق�
 export const groupsAr = (c) => Object.entries(c.counts || {}).filter(([, x]) => x?.invited)
   .map(([g, x]) => `${FEEDBACK_GROUP_AR[g] || ''} ${listed(c) ? x.invited : `${x.submitted} من ${x.invited}`}`.trim());
 
-/** استجابة المقيّمين في الصفوف، بلا حساب الاختبار ولا ما لم يُدعَ مقيّموه: القاعدة نفسها في مجموع الخادم */
+/** استجابة المقيّمين في الصفوف، بلا حساب الاختبار. وما تنتظر قائمته الاعتماد لم يُدعَ مقيّموه، فلا يُحسب عليهم أنهم لم يرسلوا */
 export function responseOf(rows) {
   const sent = rows.filter((c) => !c.is_test && !listed(c) && c.invited > 0);
   const sum = (list, k) => list.reduce((n, x) => n + (x?.[k] || 0), 0);
@@ -40,6 +40,11 @@ export function responseOf(rows) {
 }
 
 const EMPTY_AR = { approval: 'لا قائمة تنتظر الاعتماد', closed: 'لا تقرير ينتظر التسليم', open: 'لا نافذة مفتوحة للمقيّمين', nominating: 'لا أحد يختار مقيّميه الآن', released: 'لم يُسلّم تقرير بعد', cancelled: 'لا دورة أُلغيت', all: 'لا دورات بعد' };
+/** متى يصل شيء إلى تبويب فارغ. ما أُلغي لا يُنتظر */
+export const HINT_AR = Object.freeze({
+  approval: 'تصل القائمة هنا حين يرسلها المشارك للاعتماد.', closed: 'يصل التقرير هنا حين تُغلق نافذة مقيّميه.', open: 'تُفتح النافذة بعد اعتماد القائمة.',
+  nominating: 'يظهر المشارك هنا حين يبدأ تقييمه في رحلته.', released: 'يظهر التقرير هنا بعد تسليمه.', all: 'تظهر الدورة هنا حين يبدأ المشارك تقييمه في رحلته.',
+});
 const by = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`);
 export function sayOf(tab, n, canWrite = true) {
   if (!n) return EMPTY_AR[tab];

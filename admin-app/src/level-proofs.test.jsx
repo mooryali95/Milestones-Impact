@@ -18,7 +18,7 @@ vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast:
 
 const { default: LevelProofs, inTab, OPENING_AR } = await import('./screens/LevelProofs.jsx');
 const { default: LevelCard } = await import('./screens/LevelCard.jsx');
-const { byWait, dimsOf, nextDim, sayOf, subOf, waitParts } = await import('./proofs-view.js');
+const { byWait, dimsOf, firstDim, nextDim, sayOf, subOf, waitParts } = await import('./proofs-view.js');
 const { changesPending } = await import('./leaders.js');
 const { isProvisional, statusAr } = await import('./people-line.js');
 const { inboxOf } = await import('../../supabase/functions/leaders-api/inbox.js');
@@ -215,6 +215,20 @@ describe('القراءة والحديث والاعتراض', () => {
     expect(tabs()[0]).toBe('إدارة المشروعات قُرئت');
     expect($('.stg-go').textContent).toBe('افتح تمكين القائد');
     expect($('[data-testid=proof-facts]').textContent).not.toContain('مستوى القياس');
+  });
+  it('القراءة تُفتح على ما فُتح السطر لأجله، والتركيز ينتقل مع زر الإطار التالي', async () => {
+    const dims = [dim('milestone'), dim('impact', { status: 'open', answer: '' }), dim('leadership', { status: 'talk', talk_reason: 'no_proof', answer: '' })];
+    expect(['read', 'talk', 'waiting_answer', 'objection', null].map((w) => firstDim(dims, w).dimension)).toEqual(['milestone', 'leadership', 'impact', 'milestone', 'milestone']);
+    expect(firstDim([], 'read')).toBeNull();
+    reply['admin.proof'] = view(dims);
+    reply['admin.proofs'] = { success: true, mode: 'provisional', items: [person('p1', 'سارة', [['milestone', 'read'], ['impact', 'waiting_answer'], ['leadership', 'talk']])] };
+    const App = () => { const [id, setId] = React.useState(null); return <LevelProofs canWrite personId={id} onOpen={setId} onPerson={() => {}} />; };
+    await mount(<App />);
+    await click($$('[role=tab]')[4]); await click($('.stg-open'));
+    expect($('.lp-read').dataset.now).toBe('impact');
+    await click($('.stg-go')); await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+    expect($('.lp-read').dataset.now).toBe('milestone');
+    expect(document.activeElement.id).toBe('lp-dim-tab-milestone');
   });
   it('من لا يكتب لا يُطلب له الإثبات', async () => {
     await open({ canWrite: false });

@@ -69,3 +69,6 @@ export function nextDim(dims, except = null) {
   const left = (dims || []).filter((d) => d.dimension !== except);
   return left.find((d) => proofStep(d) === 'read') || left.find((d) => ['talk', 'objection'].includes(proofStep(d))) || null;
 }
+/** الإطار الذي تُفتح عليه القراءة: ما فُتح السطر لأجله في قائمته، وإلا أول ما ينتظر فعلًا، وإلا الأول */
+const STEP_OF = { waiting_offer: 'offer', waiting_answer: 'open' };
+export const firstDim = (dims, want) => (dims || []).find((d) => want && proofStep(d) === (STEP_OF[want] || want)) || nextDim(dims) || dims?.[0] || null;

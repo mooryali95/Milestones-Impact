@@ -54,6 +54,8 @@
 .hl-pg .hall-screen { border-radius: 0; }
 .hl-pg .hall-controls { gap: var(--s6) var(--p40); }
 .hl-pg .hall-controls select { margin-bottom: var(--s3); }
+/* الحضور صف كامل تحت التقسيم والجملة، فلا يبقى بجواره فراغ */
+.hl-pg .hall-controls > :last-child { grid-column: 1 / -1; }
 .hl-pg .hall-teams { gap: var(--s2) var(--s5); margin-bottom: var(--s3); font-size: var(--fs-md); }
 .hl-pg .hl-sec small.stg-m { font-size: var(--fs-sm); }
 .hl-pg .hall-clock { font-size: var(--fs-title); }
@@ -61,7 +63,9 @@
 .hl-pg .hall-rows { gap: 0 var(--p40); margin-top: var(--s3); }
 .hl-pg .hall-row { min-height: 54px; padding: var(--s2) 0; border: 0; border-bottom: 1px solid var(--s-hair); border-radius: 0; background: none; }
 .hl-pg .hall-row.on { box-shadow: inset 0 -2px 0 var(--brand-copper); }
-.hl-pg .hall-row span { font-size: var(--fs-sm); }
+/* الاسم ثم حاله تحته في كل صف، فلا يلتف بعض الصفوف دون بعض */
+.hl-pg .hall-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--s2); }
+.hl-pg .hall-row span { grid-column: 2; font-size: var(--fs-sm); }
 /* لوح المشارك يبقى في الشاشة وهو يُختار من القائمة أو من العرض، فأرضيته معتمة وحده الأعلى خط */
 .hl-pg .hall-person { padding: var(--s4) 0; border-top: 2px solid var(--brand-copper); background: var(--brand-cream-faint); }
 
@@ -74,4 +78,11 @@
   .hl-cohorts .stg-verb { grid-column: 2; grid-row: 1; }
   .hl-pg .hall-stage-bar { gap: 0 var(--s5); }
 }
-@media (max-width: 640px) { .hl-pg .hall-stage-bar { gap: 0 var(--s4); } .hl-btn { width: 100%; } .hl-row .hl-btn { width: auto; } }
+@media (max-width: 640px) {
+  /* المراحل الخمس في صف واحد بلا أرقام، وزر العرض في سطره */
+  .hl-pg .hall-stage-bar { justify-content: space-between; gap: 0 var(--s2); }
+  .hl-pg .hall-stage-bar .step b { display: none; }
+  .hl-pg .hall-stage-bar .grow { flex: 1 0 100%; }
+  .hl-btn { width: 100%; }
+  .hl-row .hl-btn { width: auto; }
+}

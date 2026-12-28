@@ -5,7 +5,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UIProvider } from './ui.jsx';
-import { CYCLE_LIMIT, CYCLE_TABS, cyclesIn, firstTab, groupsAr, responseOf, sayOf } from './f360-view.js';
+import { CYCLE_LIMIT, CYCLE_TABS, cyclesIn, firstTab, groupsAr, HINT_AR, responseOf, sayOf } from './f360-view.js';
 
 const calls = [];
 let reply = {}, hallProps = null;
@@ -80,6 +80,35 @@ describe('شاشة 360', () => {
     expect(host.textContent).toContain(`المعروض أحدث ${CYCLE_LIMIT} دورة`);
     expect(all('[role=tab]').map((t) => t.textContent.trim())).toEqual(CYCLE_TABS.map(([, l]) => l));
     expect(all('.stg-rows > li')).toHaveLength(1);
+  });
+  it('التبويب الفارغ يقول متى يصل إليه شيء، وما أُلغي لا يُنتظر', async () => {
+    reply = { 'admin.f360': server([CYCLES[0]]) };
+    window.history.replaceState(null, '', '#/leaders/f360?status=closed');
+    await show(<Feedback360 canWrite />);
+    expect(host.textContent).toContain('لا تقرير ينتظر التسليم');
+    expect(host.querySelector('[role=tabpanel]').textContent).toBe(HINT_AR.closed);
+    await click(all('[role=tab]').find((t) => t.textContent.includes('أُلغيت')));
+    expect(host.querySelector('[role=tabpanel]').textContent).toBe('');
+    expect(new Set(Object.values(HINT_AR)).size).toBe(CYCLE_TABS.length - 1);
+  });
+  it('الإغلاق والتسليم والإعادة بتأكيدها وحمولتها، والتراجع لا يرسل شيئًا', async () => {
+    reply = { 'admin.f360': server(CYCLES), 'admin.f360-close': { success: true }, 'admin.f360-release': { success: true }, 'admin.f360-decide': { success: true } };
+    window.history.replaceState(null, '', '#/leaders/f360?status=all');
+    await show(<Feedback360 canWrite />);
+    const sent = () => calls.filter(([a]) => a !== 'admin.f360');
+    await click(named('أغلق الآن: مفتوح'));
+    expect(document.body.textContent).toContain('تُغلق نافذة مفتوح الآن، ويُبلَّغ مستشاره أن التقرير جاهز. متابعة؟');
+    await click(btn('إلغاء'));
+    expect(sent()).toEqual([]);
+    await click(named('أغلق الآن: مفتوح')); await click(btn('أغلق النافذة'));
+    await click(named('سلّم التقرير: مغلق'));
+    expect(document.body.textContent).toContain('يُسلَّم تقرير 360 إلى مغلق الآن باسم فريق البرنامج. متابعة؟');
+    await click(all('.mid-ov button').find((b) => b.textContent.trim() === 'سلّم التقرير'));
+    await click(named('إجراءات أخرى: الأقدم')); await click(btn('أعدها بملاحظة'));
+    const box = document.querySelector('.mid-ov input, .mid-ov textarea');
+    await act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box), 'value').set.call(box, 'أضف زميلًا'); box.dispatchEvent(new Event('input', { bubbles: true })); });
+    await click(btn('تأكيد'));
+    expect(sent()).toEqual([['admin.f360-close', { cycle_id: 'w' }], ['admin.f360-release', { cycle_id: 'c' }], ['admin.f360-decide', { cycle_id: 'o', decision: 'return', note: 'أضف زميلًا' }]]);
   });
   it('رد {success:true} وحده لا يُسقط الشاشة ولا نافذة التقرير', async () => {
     reply = { 'admin.f360': { success: true } };

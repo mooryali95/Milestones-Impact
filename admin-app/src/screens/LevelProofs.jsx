@@ -38,13 +38,13 @@ export default function LevelProofs({ canWrite, personId = null, onOpen, onPerso
   const load = useCallback(async () => setD(await L('admin.proofs')), []);
   useEffect(() => { load(); }, [load]);
   const items = d?.success && Array.isArray(d.items) ? d.items : null;
+  // بلا اختيار: أول تبويب فيه عمل، فلا تُفتح الشاشة على قائمة فارغة والعمل في التي بجوارها
+  const now = tab || TAB_KEYS.find((k) => inTab(items, k).length) || TAB_KEYS[0];
   if (personId) {
-    return <ProofPerson key={personId} id={personId} name={items?.find((x) => x.participant?.id === personId)?.participant.full_name} mode={d?.mode}
+    return <ProofPerson key={personId} id={personId} name={items?.find((x) => x.participant?.id === personId)?.participant.full_name} mode={d?.mode} want={items && now}
       canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} onChanged={load} />;
   }
 
-  // بلا اختيار: أول تبويب فيه عمل، فلا تُفتح الشاشة على قائمة فارغة والعمل في التي بجوارها
-  const now = tab || TAB_KEYS.find((k) => inTab(items, k).length) || TAB_KEYS[0];
   const rows = byWait(inTab(items, now));
   const pick = (k) => { setTab(k); writeQuery(`view=${k}`); };
   return (

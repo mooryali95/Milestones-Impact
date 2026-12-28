@@ -2,7 +2,7 @@
    (shared/css/proof-reading.css)، فشكله في الإدارة محصور هنا تحت ‎.lp-read‎ ولا يُمس ملفه */
 .lp-pg { --lp-ans: 19px; --lp-lvl: 24px; --lp-word: 27px; }
 /* ── القائمة: أيام الانتظار رقمًا كبيرًا، ثم صاحبها، ثم أطره ── */
-.stg-rows.lp-rows > li { grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1.25fr) auto; min-height: 92px; }
+.stg-rows.lp-rows > li { grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1.25fr) auto; min-height: 92px; padding: var(--s3) 0; }
 .stg-rows.lp-rows > li.is-theirs { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto; }
 .lp-days small { font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
 .lp-word { font-size: var(--lp-word); font-weight: 300; }
@@ -54,6 +54,8 @@
 .lp-read .pfr-note textarea { grid-column: 1 / -1; grid-row: 2; field-sizing: content; min-height: 44px; padding: var(--s2) 0; border: 0; border-bottom: 1px solid var(--s-rule); border-radius: 0; background: none; font-size: var(--fs-body); }
 .lp-read .pfr-btn { min-height: var(--s-tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); }
 .lp-read .pfr-btn.primary { justify-self: end; min-height: 48px; padding: 0 var(--p26); background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); }
+/* الحقل يطول بما يُكتب فيه، فلا مقبض */
+@supports (field-sizing: content) { .lp-read .pfr-note textarea { resize: none; } }
 /* تأكيد بدء الحديث داكن: الذهبي للخطوة التالية وحدها */
 .lp-read .pfr-confirm { padding: 0; border: 0; border-radius: 0; }
 .lp-read .pfr-confirm .pfr-row { gap: var(--s6); }
@@ -76,7 +78,7 @@
 
 @media (max-width: 820px) {
   .lp-pg { --lp-ans: 18px; --lp-lvl: 20px; --lp-word: 20px; }
-  .stg-rows.lp-rows > li { grid-template-columns: 62px minmax(0, 1fr) auto; min-height: 0; }
+  .stg-rows.lp-rows > li { grid-template-columns: 62px minmax(0, 1fr) auto; min-height: 0; padding: var(--p14) 0; }
   .stg-rows.lp-rows > li.is-theirs { grid-template-columns: minmax(0, 1fr) auto; }
   .lp-days { grid-row: 1 / span 2; align-self: start; }
   .lp-days small { display: block; }
