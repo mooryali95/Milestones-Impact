@@ -39,12 +39,11 @@ export function sayOf(tab, n, canWrite = true) {
   };
   return `${people(n)} ${said[tab]}`;
 }
-/** سطر المشهد: حال رحلاتهم بحسب خيار البداية، ومنذ متى ينتظر أقدمهم. ما لم يصل لا يُقال */
-export function subOf(tab, rows, mode, { canWrite = true, now } = {}) {
-  const n = rows.length, reading = canWrite ? 'قراءتك' : 'القراءة';
+/** سطر المشهد: رحلاتهم مستمرة في البدء الفوري (ولا ينشأ إثبات إلا لمن بدأت رحلته بمستوى مبدئي، فلا يُقال إنها تنتظر)، ومنذ متى ينتظر أقدمهم. ما لم يصل لا يُقال */
+export function subOf(tab, rows, mode, { now } = {}) {
+  const n = rows.length;
   if (!n) return '';
-  const going = mode === 'provisional' ? by(n, 'رحلته مستمرة', 'رحلتاهما مستمرتان', 'رحلاتهم مستمرة')
-    : mode === 'approval' && tab === 'read' ? `${by(n, 'تنتظر رحلته', 'تنتظر رحلتاهما', 'تنتظر رحلاتهم')} ${reading}` : '';
+  const going = mode === 'provisional' ? by(n, 'رحلته مستمرة', 'رحلتاهما مستمرتان', 'رحلاتهم مستمرة') : '';
   const days = ours(tab) ? Math.max(-1, ...rows.map((x) => waitDays(x, now) ?? -1)) : -1;
   const since = days < 0 ? '' : days === 0 ? by(n, 'وصل اليوم', 'وصلا اليوم', 'وصلوا اليوم') : `${by(n, '', 'أقدمهما ', 'أقدمهم ')}ينتظر منذ ${daysAr(days)}`;
   return [going, since].filter(Boolean).join('، و');

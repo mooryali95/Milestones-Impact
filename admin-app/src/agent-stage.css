@@ -100,8 +100,6 @@
 .ags-cases summary { display: flex; align-items: center; min-height: var(--s-tap); color: var(--brand-gold-deep); font-weight: 600; cursor: pointer; }
 
 /* ── الإنفاق والمفتاح ── */
-/* الوضع الداكن على الهاتف يلوّن حاوية الجدول داخل الورقة، وثلاثة أعمدة لا تتمرر فلا ظل حافة لها */
-:root[data-mobile-ui="on"] .dash-body .stg-pg.is-spend .la-tscroll { background: none; }
 .ags-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .ags-tbl :is(th, td) { padding: var(--p10) 0; border-bottom: 1px solid var(--s-hair); background: none; font-size: var(--fs-md); text-align: start; color: var(--ui-text-graphite); }
 .ags-tbl thead th { padding: var(--s2) 0; color: var(--brand-muted); font-weight: 400; }

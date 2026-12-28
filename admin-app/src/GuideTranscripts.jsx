@@ -6,7 +6,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { dateTime as date, L } from './leaders.js';
 import { LoadError, Spinner, useUI } from './ui.jsx';
-import { dollars, Switch } from './ai-ui.jsx';
+import { dollars } from './ai-words.js';
 import { countAr, lastDaysAr, messagesAr } from '../../supabase/functions/leaders-api/labels.js';
 import { modelName, questionsAr } from './guidance-view.js';
 import './agent-admin.css';
@@ -155,41 +155,6 @@ export function GuideConversations() {
         );
       })}</ul>
     </section>
-  );
-}
-
-// منح المالك في «الإتاحة» تحت «المساعد الذكي»: المديرون الأعلون، وآخر من قرأ محادثة من
-export function TranscriptGrants() {
-  const { toast } = useUI();
-  const [g, setG] = useState(null);
-  const load = () => L('admin.guide-transcript-grants').then(setG);
-  useEffect(() => { load(); }, []);
-  if (!g) return <Spinner />;
-  if (!g.success) return null; // لغير المالك: القسم لا يظهر أصلًا
-  if (!g.ready) return <p className="la-muted small">سجل المحادثات لم يُرحَّل بعد.</p>;
-  const flip = async (x, on) => {
-    setG((s) => ({ ...s, admins: s.admins.map((y) => (y.id === x.id ? { ...y, granted: on } : y)) }));
-    const r = await L('admin.guide-transcript-grant', { admin_id: x.id, on });
-    if (!r.success) { toast(r.message, 'error'); load(); return; }
-    toast(on ? `يطّلع ${x.email} على المحادثات الآن` : `سُحب اطلاع ${x.email} على المحادثات`);
-    load();
-  };
-  return (
-    <div data-transcript-grants>
-      {!g.admins.length ? <p className="la-muted small">لا مدير أعلى غيرك.</p> : (
-        <ul className="gd-toggles">{g.admins.map((x) => (
-          <li key={x.id}><Switch id={`gd-grant-${x.id}`} label={x.email} checked={!!x.granted} on="يطّلع" off="لا يطّلع" onChange={(on) => flip(x, on)}
-            describedBy={x.granted && x.granted_at ? `gd-grant-${x.id}-d` : undefined}
-            hint={x.granted && x.granted_at ? <small id={`gd-grant-${x.id}-d`} className="la-muted">منذ {date(x.granted_at)}</small> : null} /></li>
-        ))}</ul>
-      )}
-      <h4 className="gd-sub">آخر من اطّلع</h4>
-      {!g.reads.length ? <p className="la-muted small">لم يفتح أحد محادثة بعد.</p> : (
-        <ul className="gd-reads">{g.reads.map((r, i) => (
-          <li key={i}><b>{r.by}</b> فتح محادثة {r.name || 'مشارك محذوف'}{r.messages != null ? ` (${r.messages} رسالة)` : ''} <span className="la-muted small">{date(r.at)}</span></li>
-        ))}</ul>
-      )}
-    </div>
   );
 }
 

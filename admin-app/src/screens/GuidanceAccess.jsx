@@ -6,7 +6,7 @@ import { L } from '../leaders.js';
 import { useUI } from '../ui.jsx';
 import { accessSay } from '../agent-view.js';
 import { aiLoad } from '../ai-hub-data.js';
-import { guideWord } from '../ai-ui.jsx';
+import { guideWord } from '../ai-words.js';
 import { transcriptAccess } from '../GuideTranscripts.jsx';
 import { navigate } from '../route.js';
 import SquareSwitch from '../SquareSwitch.jsx';

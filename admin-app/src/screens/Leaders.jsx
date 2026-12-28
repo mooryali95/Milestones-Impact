@@ -221,7 +221,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
         {hiddenOf(tab) && (
           <div className="ft-banner" role="status" data-testid="feature-hidden-banner">
             <b>مخفي عن المستخدمين.</b> {HIDDEN_NOTE_AR[FEATURE_TABS[tab]]}{' '}
-            <button type="button" className="btn-sm ghost" onClick={() => go('settings')}>أظهره من «الميزات قيد البناء»</button>
+            <button type="button" className="ft-show" onClick={() => go('settings')}>أظهره من «الميزات قيد البناء»</button>
           </div>
         )}
         <ScreenBoundary key={boardPid || pageOf(tab)}><Suspense fallback={<Spinner />}>{body}</Suspense></ScreenBoundary>

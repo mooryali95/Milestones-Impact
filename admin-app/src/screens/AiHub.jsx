@@ -9,7 +9,7 @@ import { lazyRetry } from '../lazy-retry.js';
 import { AI_TABS } from '../leaders-tabs.js';
 import { ScreenBoundary } from '../ui.jsx';
 import AiNav from '../ai-nav.jsx';
-import { AiSkeleton } from '../ai-ui.jsx';
+import Stage, { StagePage } from '../Stage.jsx';
 import '../agent-admin.css';
 
 // كل شاشة تُحمَّل عند أول فتح لتبويبها، وملفاتها كما كانت (Agent وGuidanceAdmin وGuidanceAccess)
@@ -28,7 +28,7 @@ export default function AiHub({ sub, isSuper = false, canSet = false }) {
   const nav = <AiNav cur={cur} />;
   return (
     <div role="tabpanel" id={`ai-panel-${cur}`} aria-labelledby={`ai-tab-${cur}`} className="ai-panel">
-      <ScreenBoundary key={cur}><Suspense fallback={<AiSkeleton />}>
+      <ScreenBoundary key={cur}><Suspense fallback={<><Stage title="المساعد الذكي" nav={nav} busy say={<>لحظة…</>} /><StagePage /></>}>
         {cur === 'guidance' ? <GuidanceAdmin canSet={canSet} nav={nav} /> : cur === 'access' ? <GuidanceAccess nav={nav} /> : <Agent isSuper={isSuper} nav={nav} />}
       </Suspense></ScreenBoundary>
     </div>

@@ -108,10 +108,10 @@ describe('ما يقوله المشهد والصف (proofs-view.js)', () => {
     expect([0, 1, 2, 4, 40].map((n) => sayOf('read', n))).toEqual(['لا إجابة تنتظر قراءة', 'مشارك واحد تنتظر إجابته قراءتك', 'مشاركان تنتظر إجاباتهما قراءتك', '4 مشاركين تنتظر إجاباتهم قراءتك', '40 مشاركًا تنتظر إجاباتهم قراءتك']);
     expect(sayOf('talk', 2)).toBe('مشاركان ينتظران حديثًا'); expect(sayOf('objection', 1)).toBe('مشارك واحد اعترض على مستواه');
   });
-  it('«مستمرة» في البدء الفوري وحده، وفي الآخر «تنتظر رحلاتهم قراءتك»، وبلا خيار لا تُقال', () => {
+  it('«مستمرة» في البدء الفوري وحده، وفي غيره لا يُقال عن الرحلة شيء', () => {
     const rows = [at(15), at(20), { waiting_since: null }];
     expect(subOf('read', rows, 'provisional', { now: NOW })).toBe('رحلاتهم مستمرة، وأقدمهم ينتظر منذ 9 أيام');
-    expect(subOf('read', rows, 'approval', { now: NOW })).toBe('تنتظر رحلاتهم قراءتك، وأقدمهم ينتظر منذ 9 أيام');
+    expect(subOf('read', rows, 'approval', { now: NOW })).toBe('أقدمهم ينتظر منذ 9 أيام');
     expect(subOf('read', rows, undefined, { now: NOW })).toBe('أقدمهم ينتظر منذ 9 أيام');
     expect(subOf('read', [{ waiting_since: null }], undefined)).toBe('');
     expect(subOf('waiting_answer', [at(15)], 'provisional', { now: NOW })).toBe('رحلته مستمرة');
