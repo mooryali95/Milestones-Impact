@@ -9,7 +9,7 @@
 // كل تشغيل يضبط ما بعده أولًا، وكل قراءة لـ/health أو /uptime تعيد ضبطه إن غاب، فيبدأ من أول قراءة بعد النشر.
 // لا يقرأ محتوى النسخ ولا يملك ما يفك تشفيرها. النشر: .github/workflows/deploy-backup-monitor.yml وREADME.md في هذا المجلد.
 // لا يُصدَّر من هذا الملف إلا دالة أو صنف: مشغّل Cloudflare يرفض أن يبدأ بثابت مُصدَّر من ملف الدخول
-import { check, downNow, HEARTBEAT_MS, MAX_HOURS, STALE_MS, step, targets, TICK_MS, uptimeText } from './uptime.js';
+import { check, downNow, HEARTBEAT_MS, hourlyResult, MAX_HOURS, STALE_MS, step, targets, TICK_MS, uptimeText } from './uptime.js';
 
 // هامش 30 ثانية: المنبّه قد يسبق موعده أو يتأخر عنه قليلًا، فلا تُفوَّت ساعة
 const HOURLY_MS = 36e5 - 30000;
@@ -35,7 +35,7 @@ async function read(env, key) {
 // LEADERS_SLACK_BOT_TOKEN وLEADERS_SLACK_CHANNEL نفسيهما) فيصل التنبيه الهاتف بإشعار تطبيق سلاك من قناة #mi-ops. مهلة
 // الـ12 ساعة واحدة للقناتين. النص سبب التأخر وحده (عمر النسخة)، بلا اسم ملف ولا مفتاح.
 export function alertText(state) {
-  return `⚠️ النسخ الاحتياطي متأخر: ${state.reason}. الدليل: RUNBOOK.md §4`;
+  return `⚠️ النسخ الاحتياطي متأخر: ${state.reason}\nافتح آخر تشغيل وأعده: https://github.com/mooryali95/Milestones-Impact/actions/workflows/backup.yml\nالدليل: RUNBOOK.md §4`;
 }
 
 /** القنوات المضبوطة: صح أو خطأ لكل منها */
@@ -87,7 +87,7 @@ async function alert(env, state) {
   if (!on.mail && !on.slack) return;
   const last = await read(env, 'monitor/last-alert.json');
   if (last && Date.now() - Date.parse(last.at) < ALERT_EVERY_MS) return;
-  const sent = await sendAlert(env, 'النسخ الاحتياطي متأخر', `${state.reason}\nالدليل: RUNBOOK.md §4`, alertText(state));
+  const sent = await sendAlert(env, 'النسخ الاحتياطي متأخر', alertText(state), alertText(state));
   // المهلة تبدأ بتنبيه وصل فعلًا: إن فشلت القناتان يُعاد في الساعة التالية
   if (sent.length) await env.BACKUPS.put('monitor/last-alert.json', JSON.stringify({ at: new Date().toISOString(), reason: state.reason, sent }));
 }
@@ -112,12 +112,13 @@ export async function uptime(env, now = Date.now()) {
   const all = targets(env), isSite = (t) => t.status === 200;
   const results = [];
   for (const group of [all.filter(isSite), all.filter((t) => !isSite(t))]) results.push(...await Promise.all(group.map((t) => check(t, env))));
+  if (results.some((r) => r.name === 'leaders-api')) results.push(hourlyResult(results));
   const saved = await read(env, 'monitor/uptime.json');
   const prev = saved?.state || {};
   const next = step(prev, results, now);
   if (next.down.length || next.up.length) {
     const text = uptimeText(next);
-    const sent = await sendAlert(env, next.down.length ? 'المنصة: خدمة لا تجيب' : 'المنصة: عادت الخدمة', text);
+    const sent = await sendAlert(env, next.down.length ? 'المنصة: خدمة متوقفة' : 'المنصة: عادت الخدمة', text);
     // تنبيه لم يصل من أي قناة لا يُحسب: يُعاد في الفحص التالي، تعطلًا كان أو عودة
     if (!sent.length) {
       for (const d of next.down) next.state[d.name].alerted_at = prev[d.name]?.alerted_at || null;

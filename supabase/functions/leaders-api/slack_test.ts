@@ -308,8 +308,9 @@ Deno.test('سلاك: alertOps ومسار تنبيه البريد المشترك 
       const sc = slackCalls(calls);
       assertEquals(sc[0].body.text, S.parentText('alerts'));
       assertEquals(sc.slice(1).map((c) => c.body.thread_ts), ['17000.1', '17000.1']);
-      assertEquals(sc[1].body.text, '*slack_probe_kind* {"note":"x"}');
-      assertEquals(sc[2].body.text, '*mail_cap* {"source":"user-api"}');
+      // نوع لا يعرفه الفهرس يصل برمزه، والمعروف بعنوانه وخطوته ومكان إصلاحه
+      assert(sc[1].body.text.startsWith('*slack_probe_kind*\n') && sc[1].body.text.includes('ملاحظة: x'));
+      assertEquals(sc[2].body.text.split('\n').filter((_: string, i: number) => i !== 1), ['*بلغ البريد سقفه اليومي*', 'افتح صحة البريد: https://admin.sunkvalue.com/#/leaders/mailcenter', 'mail_cap source=user-api']);
       assertEquals(calls.filter((c) => c.url.includes('hooks.example')).length, 2);
     });
   } finally {
@@ -597,16 +598,16 @@ Deno.test('سلاك: تفاصيل التنبيه مطموسة: البريد مق
     sent: 80, cap: 120, numeric_code: 654321, status: 403, key_source: 'env',
     blob: 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4',
   });
-  for (const leak of ['Mona.Ali', 'mona.ali@gmail.com', '123 4567', '1234567', '482913', 'sk_live', 'eyJhbG', 'whsec_123', '"abc"', 'x.y@', '123456', '654321', 'A1b2C3d4E5f6']) {
+  for (const leak of ['Mona.Ali', 'mona.ali@gmail.com', '123 4567', '1234567', '482913', 'sk_live', 'eyJhbG', 'whsec_123', ': abc', 'x.y@', '123456', '654321', 'A1b2C3d4E5f6']) {
     assert(!line.toLowerCase().includes(leak.toLowerCase()), `${leak} في: ${line}`);
   }
-  for (const keep of ['mon***@gmail.com', 'x***@company.sa', '3f2b8c1e-9a4d-4b7e-8c2a-1d2e3f4a5b6c', '"day":"2026-11-16"', '2026-11-16T08:30:00.000Z', '"sent":80', '"cap":120', '"status":403', '"key_source":"env"', '••••67', '"token":"[مخفي]"']) {
+  for (const keep of ['mon***@gmail.com', 'x***@company.sa', '3f2b8c1e-9a4d-4b7e-8c2a-1d2e3f4a5b6c', 'اليوم: 2026-11-16', '2026-11-16 11:30 بتوقيت الرياض', 'أُرسل اليوم: 80', 'حد اليوم: 120', 'رد المزود: 403', 'key_source=env', '••••67', 'token: [مخفي]']) {
     assert(line.includes(keep), `${keep} غائب عن: ${line}`);
   }
-  assert(line.startsWith('*creem-webhook* '));
+  assert(line.startsWith('*خطأ في الربط مع بوابة الدفع*\n'));
   // أسماء الأحداث الطويلة بلا أرقام ليست أسرارًا
   assert(S.alertLine('mail_counter_unavailable', { reason: 'agent_model_config_unavailable' }).includes('agent_model_config_unavailable'));
-  assert(S.alertLine('mail_counter_unavailable', {}).startsWith('*mail_counter_unavailable*'));
+  assert(S.alertLine('mail_counter_unavailable', {}).startsWith('*تعذرت قراءة عداد البريد*'));
 });
 
 Deno.test('سلاك: الطمس يُبقي UUID ومعرّفات البادئة كما هي، ويطمس الرمز والهاتف القائمين بأنفسهما', () => {
@@ -656,7 +657,7 @@ Deno.test('raiseAlert بسلاك وحده: نتيجة سلاك تُحسب في �
       const r = await raiseAlert('mail_queue_stuck', { messages: 2 });
       assertEquals([r.webhook, r.slack, r.email], [false, true, false]);
       assertEquals(calls.filter((c) => c.url.includes('resend.com')).length, 0, 'لا بريد مع وصول سلاك');
-      assert(slackCalls(calls).some((c) => String(c.body.text).startsWith('*mail_queue_stuck*')));
+      assert(slackCalls(calls).some((c) => String(c.body.text).startsWith('*رسائل عالقة في طابور البريد*')));
     });
     S.resetSlack();
     // سلاك يرفض: لا وصول منه، فيُرسل البريد احتياطًا، ومعه بريد «Slack لا يستقبل» مرة واحدة
@@ -664,7 +665,7 @@ Deno.test('raiseAlert بسلاك وحده: نتيجة سلاك تُحسب في �
       const r = await raiseAlert('mail_queue_stuck', { messages: 3 });
       assertEquals([r.webhook, r.slack], [false, false]);
       assertEquals(r.email, true);
-      assertEquals(calls.filter((c) => c.url.includes('resend.com')).map((c) => c.body.subject), [SLACK_DOWN_SUBJECT, 'تنبيه: mail_queue_stuck في leaders-api']);
+      assertEquals(calls.filter((c) => c.url.includes('resend.com')).map((c) => c.body.subject), [SLACK_DOWN_SUBJECT, 'تنبيه: رسائل عالقة في طابور البريد']);
     }, { slack: 'error' });
   } finally {
     Object.assign(CONFIG, saved);

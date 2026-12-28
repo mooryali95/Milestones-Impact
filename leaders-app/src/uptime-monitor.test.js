@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { check, FAILS_TO_ALERT, REALERT_MS, step, targets, TICK_MS, uptimeText } from '../../workers/backup-monitor/uptime.js';
+import { check, FAILS_TO_ALERT, HOURLY, hourlyResult, NAME_AR, REALERT_MS, step, targets, TICK_MS, uptimeText } from '../../workers/backup-monitor/uptime.js';
 
 const read = (p) => readFileSync(join(__dirname, '../..', p), 'utf8');
 const NOW = Date.parse('2026-12-20T12:00:00Z');
@@ -83,9 +83,34 @@ describe('متى يُنبَّه', () => {
     const prev = { old: { fails: 9, down_at: new Date(NOW).toISOString(), alerted_at: new Date(NOW).toISOString() } };
     expect(step(prev, [good('home')], NOW)).toEqual({ state: {}, down: [], up: [], changed: true });
   });
-  it('نص التنبيه اسم الخدمة وسببها وحدهما', () => {
+  it('نص التنبيه: اسم عربي، وماذا يفعل المالك، ورابط، ثم السبب التقني؛ ولكل هدف اسمه', () => {
     expect(uptimeText({ down: [{ name: 'leaders-api', why: 'HTTP 503' }], up: [{ name: 'home', minutes: 12 }] }))
-      .toBe('🔴 لا يجيب: leaders-api (HTTP 503). الدليل: RUNBOOK.md §3\n🟢 عاد: home بعد 12 دقيقة');
+      .toBe('🔴 متوقف: خادم برنامج القادة\nافتح حالة Supabase، ثم سجل الدالة في لوحتها.\nhttps://status.supabase.com\nالسبب: HTTP 503 (leaders-api)\n\n🟢 عاد: الموقع الرئيسي، وكان متوقفًا 12 دقيقة');
+    expect(uptimeText({ down: [], up: [{ name: HOURLY, minutes: 125 }] })).toBe('🟢 عاد: المهمة التي تعمل كل ساعة، وكان متوقفًا ساعتين و5 دقائق');
+    for (const n of [...targets(env).map((t) => t.name), HOURLY]) expect(NAME_AR[n], n).toHaveLength(3);
+  });
+});
+
+describe('المهمة التي تعمل كل ساعة، من خارجها', () => {
+  const lead = (x) => [{ name: 'leaders-api', ok: true, ...x }, { name: 'home', ok: true }];
+  it('الحكم من رد leaders-api وحده: متأخرة أو سليمة، وما لا يُعرف لا يُحكم به', async () => {
+    expect(hourlyResult(lead({ hourly: 'late' }))).toMatchObject({ name: HOURLY, ok: false });
+    expect(hourlyResult(lead({ hourly: 'ok' }))).toEqual({ name: HOURLY, ok: true });
+    for (const x of [{ hourly: 'unknown' }, {}, { ok: false }]) expect(hourlyResult(lead(x))).toEqual({ name: HOURLY, skip: true });
+    const [fn] = targets(env);
+    expect(await check(fn, env, async () => new Response('{"success":true,"db_ms":4,"hourly":"late"}'))).toMatchObject({ ok: true, hourly: 'late' });
+  });
+  it('خادم لا يجيب لا يمحو توقفًا معروفًا ولا يبدأ توقفًا، ولا يكتب الحالة من أجله', () => {
+    const late = { name: HOURLY, ok: false, why: 'x' }, skip = { name: HOURLY, skip: true };
+    const s = step(step({}, [late], NOW).state, [late], NOW + 5 * 6e4);
+    expect(s.down).toHaveLength(1);
+    expect(step(s.state, [skip], NOW + 10 * 6e4)).toEqual({ state: s.state, down: [], up: [], changed: false });
+    expect(step({}, [skip], NOW)).toEqual({ state: {}, down: [], up: [], changed: false });
+    expect(step(s.state, [{ name: HOURLY, ok: true }], NOW + 65 * 6e4).up).toEqual([{ name: HOURLY, minutes: 65 }]);
+  });
+  it('المسبار الاحتياطي يفشل بالكلمة نفسها، فيصل بريد GitHub ولو لم تُضبط قناة للمراقب', () => {
+    expect(read('.github/workflows/probe.yml')).toContain(`grep -q '"hourly":"late"'`);
+    expect(read('supabase/functions/leaders-api/system.ts')).toContain('hourly: hourlyState(await lastHourly())');
   });
 });
 
@@ -163,7 +188,7 @@ describe('العامل: الجدولة والحالة', () => {
     const up = (url, init) => { if (url.includes('slack.com')) bodies.push(JSON.parse(init.body).text); return new Response('{"success":true,"ok":true}'); };
     const pending = b.store['monitor/uptime.json'];
     await withFetch(up, () => uptime(E(b), t0 - 10 * min));
-    expect(bodies).toEqual(['🟢 عاد: admin-api بعد 10 دقيقة']);
+    expect(bodies).toEqual(['🟢 عاد: خادم الإدارة، وكان متوقفًا 10 دقائق']);
     expect(JSON.parse(b.store['monitor/uptime.json']).state).toEqual({});
     // العطل الجديد قبل وصول بلاغ العودة: فشل أول لا ينبّه
     const c = bucket({ 'monitor/uptime.json': pending });

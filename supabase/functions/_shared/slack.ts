@@ -8,6 +8,7 @@
 // وغياب الجدول (قبل ترحيله) ينشر بلا سلاسل ويبقى يعمل.
 // لا يُنشر رمز ولا متن رسالة ولا بريد كامل: الحالة والغرض وبريد مقنّع (mon***@gmail.com) والدالة، وتفاصيل التنبيه مطموسة (alertLine).
 
+import { alertText } from './alert-copy.js';
 import { SITES } from './sites.js';
 
 // digest: سلسلة «الملخص اليومي» (مركز الإشعارات 6.3). قيدها في القاعدة بترحيل 20261116190000، وقبله يُرفض حجز
@@ -352,9 +353,10 @@ function maskDetail(v: unknown, key = '', depth = 0): unknown {
 // التفاصيل نفسها مطموسة لكل قناة غير البريد (رابط التنبيه في mail.ts كذلك): لا قناة تحمل ما تخفيه أختها
 export const maskAlertDetail = (detail: Record<string, unknown>) => maskDetail(detail) as Record<string, unknown>;
 export function alertLine(kind: string, detail: Record<string, unknown>) {
-  let d = '';
-  try { d = JSON.stringify(maskDetail(detail)); } catch { d = ''; }
-  return `*${maskText(kind)}* ${d}`.slice(0, 1200);
+  // الرابط نصًا كما هو: طبقة النشر تهرّب < و> (slackEscape)، وسلاك يفتحه.
+  // عنوان عربي وخطوة الإصلاح ومكانه، ثم التفاصيل مطموسة (alert-copy.js). الرابط من فهرس الشاشات ومعرّف UUID وحدهما
+  try { return alertText(maskText(kind), maskAlertDetail(detail), { title: (t) => `*${t}*` }, detail).slice(0, 1200); }
+  catch (e) { console.error('alert line:', e); return `*${maskText(kind)}*`; }
 }
 export const slackCode = (client: Client, o: Parameters<typeof codeLine>[0]) => slackPost('codes', codeLine(o), { client });
 export const slackMail = (client: Client, o: Parameters<typeof mailLine>[0]) => slackPost('mail', mailLine(o), { client });

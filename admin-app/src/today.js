@@ -5,6 +5,7 @@
 // الذي تحمّله الشاشة أصلًا، وأحكام شارة الصحة من الحقائق نفسها التي ترسم بطاقاتها (ops-health.js وadmin.health وorg-hub.js).
 import { orgReadinessOf } from './org-hub.js';
 import { SOURCE_AR, ALERT_KINDS } from '../../supabase/functions/leaders-api/today-desk.js';
+import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 import { formatRoute } from './route.js';
 
 // ── الأرقام الأربعة ──
@@ -101,6 +102,7 @@ export function healthProblems({ ops = null, h = null, orgs = [], canWrite = tru
 // ── شريط «يحتاج انتباهك» في نظرة عامة (تصور تبويبات الإدارة 2026-11-24، المرحلة أ) ──
 // «نظرة عامة» لا ترسم مكوّن مجال آخر: تقرأ حكمه وحده (healthProblems وفحوص admin.platform-health) سطرًا برابط إلى مكان
 // إصلاحه. المصدر واحد: البنود نفسها التي تعرضها «الإعداد › صحة المنصة» ومركز البريد بتفاصيلها
+export const UNDELIVERED_AR = 'تنبيهات لم تصلك';
 export const HEALTH_HREF = '#/leaders/health';
 export const STRIP_MAX = 5;
 const tabHref = (k) => `#/leaders/${k}`;
@@ -110,6 +112,7 @@ export function phAnchor(key) {
   if (key === 'launch') return 'ph-launch';
   if (key === 'orgs') return 'ph-orgs';
   if (key === 'ph-unread') return 'ph-checks';
+  if (key === 'ph-undelivered') return 'ph-undelivered';
   if (String(key).startsWith('ph-')) return `ph-check-${String(key).slice(3)}`;
   return null;
 }
@@ -142,6 +145,12 @@ export function exceptionRows({ ops = null, h = null, orgs = [], canWrite = true
   if (ph && !ph.success) out.push({ key: 'ph-unread', level: 'warn', where: 'الفحوص التشغيلية', href: healthAt('ph-unread'), text: 'تعذّرت قراءة فحوص المنصة' });
   for (const c of ph?.success && Array.isArray(ph.checks) ? ph.checks : []) {
     if (c.level === 'warn' || c.level === 'bad') out.push({ key: `ph-${c.key}`, level: c.level, where: c.label || 'الفحوص التشغيلية', href: healthAt(`ph-${c.key}`), text: `${c.label}: ${c.line}` });
+  }
+  // تنبيهات أُرسلت ولم تصل أي قناة (admin.platform-health undelivered): يراها هنا ولو لم يصله بريد ولا Slack
+  const lost = ph?.success && Array.isArray(ph.undelivered) ? ph.undelivered : [];
+  if (lost.length) {
+    const n = lost.reduce((a, x) => a + x.n, 0);
+    out.push({ key: 'ph-undelivered', level: lost.some((x) => x.critical) ? 'bad' : 'warn', where: 'صحة المنصة', href: healthAt('ph-undelivered'), text: `${countAr(n, 'تنبيه واحد لم يصلك', 'تنبيهان لم يصلاك', 'تنبيهات لم تصلك', 'تنبيهًا لم يصلك')}: ${lost[0].title}` });
   }
   // الأشد أولًا، والترتيب داخل الدرجة كما جاء
   return out.filter((x) => x.level === 'bad').concat(out.filter((x) => x.level !== 'bad'));

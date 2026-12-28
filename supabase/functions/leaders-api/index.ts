@@ -21,7 +21,7 @@
 //   للإدارة:  admin.* بتوكن جلسة لوحة الإدارة نفسها (admin-api)
 import { freshScope, withSharedReads } from './batch-reads.ts';
 import { DEFERRED, preloadOf, withDeadline } from './preload-deadline.js';
-import { alertOps, carryoverAlert, clientIp, CONFIG, db, drainMailQueue, Fail, must, preflight, reply, requireConsent, secretEquals, stuckQueueAlert, unsubscribeRequest } from './core.ts';
+import { alertOps, carryoverAlert, clientIp, CONFIG, db, drainMailQueue, Fail, missedAlerts, must, preflight, reply, requireConsent, secretEquals, stuckQueueAlert, unsubscribeRequest } from './core.ts';
 import { slackHello } from '../_shared/slack.ts';
 import { CONSENT_GATED, consentState, CONTACT_EMAIL } from './labels.js';
 import { approvalOf, inProgram, journeyApproved, PLACEMENT_COLS } from './logic.js';
@@ -259,6 +259,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
         // وما ينتظر الحصة يُرحَّل إلى الغد آليًّا: سطر واحد في اليوم للمالك بعدده وموعد فراغه المتوقع
         mail_carryover: await carryoverAlert(hold).catch((e) => ({ alerted: false, error: String(e?.message || e) })),
       } : { mail_stuck: { alerted: 0, deferred: true }, mail_carryover: { alerted: false, deferred: true } }),
+      // تنبيهات لم تصل أي قناة في وقتها: رسالة واحدة بها كلها، وتُعاد كل ساعة حتى تصل
+      missed_alerts: await missedAlerts().catch((e) => ({ pending: null, sent: 0, error: String(e?.message || e) })),
       // رسالة الربط في سلاك مرة واحدة بعد ضبط البوت (slack.ts slackHello)
       slack_hello: await slackHello(db).catch((e) => { console.error('slack hello', e); return 'failed' as const; }),
       // الملخص اليومي لإشعارات الإدارة: مرة في اليوم في أول تشغيل بعد 9:00 بالرياض (المهمة في الدقيقة 17، فنحو 9:17)، لا يُنشر فارغًا، وبريد واحد بدله إن لم يصل Slack

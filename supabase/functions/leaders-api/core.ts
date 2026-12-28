@@ -12,6 +12,7 @@ import { RETAKE_BUTTON, RETAKE_MAIL_SUBJECT, RETAKE_TITLE, retakeText } from './
 import { alertWebhook, slackAlertDelivered, bdi, esc, MAIL_FROM_DEFAULT, type MailAttachment, mailButton, mailCode, mailCounts, type MailKind, mailNote, mailRows, mailShell, mailText, type MailFamily, type MailTitle, mailTitle, sendCounted } from '../_shared/mail.ts';
 import { SITES } from '../_shared/sites.js';
 import { slackCode, slackConfigured, slackMail, slackUse } from '../_shared/slack.ts';
+import { alertCopy, alertFacts, alertScreen, alertTitle, kindOf, LOST_ACTION, LOST_DAYS, LOST_LIMIT, lostAlerts, missedList, moreAr, RESENT_ACTION, SELF_RETRY } from '../_shared/alert-copy.js';
 import { route, SLACK_DOWN_MS, SLACK_DOWN_SUBJECT, slackStateOf } from '../_shared/notify-routing.js';
 import { notifySettings } from '../_shared/notify-settings.ts';
 import { passOk, reserveAttempt, signPass } from './guards.js';
@@ -1482,6 +1483,8 @@ export const ALERT_COOLDOWN_MS: Record<string, number> = {
   // تذكير طلب الحذف بلا تهدئة: المرحلة تُحجز في الصف قبل التنبيه (erasure.ts remindSweep) فلا يتكرر، والتهدئة كانت
   // تحجب إعادة تذكير لم يصل من أي قناة (تُكتب قبل أي قناة) ثم يُعدّ واصلًا
   erase_reminder: 0,
+  // رسالة ما لم يصل: من المهمة الساعية وحدها، وعلامتها system.alert-resent لا التهدئة، فتُعاد حتى تصل
+  alerts_missed: 0,
   // كل تغيير في المساعد يُبلَّغ (بلا تهدئة)
   agent_key_changed: 0, agent_key_reverted: 0, agent_enabled: 0, agent_disabled: 0,
   // تنبيهات agent-chat تُهدَّأ هناك بعلامة يومية في القاعدة (agent_spend_alert)، فلا تهدئة ثانية تحجب مستوى عن آخر
@@ -1489,21 +1492,25 @@ export const ALERT_COOLDOWN_MS: Record<string, number> = {
 };
 export const alertCooldown = (kind: string) => ALERT_COOLDOWN_MS[kind] ?? ALERT_WINDOW_MS;
 const SPAN_AR: Record<number, string> = { 60e3: 'دقيقة', 600e3: 'عشر دقائق', 36e5: 'ساعة', 216e5: 'ست ساعات', 72e6: 'عشرين ساعة', 864e5: 'يوم' };
+// العنوان وخطوة الإصلاح ومكانه من alert-copy.js، مصدر كل القنوات. الرمز التقني في سطر صغير آخرها لمن يطوّر المنصة
+const MISSED = 'alerts_missed';
 export function alertMail(kind: string, detail: Record<string, unknown>, windowMs = ALERT_WINDOW_MS) {
-  const rows = Object.entries(detail).map(([k, v]) => [k, String(v ?? '')] as [string, string]);
-  // fn: الدالة التي رفعت التنبيه إن لم تكن leaders-api (agent-chat مثلًا)
-  const where = typeof detail.fn === 'string' && detail.fn ? detail.fn : 'leaders-api';
-  const calm = windowMs > 0 ? ` لن يصلك تنبيه آخر من النوع نفسه خلال ${SPAN_AR[windowMs] ?? `${Math.round(windowMs / 6e4)} دقيقة`}.` : '';
-  return shell('admin', `تنبيه تشغيلي: ${kind}`,
-    mailText(`وقع <b>${bdi(kind)}</b> في ${bdi(where)} الآن.${esc(calm)}`)
-    + mailRows(rows)
-    + mailButton(`${SITES.admin}/#/leaders/overview`, 'افتح لوحة الإدارة'),
-    `${kind} في ${where}`, 'يصلك هذا التنبيه لأن بريدك مضبوط في LEADERS_ALERT_EMAIL.');
+  const c = alertCopy(kind, detail);
+  const list = missedList(detail);
+  const { rows, tech } = alertFacts(kind, list.length ? {} : { ...detail, fn: detail.fn || 'leaders-api' });
+  const calm = windowMs > 0 ? `لن يصلك تنبيه آخر من النوع نفسه خلال ${SPAN_AR[windowMs] ?? `${Math.round(windowMs / 6e4)} دقيقة`}. ` : '';
+  return shell('admin', c.title,
+    mailText(esc(c.fix))
+    + (list.length ? mailRows(list.map((x) => [x.time, x.text, false, `${SITES.admin}/${x.screen}`])) : '')
+    + (list.length && detail.more ? mailText(esc(moreAr(Number(detail.more)))) : '')
+    + mailButton(c.href, c.button)
+    + (rows.length ? mailRows(rows) : ''),
+    c.fix, `${calm}يصلك هذا لأن بريدك مضبوط في LEADERS_ALERT_EMAIL.${list.length ? '' : ` للمطوّر: ${tech}`}`);
 }
 // بريد mail_queue_stuck: التنبيه بالبريد من نصيب الرموز في السقف، والطابور يتأخر في الأيام المزدحمة نفسها،
 // فلا يُرسل إلا حين لا يصل الرابط، ومرة كل ست ساعات بين النسخ (من سجل البريد بعنوانه). ما لم يصل لا يُعلَّم ويُعاد
 export const STUCK_MAIL_MS = 6 * 36e5;
-const alertSubject = (kind: string) => `تنبيه: ${kind} في leaders-api`;
+const alertSubject = (kind: string) => `تنبيه: ${alertTitle(kind)}`;
 let stuckMailAt = 0;
 async function stuckMailDue() {
   if (stuckMailAt > Date.now() - STUCK_MAIL_MS) return false;
@@ -1525,9 +1532,9 @@ async function slackDownDue() {
 }
 export function slackDownMail(kind: string) {
   return shell('admin', SLACK_DOWN_SUBJECT,
-    mailText(`لم يصل تنبيه <b>${bdi(kind)}</b> إلى سلسلة التنبيهات في Slack. التنبيهات المهمة تصلك بالبريد بدلها حتى يعود.`)
+    mailText(`لم يصل تنبيه «${bdi(alertTitle(kind))}» إلى سلسلة التنبيهات في Slack. التنبيهات المهمة تصلك بالبريد بدلها حتى يعود.`)
     + mailNote('راجع حالة Slack في بطاقة صحة البريد والتنبيه، ثم أرسل تنبيهًا تجريبيًا. لن يصلك هذا البريد ثانية قبل ست ساعات.')
-    + mailButton(`${SITES.admin}/#/leaders/overview`, 'افتح لوحة الإدارة'),
+    + mailButton(`${SITES.admin}/#/leaders/mailcenter`, 'افتح صحة البريد'),
     'Slack لا يستقبل التنبيهات', 'يصلك هذا التنبيه لأن بريدك مضبوط في LEADERS_ALERT_EMAIL.');
 }
 // يستعمله أيضًا إشعار المالك التشغيلي (notify.ts) حين لا يصل سطره
@@ -1552,6 +1559,12 @@ export async function raiseAlert(kind: string, detail: Record<string, unknown>, 
   const windowMs = alertCooldown(kind);
   const cool = key ? `${kind}:${key}` : kind;
   const cooled = { cooled: true, webhook: false, email: false, slack: false };
+  // ما أُريد إرساله ولم يصل أي قناة يُسجَّل، فتعيده المهمة الساعية مجموعًا (missedAlerts) ويظهر في صحة المنصة
+  const lost = async (r: AlertResult) => {
+    if (r.webhook || r.slack || r.email || SELF_RETRY.includes(kindOf(kind))) return r;
+    await audit('system', 'alert', LOST_ACTION, 'system', cool, null, { screen: alertScreen(kind, detail) }).catch((e) => console.error('alert lost audit:', e));
+    return r;
+  };
   if (windowMs > 0 && (lastAlert.get(cool) ?? 0) > Date.now() - windowMs) return cooled;
   // المهلة تُحجز قبل أول انتظار: دفعة متزامنة (رموز محجوبة بالسقف) تنبيه واحد لا تستنفد احتياط البريد
   if (windowMs > 0) lastAlert.set(cool, Date.now());
@@ -1575,10 +1588,11 @@ export async function raiseAlert(kind: string, detail: Record<string, unknown>, 
     const decided = route(kind, settings, state);
     const routed = { email: decided.email, slack: plan.slack };
     const base = { cooled: false, webhook, slack, routed };
-    if (!CONFIG.alertEmail || !CONFIG.resendKey) return { ...base, email: false };
+    if (!CONFIG.alertEmail || !CONFIG.resendKey) return plan.slack || decided.email ? await lost({ ...base, email: false }) : { ...base, email: false };
     // سلاك مضبوط ولم يستقبل: بريد واحد بذلك كل ست ساعات، مستقل عن بريد التنبيه نفسه
     if (plan.slack && !slack && slackConfigured()) await slackDownNotice(kind);
-    if (!decided.email) return { ...base, email: false };
+    // جدول التوجيه لم يطلب بريدًا: مفقود إن طُلب سلاك وحده ولم يصل، لا إن أطفأ المالك الحدث في القناتين
+    if (!decided.email) return plan.slack ? await lost({ ...base, email: false }) : { ...base, email: false };
     // بريد الطابور العالق احتياط مقيّد فوق قاعدة «المهم»: مرة كل ست ساعات بين النسخ
     if (kind === 'mail_queue_stuck') {
       if (!(await stuckMailDue())) return { ...base, email: false };
@@ -1591,8 +1605,30 @@ export async function raiseAlert(kind: string, detail: Record<string, unknown>, 
       .then(() => true, (e) => { console.error('alertOps mail:', e); return false; });
     // بريد الطابور لم يصل: تُرفع مهلته فيُعاد في الساعة التالية لا بعد ست ساعات
     if (kind === 'mail_queue_stuck' && !email) stuckMailAt = 0;
-    return { ...base, email };
-  } catch (e) { console.error('alertOps:', e); return { cooled: false, webhook: false, email: false, slack: false }; }
+    return await lost({ ...base, email });
+  } catch (e) { console.error('alertOps:', e); return await lost({ cooled: false, webhook: false, email: false, slack: false }); }
+}
+
+// التنبيهات التي لم تصل أي قناة: تُجمع كل ساعة في رسالة واحدة حتى تصل، ثم يُكتب آخر ما شملته (until) فلا تتكرر.
+// بلا أي قناة مضبوطة لا محاولة: تبقى ظاهرة في صحة المنصة وحدها
+export const MISSED_MAX = 10;
+export async function readLost(now = Date.now()) {
+  const { data, error } = await db.from('audit_log').select('action, entity_id, after, created_at').in('action', [LOST_ACTION, RESENT_ACTION])
+    .gte('created_at', new Date(now - LOST_DAYS * 864e5).toISOString()).order('created_at', { ascending: false }).limit(LOST_LIMIT);
+  return error ? null : { rows: data || [], list: lostAlerts((data || []) as any[]) };
+}
+export async function missedAlerts(now = Date.now()) {
+  if (!(CONFIG.alertEmail && CONFIG.resendKey) && !slackConfigured() && !Deno.env.get('LEADERS_ALERT_WEBHOOK')) return { pending: null, sent: 0 };
+  const lost = await readLost(now);
+  if (!lost) return { pending: null, sent: 0, error: 'audit_log read' };
+  if (!lost.list.length) return { pending: 0, sent: 0 };
+  const n = lost.list.reduce((a, x) => a + x.n, 0);
+  const shown = lost.list.slice(0, MISSED_MAX);
+  const r = await raiseAlert(MISSED, { count: n, list: shown.map((x) => ({ title: x.title, n: x.n, at: x.at, screen: x.screen })), ...(lost.list.length > shown.length ? { more: lost.list.length - shown.length } : {}) });
+  if (!r.webhook && !r.slack && !r.email) return { pending: n, sent: 0 };
+  const until = (lost.rows as any[]).find((x) => x.action === LOST_ACTION)?.created_at;
+  await audit('system', 'cron', RESENT_ACTION, 'system', MISSED, null, { until, count: n });
+  return { pending: 0, sent: n };
 }
 export async function alertOps(kind: string, detail: Record<string, unknown>, opts: AlertOpts = {}) {
   const r = await raiseAlert(kind, detail, opts);
@@ -1673,7 +1709,7 @@ export const MAIL_GALLERY: { key: string; family: MailFamily; label: string; sub
   { key: 'team-assigned', family: 'experts', label: 'التكليف في فريق دفعة', subject: 'كُلّفت في فريق دفعة وزارة التجربة 2026', html: () => teamAssignedMail('منى', { cohort: 'دفعة وزارة التجربة 2026', org: 'وزارة التجربة', role: 'موجّه', scope: 'خبير المجموعة 2', period: '1 مارس 2026 إلى 30 يونيو 2026' }) },
   { key: 'health', family: 'admin', label: 'تقرير الأسبوع للإدارة', subject: 'تقرير الأسبوع: برنامج القادة', html: () => healthMail([['مشاركون جدد', '12'], ['بانتظار الاعتماد', '3']], ['3 مشاركين بانتظار اعتماد المستوى منذ أكثر من 3 أيام']) },
   { key: 'agent-key', family: 'admin', label: 'تنبيه أمني: تغيير مفتاح المساعد', subject: AGENT_KEY_MAIL_SUBJECT.changed, html: () => agentKeyMail('changed', [['الحساب', 'o***@example.com'], ['الطريقة', 'مفتاح المرور'], ['آخر أربعة قبل', '••••wxyz'], ['آخر أربعة بعد', '••••abcd'], ['الوقت', '15 نوفمبر 2026، 10:20']]) },
-  { key: 'ops-alert', family: 'admin', label: 'تنبيه تشغيلي فوري', subject: 'تنبيه: internal في leaders-api', html: () => alertMail('internal', { ref: 'a1b2c3d4', action: 'me', message: 'relation "leaders.x" does not exist' }) },
+  { key: 'ops-alert', family: 'admin', label: 'تنبيه تشغيلي فوري', subject: alertSubject('internal'), html: () => alertMail('internal', { ref: 'a1b2c3d4', action: 'me', message: 'relation "leaders.x" does not exist' }) },
 ];
 
 // ── حارس رسائل الرموز ──

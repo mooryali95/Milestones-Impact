@@ -72,6 +72,7 @@ describe('جملة صحة المنصة', () => {
   const bad = { key: 'ops-red', level: 'bad', where: 'البريد' };
   it('«كل شيء يعمل عدا» حين قُرئ كل ما سواه وسلم وحده', () => {
     expect(healthSay({ rows: [bad], level: 'bad', unread: false })).toBe('كل شيء يعمل عدا البريد');
+    expect(healthSay({ rows: [{ key: 'ph-undelivered', level: 'bad', where: 'صحة المنصة' }], level: 'bad', unread: false })).toBe('تنبيهات لم تصلك');
     expect(healthSay({ rows: [bad, { key: 'system-unread', level: 'warn' }], level: 'bad', unread: true })).toBe('عطل في البريد');
     expect(healthSay({ rows: [bad, { key: 'system', level: 'warn' }], level: 'bad', unread: false })).toBe('عطل في البريد');
     expect(healthSay({ rows: [bad], level: 'bad', unread: true })).toBe('عطل في البريد');

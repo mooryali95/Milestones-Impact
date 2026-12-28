@@ -9,6 +9,7 @@
 // الاتجاه على كل جدول وخلية وفقرة لا على html وحده: Gmail يحذف سمات html وbody، فيرث المتن اتجاه واجهته.
 
 import { ICS_DOMAIN, ICS_PRODID, icsFile, icsFold, icsSequence, icsStamp, icsText } from './ics.js';
+import { alertText } from './alert-copy.js';
 import { crossesAlert, domainOf, mailDayStart, mailDecision, PRIORITY_KINDS } from './mail-budget.js';
 import { maskAlertDetail, maskText, slackAlert, slackCode, slackMail, slackUse } from './slack.ts';
 import { bodyRegion, cleanMessage, MAIL_BODY_CLOSE, MAIL_BODY_OPEN, MAIL_FAMILY } from './message-brief.js';
@@ -229,7 +230,7 @@ export async function alertWebhook(kind: string, detail: Record<string, unknown>
     // ولا هاتفًا ولا رمزًا ولا مفتاحًا. سجل الدالة (console) يبقى بالتفاصيل كاملة لمن يملك لوحة Supabase
     const safeKind = maskText(kind);
     const safe = maskAlertDetail(detail);
-    const text = `[Milestone Impact] ${safeKind}: ${JSON.stringify(safe)}`;
+    const text = `[Milestone Impact] ${alertText(safeKind, safe, {}, detail)}`.slice(0, 2000);
     // مهلة قصيرة: رابط بطيء لا يؤخر رد طلب الرمز المحجوب
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, content: text, kind: safeKind, detail: safe }), signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS) });
     return r.ok;

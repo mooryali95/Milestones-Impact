@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // ما طُبّق من الترحيلات في سجل leaders.schema_migrations (تُطبَّق بسير migrate.yml)، فيظهر في اللوحة
 // ما لم يُطبَّق بعد مقارنًا بمجلد الترحيلات، ومعه الأسرار الناقصة واستهلاك البريد اليوم.
-import { all, audit, CONFIG, db, Fail, healthMail, MAIL_GALLERY, mailUsage, publicDb, QUEUE_ALERT_HOURS, QUEUE_MAX_ATTEMPTS, raiseAlert, sendMail } from './core.ts';
+import { all, audit, CONFIG, db, Fail, healthMail, MAIL_GALLERY, mailUsage, publicDb, QUEUE_ALERT_HOURS, QUEUE_MAX_ATTEMPTS, raiseAlert, readLost, sendMail } from './core.ts';
 import { requireSuper, requireWrite } from './admin.ts';
 import type { Admin } from './admin.ts';
 import { duplicateCount } from './duplicates.ts';
@@ -25,7 +25,7 @@ import { shapeReport, visitFilters } from './visit-report.js';
 import { IDEM_TTL_HOURS } from './idempotency.ts';
 import { CLIENT_EVENTS_RETENTION_DAYS } from './client-events.ts';
 import { sessionCols } from './workshop-optional.ts';
-import { alertHistory, HISTORY_DAYS, HISTORY_LIMIT, PLATFORM_CRON_JOB, platformChecks, platformLevel } from './platform-health.js';
+import { alertHistory, HISTORY_DAYS, HISTORY_LIMIT, hourlyState, PLATFORM_CRON_JOB, platformChecks, platformLevel } from './platform-health.js';
 import { MODEL_DIGEST_ACTION } from './model-digest.ts';
 import { DIGEST_ACTION } from './digest.ts';
 import { codeState } from './sponsor-codes.js';
@@ -75,7 +75,17 @@ export async function ping() {
   const t0 = Date.now();
   const { error } = await db.from('programs').select('id', { head: true, count: 'exact' }).limit(1);
   if (error) throw new Fail('القاعدة لا تجيب', 503, 'db_down');
-  return { success: true, db_ms: Date.now() - t0, mail: !!CONFIG.resendKey, at: new Date().toISOString() };
+  const db_ms = Date.now() - t0;
+  // hourly: هل اكتمل تشغيل ساعي حديث. يقرؤه المراقب الخارجي كل 5 دقائق (workers/backup-monitor) والمسبار، فتوقف المهمة يُعرف
+  // من خارجها. كلمة واحدة بلا وقت ولا تفصيل، فالفعل مفتوح
+  return { success: true, db_ms, hourly: hourlyState(await lastHourly()), mail: !!CONFIG.resendKey, at: new Date().toISOString() };
+}
+// وقت آخر تشغيل ساعي اكتمل، أو null إن لم يُقرأ أو لم يُسجَّل (قبل ترحيل cron_runs)
+async function lastHourly(): Promise<string | null> {
+  try {
+    const { data, error } = await db.from('cron_runs').select('finished_at').eq('job', 'hourly').not('finished_at', 'is', null).order('finished_at', { ascending: false }).limit(1);
+    return error ? null : (data as any)?.[0]?.finished_at ?? null;
+  } catch { return null; }
 }
 
 // ما لم يُطبَّق من الترحيلات: من سجل leaders.schema_migrations مقارنًا بقائمة المجلد (migrations.js المولَّد)، بوسم بوابة
@@ -117,7 +127,7 @@ export async function health() {
 // (platform-health.js يحكم ويكتب العلاج). لا قيمة سر في الرد: بريد التنبيه مضبوط أم لا فقط
 export async function platformHealth(now = Date.now()) {
   const missingFn = (e: any) => !!e && ['PGRST202', '42883'].includes(String(e.code));
-  const [mig, cron, digest, ran, sponsors, history] = await Promise.all([
+  const [mig, cron, digest, ran, sponsors, history, finished, lost] = await Promise.all([
     missingMigrations().then((m) => ({ ledger: m.ledger, missing: m.pending.filter((x) => x.gate !== 'deferred').map((x) => x.name) }), () => null),
     db.rpc('cron_job_status', { p_name: PLATFORM_CRON_JOB }).then((r: any) => {
       if (r.error) { if (!missingFn(r.error)) console.error('cron_job_status:', r.error.message); return { readable: false }; }
@@ -134,9 +144,12 @@ export async function platformHealth(now = Date.now()) {
     // أيام كل خدمة في الشهر الأخير من سجل التنبيهات، وتعذّر قراءته لا يوقف الفحوص (null: لا يُقال «بلا تنبيه» عما لم يُقرأ)
     db.from('audit_log').select('entity_id, created_at').eq('action', 'system.alert').gte('created_at', new Date(now - HISTORY_DAYS * 864e5).toISOString()).order('created_at', { ascending: false }).limit(HISTORY_LIMIT)
       .then((r: any) => (r.error ? null : alertHistory(r.data || [], now, (r.data || []).length >= HISTORY_LIMIT)), () => null),
+    lastHourly(),
+    // تنبيهات لم تصل أي قناة ولم تُعَد بعد (core.ts missedAlerts). null: لم يُقرأ
+    readLost(now).then((r) => r?.list ?? null, () => null),
   ]);
-  const checks = platformChecks({ migrations: mig, alertEmail: !!CONFIG.alertEmail, cron, digest, ran, sponsors }, now);
-  return { success: true, level: platformLevel(checks), checks, history };
+  const checks = platformChecks({ migrations: mig, alertEmail: !!CONFIG.alertEmail, cron, digest, ran, sponsors, finished }, now);
+  return { success: true, level: platformLevel(checks), checks, history, undelivered: lost };
 }
 // الجهات النشطة بلا رمز رعاية فعّال الآن (codeState، كما يحكم الاستهلاك)
 async function sponsorGaps(now: number) {
