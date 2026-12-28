@@ -129,7 +129,8 @@ function Home({ ui, data, prefs, marks, lastAt, missing, acts, readAct, propsAct
         <div className="br-bk br-home">
           {!phone && art}
           <nav className="br-toc" aria-label="محتويات الكتاب">
-            <h2>{key === 'draft' ? 'المسودات' : 'المحتويات'}<small>{PART[key] || 'معروضة على لجنة المحتوى'}</small></h2>
+            <h2>{key === 'draft' ? 'المسودات' : 'المحتويات'}{key && <small>{PART[key] || 'معروضة على لجنة المحتوى'}</small>}</h2>
+            {!next && <p className="ob-none">لا أبواب في الكتاب بعد. تظهر هنا حين تُضاف.</p>}
             <ol>{list.map((c) => {
               const k = data.counts.byModule[c.id] || 0, r = data.proposal_counts?.byModule?.[c.id] || 0;
               const here = c.id === kept?.id;

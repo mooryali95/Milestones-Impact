@@ -56,3 +56,4 @@
 .ob-phone > .br-art { min-height: 300px; margin: 0; }
 .ob-phone .br-bar .br-toc-go span { display: none; } .ob-flow .br-op::before { background: linear-gradient(180deg, rgba(var(--rgb-brand-ink), .5), rgba(var(--rgb-brand-ink), .88) 70%); }
 @media (max-width: 759px) { .ob-pn { margin: auto 0 0; } }
+.ob .ob-none { margin: var(--br-3) 0 0; } .ob-home .ob-say { margin-top: var(--br-3); }
