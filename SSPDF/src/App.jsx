@@ -6,6 +6,7 @@ import { showEcoChoice } from "./lib/ecoChoice";
 import { showEcoNotice } from "./lib/ecoNotice";
 import { releaseEcoArrival } from "./lib/ecoFrame";
 import { isProjectLimit, offerUpgrade } from "./lib/ecoQuota";
+import { SspdfMark } from "./components/Brand";
 import EcoHub from "./components/EcoHub";
 import {
   B, SERVICES0, SEGMENTS0, CRITERIA0, SEED, TEAM0, AUDIT0, roleInfo,
@@ -447,7 +448,7 @@ export default function App() {
     <div dir="rtl" className="min-h-screen" style={{ background: B.sand, color: B.petrol, fontFamily: "'DIN Next LT Arabic', 'Tajawal', 'Segoe UI', Tahoma, 'Noto Sans Arabic', sans-serif" }}>
       <header className="px-5 py-3 flex flex-wrap items-center gap-4 sticky top-0 z-10" style={{ background: "#fff", borderBottom: `1px solid ${B.line}` }}>
         <div className="flex items-center gap-3">
-          <span className="px-2.5 py-1 rounded-lg text-lg font-black font-mono tracking-tight" style={{ background: B.petrol, color: B.gold }}>SSPDF</span>
+          <SspdfMark />
           {/* معيّن المنظومة: يظهر لعضوها ولمن له حساب في القادة وحدهما (components/EcoHub.jsx) */}
           <EcoHub client={supabase} active={authState === "ready"} />
           {repo && authState === "ready" ? (

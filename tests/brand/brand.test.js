@@ -6,7 +6,7 @@ const ROOT = join(__dirname, '..', '..', 'brand');
 const tokens = JSON.parse(readFileSync(join(ROOT, 'tokens/brand.json'), 'utf8'));
 const palette = new Set(Object.values(tokens.color).map((c) => c.value.toUpperCase()));
 
-const SUBS = ['pm-leaders', 'impact-matrix'];
+const SUBS = ['pm-leaders', 'impact-matrix', 'project-planner', 'sspdf'];
 const LAYOUTS = ['horizontal', 'symbol', 'vertical'];
 const VARIANTS = tokens.variants;
 
@@ -49,6 +49,19 @@ describe('brand/ identity folder', () => {
     for (const raw of values) {
       const v = raw.trim();
       expect(v === 'none' || palette.has(v.toUpperCase()), `${v} in ${file}`).toBe(true);
+    }
+  });
+
+  it('SSPDF carries the official files, not a redrawn copy', () => {
+    const app = join(ROOT, '..', 'SSPDF'), dir = join(ROOT, 'sub-brands', 'sspdf');
+    for (const f of ['sspdf-symbol-light.svg', 'sspdf-vertical-light.svg']) {
+      expect(readFileSync(join(app, 'src/assets/brand', f), 'utf8'), f).toBe(readFileSync(join(dir, 'svg', f), 'utf8'));
+    }
+    expect(readFileSync(join(app, 'favicon.svg'), 'utf8')).toBe(readFileSync(join(dir, 'icon/favicon.svg'), 'utf8'));
+    expect(readFileSync(join(app, 'public/icon-512.png')).equals(readFileSync(join(dir, 'icon/app-icon-512.png')))).toBe(true);
+    // الاسم مربعًا بخط أحادي كان بديل الشعار: لا يعود
+    for (const f of ['App.jsx', 'main.jsx', 'components/auth-screens.jsx']) {
+      expect(readFileSync(join(app, 'src', f), 'utf8'), f).not.toMatch(/>SSPDF<\/(span|div)>/);
     }
   });
 

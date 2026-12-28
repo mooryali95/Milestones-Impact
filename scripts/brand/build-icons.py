@@ -37,7 +37,7 @@ TARGETS = {
     'icon-512.png': lambda: png(512, TAB), 'android-chrome-512x512.png': lambda: png(512, TAB),
     'icon-maskable-512.png': lambda: png(512, MASK, 0), 'maskable-icon-512.png': lambda: png(512, MASK, 0),
 }
-DIRS = ['shared/brand/favicon', 'public', 'home', 'leaders-app/public', 'admin-app/public', 'SSPDF', 'SSPDF/public']
+DIRS = ['shared/brand/favicon', 'public', 'home', 'leaders-app/public', 'admin-app/public']  # وأيقونات SSPDF من رمزها: render-sub-brands.mjs
 
 for rel in DIRS:
     folder = ROOT / rel

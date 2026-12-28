@@ -1,7 +1,7 @@
 // صفحة «منصات Milestone Impact» (المرحلة د1): تُولَّد من مصدر القائمة الواحد، ولا تُحرَّر باليد، ولا تجمع شيئًا.
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { build, GATE_LABEL, mainOf, platforms, PLATFORMS_PATH, PLATFORMS_TEXT, PLATFORMS_URL, MARK_LINE, MARKS, SHOTS } from '../../scripts/site/build-platforms.mjs';
+import { build, GATE_LABEL, mainOf, platforms, PLATFORMS_PATH, PLATFORMS_TEXT, PLATFORMS_URL, MARK_BRAND, MARK_LINE, MARKS, SHOTS } from '../../scripts/site/build-platforms.mjs';
 import { ECO_TOOLS } from '../../leaders-app/src/eco.js';
 import { SITES } from '../../supabase/functions/_shared/sites.js';
 
@@ -65,8 +65,9 @@ describe('صفحة المنصات في الموقع الأم', () => {
     expect(plain).not.toContain(PLATFORMS_TEXT.shotNote);
   });
 
-  it('شعار كل منصة: القادة والمصفوفة من ملف الهوية المسلَّم نفسه، ولكل شعار معيّن ذهبي واحد', () => {
-    for (const [k, brand] of [['leaders', 'pm-leaders'], ['matrix', 'impact-matrix']]) {
+  it('شعار كل منصة: من ملف الهوية المسلَّم نفسه، ولكل شعار معيّن ذهبي واحد', () => {
+    expect(Object.keys(MARK_BRAND)).toEqual(Object.keys(SHOTS));
+    for (const [k, brand] of Object.entries(MARK_BRAND)) {
       const file = readFileSync(`brand/sub-brands/${brand}/svg/${brand}-symbol-dark.svg`, 'utf8');
       expect(file).toContain(MARKS[k].replace(/currentColor/g, '#F7F8F6'));
     }

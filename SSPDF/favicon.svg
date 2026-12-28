@@ -1,6 +1,1 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Milestone Impact">
-  <title>Milestone Impact</title>
-  <rect width="512" height="512" rx="112" fill="#0B272F"/>
-  <rect x="156" y="156" width="200" height="200" transform="rotate(45 256 256)" fill="#C79A4B"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#0B272F"/><g transform="translate(32 32) scale(0.8) translate(-32 -32)"><path d="M32 57V37" fill="none" stroke="#F7F8F6" stroke-width="2.4" stroke-linejoin="miter"/><path d="M32 37L21 26" fill="none" stroke="#F7F8F6" stroke-width="2.4" stroke-linejoin="miter"/><path d="M32 37L43 26" fill="none" stroke="#F7F8F6" stroke-width="2.4" stroke-linejoin="miter"/><path d="M16.8 14.8L22.8 20.8L16.8 26.8L10.8 20.8Z" fill="none" stroke="#F7F8F6" stroke-width="2.4" stroke-linejoin="miter"/><path d="M47.2 14.2L53.8 20.8L47.2 27.4L40.6 20.8Z" fill="#A97A2E"/></g></svg>
