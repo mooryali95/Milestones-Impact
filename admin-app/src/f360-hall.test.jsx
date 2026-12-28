@@ -69,7 +69,7 @@ describe('شاشة 360', () => {
   it('محو مقيّم للمدير الأعلى وحده: يُقال أثره بالأعداد قبل التنفيذ، والإلغاء لا يحذف', async () => {
     const as = (role_id) => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { role_id, email: 'a@x.sa' }, ts: Date.now() }));
     const type = async (v) => { const f = document.querySelector('.mid-in'); await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, v); f.dispatchEvent(new Event('input', { bubbles: true })); }); await click(btn('ابحث')); };
-    reply = { 'admin.f360': server(CYCLES), 'admin.f360-rater-find': { success: true, email: 'm@x.sa', cycles: 2, reported: 1, archived: 1, manager: true, impact: 1 }, 'admin.f360-rater-erase': { success: true, erased: 2 } };
+    reply = { 'admin.f360': server(CYCLES), 'admin.f360-rater-find': { success: true, email: 'm@x.sa', cycles: 2, reported: 1, archived: 1, manager: true, impact: 1, agreements: 1 }, 'admin.f360-rater-erase': { success: true, erased: 2 } };
     as('admin');
     await show(<Feedback360 canWrite />);
     expect(btn('احذف بيانات مقيّم')).toBeUndefined();
@@ -78,7 +78,7 @@ describe('شاشة 360', () => {
     await show(<Feedback360 canWrite />);
     await click(btn('احذف بيانات مقيّم'));
     await type('M@x.sa');
-    expect(all('.mid-lines li').map((l) => l.textContent)).toEqual(['يُحذف اسمه وبريده وتقديره وملاحظاته من دورتين.', 'ما لم يُعدّ تقريره يُحسب بدونه.', 'ما أُعدّ تقريره تبقى متوسطاته كما هي.', 'هو المدير المباشر، فيُحذف عموده من التقرير.', 'وتُحذف نسخته المحفوظة في سجل دمج الحسابات.', 'له في قياس الأثر تقدير واحد، ولا يشمل هذا الحذف قياس الأثر.']);
+    expect(all('.mid-lines li').map((l) => l.textContent)).toEqual(['يُحذف اسمه وبريده وتقديره وملاحظاته من دورتين.', 'ما لم يُعدّ تقريره يُحسب بدونه.', 'ما أُعدّ تقريره تبقى متوسطاته كما هي.', 'هو المدير المباشر، فيُحذف عموده من التقرير.', 'وتُحذف نسخته المحفوظة في سجل دمج الحسابات.', 'له في قياس الأثر تقدير واحد، ولا يشمل هذا الحذف قياس الأثر.', 'واسمه وبريده في اتفاق تعلم أُرسل إليه، ولا يشمله هذا الحذف.']);
     await click(btn('إلغاء'));
     expect(calls.some(([a]) => a === 'admin.f360-rater-erase')).toBe(false);
     await click(btn('احذف بيانات مقيّم'));

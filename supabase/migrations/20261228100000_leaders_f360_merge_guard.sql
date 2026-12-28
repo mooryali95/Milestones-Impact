@@ -29,7 +29,7 @@ AS $function$
     else null end
 $function$;
 
-create or replace function leaders.merge_rehome(p_mid uuid, p_rel regclass, p_from jsonb, p_to jsonb, p_depth int) returns void language plpgsql as $f$
+create or replace function leaders.merge_rehome(p_mid uuid, p_rel regclass, p_from jsonb, p_to jsonb, p_depth int) returns void language plpgsql set search_path = leaders, public as $f$
 declare fk record; ch record; oldv jsonb; q text := leaders.merge_qname(p_rel); apart boolean;
 begin
   apart := q = 'leaders.feedback_cycles' and p_to is not null and (p_to ->> 'status' in ('closed', 'released')

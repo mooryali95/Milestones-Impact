@@ -105,11 +105,12 @@ export default function Feedback360({ canWrite, onPerson }) {
     const f = await L('admin.f360-rater-find', { email });
     if (!f.success) { toast(f.message, 'error'); return; }
     const rest = f.impact > 0 && `له في قياس الأثر ${countAr(f.impact, 'تقدير واحد', 'تقديران', 'تقديرات', 'تقديرًا')}، ولا يشمل هذا الحذف قياس الأثر.`;
-    if (!f.cycles && !f.archived) { toast(['لا تقدير لهذا البريد في تقييم 360.', rest].filter(Boolean).join(' '), 'error'); return; }
+    const named = f.agreements > 0 && 'واسمه وبريده في اتفاق تعلم أُرسل إليه، ولا يشمله هذا الحذف.';
+    if (!f.cycles && !f.archived) { toast(['لا تقدير لهذا البريد في تقييم 360.', rest, named].filter(Boolean).join(' '), 'error'); return; }
     const early = f.cycles - f.reported;
     const lines = [f.cycles > 0 && `يُحذف اسمه وبريده وتقديره وملاحظاته من ${countAr(f.cycles, 'دورة واحدة', 'دورتين', 'دورات', 'دورة')}.`,
       early > 0 && f.reported > 0 && 'ما لم يُعدّ تقريره يُحسب بدونه.', early > 0 && !f.reported && 'لم يُعدّ التقرير بعد، فيُحسب بدونه.',
-      f.reported > 0 && 'ما أُعدّ تقريره تبقى متوسطاته كما هي.', f.manager && 'هو المدير المباشر، فيُحذف عموده من التقرير.', f.archived > 0 && 'وتُحذف نسخته المحفوظة في سجل دمج الحسابات.', rest].filter(Boolean);
+      f.reported > 0 && 'ما أُعدّ تقريره تبقى متوسطاته كما هي.', f.manager && 'هو المدير المباشر، فيُحذف عموده من التقرير.', f.archived > 0 && 'وتُحذف نسخته المحفوظة في سجل دمج الحسابات.', rest, named].filter(Boolean);
     if (!(await confirm(`تُحذف بيانات ${f.email} نهائيًا؟`, { danger: true, ok: 'احذف نهائيًا', lines }))) return;
     const r = await L('admin.f360-rater-erase', { email: f.email });
     toast(r.success ? 'حُذفت بيانات المقيّم من تقييم 360' : r.message, !r.success && 'error');

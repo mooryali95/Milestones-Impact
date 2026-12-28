@@ -485,7 +485,12 @@ async function reportNumbersOf(c: any, s: Settings): Promise<any> {
   if (!c.rules) return report;
   // بشرط الخلو: فتحان معًا يحفظ أولهما، ويقرأ الثاني ما حُفظ لا ما حسبه
   const hit = must(await db.from('feedback_cycles').update({ report }).eq('id', c.id).is('report', null).in('status', ['closed', 'released']).select('id')) as any[] | null;
-  if (hit?.length) return report;
+  if (hit?.length) {
+    // محو المدير بين قراءة الصفوف والحفظ (adminRaterErase): عموده لا يبقى في ما حُفظ بعده
+    if (!report.columns?.some((x: any) => x.key === 'manager') || (await cycleRaters(c.id)).some((r: any) => r.relation === 'manager')) return report;
+    await dropManager(c.id);
+    return withoutManager(report);
+  }
   const kept = must(await db.from('feedback_cycles').select('report').eq('id', c.id).maybeSingle()) as any;
   if (!kept?.report) throw new Fail('تعذّر فتح التقرير الآن، حاول بعد قليل', 503, 'busy');
   return kept.report;
@@ -602,13 +607,15 @@ async function raterByEmail(b: Body) {
   const reported = new Set(cycles.filter((c) => c.report).map((c) => c.id));
   // من لم يُنقل عند دمج حسابين فنسخة صفه في سجل الدمج وحده: تُحذف كذلك، وفك الدمج لا يعيده
   const archived = must(await db.from('participant_merge_rows').select('id, ref').eq('tbl', 'leaders.raters').eq('kind', 'deleted').eq('ref->row->>email', email).eq('ref->row->>phase', 'f360')) as any[];
-  return { email, own, reported, archived, impact: rows.length - own.length };
+  // واسمه وبريده في اتفاق تعلم أُرسل إليه ليؤكده: خارج هذا الحذف كذلك، ويُقال
+  const agreements = (must(await db.from('agreement_confirmations').select('participant_id').eq('manager_email', email)) as any[]).length;
+  return { email, own, reported, archived, agreements, impact: rows.length - own.length };
 }
 export async function adminRaterFind(a: Admin, b: Body) {
   requireSuper(a);
-  const { email, own, reported, archived, impact } = await raterByEmail(b);
+  const { email, own, reported, archived, agreements, impact } = await raterByEmail(b);
   return { success: true, email, cycles: own.length, reported: own.filter((r) => reported.has(r.cycle_id)).length, archived: archived.length,
-    manager: own.some((r) => r.relation === 'manager' && reported.has(r.cycle_id)), impact };
+    manager: own.some((r) => r.relation === 'manager' && reported.has(r.cycle_id)), impact, agreements };
 }
 const dropManager = async (cycleId: string) => {
   const c = must(await db.from('feedback_cycles').select('report').eq('id', cycleId).maybeSingle()) as any;
@@ -628,7 +635,7 @@ export async function adminRaterErase(a: Admin, b: Body) {
     must(await db.from('participant_merge_rows').delete().eq('id', m.id));
     await audit('admin', a.email, 'admin.f360-rater-erase', 'raters', r.id, null, { cycle_id: r.cycle_id, email_hash, archived: true });
   }
-  must(await db.from('mail_queue').delete().in('ref', own.map((r) => `rater:${r.id}`)));
+  must(await db.from('mail_queue').delete().in('ref', [...own.map((r) => r.id), ...archived.map((m) => m.ref.row.id)].map((id) => `rater:${id}`)));
   for (const r of own) {
     // عموده قبل صفه، فإن تعذّر شيء يُعاد الطلب ويُعرف الصف. ومرة بعده لتقرير أُعدّ في اللحظة نفسها
     if (r.relation === 'manager') await dropManager(r.cycle_id);
@@ -636,6 +643,9 @@ export async function adminRaterErase(a: Admin, b: Body) {
     if (r.relation === 'manager') await dropManager(r.cycle_id);
     await audit('admin', a.email, 'admin.f360-rater-erase', 'raters', r.id, null, { cycle_id: r.cycle_id, email_hash, after_report: reported.has(r.cycle_id) });
   }
+  // دمج حسابين في اللحظة نفسها ينقل صفه إلى السجل بعد قراءته: لا يُقال «حُذفت» وله صف باقٍ
+  const left = await raterByEmail(b);
+  if (left.own.length || left.archived.length) throw new Fail('بقي له تقدير تغيّر أثناء الحذف، أعد الطلب', 409, 'retry');
   return { success: true, erased: own.length + archived.length, impact };
 }
 

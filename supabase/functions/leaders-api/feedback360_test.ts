@@ -282,9 +282,10 @@ const withManager = () => [rated('r1', 'peer', 4), rated('r2', 'peer', 4), rated
 
 Deno.test('360: محو المقيّم للمدير الأعلى وحده، والبحث يعيد أعدادًا بلا اسم من قيّم', async () => {
   const t: any = frozenWorld({}, [...withManager(), { id: 'i1', phase: 'pre', email: MGR, relation: 'manager', status: 'submitted' }]);
+  t.agreement_confirmations = [{ participant_id: 'p9', manager_email: MGR }];
   for (const f of [FB.adminRaterFind, FB.adminRaterErase]) await assertRejects(() => f({ ...W, role: 'admin' }, { email: MGR }), Fail, 'للمدير الأعلى');
   await open();
-  assertEquals(await FB.adminRaterFind(W, { email: ' Boss@X.sa ' }), { success: true, email: MGR, cycles: 1, reported: 1, archived: 0, manager: true, impact: 1 });
+  assertEquals(await FB.adminRaterFind(W, { email: ' Boss@X.sa ' }), { success: true, email: MGR, cycles: 1, reported: 1, archived: 0, manager: true, impact: 1, agreements: 1 });
   await assertRejects(() => FB.adminRaterErase(W, { email: 'none@x.sa' }), Fail, 'لا تقدير لهذا البريد');
   assertEquals(t.raters.length, 6);
 });
@@ -330,9 +331,20 @@ Deno.test('360: من بقيت نسخته في سجل دمج الحسابات و�
   const t: any = frozenWorld({}, []);
   const path = (id: number, tbl: string, row: Row) => ({ id, tbl, kind: 'deleted', ref: { row }, ...Object.fromEntries(Object.entries(row).map(([k, v]) => [`ref->row->>${k}`, v])) });
   const report = { releasable: true, columns: [{ key: 'manager' }, { key: 'all' }], dims: [], items: [{ id: 'q1', cells: { manager: 2, all: 3 } }] };
+  t.mail_queue.push({ id: 7, ref: 'rater:x1' });
   t.participant_merge_rows = [path(1, 'leaders.raters', { id: 'x1', email: MGR, phase: 'f360', relation: 'manager', cycle_id: 'c9' }), path(2, 'leaders.raters', { id: 'x2', email: MGR, phase: 'pre', relation: 'manager' }), path(3, 'leaders.feedback_cycles', { id: 'c9', report })];
-  assertEquals(await FB.adminRaterFind(W, { email: MGR }), { success: true, email: MGR, cycles: 0, reported: 0, archived: 1, manager: false, impact: 0 });
+  assertEquals(await FB.adminRaterFind(W, { email: MGR }), { success: true, email: MGR, cycles: 0, reported: 0, archived: 1, manager: false, impact: 0, agreements: 0 });
   assertEquals(((await FB.adminRaterErase(W, { email: MGR })) as any).erased, 1);
-  assertEquals(t.participant_merge_rows.map((m: Row) => m.id), [2, 3]);
+  assertEquals([t.participant_merge_rows.map((m: Row) => m.id), t.mail_queue.length], [[2, 3], 0]);
   assertEquals(t.participant_merge_rows[1].ref.row.report, { ...report, columns: [{ key: 'all' }], items: [{ id: 'q1', cells: { all: 3 } }] });
+});
+
+Deno.test('360: محو المدير أثناء إعداد التقرير: عموده لا يبقى في ما حُفظ بعده', async () => {
+  const t: any = frozenWorld({}, withManager());
+  const from = db.from.bind(db);
+  // المحو يقع كله بين قراءة الصفوف وحفظ الأرقام
+  let armed = true;
+  Object.assign(db as any, { from: (n: string) => { const q: any = from(n); if (n === 'feedback_cycles' && armed) { const up = q.update.bind(q); q.update = (v: Row) => { if (v.report && armed) { armed = false; t.raters = t.raters.filter((r: Row) => r.relation !== 'manager'); } return up(v); }; } return q; } });
+  const got = await open();
+  assertEquals([armed, JSON.stringify([got.columns, got.items, got.dims]).includes('manager'), cyc(t).report.columns.some((c: Row) => c.key === 'manager')], [false, false, false]);
 });

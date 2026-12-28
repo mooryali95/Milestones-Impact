@@ -7092,6 +7092,7 @@ $function$
 CREATE OR REPLACE FUNCTION leaders.merge_rehome(p_mid uuid, p_rel regclass, p_from jsonb, p_to jsonb, p_depth integer)
  RETURNS void
  LANGUAGE plpgsql
+ SET search_path TO 'leaders', 'public'
 AS $function$
 declare fk record; ch record; oldv jsonb; q text := leaders.merge_qname(p_rel); apart boolean;
 begin
