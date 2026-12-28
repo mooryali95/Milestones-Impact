@@ -275,3 +275,64 @@ Deno.test('360: تقدير يصل والدورة تُغلق أثناء إرسا�
   const e: any = await assertRejects(() => raterSubmit({ t: 't'.repeat(43), contact_freq: 'weekly', answers: { q1: { now: 0 } }, open: {} }), Fail, 'أُغلقت');
   assertEquals([e.code, t.raters[3].status], ['closed', 'invited']);
 });
+
+// ── محو مقيّم بطلبه (المرحلة 2 من تصور حد الإخفاء) ──
+const MGR = 'boss@x.sa';
+const withManager = () => [rated('r1', 'peer', 4), rated('r2', 'peer', 4), rated('r3', 'peer', 5), rated('m1', 'manager', 2, { email: MGR }), rated('r4', 'peer', 1, { email: 'left@x.sa' })];
+
+Deno.test('360: محو المقيّم للمدير الأعلى وحده، والبحث يعيد أعدادًا بلا اسم من قيّم', async () => {
+  const t: any = frozenWorld({}, [...withManager(), { id: 'i1', phase: 'pre', email: MGR, relation: 'manager', status: 'submitted' }]);
+  for (const f of [FB.adminRaterFind, FB.adminRaterErase]) await assertRejects(() => f({ ...W, role: 'admin' }, { email: MGR }), Fail, 'للمدير الأعلى');
+  await open();
+  assertEquals(await FB.adminRaterFind(W, { email: ' Boss@X.sa ' }), { success: true, email: MGR, cycles: 1, reported: 1, archived: 0, manager: true, impact: 1 });
+  await assertRejects(() => FB.adminRaterErase(W, { email: 'none@x.sa' }), Fail, 'لا تقدير لهذا البريد');
+  assertEquals(t.raters.length, 6);
+});
+
+Deno.test('360: المحو بعد إعداد التقرير يحذف الصف وملاحظته ودعوته المنتظرة، والأرقام كما قُرئت', async () => {
+  const t: any = frozenWorld({}, withManager());
+  t.mail_queue.push({ id: 1, ref: 'rater:r4' }, { id: 2, ref: 'rater:r1' });
+  const first = await open();
+  assertEquals(await FB.adminRaterErase(W, { email: 'left@x.sa' }), { success: true, erased: 1, impact: 0 });
+  const again = await open();
+  assertEquals({ ...again, comments: null }, { ...first, comments: null });
+  assertEquals([first.comments.start.length, again.comments.start.length], [5, 4]);
+  assertEquals([t.raters.some((r: Row) => r.id === 'r4'), t.mail_queue.map((m: Row) => m.id)], [false, [2]]);
+  // السجل يثبت التنفيذ ببصمة البريد لا بالبريد
+  const line = t.audit_log.find((x: Row) => x.action === 'admin.f360-rater-erase');
+  assertEquals([line.after.after_report, line.after.email_hash, JSON.stringify(line).includes('left@x.sa')], [true, await hash('left@x.sa'), false]);
+  // وأعداد القائمة لا تنقص، فلا يُربط اختفاء ملاحظة بمجموعة
+  const c = cyc(t); Object.assign(c, { saved_counts: c.report.counts, 'participants.is_demo': false });
+  assertEquals(((await FB.adminList({})) as any).cycles[0].counts.peer, { invited: 4, submitted: 4 });
+});
+
+Deno.test('360: محو المدير بعد إعداد التقرير يخرج عموده من التقرير كله، وما عداه كما هو', async () => {
+  const t: any = frozenWorld({ status: 'released' }, withManager());
+  const first = await open();
+  assertEquals([first.columns[0].key, first.items[0].cells.manager], ['manager', { avg: 2, n: 1 }]);
+  await FB.adminRaterErase(W, { email: MGR });
+  const again = await open();
+  assertEquals([JSON.stringify([again.columns, again.items, again.dims]).includes('manager'), again.items[0].cells.all], [false, first.items[0].cells.all]);
+  assertEquals([again.items[0].cells.peer, again.strengths, again.response], [first.items[0].cells.peer, first.strengths, first.response]);
+  const p: any = await FB.participantReport(P, { cycle_id: CYCLE });
+  assertEquals([p.report.columns.map((c: any) => c.key), 'manager' in p.report.items[0].cells], [['peer', 'all'], false]);
+  assertEquals(t.raters.some((r: Row) => r.email === MGR), false);
+});
+
+Deno.test('360: المحو قبل إعداد التقرير يُخرجه من الحساب كاملًا', async () => {
+  const t: any = frozenWorld({}, withManager());
+  assertEquals(((await FB.adminRaterFind(W, { email: 'left@x.sa' })) as any).reported, 0);
+  await FB.adminRaterErase(W, { email: 'left@x.sa' });
+  assertEquals([(await open()).items[0].cells.peer, t.audit_log.find((x: Row) => x.action === 'admin.f360-rater-erase').after.after_report], [{ avg: 4.3, n: 3 }, false]);
+});
+
+Deno.test('360: من بقيت نسخته في سجل دمج الحسابات وحده يُمحى منها ومن عمود المدير فيها', async () => {
+  const t: any = frozenWorld({}, []);
+  const path = (id: number, tbl: string, row: Row) => ({ id, tbl, kind: 'deleted', ref: { row }, ...Object.fromEntries(Object.entries(row).map(([k, v]) => [`ref->row->>${k}`, v])) });
+  const report = { releasable: true, columns: [{ key: 'manager' }, { key: 'all' }], dims: [], items: [{ id: 'q1', cells: { manager: 2, all: 3 } }] };
+  t.participant_merge_rows = [path(1, 'leaders.raters', { id: 'x1', email: MGR, phase: 'f360', relation: 'manager', cycle_id: 'c9' }), path(2, 'leaders.raters', { id: 'x2', email: MGR, phase: 'pre', relation: 'manager' }), path(3, 'leaders.feedback_cycles', { id: 'c9', report })];
+  assertEquals(await FB.adminRaterFind(W, { email: MGR }), { success: true, email: MGR, cycles: 0, reported: 0, archived: 1, manager: false, impact: 0 });
+  assertEquals(((await FB.adminRaterErase(W, { email: MGR })) as any).erased, 1);
+  assertEquals(t.participant_merge_rows.map((m: Row) => m.id), [2, 3]);
+  assertEquals(t.participant_merge_rows[1].ref.row.report, { ...report, columns: [{ key: 'all' }], items: [{ id: 'q1', cells: { all: 3 } }] });
+});

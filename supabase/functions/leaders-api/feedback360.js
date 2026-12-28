@@ -270,6 +270,14 @@ export function reportNumbers(report) {
   return out;
 }
 
+// محو المدير بعد إعداد التقرير: عموده درجات شخص واحد لا متوسط، فيخرج من الأعمدة والخلايا. وما عداه كما سُلّم ولا يُعاد حسابه
+/** @param {any} report @returns {any} */
+export function withoutManager(report) {
+  if (!report?.releasable) return report;
+  const drop = (x) => ({ ...x, cells: Object.fromEntries(Object.entries(x.cells).filter(([k]) => k !== 'manager')) });
+  return { ...report, columns: report.columns.filter((c) => c.key !== 'manager'), dims: report.dims.map(drop), items: report.items.map(drop) };
+}
+
 // نسخة المشارك من التقرير نفسه: المتوسطات والملاحظات بلا أي عدد (من أرسل، ومن قدّر كل عبارة، ومن لم يستطع الحكم)
 // ولا اسم مجموعة ضُمّت. قائمته قصيرة ويعرف أسماءها، فالعدد يكاد يسمّي من بقي. قائمة سماح لا حذف: حقل جديد لا يصله إلا إن أُضيف هنا
 /** @param {any} r @returns {any} */
