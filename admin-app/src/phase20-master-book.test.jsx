@@ -49,6 +49,13 @@ describe('الكتاب الأم في اللوحة', () => {
     expect(items.some((t) => t.startsWith('أصدر الكتاب'))).toBe(false);
   });
 
+  it('كتاب بلا أبواب: يقول ذلك، ولا زر فتح ولا تبويب ولا انهيار', async () => {
+    await mount(<MasterBook api={api(book({}, { chapters: [] }))} place="admin" ui={UI} />);
+    expect(host.querySelector('.br-toc').textContent).toContain('لا أبواب في الكتاب بعد');
+    expect(host.querySelector('.br-toc').textContent).not.toContain('لجنة المحتوى');
+    expect(host.querySelectorAll('.br-go, [role="tab"]')).toHaveLength(0);
+  });
+
   it('المدير العام: «أصدر الكتاب» في القائمة، وأمامه مقترح للمراجعة فالمقترحات فعله الأول', async () => {
     await mount(<MasterBook api={api(book({ decide: true }, { proposals: [{ id: 'p' }], proposal_counts: { review: 3, approved: 2 } }))} place="admin" ui={UI} />);
     expect(host.querySelector('.screen-head-acts .mb-btn').textContent).toBe('المقترحات (3)');
