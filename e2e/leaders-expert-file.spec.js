@@ -78,8 +78,31 @@ function server({ finalStatus = 'pending', fail = {}, observations = [], queue =
       default: return { success: false, message: `غير متوقع: ${b.action}` };
     }
   };
-  return { calls, route: async (route) => { const b = JSON.parse(route.request().postData() || '{}'); calls.push(b); await route.fulfill({ json: reply(b) }); } };
+  return { calls, file, route: async (route) => { const b = JSON.parse(route.request().postData() || '{}'); calls.push(b); await route.fulfill({ json: reply(b) }); } };
 }
+
+test('ملف المشارك: ما كتبه المدير يصل المستشار مع عبارة نقاشه، ولا يُعرض حيث لا نص', async ({ page }) => {
+  const s = server(), idea = 'ما الذي لو بدأه أو زاد منه لصار أكثر أثرًا؟';
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action !== 'xp.participant') return s.route(route);
+    const items = [{ text: 'يفوض المهام بوضوح', now: 'غالبًا', before: 'نادرًا' }, { text: 'يستمع قبل أن يقترح', now: 'لا أستطيع الحكم', before: null }];
+    return route.fulfill({ json: { ...s.file(), manager_rating: [
+      { phase: 'pre', contact_ar: 'شهريًا', idea: null, items: [{ ...items[0], before: null }] },
+      { phase: 'post', contact_ar: 'أسبوعيًا', idea: 'لو فوّض القرارات الصغيرة أبكر.\nولو أطلعنا على الخطر قبل الاجتماع.', items }] } });
+  });
+  await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
+  await page.goto(PORTAL);
+  await page.getByTestId('xs-tab-people').click();
+  await page.getByRole('region', { name: /كل المشاركين/ }).getByRole('button', { name: 'افتح الملف' }).click();
+  const card = page.getByRole('region', { name: 'تقدير المدير' });
+  await expect(card).toContainText('بعد البرنامج · يرى عمله أسبوعيًا');
+  await expect(card.getByTestId('manager-idea')).toHaveCount(1);
+  await expect(card.getByTestId('manager-idea')).toContainText(idea);
+  await expect(card.getByTestId('manager-idea')).toContainText('لو فوّض القرارات الصغيرة أبكر.');
+  await expect(card.getByTestId('manager-idea')).toContainText('ناقش الفكرة بكلماتك ولا تنسبها إلى أحد. ولا تدخل في حساب التقييم الختامي.');
+  await expect(card).toContainText('يستمع قبل أن يقترح: لا أستطيع الحكم');
+});
 
 test('مشاركو الخبير وملف المشارك: المطلوب الآن، اعتماد الختامي، تقييم المعلم بالمعيار، وتأكيد إجابات الأقران', async ({ page }) => {
   const s = server();

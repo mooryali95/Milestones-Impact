@@ -29,7 +29,7 @@ import { DisabledWhy, ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 import { XP_VIEW_AR, XP_WHY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { currentStages, journeyBlocks, stageNow } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { sprintNo, sprintOf } from '../sprint-view.js';
-import { DIM_AR, LEVEL_AR, LEVEL_HIDDEN_AR, METRIC_TIP_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { COACH_OPEN_AR, DIM_AR, LEVEL_AR, LEVEL_HIDDEN_AR, METRIC_TIP_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { planBasisAr, stageLineAr } from '../../../supabase/functions/leaders-api/stage-state.js';
 import { FINAL_APPROVAL_AR, FINAL_DECISION_AR, FINAL_STATUS_AR, finalApproveConfirm, finalWaitingAr, MILESTONE_STATUS_AR, finalFlowAr, NOTES_REQUIRED, scoreRangeError, SUPERVISION_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { RUBRIC_NA, RUBRIC_NA_AR, rubricScaleAr, rubricScoresAr } from '../../../supabase/functions/leaders-api/labels.js';
@@ -676,17 +676,24 @@ function CoachCommitments({ c }) {
   );
 }
 
-// فقرات تقدير خانة المدير بنصها وإجاباتها، للمستشار وحده (تصور المرحلة 3، القرار 4)
+// فقرات تقدير خانة المدير بنصها وإجاباتها وما كتبه، للمستشار وحده (تصور المرحلة 3، القرار 4)
 function CoachManagerRating({ list }) {
   return (
     <section className="card stack" aria-label="تقدير المدير">
       <h3>تقدير المدير</h3>
       {list.map((r) => (
         <div key={r.phase} className="stack">
-          <b className="small">{r.phase === 'pre' ? 'قبل البرنامج' : 'بعد البرنامج'}</b>
+          <b className="small">{r.phase === 'pre' ? 'قبل البرنامج' : 'بعد البرنامج'}{r.contact_ar ? ` · يرى عمله ${r.contact_ar}` : ''}</b>
           <ul className="small">
             {r.items.map((x, i) => <li key={i}>{x.text}: {x.now}{x.before ? ` (قبل: ${x.before})` : ''}</li>)}
           </ul>
+          {r.idea && (
+            <div data-testid="manager-idea">
+              <p className="small muted">{COACH_OPEN_AR.label}</p>
+              <p style={{ whiteSpace: 'pre-line' }}>«{r.idea}»</p>
+              <p className="small muted">ناقش الفكرة بكلماتك ولا تنسبها إلى أحد. ولا تدخل في حساب التقييم الختامي.</p>
+            </div>
+          )}
         </div>
       ))}
     </section>

@@ -1,9 +1,9 @@
 // ════════════════════════════════════════════════════════════════
-// تقييم 360 للتطوير: المشارك يقدّر نفسه، ويرشح مقيّميه بالمجموعات، ويتابع الأعداد، ثم يستلم تقريره من مستشاره
+// تقييم 360 للتطوير: المشارك يقدّر نفسه، ويرشح مقيّميه بالمجموعات، ويتابع الحالة، ثم يستلم تقريره من مستشاره
 // ════════════════════════════════════════════════════════════════
 // (تصور 2026-11-11، اعتمده المالك) للتطوير وحده: لا يدخل التقييم الختامي ولا الشهادة ولا ما تراه الجهة عنه.
 // الحدود والسقوف والنافذة ومراسي السلم من الإعدادات العامة على الخادم (f360.mine يرسلها)، فلا رقم منها هنا.
-// بعد فتح النافذة يرى أعدادًا لكل مجموعة لا من أرسل ومن لم يرسل (حماية المقيّم).
+// بعد فتح النافذة يرى حالة بلا أعداد، لا من أرسل ومن لم يرسل ولا كم أرسل (حماية المقيّم).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { call } from '../api.js';
 import { isFeatureOff } from '../features.js';
@@ -199,22 +199,24 @@ function Nominees({ data, cycle, onChange, onAdd, onSelf, lastGroup, titleRef, a
   );
 }
 
-// بعد فتح النافذة: أعداد لكل مجموعة، لا أسماء
-function Counts({ data, cycle, titleRef }) {
+// بعد فتح النافذة: حالة بلا أعداد ولا أسماء (participantProgress)، فالعدد يكشف من أرسل حين تقل الأسماء
+const PROGRESS = {
+  short_list: (d) => ['نذكّر من لم يرسل دون أن نخبرك من هو. ذكّرهم جميعًا برسالة واحدة إن شئت.', `تُغلق النافذة ${d}.`],
+  not_enough: (d) => ['لم يكتمل العدد الذي يصدر به تقريرك. ذكّرهم جميعًا برسالة واحدة.', `تُحدَّث هذه الحالة مرة في اليوم، وتُغلق النافذة ${d}.`],
+  enough: (d) => ['سيصدر تقريرك. وكلما زاد من يرسل ظهرت مجموعات أكثر، فذكّرهم جميعًا إن شئت.', `تُحدَّث هذه الحالة مرة في اليوم، وتُغلق النافذة ${d}.`],
+};
+function Progress({ data, cycle, titleRef }) {
   const closed = cycle.status === 'closed';
+  const p = cycle.progress || {};
+  const [now, later] = closed ? ['يطلعك مستشارك على النتيجة في جلسة توجيه.'] : (PROGRESS[p.others] || PROGRESS.short_list)(day(cycle.closes_at));
   return (
-    <section aria-labelledby="f360-counts">
+    <section aria-labelledby="f360-progress">
       <div className="stp-head">
         <div className="stp-name">تقييم 360 للتطوير · {WAVE_AR[cycle.wave]}</div>
-        <h1 className="stp-title" id="f360-counts" ref={titleRef} tabIndex={-1}>{closed ? 'أُغلقت النافذة' : 'التقديرات حتى الآن'}</h1>
+        <h1 className="stp-title" id="f360-progress" ref={titleRef} tabIndex={-1}>{closed ? 'أُغلقت النافذة' : 'التقديرات حتى الآن'}</h1>
       </div>
-      {closed && <div className="stp-now"><p role="status">يسلّمك مستشارك تقريرك في جلسة توجيه، فتقرؤه معه أول مرة.</p></div>}
-      <ul className="q-people">
-        {Object.entries(data.groups).filter(([g]) => cycle.counts[g].invited > 0).map(([g, t]) => (
-          <li key={g}><span>{t}</span><b>{g === 'manager' ? (cycle.counts[g].submitted ? 'أرسل ✓' : 'لم يرسل بعد') : `${cycle.counts[g].submitted} من ${cycle.counts[g].invited}`}</b></li>
-        ))}
-      </ul>
-      {!closed && <p className="q-help">تُغلق النافذة {day(cycle.closes_at)}، ويصل التذكير من لم يرسل دون أن نخبرك من هو.</p>}
+      <div className="stp-now"><p role="status">{now}</p>{later && <p className="muted">{later}</p>}</div>
+      {!closed && p.manager && <ul className="q-people"><li><span>{data.groups.manager}</span><b>{p.manager === 'sent' ? 'أرسل ✓' : 'لم يرسل بعد'}</b></li></ul>}
     </section>
   );
 }
@@ -329,7 +331,7 @@ export default function Feedback360({ onBack }) {
           </div>
         </>
       )}
-      {cycle && ['open', 'closed'].includes(cycle.status) && <><Counts data={data} cycle={cycle} titleRef={title} />{again}<div className="stp-rows">{about}</div></>}
+      {cycle && ['open', 'closed'].includes(cycle.status) && <><Progress data={data} cycle={cycle} titleRef={title} />{again}<div className="stp-rows">{about}</div></>}
     </div>
   );
 }
