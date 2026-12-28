@@ -153,9 +153,13 @@ const spreadOf = (vals) => {
 };
 
 // أعمدة التقرير بقواعد الإخفاء: المدير وحده باسم دوره، وكل مجموعة بلغت min_group وحدها، وما دونه يُجمع في «آخرون»
-// إن بلغ الحد، وإلا يُضم إلى أكبر مجموعة ظاهرة (فلا يُستنتج بالطرح من عمود «كل المقيّمين»)، ثم «كل المقيّمين».
-/** @param {any[]} submitted @param {any} s @returns {any[]} */
-export function reportColumns(submitted, s) {
+// إن بلغ الحد، وإلا يُضم إلى أكبر مجموعة ظاهرة دعوةً (فلا يُستنتج بالطرح من عمود «كل المقيّمين»)، ثم «كل المقيّمين».
+// joined: للمشارك بدل merged. تُحسب ممن دُعي لا ممن أرسل، فلا يدل نص العمود على أن مجموعة من شخص واحد أرسلت أو لم ترسل
+/** @param {any[]} raters صفوف الدورة كلها @param {any} s @returns {any[]} */
+export function reportColumns(raters, s) {
+  const live = raters.filter((r) => r.status !== 'revoked');
+  const submitted = live.filter((r) => r.status === 'submitted');
+  const invited = (g) => live.filter((r) => r.relation === g).length;
   const by = (g) => submitted.filter((r) => r.relation === g);
   const cols = [];
   const mgr = by('manager');
@@ -165,9 +169,10 @@ export function reportColumns(submitted, s) {
   const pool = small.flatMap(by);
   cols.push(...shown);
   if (pool.length >= s.min_group) cols.push({ key: 'others', label_ar: FEEDBACK_GROUP_AR.others, members: pool, min: s.min_group, merged: small });
-  else if (pool.length) {
-    const target = [...shown].sort((a, b) => b.members.length - a.members.length)[0];
-    if (target) { target.members = [...target.members, ...pool]; target.merged = small; target.label_ar = `${target.label_ar} ومن ضُمّ إليهم`; }
+  else {
+    const target = [...shown].sort((a, b) => invited(b.key) - invited(a.key))[0];
+    if (target && pool.length) { target.members = [...target.members, ...pool]; target.merged = small; target.label_ar = `${target.label_ar} ومن ضُمّ إليهم`; }
+    if (target) target.joined = OTHER_GROUPS.some((g) => invited(g) && !shown.some((c) => c.key === g));
   }
   cols.push({ key: 'all', label_ar: 'كل المقيّمين', members: submitted, min: s.min_group });
   return cols;
@@ -183,37 +188,44 @@ export function feedbackReport({ items = [], selfAnswers = {}, raters = [], s, s
   const invited = NOMINEE_GROUPS.reduce((n, g) => n + counts[g].invited, 0);
   const base = { counts, response: { invited, submitted: submitted.length }, scale: s.scale_labels, gap_points: s.gap_points, gap_firm: nonManager >= GAP_FIRM_MIN, gap_firm_min: GAP_FIRM_MIN };
   if (nonManager < s.min_others) return { ...base, releasable: false, need: s.min_others - nonManager };
-  const cols = reportColumns(submitted, s);
-  const cell = (col, vals, raterCount) => (raterCount >= col.min && vals.length ? { avg: mean(vals), n: raterCount } : null);
-  const rows = items.map((q) => {
-    const cells = {};
-    let allVals = [];
-    for (const col of cols) {
-      const rated = col.members.filter((r) => scaleValue(q, r.answers?.[q.id]?.now) != null);
-      const vals = rated.map((r) => scaleValue(q, r.answers[q.id].now));
-      // خلية العبارة تُحجب إن قلّ من قدّرها عن حد عمودها («لا أستطيع الحكم» تُنقص العدد). و«كل المقيّمين» يحتاج
-      // الحد من غير المدير، وإلا استُنتج بالطرح متوسط من قلّوا عنه بمعرفة تقدير المدير الظاهر
-      cells[col.key] = cell(col, vals, col.key === 'all' ? rated.filter((r) => r.relation !== 'manager').length : rated.length);
-      if (col.key === 'all') allVals = vals;
+  const cols = reportColumns(raters, s);
+  const groups = cols.filter((c) => c.key !== 'all');
+  // من يدخل كل خلية من مقيّمي العبارة. الخلية تُحجب إن قلّ من قدّرها عن حد عمودها («لا أستطيع الحكم» تُنقص العدد).
+  // و«كل المقيّمين» ممن ظهرت خلاياهم، ومعهم من حُجبوا إن بلغوا الحد معًا؛ وإلا خرج متوسطهم بالطرح مما ظهر
+  const inCells = (q) => {
+    const rated = (c) => c.members.filter((r) => scaleValue(q, r.answers?.[q.id]?.now) != null);
+    const all = cols.at(-1);
+    const out = {}, shown = [];
+    for (const c of groups) {
+      const xs = rated(c);
+      out[c.key] = xs.length >= c.min ? xs : [];
+      shown.push(...out[c.key]);
     }
+    // المحجوب: من قلّت مجموعته في هذه العبارة، ومن لا عمود له أصلًا
+    const hidden = rated(all).filter((r) => !shown.includes(r));
+    const list = hidden.length >= s.min_group ? rated(all) : shown;
+    out.all = list.filter((r) => r.relation !== 'manager').length >= all.min ? list : [];
+    return out;
+  };
+  const cellOf = (q, xs) => (xs.length ? { avg: mean(xs.map((r) => scaleValue(q, r.answers[q.id].now))), n: xs.length } : null);
+  const inOf = new Map(items.map((q) => [q.id, inCells(q)]));
+  const rows = items.map((q) => {
+    const inside = inOf.get(q.id);
+    const cells = Object.fromEntries(cols.map((c) => [c.key, cellOf(q, inside[c.key])]));
     return { id: q.id, code: q.code || null, dimension: q.dimension, text: q.text_rater_ar || q.text_ar || q.text || '', self: scaleValue(q, selfAnswers?.[q.id]), cells,
-      na: submitted.length - allVals.length, spread: allVals.length >= s.min_group ? spreadOf(allVals) : null };
+      na: submitted.filter((r) => scaleValue(q, r.answers?.[q.id]?.now) == null).length, spread: spreadOf(inside.all.map((r) => scaleValue(q, r.answers[q.id].now))) };
   });
   const dims = DIMENSIONS.map((d) => {
     const own = items.filter((q) => q.dimension === d);
     if (!own.length) return null;
     const selfVals = own.map((q) => scaleValue(q, selfAnswers?.[q.id])).filter((v) => v != null);
-    const cells = {};
-    for (const col of cols) {
-      const vals = [];
-      let raterCount = 0;
-      for (const r of col.members) {
-        const mine = own.map((q) => scaleValue(q, r.answers?.[q.id]?.now)).filter((v) => v != null);
-        // متوسط الإطار متوسطُ متوسطات المقيّمين، فلا يزن من قدّر عبارات أكثر أكثر ممن قدّر أقل («لا أستطيع الحكم»)
-        if (mine.length) { if (col.key !== 'all' || r.relation !== 'manager') raterCount += 1; vals.push(mine.reduce((a, b) => a + b, 0) / mine.length); }
-      }
-      cells[col.key] = cell(col, vals, raterCount);
-    }
+    // متوسط الإطار من متوسطات عباراته الظاهرة وحدها: لا يحمل شيئًا فوق ما ظهر، فلا يُستخرج منه تقدير من حُجبت خليته.
+    // (متوسط متوسطات المقيّمين يساويه حين يقدّر الجميع كل العبارات، ويكشف درجة من ترك عبارة حين لا يقدّرونها كلهم)
+    const cells = Object.fromEntries(cols.map((c) => {
+      const per = own.map((q) => ({ q, xs: inOf.get(q.id)[c.key] })).filter((x) => x.xs.length);
+      const avgs = per.map(({ q, xs }) => xs.reduce((n, r) => n + scaleValue(q, r.answers[q.id].now), 0) / xs.length);
+      return [c.key, avgs.length ? { avg: mean(avgs), n: new Set(per.flatMap((x) => x.xs)).size } : null];
+    }));
     const prev = previous?.dims?.find((x) => x.dimension === d) || null;
     return { dimension: d, self: mean(selfVals), cells, prev: prev ? { self: prev.self, all: prev.cells?.all?.avg ?? null } : null };
   }).filter(Boolean);
@@ -228,8 +240,25 @@ export function feedbackReport({ items = [], selfAnswers = {}, raters = [], s, s
   const comments = Object.fromEntries(OPEN_KEYS.map((k) => [k, seeded(submitted.filter((r) => !r.comment_hidden).map((r) => r.open_answers?.[k]).filter(Boolean), `${seed}:${k}`)]));
   return {
     ...base, releasable: true,
-    columns: cols.map(({ key, label_ar, members, merged }) => ({ key, label_ar, n: members.length, ...(merged ? { merged: merged.map((g) => FEEDBACK_GROUP_AR[g]) } : {}) })),
+    columns: cols.map(({ key, label_ar, members, merged, joined }) => ({ key, label_ar, n: members.length, ...(joined ? { joined } : {}), ...(merged ? { merged: merged.map((g) => FEEDBACK_GROUP_AR[g]) } : {}) })),
     dims, items: rows, strengths, blind, top: top.map(pick), bottom: bottom.map(pick), comments,
+  };
+}
+
+// نسخة المشارك من التقرير نفسه: المتوسطات والملاحظات بلا أي عدد (من أرسل، ومن قدّر كل عبارة، ومن لم يستطع الحكم)
+// ولا اسم مجموعة ضُمّت. قائمته قصيرة ويعرف أسماءها، فالعدد يكاد يسمّي من بقي. قائمة سماح لا حذف: حقل جديد لا يصله إلا إن أُضيف هنا
+/** @param {any} r @returns {any} */
+export function participantReportView(r) {
+  if (!r.releasable) return { releasable: false };
+  const cellsOf = (cells) => Object.fromEntries(Object.entries(cells).map(([k, c]) => [k, c ? { avg: c.avg } : null]));
+  const spread = (x) => (x.spread ? { key: x.spread.key } : null);
+  const line = (x) => ({ id: x.id, text: x.text, dimension: x.dimension, self: x.self, others: x.others, spread: spread(x) });
+  return {
+    releasable: true, scale: r.scale, gap_points: r.gap_points,
+    columns: r.columns.map((c) => ({ key: c.key, label_ar: FEEDBACK_GROUP_AR[c.key] || c.label_ar, ...(c.joined ? { joined: true } : {}) })),
+    dims: r.dims.map((d) => ({ dimension: d.dimension, self: d.self, cells: cellsOf(d.cells), prev: d.prev })),
+    items: r.items.map((x) => ({ id: x.id, dimension: x.dimension, text: x.text, self: x.self, cells: cellsOf(x.cells) })),
+    strengths: r.strengths.map(line), blind: r.blind.map(line), top: r.top.map(line), bottom: r.bottom.map(line), comments: r.comments,
   };
 }
 

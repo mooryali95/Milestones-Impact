@@ -37,7 +37,7 @@ function Lines({ title, hint, list, mark }) {
 // ── تقرير المشارك (تصور «شكل يناسب كل صفحة»): ما يهمه أولًا، والمقارنة أسطر تُقرأ لا جدول يُمرَّر، وطريقة الحساب مطوية ──
 const MINE = { manager: 'مديرك', peer: 'زملاؤك', report: 'فريقك', all: 'الجميع' };
 const short = (v) => String(Number(Number(v).toFixed(1)));
-const nameOf = (c) => (c.merged ? c.label_ar : MINE[c.key] || c.label_ar);
+const nameOf = (c) => `${MINE[c.key] || c.label_ar}${c.joined ? ' ومن قد يُضم إليهم' : ''}`;
 
 function Beside({ self, cells, cols }) {
   return (
@@ -67,13 +67,11 @@ function Says({ title, hint, list }) {
 
 function MyReport({ r }) {
   const cols = r.columns;
-  const soft = r.gap_firm === false;
-  const merged = cols.flatMap((c) => c.merged || []);
   return (
     <div className="r3 r3-mine">
-      {soft && (r.strengths?.length > 0 || r.blind?.length > 0) && <p className="r3-muted" role="note">عدد المقيّمين دون {r.gap_firm_min}، ففروق التقدير أدناه مادة للنقاش مع مستشارك لا نتيجة مؤكدة.</p>}
-      <Says title={soft ? 'فرق يستحق النقاش: الآخرون أعلى' : 'قوة قد لا تراها'} hint={`قدّرك الآخرون أعلى مما قدّرت نفسك بـ${r.gap_points} فأكثر`} list={r.strengths} />
-      <Says title={soft ? 'فرق يستحق النقاش: تقديرك أعلى' : 'نقطة عمياء محتملة'} hint={`قدّرت نفسك أعلى من الآخرين بـ${r.gap_points} فأكثر`} list={r.blind} />
+      {(r.strengths?.length > 0 || r.blind?.length > 0) && <p className="r3-muted" role="note">فروق التقدير مادة للنقاش مع مستشارك، لا نتيجة مؤكدة.</p>}
+      <Says title="قوة قد لا تراها" hint={`قدّرك الآخرون أعلى مما قدّرت نفسك بـ${r.gap_points} فأكثر`} list={r.strengths} />
+      <Says title="نقطة عمياء محتملة" hint={`قدّرت نفسك أعلى من الآخرين بـ${r.gap_points} فأكثر`} list={r.blind} />
       <Says title="الأعلى عند الآخرين" list={r.top} />
       <Says title="الأدنى عند الآخرين" list={r.bottom} />
       <section className="r3-sec" aria-label="أنت والآخرون">
@@ -90,7 +88,7 @@ function MyReport({ r }) {
         <details>
           <summary>كل العبارات<small>{r.items.length}</small></summary>
           <ul className="r3-says">
-            {r.items.map((it) => <li key={it.id}>{it.text}<Beside self={it.self} cells={it.cells} cols={cols} />{it.na ? <p className="r3-muted">لم يستطع الحكم: {it.na}</p> : null}</li>)}
+            {r.items.map((it) => <li key={it.id}>{it.text}<Beside self={it.self} cells={it.cells} cols={cols} /></li>)}
           </ul>
         </details>
       </section>
@@ -104,9 +102,9 @@ function MyReport({ r }) {
         ))}
       </section>
       <details>
-        <summary>كيف تقرأ هذا التقرير؟<small>أرسل {r.response.submitted} من {r.response.invited}</small></summary>
-        <p>{cols.filter((c) => c.key !== 'all').map((c) => `${c.label_ar} ${c.n}`).join(' · ')}{merged.length ? ` · ضُمّ «${merged.join('، ')}» لأنه دون حد الإخفاء` : ''}</p>
-        <p>المجموعة التي لا تظهر في سطر لم يبلغ من أجابوا عنه فيها حد الإخفاء.</p>
+        <summary>كيف تقرأ هذا التقرير؟</summary>
+        <p>لا نعرض كم أرسل ولا من أرسل، حفظًا لسرية من قدّروك. والمجموعة الصغيرة تُضم إلى غيرها فلا يظهر تقدير أحد وحده.</p>
+        <p>المجموعة التي لا تظهر في سطر لم يقدّره منها عدد كافٍ، وقد لا تدخل في متوسط «الجميع» فيه.</p>
         <p>الفرق بين المجموعات معلومة لا خطأ: كل مجموعة ترى جانبًا من عملك. ولا ترتيب بينك وبين غيرك.</p>
         <p>الملاحظات حرفية، بترتيب ثابت لا يتبع الإرسال، وبلا نسبة إلى أحد.</p>
         <p>التقرير للتطوير وحده: لا يدخل التقييم الختامي ولا الشهادة ولا ما تراه الجهة عن الفرد.</p>
@@ -118,8 +116,11 @@ function MyReport({ r }) {
 export default function Report360({ data, audience = 'participant' }) {
   const r = data?.report;
   if (!r) return null;
+  if (audience === 'participant') return r.releasable ? <MyReport r={r} /> : (
+    <div className="r3"><p className="r3-note" role="status">لم يصل عدد كافٍ من التقديرات من غير مديرك لإصدار تقرير يحفظ سرية من قدّروك. لا تقرير لهذه الموجة.</p></div>
+  );
   const head = (
-    <p className="r3-muted">{WAVE_AR[data.cycle?.wave] || ''}{data.participant && audience !== 'participant' ? ` · ${data.participant}` : ''} · دُعي {r.response.invited} وأرسل {r.response.submitted}</p>
+    <p className="r3-muted">{WAVE_AR[data.cycle?.wave] || ''}{data.participant ? ` · ${data.participant}` : ''} · دُعي {r.response.invited} وأرسل {r.response.submitted}</p>
   );
   if (!r.releasable) {
     return (
@@ -129,7 +130,6 @@ export default function Report360({ data, audience = 'participant' }) {
       </div>
     );
   }
-  if (audience === 'participant') return <MyReport r={r} />;
   const cols = r.columns;
   return (
     <div className="r3">
