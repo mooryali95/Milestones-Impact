@@ -18,7 +18,6 @@
 .stg :focus-visible { outline: 2px solid var(--brand-white); outline-offset: 2px; }
 /* ما لا يُعرض من الشاشة يُقال بحواف الصفحة نفسها (ScreenBoundary) */
 .stg-body > .la-body > .la-err { margin: 0; padding: var(--s6) var(--s-pad); border-radius: 0; background: none; font-size: var(--fs-md); }
-.stg-body > .la-body > .ft-banner { margin: 0; padding: var(--s3) var(--s-pad); }
 
 /* ── المشهد ── */
 .stg { position: relative; color: var(--ui-on-fill);

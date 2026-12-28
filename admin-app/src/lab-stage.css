@@ -1,0 +1,101 @@
+/* مختبر القائد (Lab.jsx وملفاته، اعتماد المالك 2026-12-27): الأدوات صفوفًا برقم وشريط ومفتاح، ولمن هو مفتوح بجانبها، وتحليل البطاقات.
+   الأصناف المشتركة في stage.css، والألوان رموز، والمقاسات خصائص هنا */
+.lx-pg { --x-avg: 120px; --x-who: 158px; --x-sw: 50px; --x-pc: .5em; --x-chev: 6px; --x-line: 1.5px; --x-num: 92px; --x-how: 760px; --x-step: 34px; --x-gap: 62px; --x-dim: .5; }
+
+.lx .stg-acts { flex: none; }
+.lx .stg-go { white-space: nowrap; }
+.lx-how { max-width: var(--x-how); margin-bottom: var(--s6); padding-bottom: var(--s6); border-bottom: 1px solid var(--s-rule); color: var(--brand-muted); }
+.lx-how:focus { outline: 0; }
+.lx-pc { font-size: var(--x-pc); }
+.lx-pg .la-blank.compact { justify-items: start; padding: var(--s4) 0; text-align: start; }
+.lx-pg .la-blank p { font-size: var(--fs-md); }
+
+/* ── الأدوات ── */
+.lx-h, .lx-tools > li { grid-template-columns: minmax(0, 1fr) var(--x-avg) var(--x-who) var(--x-sw); }
+.lx-h { display: grid; gap: 0 var(--s6); padding-bottom: var(--s2); border-bottom: 1px solid var(--s-rule); color: var(--brand-muted); white-space: nowrap; }
+.lx-h span:last-child { justify-self: end; }
+.lx-tools > li { grid-template-rows: auto 1fr; align-items: start; min-height: 0; padding: var(--p22) 0 var(--p10); }
+.lx-tool { grid-row: 1 / span 2; min-width: 0; }
+.stg-pg .lx-tool h2 { font-size: var(--fs-title); line-height: 1.45; }
+.stg-pg .lx-cue { color: var(--brand-gold-deep); }
+.lx-tools .lx-avg { margin-top: calc(var(--s1) * -1); }
+.lx-tools > li > .sq-sw { grid-column: 4; justify-self: end; }
+.stg-pg .lx-none { grid-column: 2 / 4; margin-top: var(--s1); }
+.lx-who i { display: block; width: var(--w); min-width: var(--s1); height: var(--p9); margin-bottom: var(--s2); background: linear-gradient(var(--ui-text-graphite), var(--ui-text-graphite)) right / var(--v) 100% no-repeat, color-mix(in srgb, var(--ui-text-graphite) 34%, var(--brand-cream-faint)); }
+.lx-who p:first-of-type { color: var(--ui-text-graphite); }
+/* اسم العمود لقارئ الشاشة، ويُرى على الهاتف حيث لا رؤوس */
+.lx-lab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lx-tools .is-off :is(.stg-v, .stg-n, .lx-who p) { color: var(--brand-muted); }
+.lx-tools .is-off .lx-who i { opacity: var(--x-dim); }
+.lx-acts { grid-column: 2 / -1; align-self: end; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 var(--p26); }
+.lx-acts > [role="status"] { display: flex; align-items: center; gap: var(--s3); margin-inline-end: auto; }
+.lx-acts > .act-err { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 var(--s3); margin: 0; padding: 0; border: 0; background: none; color: var(--st-bad); font-size: var(--fs-md); }
+.dash-body.stg-body .lx-acts .act-err .btn-sm { min-height: var(--s-tap); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
+.lx-sel { position: relative; display: inline-flex; max-width: 100%; color: var(--ui-text-graphite); }
+.dash-body.stg-body .lx-sel select { appearance: none; field-sizing: content; box-sizing: border-box; width: auto; max-width: 100%; min-height: var(--s-tap); padding: 0; padding-inline-end: var(--p22); border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font-family: inherit; font-size: var(--fs-md); text-overflow: ellipsis; opacity: 1; cursor: pointer; }
+.dash-body.stg-body .lx-sel select:disabled { cursor: default; }
+.dash-body.stg-body .lx-sel select:focus-visible { outline-offset: calc(var(--s1) * -1); }
+.lx-sel::after { content: ''; position: absolute; inset-inline-end: var(--s1); top: calc(50% - var(--x-chev)); width: var(--x-chev); height: var(--x-chev); border: solid var(--brand-muted); border-width: 0 var(--x-line) var(--x-line) 0; transform: rotate(45deg); pointer-events: none; }
+.lx-sel.is-still::after { display: none; }
+
+/* ── لمن هو مفتوح ── */
+.lx-gr h2:focus { outline: 0; }
+.stg-side .lx-gr h3 { margin: var(--p22) 0 0; font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
+.lx-gr .stg-rows > li { grid-template-columns: minmax(0, 1fr) auto; align-items: start; min-height: 0; padding: var(--p10) 0; }
+.lx-gr .stg-n { font-size: var(--fs-body); }
+.lx-gr small > * { display: block; }
+.lx-gr small bdi { overflow-wrap: anywhere; text-align: end; }
+.lx-gr small span > bdi { display: inline; }
+.lx-gr .lx-by { margin-top: var(--s4); }
+
+/* ── تحليل البطاقات ── */
+.lx-board + .lx-board { margin-top: var(--s8); }
+.lx-lead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s6); }
+.stg-pg .lx-lead h2 { font-size: var(--f-lead); font-weight: 300; }
+.lx-cards > li { grid-template-columns: var(--x-num) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, .9fr); }
+.lx-cards .stg-n bdi { color: var(--brand-muted); font-weight: 400; }
+.lx-cards .stg-v { font-size: var(--p32); }
+.lx-hint i { position: relative; display: block; height: var(--p9); margin: var(--s2) 0 var(--s1); background: color-mix(in srgb, var(--ui-text-graphite) 9%, transparent); }
+.lx-hint i::after { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: var(--v); background: var(--ui-text-graphite); }
+.lx-hint i.is-low::after { background: var(--brand-gold); }
+.lx-cues .stg-rows > li { grid-template-columns: var(--x-num) minmax(0, 1fr); min-height: 0; padding: var(--p14) 0; color: var(--brand-muted); }
+.lx-cues .stg-n { font-weight: 400; }
+
+/* ── المعاينة ── */
+.lx-lv { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--p26); padding-bottom: var(--s4); border-bottom: 1px solid var(--s-rule); color: var(--brand-muted); }
+.lx-lv > div { display: flex; gap: 0 var(--p26); }
+.lx-lv button { min-height: var(--s-tap); padding: 0; border: 0; background: none; color: inherit; font-size: var(--fs-md); }
+.lx-lv [aria-checked="true"] { color: var(--ui-text-graphite); font-weight: 600; text-decoration: underline; text-decoration-color: var(--brand-gold); text-decoration-thickness: 2px; text-underline-offset: 9px; }
+.lx-steps { counter-reset: lx; }
+.lx-steps > li { counter-increment: lx; position: relative; padding: var(--p24) 0; padding-inline-start: var(--x-step); border-bottom: 1px solid var(--s-hair); }
+.lx-steps > li:last-child { border-bottom: 0; }
+.lx-steps > li::before { content: counter(lx); position: absolute; inset-inline-start: 0; font-size: var(--fs-title); font-weight: 300; line-height: 1.5; color: var(--brand-muted); }
+.lx-steps .is-skip h2 { color: var(--brand-muted); font-weight: 400; }
+.lx-steps .lb { margin-top: var(--s4); }
+
+@media (max-width: 1240px) {
+  .lx-pg { --x-avg: 92px; --x-who: 124px; }
+  .lx-h, .lx-tools > li { gap: 0 var(--s5); }
+  .lx-h { white-space: normal; align-items: end; }
+}
+@media (max-width: 820px) {
+  .lx-h { display: none; }
+  .lx-lab { position: static; width: auto; height: auto; clip-path: none; }
+  .lx-tools > li { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: none; gap: var(--s3) var(--s4); padding: var(--p22) 0 var(--s2); }
+  .lx-tool { grid-column: 1 / -1; grid-row: 1; }
+  .lx-tools > li > .sq-sw { grid-column: 2; grid-row: 1; z-index: 1; }
+  /* المفتاح في سطر الاسم وحده، فيمتد ما تحته بعرض الصف */
+  .lx-tool > h2 { padding-inline-end: var(--x-gap); }
+  .lx-tools .lx-avg { grid-column: 2; grid-row: 2; margin: 0; text-align: end; }
+  .lx-avg small { display: block; font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); }
+  .lx-who { grid-column: 1; grid-row: 2; align-self: center; }
+  .stg-pg .lx-none { grid-column: 1 / -1; margin: 0; }
+  .lx-acts, .lx-acts > .act-err { grid-column: 1 / -1; justify-content: flex-start; }
+  .lx-acts > [role="status"] { order: 3; margin: 0; }
+  .lx-cards > li { grid-template-columns: var(--x-num) minmax(0, 1fr); align-items: start; gap: var(--s2) var(--s4); }
+  .lx-cards > li > :nth-child(n+3) { grid-column: 2; }
+  .lx-cards > li > :empty { display: none; }
+  .lx-pg { --x-num: 74px; --x-step: 26px; }
+  .lx-lead { padding-bottom: var(--s2); }
+  .lx-cues .stg-rows > li { grid-template-columns: minmax(0, 1fr); }
+}

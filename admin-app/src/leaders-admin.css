@@ -661,12 +661,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .la-import-table .la-table { margin: 0; }
 .ico-svg{vertical-align:-.22em;flex:none}
 /* القاعة الحية بلا دفعة مختارة */
-.hall-pick { max-width: 640px; display: grid; gap: 10px; }
-.hall-pick p { margin: 0; color: var(--ink-soft); }
-.hall-pick .hall-pick-k { font-weight: 600; color: var(--ink); margin-top: 6px; }
-.hall-pick-list { display: flex; flex-wrap: wrap; gap: 8px; }
-.hall-pick-list button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--brand-white); font-weight: 600; color: var(--ink); cursor: pointer; }
-.hall-pick-list button:hover { border-color: var(--petrol-s-edge); background: var(--sand-light); }
 /* الحالة الفارغة الموحدة (ui.jsx: Empty) */
 .la-blank { text-align: center; padding: 48px 24px; display: grid; gap: 8px; justify-items: center; }
 .la-blank.compact { padding: 24px 16px; }
@@ -677,9 +671,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .sub-gate ul { margin: 0; padding-inline-start: 18px; }
 .sub-gate small { color: var(--ink-soft); }
 /* المختبر: معاينة الأداة كمشارك بمستوى، وسطر المختبر في ملف المشارك */
-.la-lab-steps { display: grid; gap: 12px; padding-inline-start: 20px; }
-.la-lab-steps li.off { opacity: .6; }
-.la-lab-steps p { margin: 4px 0; }
 .la-labs small { display: block; }
 
 /* الفريق والمجموعات في الدفعة (CohortTeam.jsx) وملخصه في صفحة الجهة (OrgTeam.jsx) */

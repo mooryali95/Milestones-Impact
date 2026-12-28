@@ -54,6 +54,7 @@ for (const width of [1280, 390]) {
     const s = await setup(page, { width });
     const screen = page.getByTestId('level-proofs');
     await expect(screen.getByRole('tab')).toHaveText([/ينتظر قراءة\s*1/, /ينتظر حديثًا\s*1/, /اعتراضات/, /ينتظر رده على العرض/, /لم يجب بعد\s*1/]);
+    await expect(screen.locator('.stg-line')).toHaveText('مشارك واحد تنتظر إجابته قراءتك');
     await screen.getByRole('button', { name: /سارة الأحمد/ }).click();
     await expect(page).toHaveURL(/#\/leaders\/proofs\/p1/);
     const card = page.getByTestId('proof-card-milestone');
@@ -74,7 +75,11 @@ for (const width of [1280, 390]) {
     await expect(card).toHaveAttribute('data-step', 'done');
     expect(sent(s, 'admin.proof-talk')[0]).toMatchObject({ id: 'd-milestone', level: 'intermediate' });
     expect(await noOverflow(page)).toBe(true);
-    await page.getByRole('button', { name: 'رجوع إلى القائمة' }).click();
+    // إطار واحد ظاهر، والمشهد يدل على الإطار التالي المنتظر
+    await expect(page.getByTestId('proof-card-impact')).toBeHidden();
+    await page.getByRole('button', { name: 'افتح تحويل المشروع إلى أثر' }).click();
+    await expect(page.getByTestId('proof-card-impact').getByRole('button', { name: 'احفظ القراءة' })).toBeVisible();
+    await page.locator('.stg-back').click();
     await expect(screen).toBeVisible();
   });
 }

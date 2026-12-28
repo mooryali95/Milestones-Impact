@@ -28,13 +28,11 @@
 .calm :is(.stat-card, .ai-kpi, .ag-kpis > div) { flex: 0 1 auto; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; }
 .calm .stat-card::before { display: none; }
 .calm .stat-value { font-family: var(--font-ar); font-size: var(--c-num); font-weight: 200; line-height: 1.3; color: var(--ui-text-graphite); font-variant-numeric: tabular-nums; }
-.calm .ai-kpi dd { font-size: var(--fs-title); font-weight: 400; color: var(--ui-text-graphite); }
 .calm :is(.stat-label, .stat-sub, .ai-kpi dt) { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); }
 
 /* ── المشهد الداكن في رأس الملف: سطح واحد بلا تدرّج ولا زوايا ── */
 .calm :is(.tx-hero, .pay-hero, .ai-hub-head, .mc-day) { padding: var(--c6); margin: 0 0 var(--c5); border: 0; border-radius: 0; box-shadow: none; }
 .calm :is(.tx-hero, .pay-hero, .ai-hub-head) { background: rgb(var(--rgb-brand-graphite)); }
-.calm .ai-st { border: 0; border-radius: 0; background: none; box-shadow: none; }
 .calm :is(.pay-kpis span) { padding: 0; border: 0; border-radius: 0; background: none; }
 
 /* ── الأفعال: الأساسي ممتلئ، وما سواه نص ── */
@@ -78,8 +76,8 @@
 .calm :is(input, select, textarea):not([type="checkbox"], [type="radio"]):focus-visible { border-bottom-color: var(--brand-gold); }
 
 /* ── التنبيه والخطأ: جملة بلونها ── */
-.calm :is(.la-err, .load-err, .ft-banner, .la-warn, .la-note, .flt-cap, .la-empty-note) { padding: var(--c2) 0; margin: var(--c2) 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
-.calm :is(.la-warn, .ft-banner) { color: var(--st-warn-text); }
+.calm :is(.la-err, .load-err, .la-warn, .la-note, .flt-cap, .la-empty-note) { padding: var(--c2) 0; margin: var(--c2) 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.calm .la-warn { color: var(--st-warn-text); }
 
 /* ── ملف المشارك: رأس على السطح نفسه، ولمحة بلا صندوق ── */
 .calm .pf-head { padding: var(--c3) 0 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: var(--brand-cream-faint); box-shadow: none; }
@@ -106,7 +104,6 @@
 /* أقسام داخل الصفحة: خط فوقها ومسافة */
 .dash-body.calm :is(.ag-sec, .cs, .jt, .ot-cohort, .tr-fw-row, .la-track-hero, .ph-head, .hb-dim, .gs-preview, .gs-group, .ct-fs, .exp-set, .cv-group, .ce-act, .mx-edit, .of-danger, .la-choice, .gs-pick, .eco-list, .demo-links, .ag-guide-eval fieldset, .la-model-grid > div) {
   padding: var(--c4) 0; border: 0; border-top: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
-.dash-body.calm .ag-sec::before { display: none; }
 /* الصنف المكرر في آخرها يحفظ أولوية القاعدة على قواعد الصفحات */
 .dash-body.calm :is(.cps-ws-list, .cps-ws-empty, .ct-pane, .eco-scroll, .eco-apps, .dg-scroll, .jt-panel, .mbs-frame, .of-link, .of-chips, .ce-source, .pay-creem, .pf-obs-form, .gs-card, .mj-seg, .mj-seg.mj-seg) { border: 0; border-radius: 0; background: none; box-shadow: none; }
 .dash-body.calm :is(.cps-ws-list, .ct-pane) { border-inline-start: 1px solid var(--brand-line-strong); }
@@ -132,7 +129,6 @@
   min-height: var(--c-tap); padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
 .dash-body.calm :is(.flt-preset, .cps-board-step, .cs-opt, .pf-tl-chip, .status-btn, .mj-seg button, .ag-seg button, .hb-seg button, .cv-seg button):is(.on, .active, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) { border-bottom-color: var(--brand-copper); color: var(--brand-ink-text); font-weight: 600; }
 .dash-body.calm .flt-preset b { min-width: 0; padding: 0; border-radius: 0; background: none; color: inherit; font-size: inherit; font-weight: inherit; }
-.dash-body.calm :is(.flt-presets, .cps-board ol, .cs-opts, .status-changer, .flt-row:has(> .cps-flag), .mj-seg, .ag-seg, .hb-seg, .cv-seg, .pf-tl-chips) { display: flex; flex-wrap: wrap; gap: 0 var(--c5); padding: 0; border: 0; border-radius: 0; background: none; }
 
 /* خيارات القرار: سطر واضح لكل خيار */
 .dash-body.calm :is(.dz-choice, .wiz-choice, .ct-opt, .la-choice-opt, .gss-choice, .dz-levels button) { padding: var(--c3) 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
@@ -167,7 +163,6 @@
 .payf-held { display: grid; gap: var(--c3); margin-top: var(--c4); padding-top: var(--c4); border-top: 1px solid var(--line); }
 .payf-held :is(h3, p) { margin: 0; }
 /* التوجيه الذي يكرر عنوان الصفحة نفسه: مسموع لا مرئي */
-.dash-body.calm .ai-hub-head h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
 /* خط واحد لا خطان بين التبويبات وأول قسم */
 .dash-body.calm :is(.la-tabs, .la-subtabs, .mc-tabs, .pf-head) + :is(.la-card, .card), .dash-body.calm :is(.la-tabs, .la-subtabs, .mc-tabs, .pf-head) + * > :is(.la-card, .card):first-child { border-top: 0; padding-top: 0; }
@@ -191,7 +186,6 @@
 .dash-body.calm .eco-kpi b { font-size: var(--c-num); font-weight: 200; line-height: 1.3; }
 /* لمحة «أين هو الآن» تبدأ من خط الرأس نفسه */
 .dash-body.calm .pf-now li > :is(button, span) { border-top: 0; padding-top: 0; }
-.dash-body.calm :is(.ai-sw-row span, .ag-st) { background: none; }
 .dash-body.calm fieldset.of-field { padding: 0; border: 0; }
 /* ما يعلو الصفحة أرضيته صلبة دائمًا */
 .dash-body.calm [role="dialog"].hb-editor { background: var(--brand-white); }
@@ -251,25 +245,8 @@
 /* المادة الموقوفة: عنوانها مشطوب، وأزرارها كما هي */
 /* منح منصة: البريد بعرضه بجانب المنصة */
 .dash-body.calm .eco-grant .search-input { flex: 0 1 20em; }
-.lab-tools .lt-on span { display: none; }
 @media (max-width: 720px) {
   .dash-body.calm .eco-grant .search-input { flex: 1 1 100%; }
   .calm .la-multi-find label.la-check { min-height: var(--c-tap); }
   /* أدوات المختبر: الاسم، ثم من يراها والتفعيل، ثم الأرقام في سطر، ثم الأفعال */
-  .dash-body.calm .lab-tools, .dash-body.calm .lab-tools tbody { display: block; width: 100%; }
-  .dash-body.calm .lab-tools thead { display: none; }
-  .dash-body.calm .lab-tools tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c1) var(--c4); margin: 0; padding: var(--c4) 0; border: 0; border-bottom: 1px solid var(--brand-line); border-radius: 0; }
-  .dash-body.calm .lab-tools td { display: block; width: auto; padding: 0; border: 0; }
-  .dash-body.calm .lab-tools :is(.lt-name, .lt-acts) { flex: 1 1 100%; }
-  .dash-body.calm .lab-tools .lt-aud { order: 1; flex: 1 1 50%; min-width: 0; }
-  .dash-body.calm .lab-tools .lt-aud select { width: 100%; min-height: var(--c-tap); }
-  .dash-body.calm .lab-tools .lt-on { order: 1; }
-  .lab-tools .lt-on label { display: inline-flex; align-items: center; gap: var(--c2); min-height: var(--c-tap); }
-  .lab-tools .lt-on span { display: inline; }
-  .lab-tools .lt-on input { inline-size: var(--c5); block-size: var(--c5); }
-  .dash-body.calm .lab-tools .lt-num { order: 2; font-size: var(--fs-sm); }
-  .dash-body.calm .lab-tools .lt-num:empty { display: none; }
-  .dash-body.calm .lab-tools .lt-num::before { content: attr(data-label) " "; font-size: var(--fs-sm); color: var(--brand-muted); }
-  .dash-body.calm .lab-tools .lt-acts { order: 3; }
-  .lab-tools .lt-acts .la-link { min-height: var(--c-tap); }
 }
