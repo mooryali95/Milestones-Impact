@@ -56,7 +56,7 @@ test('التوجيه: «متوازن» افتراضيًا، والمقفل لا 
   // طلب حذف بيانات: صف مقفل، بريده «دائمًا» بلا مربع يُطفأ
   await expect(s.locator('[data-event]')).toHaveCount(0);
   await openAll(s);
-  await expect(s.locator('[data-event]')).toHaveCount(71);
+  await expect(s.locator('[data-event]')).toHaveCount(77);
   const erase = s.locator('[data-event="erase_request"]');
   await expect(erase.getByText('لا يمكن إيقافه')).toBeVisible();
   await expect(erase.getByText('دائمًا')).toBeVisible();
@@ -349,7 +349,7 @@ for (const tab of Object.keys(TAB)) {
       await page.setViewportSize({ width, height: 844 });
       await setup(page, full, undefined, tab);
       if (tab === 'routing') await openAll(sec(page));
-      if (tab === 'routing') await expect(page.locator('[data-event]')).toHaveCount(71);
+      if (tab === 'routing') await expect(page.locator('[data-event]')).toHaveCount(77);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     });
   }
