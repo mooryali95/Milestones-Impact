@@ -15,9 +15,9 @@ import { appSettings } from './settings.ts';
 import * as FT from './features.ts';
 import { RATER_FLAG_AR, RATER_VERIFICATION_AR } from './domains.js';
 import { isEmail, journeyApproved, normalizeEmail } from './logic.js';
-import { requireWrite, type Admin } from './admin.ts';
+import { requireSuper, requireWrite, type Admin } from './admin.ts';
 import {
-  closesAtRiyadh, cycleRules, CYCLE_STATUS_AR, feedbackPromiseAr, feedbackReport, groupCaps, groupCounts, nextWave, NOMINEE_GROUPS, nominationCheck, orgTotals, participantProgress, participantReportView, raterItems, remindersDue, reportComments, reportItems, reportNumbers, rulesOf,
+  closesAtRiyadh, cycleRules, CYCLE_STATUS_AR, feedbackPromiseAr, feedbackReport, groupCaps, groupCounts, nextWave, NOMINEE_GROUPS, nominationCheck, orgTotals, participantProgress, participantReportView, raterItems, remindersDue, reportComments, reportItems, reportNumbers, rulesOf, withoutManager,
 } from './feedback360.js';
 import { FEEDBACK_GROUP_AR, XP_SUP_AR } from './labels.js';
 import { personScopes, stampScope } from './person-scope.ts';
@@ -330,7 +330,7 @@ export async function sweep() {
 
 // ── الإدارة: حالة الدورات ونسب الاستجابة، بلا نتيجة فرد ──
 export async function adminList(b: Body) {
-  let q = listed(db.from('feedback_cycles').select('id, participant_id, wave, status, submitted_at, opens_at, closes_at, closed_at, released_at, participants!inner(full_name, organization_id, is_demo, is_test)'), 'participants').order('created_at', { ascending: false }).limit(500);
+  let q = listed(db.from('feedback_cycles').select('id, participant_id, wave, status, submitted_at, opens_at, closes_at, closed_at, released_at, approved_by, released_by, saved_counts:report->counts, participants!inner(full_name, organization_id, is_demo, is_test)'), 'participants').order('created_at', { ascending: false }).limit(500);
   if (b.status) q = q.eq('status', String(b.status));
   const { data, error } = await q;
   if (error) { if (missingTable(error)) return { success: true, ready: false, cycles: [], totals: null }; throw error; }
@@ -338,7 +338,8 @@ export async function adminList(b: Body) {
   const raters = ids.length ? ((must(await db.from('raters').select('cycle_id, relation, status').in('cycle_id', ids)) as any[]) ?? []) : [];
   const cycles = (data || []).map((c: any) => {
     const own = raters.filter((r) => r.cycle_id === c.id);
-    const counts = groupCounts(own);
+    // من أُعدّ تقريره بأعداده المحفوظة، فلا تنقص بمحو مقيّم بعده
+    const counts = savedCounts({ report: { counts: c.saved_counts } }) ?? groupCounts(own);
     const invited = NOMINEE_GROUPS.reduce((n, g) => n + (counts as any)[g].invited, 0);
     const submitted = NOMINEE_GROUPS.reduce((n, g) => n + (counts as any)[g].submitted, 0);
     return { id: c.id, participant_id: c.participant_id, participant: c.participants?.full_name, is_test: !!c.participants?.is_test, wave: c.wave, status: c.status,
@@ -484,7 +485,12 @@ async function reportNumbersOf(c: any, s: Settings): Promise<any> {
   if (!c.rules) return report;
   // بشرط الخلو: فتحان معًا يحفظ أولهما، ويقرأ الثاني ما حُفظ لا ما حسبه
   const hit = must(await db.from('feedback_cycles').update({ report }).eq('id', c.id).is('report', null).in('status', ['closed', 'released']).select('id')) as any[] | null;
-  if (hit?.length) return report;
+  if (hit?.length) {
+    // محو المدير بين قراءة الصفوف والحفظ (adminRaterErase): عموده لا يبقى في ما حُفظ بعده
+    if (!report.columns?.some((x: any) => x.key === 'manager') || (await cycleRaters(c.id)).some((r: any) => r.relation === 'manager')) return report;
+    await dropManager(c.id);
+    return withoutManager(report);
+  }
   const kept = must(await db.from('feedback_cycles').select('report').eq('id', c.id).maybeSingle()) as any;
   if (!kept?.report) throw new Fail('تعذّر فتح التقرير الآن، حاول بعد قليل', 503, 'busy');
   return kept.report;
@@ -587,6 +593,60 @@ export async function adminHideComment(a: Admin, b: Body) {
   if (!r) throw new Fail('لا مقيّم بهذا المعرّف', 404, 'not_found');
   await audit('admin', a.email, 'admin.f360-comment', 'raters', r.id, null, { cycle_id: r.cycle_id, hidden });
   return { success: true, hidden };
+}
+
+// ── محو مقيّم بطلبه (المرحلة 2 من تصور حد الإخفاء) ──
+// يكتب من بريده فيبحث المدير الأعلى به. قبل إعداد التقرير يُحذف صفه فيُحسب التقرير بدونه، وبعده يُحذف الصف وتبقى المتوسطات كما قُرئت،
+// إلا عمود المدير فدرجات شخص واحد. الرد أعداد وحدها: من قيّم لا يُعرض لأحد. وتقديره في قياس الأثر خارج هذا الحذف ويُذكر عدده
+async function raterByEmail(b: Body) {
+  const email = normalizeEmail(b.email);
+  if (!isEmail(email)) throw new Fail('البريد غير صحيح');
+  const rows = must(await db.from('raters').select('id, cycle_id, phase, relation').eq('email', email)) as any[];
+  const own = rows.filter((r) => r.phase === 'f360');
+  const cycles = own.length ? must(await db.from('feedback_cycles').select('id, report').in('id', own.map((r) => r.cycle_id))) as any[] : [];
+  const reported = new Set(cycles.filter((c) => c.report).map((c) => c.id));
+  // من لم يُنقل عند دمج حسابين فنسخة صفه في سجل الدمج وحده: تُحذف كذلك، وفك الدمج لا يعيده
+  const archived = must(await db.from('participant_merge_rows').select('id, ref').eq('tbl', 'leaders.raters').eq('kind', 'deleted').eq('ref->row->>email', email).eq('ref->row->>phase', 'f360')) as any[];
+  // واسمه وبريده في اتفاق تعلم أُرسل إليه ليؤكده: خارج هذا الحذف كذلك، ويُقال
+  const agreements = (must(await db.from('agreement_confirmations').select('participant_id').eq('manager_email', email)) as any[]).length;
+  return { email, own, reported, archived, agreements, impact: rows.length - own.length };
+}
+export async function adminRaterFind(a: Admin, b: Body) {
+  requireSuper(a);
+  const { email, own, reported, archived, agreements, impact } = await raterByEmail(b);
+  return { success: true, email, cycles: own.length, reported: own.filter((r) => reported.has(r.cycle_id)).length, archived: archived.length,
+    manager: own.some((r) => r.relation === 'manager' && reported.has(r.cycle_id)), impact, agreements };
+}
+const dropManager = async (cycleId: string) => {
+  const c = must(await db.from('feedback_cycles').select('report').eq('id', cycleId).maybeSingle()) as any;
+  if (c?.report?.columns?.some((x: any) => x.key === 'manager')) must(await db.from('feedback_cycles').update({ report: withoutManager(c.report) }).eq('id', cycleId));
+};
+export async function adminRaterErase(a: Admin, b: Body) {
+  requireSuper(a);
+  const { email, own, reported, archived, impact } = await raterByEmail(b);
+  if (!own.length && !archived.length) throw new Fail('لا تقدير لهذا البريد في تقييم 360', 404, 'not_found');
+  const email_hash = await hash(email);
+  for (const m of archived) {
+    const r = m.ref.row;
+    if (r.relation === 'manager') {
+      const kept = must(await db.from('participant_merge_rows').select('id, ref').eq('tbl', 'leaders.feedback_cycles').eq('kind', 'deleted').eq('ref->row->>id', r.cycle_id)) as any[];
+      for (const k of kept) must(await db.from('participant_merge_rows').update({ ref: { ...k.ref, row: { ...k.ref.row, report: withoutManager(k.ref.row.report) } } }).eq('id', k.id));
+    }
+    must(await db.from('participant_merge_rows').delete().eq('id', m.id));
+    await audit('admin', a.email, 'admin.f360-rater-erase', 'raters', r.id, null, { cycle_id: r.cycle_id, email_hash, archived: true });
+  }
+  must(await db.from('mail_queue').delete().in('ref', [...own.map((r) => r.id), ...archived.map((m) => m.ref.row.id)].map((id) => `rater:${id}`)));
+  for (const r of own) {
+    // عموده قبل صفه، فإن تعذّر شيء يُعاد الطلب ويُعرف الصف. ومرة بعده لتقرير أُعدّ في اللحظة نفسها
+    if (r.relation === 'manager') await dropManager(r.cycle_id);
+    must(await db.from('raters').delete().eq('id', r.id));
+    if (r.relation === 'manager') await dropManager(r.cycle_id);
+    await audit('admin', a.email, 'admin.f360-rater-erase', 'raters', r.id, null, { cycle_id: r.cycle_id, email_hash, after_report: reported.has(r.cycle_id) });
+  }
+  // دمج حسابين في اللحظة نفسها ينقل صفه إلى السجل بعد قراءته: لا يُقال «حُذفت» وله صف باقٍ
+  const left = await raterByEmail(b);
+  if (left.own.length || left.archived.length) throw new Fail('بقي له تقدير تغيّر أثناء الحذف، أعد الطلب', 409, 'retry');
+  return { success: true, erased: own.length + archived.length, impact };
 }
 
 // الجهة: أعداد ونسبة استجابة، ومتوسط كل إطار فوق org_min وحده (orgTotals). ids: مشاركو الجهة بقاعدة الإحصاء

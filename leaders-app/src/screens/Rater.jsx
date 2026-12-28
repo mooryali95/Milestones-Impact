@@ -255,7 +255,7 @@ export default function Rater() {
         ]} />
       </div>
       {/* D18 وD19: إشعار خصوصية المقيّم وسطر موافقته، ويُسجَّل قبوله بإرسال التقدير */}
-      <p className="rater-privacy">نحفظ اسمك وبريدك وصلتك بالمشارك وتقديرك {f360 ? 'لتقرير تطويري له يسلّمه مستشاره في جلسة توجيه، ولا يدخل أي تقييم أو شهادة' : data.promise ? 'لقياس أثر البرنامج وتوجيه المشارك فيه' : 'لقياس أثر البرنامج وحده'}. {f360 ? '' : `${sees} `}يُحذف مع بيانات البرنامج عند طلبك، وتراسلنا لذلك من بريدك. بإرسالك التقدير توافق على ذلك وفق <a className="link" href={LEGAL_PATH.privacy} target="_blank" rel="noopener noreferrer">سياسة الخصوصية</a>.</p>
+      <p className="rater-privacy">نحفظ اسمك وبريدك وصلتك بالمشارك وتقديرك {f360 ? 'لتقرير تطويري له يسلّمه مستشاره في جلسة توجيه، ولا يدخل أي تقييم أو شهادة' : data.promise ? 'لقياس أثر البرنامج وتوجيه المشارك فيه' : 'لقياس أثر البرنامج وحده'}. {f360 ? '' : `${sees} `}{f360 ? 'لحذف بياناتك راسلنا من بريدك. بعد إعداد التقرير يُحذف اسمك وتقديرك وملاحظاتك عند طلبك، وتبقى المتوسطات.' : 'يُحذف مع بيانات البرنامج عند طلبك، وتراسلنا لذلك من بريدك.'} بإرسالك التقدير توافق على ذلك وفق <a className="link" href={LEGAL_PATH.privacy} target="_blank" rel="noopener noreferrer">سياسة الخصوصية</a>.</p>
       {error && <div className="alert err" role="alert">{error}</div>}
       <div className="stp-do">
         <button type="button" className="btn gold" aria-disabled={busy || left > 0} onClick={submit}>{busy ? 'جارٍ الإرسال…' : left ? `بقي ${left}` : 'أرسل التقدير'}</button>

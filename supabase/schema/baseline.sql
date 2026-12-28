@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261226100000_leaders_f360_cycle_rules
+-- as-of migration: 20261228100000_leaders_f360_merge_guard
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -7084,6 +7084,7 @@ AS $function$
     when 'participant_milestones' then array[(r ->> 'done_at' is not null)::int, leaders.merge_epoch(r ->> 'done_at'), leaders.merge_epoch(r ->> 'updated_at')]
     when 'assessments' then array[(r ->> 'status' = 'submitted')::int, leaders.merge_epoch(r ->> 'submitted_at'), leaders.merge_epoch(r ->> 'started_at')]
     when 'level_proofs' then array[(r ->> 'status' = 'confirmed')::int, leaders.merge_epoch(r ->> 'decided_at'), coalesce(array_position(array['open', 'submitted', 'offer', 'talk'], r ->> 'status'), 0), leaders.merge_epoch(r ->> 'submitted_at')]
+    when 'feedback_cycles' then array[coalesce(array_position(array['cancelled', 'nominating', 'approval', 'open', 'closed', 'released'], r ->> 'status'), 0), leaders.merge_epoch(r ->> 'released_at'), leaders.merge_epoch(r ->> 'closed_at'), leaders.merge_epoch(r ->> 'submitted_at')]
     else null end
 $function$
 ;
@@ -7093,8 +7094,11 @@ CREATE OR REPLACE FUNCTION leaders.merge_rehome(p_mid uuid, p_rel regclass, p_fr
  LANGUAGE plpgsql
  SET search_path TO 'leaders', 'public'
 AS $function$
-declare fk record; ch record; oldv jsonb; q text := leaders.merge_qname(p_rel);
+declare fk record; ch record; oldv jsonb; q text := leaders.merge_qname(p_rel); apart boolean;
 begin
+  apart := q = 'leaders.feedback_cycles' and p_to is not null and (p_to ->> 'status' in ('closed', 'released')
+    or coalesce((p_to #>> '{rules,min_group}')::int, 0) < coalesce((p_from #>> '{rules,min_group}')::int, 0)
+    or coalesce((p_to #>> '{rules,min_others}')::int, 0) < coalesce((p_from #>> '{rules,min_others}')::int, 0));
   for fk in
     select c.conrelid, a.attname fcol, ra.attname rcol
       from pg_constraint c
@@ -7108,6 +7112,11 @@ begin
                              leaders.merge_qname(fk.conrelid), fk.fcol, q, fk.rcol) using p_from
     loop
       if p_to is null then raise exception 'merge_unresolved: % (يشير إليه %)', q, leaders.merge_qname(fk.conrelid); end if;
+      if apart and leaders.merge_qname(fk.conrelid) = 'leaders.raters' then
+        delete from leaders.raters where ctid = ch.c;
+        insert into leaders.participant_merge_rows (merge_id, kind, tbl, col, ref) values (p_mid, 'deleted', 'leaders.raters', fk.fcol, jsonb_build_object('row', ch.j));
+        continue;
+      end if;
       perform leaders.merge_resolve(p_mid, fk.conrelid, fk.fcol, ch.c, ch.j, p_to -> fk.rcol::text, p_depth + 1);
     end loop;
   end loop;

@@ -871,6 +871,9 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   // تقرير فرد للدعم الفني: للمدير ذي الكتابة وحده ويُسجَّل كل فتح، وحجب ملاحظة تكشف صاحبها
   'admin.f360-report': (a, b) => A.writer(a, FB.adminReport, b),
   'admin.f360-comment': (a, b) => A.writer(a, FB.adminHideComment, b),
+  // محو مقيّم بطلبه: للمدير الأعلى وحده، بالبريد الذي كتب منه، ولا رجعة فيه
+  'admin.f360-rater-find': (a, b) => FB.adminRaterFind(a, b),
+  'admin.f360-rater-erase': (a, b) => A.superWriter(a, FB.adminRaterErase, b),
   // سلطة الإدارة الكاملة (قرار المالك 2026-11-30): اعتماد قائمة 360 أو إعادتها، وتسليم التقرير، وتأكيد مقيّم، بإسناد الإدارة
   'admin.f360-decide': (a, b) => A.writer(a, FB.adminDecide, b),
   'admin.f360-release': (a, b) => A.writer(a, FB.adminRelease, b),

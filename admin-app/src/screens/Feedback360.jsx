@@ -6,12 +6,12 @@
 // الدورة، ولكل صف فعل واحد ظاهر بحسب حاله وبقية أفعاله في ⋯. التقرير في Feedback360Report.jsx، والحساب في f360-view.js
 import React, { useCallback, useEffect, useState } from 'react';
 import '../f360-stage.css';
-import { date, L } from '../leaders.js';
+import { date, isSuperAdmin, L } from '../leaders.js';
 import { LoadError, Spinner, useUI } from '../ui.jsx';
 import { readQuery, writeQuery } from '../route.js';
 import { CYCLE_AR, CYCLE_LIMIT, CYCLE_TABS, cyclesIn, firstTab, groupsAr, HINT_AR, listed, ratersAr, responseOf, sayOf, TAB_KEYS } from '../f360-view.js';
 import { Stage, StagePage } from '../Stage.jsx';
-import { DECIDER_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, DECIDER_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import Feedback360Report from './Feedback360Report.jsx';
 import { MoreMenu } from './PersonShell.jsx';
 
@@ -98,6 +98,24 @@ export default function Feedback360({ canWrite, onPerson }) {
     toast(r.success ? 'سُلّم التقرير' : r.message, !r.success && 'error');
     if (r.success) load();
   };
+  // محو مقيّم بطلبه: بالبريد الذي كتب منه، ويُقال أثره قبل التنفيذ بالأعداد وحدها، فلا يُعرض من قيّم
+  const erase = async () => {
+    const email = await prompt('ما البريد الذي أرسل منه المقيّم طلب الحذف؟', '', { need: 'اكتب البريد', ok: 'ابحث' });
+    if (!email) return;
+    const f = await L('admin.f360-rater-find', { email });
+    if (!f.success) { toast(f.message, 'error'); return; }
+    const rest = f.impact > 0 && `له في قياس الأثر ${countAr(f.impact, 'تقدير واحد', 'تقديران', 'تقديرات', 'تقديرًا')}، ولا يشمل هذا الحذف قياس الأثر.`;
+    const named = f.agreements > 0 && 'واسمه وبريده في اتفاق تعلم أُرسل إليه، ولا يشمله هذا الحذف.';
+    if (!f.cycles && !f.archived) { toast(['لا تقدير لهذا البريد في تقييم 360.', rest, named].filter(Boolean).join(' '), 'error'); return; }
+    const early = f.cycles - f.reported;
+    const lines = [f.cycles > 0 && `يُحذف اسمه وبريده وتقديره وملاحظاته من ${countAr(f.cycles, 'دورة واحدة', 'دورتين', 'دورات', 'دورة')}.`,
+      early > 0 && f.reported > 0 && 'ما لم يُعدّ تقريره يُحسب بدونه.', early > 0 && !f.reported && 'لم يُعدّ التقرير بعد، فيُحسب بدونه.',
+      f.reported > 0 && 'ما أُعدّ تقريره تبقى متوسطاته كما هي.', f.manager && 'هو المدير المباشر، فيُحذف عموده من التقرير.', f.archived > 0 && 'وتُحذف نسخته المحفوظة في سجل دمج الحسابات.', rest, named].filter(Boolean);
+    if (!(await confirm(`تُحذف بيانات ${f.email} نهائيًا؟`, { danger: true, ok: 'احذف نهائيًا', lines }))) return;
+    const r = await L('admin.f360-rater-erase', { email: f.email });
+    toast(r.success ? 'حُذفت بيانات المقيّم من تقييم 360' : r.message, !r.success && 'error');
+    if (r.success) load();
+  };
   // [الفعل الظاهر، وبقية الأفعال] بحسب الحال، ولمن يكتب وحده
   const actsOf = (c) => {
     const report = { label: 'التقرير', run: () => setView(c) };
@@ -126,7 +144,13 @@ export default function Feedback360({ canWrite, onPerson }) {
         <section className={resp ? 'stg-sec' : undefined} aria-labelledby="f3-how">
           <h2 id="f3-how">كيف يعمل؟</h2>
           <p className="stg-m">للتطوير وحده: لا يدخل التقييم الختامي ولا الشهادة ولا ما تراه الجهة عن الفرد. لا تظهر هنا نتيجة فرد؛ فتح تقرير فرد للدعم الفني يُسجَّل باسمك.</p>
-        </section></>}>
+        </section>
+        {canWrite && isSuperAdmin() && (
+          <section className="stg-sec" aria-labelledby="f3-erase">
+            <h2 id="f3-erase">طلب حذف من مقيّم</h2>
+            <p className="stg-m">يراسلك المقيّم من بريده، فتُحذف بياناته وتبقى متوسطات ما أُعدّ من التقارير.</p>
+            <button type="button" className="stg-act f3-erase" onClick={erase}>احذف بيانات مقيّم</button>
+          </section>)}</>}>
         <div role="tabpanel" id={`f3-panel-${tab}`} aria-labelledby={`f3-tab-${tab}`}>
           {d?.success && d.ready === false && <p className="stg-m" role="status">جدول دورات 360 لم يُرحَّل بعد، فلا دورات.</p>}
           {failed ? <LoadError message={failed.success ? 'لم تصل الدورات.' : failed.message} onRetry={load} /> : !rows ? <Spinner /> : <>
