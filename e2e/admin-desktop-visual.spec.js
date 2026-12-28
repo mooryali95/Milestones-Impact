@@ -56,12 +56,16 @@ const material = (id, dimension, title_ar, minutes, x = {}) => ({ id, dimension,
 const labTool = (id, kind, dimension, title_ar, people, mastered, avg_best, x = {}) => ({ id, kind, dimension, title_ar, min_level: 'beginner', minutes: 20, points: 50, audience: 'all', active: true, length_cues: [], stats: { people, attempts: people * 2, avg_best, mastered }, ...x });
 const sentences = (id, n) => ['true', 'false', 'true', 'false', 'opinion', 'true'].slice(0, n).map((key, i) => ({ id: `${id}${i}`, question: 'what', key, text_ar: 'المعلم نقطة قرار.', answers: 0, distribution: {}, tasks: {} }));
 const katonTopic = (id, status, title_ar, n, issues = []) => ({ id, status, title_ar, dimension: 'milestone', layers: {}, issues, sentences: sentences(id, n) });
+// المسارات الـ27 كلها، وأربعة منها فيها مشاركون
+const TRACK_KEYS = [1, 2, 3].flatMap((m) => [1, 2, 3].flatMap((i) => [1, 2, 3].map((l) => `M${m}I${i}L${l}`)));
+const people = (total, active, pending) => ({ total, active, pending, completed: 0 });
 const BY_ROUTE = {
   'leaders/lab': { 'admin.lab': { success: true, mastery: 70, audiences: { granted: 'لمن تُفتح لهم فقط', all: 'لكل المعتمدين بحسب المستوى' }, orgs: [{ id: 'o1', name: 'هيئة المثال' }],
     items: [labTool('t1', 'tool', 'milestone', 'خريطة العمليات', 18, 8, 66, { length_cues: [{ step: 2, prompt: 'سؤال' }] }), labTool('t2', 'scenario', 'leadership', 'حوار مع راعٍ متردد', 4, 2, 69, { active: false }), labTool('t3', 'tool', 'impact', 'خط الأساس', 0, 0, null)],
     grants: [{ id: 'g1', organization_id: 'o1', item_id: null, live: true, expires_at: null }, { id: 'g2', participant_id: 'p1', participants: { full_name: 'قائد 01' }, item_id: 't1', live: false, expires_at: '2026-11-20T20:59:59Z' }] } },
   'leaders/katon': { 'admin.katon': { success: true, program_id: 'pr1', program_name: 'برنامج المثال', stances: [], points: { right: { 1: 1, 2: 2, 3: 3 }, wrong: { 1: 0, 2: -2, 3: -6 } }, points_check: { ok: true, issues: [], thresholds: { c1_c2: 0.67, c2_c3: 0.8 } },
     topics: [katonTopic('k1', 'draft', 'المعالم نقاط قرار', 6), katonTopic('k2', 'draft', 'الراعي وحدود القرار', 2, ['جملتان خاطئتان على الأقل لكل موضوع (الآن 1)']), katonTopic('k3', 'published', 'خط الأساس قبل الوعد', 6)] } },
+  'leaders/tracks': { 'admin.catalog': { ...CATALOG, tracks: TRACK_KEYS.map((key) => ({ key, title_ar: `مسار المثال ${key}` })), track_stats: { M1I1L1: people(6, 4, 2), M1I1L2: people(5, 5, 0), M2I1L2: people(9, 7, 2), M3I2L3: people(1, 0, 1) } } },
   'leaders/content': { 'admin.catalog': { success: true, tracks: [{ key: 'M1I2L1', title_ar: 'مسار التأسيس بعين الأثر' }], content_items: [
     material('c1', null, 'كيف تقرأ مسارك', 10), material('c2', null, 'دليل كتابة وثيقة المبادرة', 25, { kind: 'file', required: false }),
     material('c3', 'milestone', 'سجل المعالم بمثال محلول', 12, { min_level: 'intermediate' }), material('c4', 'milestone', 'مقال عن بوابات القرار', null, { kind: 'link', active: false }),
