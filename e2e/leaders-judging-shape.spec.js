@@ -369,6 +369,8 @@ test('مقيّم 360: وعد الإخفاء في البداية وعند أول 
   for (const q of OPEN) { await expect(heading(page, q)).toBeVisible(); await button(page, 'تخطَّ').click(); }
   const note = page.locator('.rater-privacy');
   await expect(note).toContainText('لتقرير تطويري له يسلّمه مستشاره في جلسة توجيه، ولا يدخل أي تقييم أو شهادة');
+  // ما يبقى بعد طلب الحذف يُقال قبل الإرسال (نص المالك 2026-12-28)
+  await expect(note).toContainText('بعد إعداد التقرير يُحذف اسمك وتقديرك وملاحظاتك عند طلبك، وتبقى المتوسطات.');
   await expect(note).toContainText('بإرسالك التقدير توافق على ذلك وفق سياسة الخصوصية');
   await expect(note).not.toContainText(SEES);
 });

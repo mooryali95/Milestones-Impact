@@ -148,7 +148,7 @@ export default function Feedback360({ canWrite, onPerson }) {
           <section className="stg-sec" aria-labelledby="f3-erase">
             <h2 id="f3-erase">طلب حذف من مقيّم</h2>
             <p className="stg-m">يراسلك المقيّم من بريده، فتُحذف بياناته وتبقى متوسطات ما أُعدّ من التقارير.</p>
-            <button type="button" className="stg-in-link" onClick={erase}>احذف بيانات مقيّم</button>
+            <button type="button" className="stg-act f3-erase" onClick={erase}>احذف بيانات مقيّم</button>
           </section>)}</>}>
         <div role="tabpanel" id={`f3-panel-${tab}`} aria-labelledby={`f3-tab-${tab}`}>
           {d?.success && d.ready === false && <p className="stg-m" role="status">جدول دورات 360 لم يُرحَّل بعد، فلا دورات.</p>}
