@@ -218,7 +218,9 @@ export function feedbackReport({ items = [], selfAnswers = {}, raters = [], s, s
   const dims = DIMENSIONS.map((d) => {
     const own = items.filter((q) => q.dimension === d);
     if (!own.length) return null;
-    const selfVals = own.map((q) => scaleValue(q, selfAnswers?.[q.id])).filter((v) => v != null);
+    // الذات على العبارات التي ظهر فيها «كل المقيّمين»، فلا يُقارن تقديره لعبارة بصمت غيره عنها
+    const seen = own.filter((q) => inOf.get(q.id).all.length);
+    const selfVals = (seen.length ? seen : own).map((q) => scaleValue(q, selfAnswers?.[q.id])).filter((v) => v != null);
     // متوسط الإطار من متوسطات عباراته الظاهرة وحدها: لا يحمل شيئًا فوق ما ظهر، فلا يُستخرج منه تقدير من حُجبت خليته.
     // (متوسط متوسطات المقيّمين يساويه حين يقدّر الجميع كل العبارات، ويكشف درجة من ترك عبارة حين لا يقدّرونها كلهم)
     const cells = Object.fromEntries(cols.map((c) => {
@@ -273,7 +275,9 @@ export function orgTotals(reports = [], s) {
   if (ok.length < s.org_min) return out;
   out.dims = DIMENSIONS.map((d) => {
     const xs = ok.map((r) => r.dims.find((x) => x.dimension === d)).filter(Boolean);
-    return { dimension: d, self: mean(xs.map((x) => x.self).filter((v) => v != null)), all: mean(xs.map((x) => x.cells?.all?.avg).filter((v) => v != null)) };
+    // الحد لكل رقم لا لعدد التقارير: إطار محجوب في أكثرها كان يعرض متوسط من بقي، ولو كان واحدًا
+    const avg = (f) => { const v = xs.map(f).filter((n) => n != null); return v.length >= s.org_min ? mean(v) : null; };
+    return { dimension: d, self: avg((x) => x.self), all: avg((x) => x.cells?.all?.avg) };
   });
   return out;
 }

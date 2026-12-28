@@ -37,7 +37,7 @@ function Lines({ title, hint, list, mark }) {
 // ── تقرير المشارك (تصور «شكل يناسب كل صفحة»): ما يهمه أولًا، والمقارنة أسطر تُقرأ لا جدول يُمرَّر، وطريقة الحساب مطوية ──
 const MINE = { manager: 'مديرك', peer: 'زملاؤك', report: 'فريقك', all: 'الجميع' };
 const short = (v) => String(Number(Number(v).toFixed(1)));
-const nameOf = (c) => `${MINE[c.key] || c.label_ar}${c.joined ? ' ومن قد يُضم إليهم' : ''}`;
+const nameOf = (c) => MINE[c.key] || c.label_ar;
 
 function Beside({ self, cells, cols }) {
   return (
@@ -67,6 +67,7 @@ function Says({ title, hint, list }) {
 
 function MyReport({ r }) {
   const cols = r.columns;
+  const joined = cols.find((c) => c.joined);
   return (
     <div className="r3 r3-mine">
       {(r.strengths?.length > 0 || r.blind?.length > 0) && <p className="r3-muted" role="note">فروق التقدير مادة للنقاش مع مستشارك، لا نتيجة مؤكدة.</p>}
@@ -76,7 +77,7 @@ function MyReport({ r }) {
       <Says title="الأدنى عند الآخرين" list={r.bottom} />
       <section className="r3-sec" aria-label="أنت والآخرون">
         <h2>أنت والآخرون</h2>
-        <p className="r3-muted">من 1 «{r.scale[0]}» إلى 5 «{r.scale[4]}»</p>
+        <p className="r3-muted">من 1 «{r.scale[0]}» إلى 5 «{r.scale[4]}»{joined ? `. ورقم «${nameOf(joined)}» قد يضم مجموعة أصغر.` : ''}</p>
         <ul className="r3-says">
           {r.dims.map((d) => (
             <li key={d.dimension}><b>{DIM_AR[d.dimension] || d.dimension}</b>
@@ -103,8 +104,9 @@ function MyReport({ r }) {
       </section>
       <details>
         <summary>كيف تقرأ هذا التقرير؟</summary>
-        <p>لا نعرض كم أرسل ولا من أرسل، حفظًا لسرية من قدّروك. والمجموعة الصغيرة تُضم إلى غيرها فلا يظهر تقدير أحد وحده.</p>
-        <p>المجموعة التي لا تظهر في سطر لم يقدّره منها عدد كافٍ، وقد لا تدخل في متوسط «الجميع» فيه.</p>
+        <p>تقدير مديرك يظهر باسم دوره. وأما غيره فلا نعرض كم أرسل ولا من أرسل، حفظًا لسرية من قدّروك، والمجموعة الصغيرة تُضم إلى غيرها فلا يظهر تقدير أحد منهم وحده.</p>
+        <p>المجموعة التي لا تظهر في سطر لم يقدّره منها عدد كافٍ، وقد لا تدخل في رقم «الجميع» و«الآخرون» فيه.</p>
+        {r.dims.some((d) => d.prev) && <p>رقم الإطار من العبارات الظاهرة في كل موجة، فقد يتغير بتغيرها.</p>}
         <p>الفرق بين المجموعات معلومة لا خطأ: كل مجموعة ترى جانبًا من عملك. ولا ترتيب بينك وبين غيرك.</p>
         <p>الملاحظات حرفية، بترتيب ثابت لا يتبع الإرسال، وبلا نسبة إلى أحد.</p>
         <p>التقرير للتطوير وحده: لا يدخل التقييم الختامي ولا الشهادة ولا ما تراه الجهة عن الفرد.</p>
@@ -152,6 +154,7 @@ export default function Report360({ data, audience = 'participant' }) {
           </table>
         </div>
         <p className="r3-muted small">1 = {r.scale[0]} … 5 = {r.scale[4]}. لا ترتيب بينك وبين غيرك، والفرق بين المجموعات معلومة لا خطأ: كل مجموعة ترى جانبًا من عملك.</p>
+        <p className="r3-muted small">الخلية «—» لم يقدّرها عدد كافٍ من المجموعة، وقد لا تدخل تقديراتها في «كل المقيّمين» ولا في الفروق والتباين والأعلى والأدنى. ورقم الإطار من عباراته الظاهرة وحدها.</p>
       </section>
       {r.gap_firm === false && (r.strengths?.length > 0 || r.blind?.length > 0) && (
         <p className="r3-muted small" role="note">عدد المقيّمين دون {r.gap_firm_min}، ففروق التقدير أدناه مادة للنقاش مع مستشارك لا نتيجة مؤكدة.</p>

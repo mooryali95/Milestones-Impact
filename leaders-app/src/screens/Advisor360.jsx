@@ -34,7 +34,7 @@ function ReportDialog({ c, onClose, onReleased }) {
     <Report360Panel boxRef={box} title={`تقرير 360 · ${c.participant}`} data={data} error={error} onClose={onClose}>
       {c.status === 'closed' && data && (
         <div className="stack" style={{ gap: 6, marginTop: 16 }}>
-          <p className="small muted">لا يرى المشارك تقريره حتى تسلّمه له في جلسة التوجيه. اقرأه معه، ثم ساعده على اختيار سلوكين أو ثلاثة لخطته.</p>
+          <p className="small muted">لا يرى المشارك تقريره حتى تسلّمه له في جلسة التوجيه. اقرأه معه من شاشته، ففي نسختك أعداد لا تظهر له. ثم ساعده على اختيار سلوكين أو ثلاثة لخطته.</p>
           {c.sessions?.length > 0 && (
             <label className="field"><span>جلسة الاستلام <em>(اختياري)</em></span>
               <select className="input" value={session} onChange={(e) => setSession(e.target.value)}>

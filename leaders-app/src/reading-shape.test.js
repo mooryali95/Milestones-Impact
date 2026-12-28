@@ -37,7 +37,11 @@ describe('تقرير 360 للمشارك', () => {
     const t = text(html(report({ items: [{ id: 'x', text: 'يفوّض القرار', self: 4, cells: { manager: { avg: 3 } }, na: 2 }] }), 'participant'));
     expect(t).not.toMatch(/أرسل \d|وأرسل|لم يستطع الحكم|أصحاب المصلحة/);
     const joined = report({ columns: [{ key: 'peer', label_ar: 'الزملاء', joined: true }], dims: [{ dimension: 'milestone', self: 4, cells: { peer: { avg: 3 } }, prev: null }] });
-    expect(text(html(joined, 'participant'))).toContain('زملاؤك ومن قد يُضم إليهم 3');
+    // يُقال مرة واحدة فوق القائمة، لا في كل سطر
+    expect(text(html(joined, 'participant')).match(/رقم «زملاؤك» قد يضم مجموعة أصغر/g)).toHaveLength(1);
+    // المدير مستثنى من وعد السرية صراحة: تقديره معروض باسم دوره
+    expect(text(html(joined, 'participant'))).toContain('تقدير مديرك يظهر باسم دوره');
+    expect(text(html(report(), 'advisor'))).toContain('وقد لا تدخل تقديراتها في «كل المقيّمين»');
   });
   it('دون الحد لا تقرير، والمستشار والإدارة على جدولهما', () => {
     const none = html(report({ releasable: false, need: 2 }), 'participant');

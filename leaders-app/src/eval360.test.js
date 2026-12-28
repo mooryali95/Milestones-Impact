@@ -387,6 +387,16 @@ describe('المرحلة 3: التقرير والاستلام', async () => {
     expect(t.dims.find((d) => d.dimension === 'impact')).toEqual({ dimension: 'impact', self: 3, all: 3 });
     expect(JSON.stringify(t)).not.toMatch(/items|comments/);
   });
+  it('الجهة: إطار محجوب في أكثر التقارير لا يعرض متوسط من بقي', () => {
+    const one = F.feedbackReport({ items, selfAnswers: self, raters: [1, 2, 3].map(() => rater('peer', all(0))), s: S });
+    const blank = F.feedbackReport({ items, selfAnswers: self, raters: [1, 2, 3].map((n) => rater('peer', { ...all(3), ...(n === 1 ? { i1: 5 } : {}) })), s: S });
+    const t = F.orgTotals([one, ...Array(S.org_min - 1).fill(blank)], S);
+    expect(t.dims.map((d) => [d.dimension, d.all == null])).toEqual(t.dims.map((d) => [d.dimension, d.dimension === 'impact']));
+  });
+  it('الذات تُقارن على العبارات التي ظهر فيها غيره وحدها', () => {
+    const raters = [all(4), all(4), { ...all(4), m2: 5 }].map((ks) => rater('peer', ks));
+    expect(F.feedbackReport({ items, selfAnswers: { m1: 4, m2: 0 }, raters, s: S }).dims.find((d) => d.dimension === 'milestone')).toMatchObject({ self: 5, cells: { all: { avg: 5 } } });
+  });
 
   const srv = read('supabase/functions/leaders-api/feedback360.ts');
   it('المشارك لا يرى تقريره قبل أن يسلّمه المستشار، والمستشار الفعلي وحده يسلّم ويُسجَّل اطلاعه', () => {
