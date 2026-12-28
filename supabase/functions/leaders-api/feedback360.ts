@@ -17,7 +17,7 @@ import { RATER_FLAG_AR, RATER_VERIFICATION_AR } from './domains.js';
 import { isEmail, journeyApproved, normalizeEmail } from './logic.js';
 import { requireSuper, requireWrite, type Admin } from './admin.ts';
 import {
-  closesAtRiyadh, cycleRules, CYCLE_STATUS_AR, feedbackPromiseAr, feedbackReport, groupCaps, groupCounts, nextWave, NOMINEE_GROUPS, nominationCheck, orgTotals, participantProgress, participantReportView, raterItems, remindersDue, reportComments, reportItems, reportNumbers, rulesOf, withoutManager,
+  closesAtRiyadh, cycleRules, CYCLE_STATUS_AR, feedbackPromiseAr, feedbackReport, groupCaps, groupCounts, nextWave, NOMINEE_GROUPS, nominationCheck, orgAverages, orgTotals, participantProgress, participantReportView, raterItems, remindersDue, reportComments, reportItems, reportNumbers, rulesOf, withoutManager,
 } from './feedback360.js';
 import { FEEDBACK_GROUP_AR, XP_SUP_AR } from './labels.js';
 import { personScopes, stampScope } from './person-scope.ts';
@@ -649,17 +649,34 @@ export async function adminRaterErase(a: Admin, b: Body) {
   return { success: true, erased: own.length + archived.length, impact };
 }
 
-// الجهة: أعداد ونسبة استجابة، ومتوسط كل إطار فوق org_min وحده (orgTotals). ids: مشاركو الجهة بقاعدة الإحصاء
-// نفسها (forStats في لوحة المنسق). null إن لم يُرحَّل الجدول
-export async function orgFeedback(ids: string[]) {
+// الجهة: أعداد ونسبة استجابة، ومتوسط كل إطار بعدد الأشخاص (orgTotals وorgAverages). ids: مشاركو الجهة بقاعدة الإحصاء
+export async function orgFeedback(orgId: string, ids: string[]) {
   if (!ids.length) return null;
   const s = (await appSettings()).feedback360;
   const { data, error } = await db.from('feedback_cycles').select('*').in('participant_id', ids).in('status', ['open', 'closed', 'released']);
   if (error) { if (missingTable(error)) return null; throw error; }
   if (!data?.length) return null;
-  const reports = [];
-  for (const c of data) reports.push(c.status === 'released' ? await reportNumbersOf(c, s) : { releasable: false, ...(await responseOf(c.id)) });
-  return orgTotals(reports, s);
+  const reports = [], rows = [];
+  for (const c of data) {
+    const r = c.status === 'released' ? await reportNumbersOf(c, s) : { releasable: false, ...(await responseOf(c.id)) };
+    reports.push(r);
+    if (r.releasable) rows.push({ person: c.participant_id, at: c.released_at, dims: r.dims });
+  }
+  return orgTotals(reports, s, await orgAveragesOf(orgId, rows, s.org_min));
+}
+// المحفوظ يُقرأ كما هو حتى يستحق التحديث، ويُكتب بشرط ألا يكون غيره سبقه: قارئان معًا يريان رقمًا واحدًا هو المحفوظ.
+// تعذّر الجدول (قبل الترحيل) أو الكتابة: لا متوسطات، لا رقم لم يُحفظ فيُطرح منه ما بعده
+async function orgAveragesOf(orgId: string, rows: any[], min: number) {
+  const read = async () => must(await db.from('feedback_org_averages').select('averages, revision').eq('organization_id', orgId).maybeSingle()) as any;
+  try {
+    const kept = await read();
+    const { averages, changed } = orgAverages(rows, kept?.averages, min);
+    if (!changed) return kept?.averages ?? null;
+    const row = { organization_id: orgId, averages, revision: (kept?.revision ?? 0) + 1, updated_at: new Date().toISOString() };
+    must(kept ? await db.from('feedback_org_averages').update(row).eq('organization_id', orgId).eq('revision', kept.revision)
+      : await db.from('feedback_org_averages').upsert(row, { onConflict: 'organization_id', ignoreDuplicates: true }));
+    return (await read())?.averages ?? null;
+  } catch (e) { console.error('org f360 averages:', (e as Error)?.message || e); return null; }
 }
 async function responseOf(cycleId: string) {
   const counts = groupCounts(await cycleRaters(cycleId));

@@ -309,6 +309,7 @@ export const MIGRATIONS = [
   '20261225100000_leaders_book_notes',
   '20261226100000_leaders_f360_cycle_rules',
   '20261228100000_leaders_f360_merge_guard',
+  '20261228120000_leaders_f360_org_averages',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -522,4 +523,5 @@ export const MIGRATION_GATES = {
   '20261225100000_leaders_book_notes': ["tolerant", "قبله لا تظهر في الكتاب أدوات التمييز والملاحظة والسؤال (ready=false)، والقراءة والعلامات كما هي"],
   '20261226100000_leaders_f360_cycle_rules': ["tolerant", "قبله لا تبدأ دورة 360 جديدة (و360 مطفأ أصلًا)، وما سبقه من الدورات يُحسب كما كان"],
   '20261228100000_leaders_f360_merge_guard': ["tolerant", "الدوال لا تعتمد عليه، وقبله يعمل دمج الحسابين كما كان"],
+  '20261228120000_leaders_f360_org_averages': ["tolerant", "قبله لا ترى الجهة متوسطات 360، وتبقى الأعداد ونسبة الاستجابة كما هي (و360 مطفأ أصلًا)"],
 };

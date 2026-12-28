@@ -248,13 +248,51 @@ Deno.test('360: دورة سبقت العمود تُحسب كما كانت ولا
   assertEquals((await open()).releasable, false);
 });
 
-Deno.test('360: مجاميع الجهة من الأرقام المحفوظة نفسها', async () => {
+// جهة بتقارير مُسلَّمة محفوظة: لكل صف شخصه ويومه ودرجته
+const ORG = '00000000-0000-4000-8000-0000000000a1';
+const orgWorld = (xs: [string, number, number][]) => {
+  const t: any = frozenWorld({ status: 'released' });
+  const base = t.feedback_cycles[0];
+  t.feedback_cycles.length = 0;
+  t.add = (p: string, day: number, v: number) => t.feedback_cycles.push({ ...base, id: `${p}-${day}`, participant_id: p, released_at: new Date(Date.UTC(2027, 0, day)).toISOString(),
+    report: { releasable: true, response: { invited: 5, submitted: 4 }, dims: ['milestone', 'impact', 'leadership'].map((dimension) => ({ dimension, self: v, cells: { all: { avg: v, n: 4 } } })) } });
+  xs.forEach((x) => t.add(...x));
+  t.feedback_org_averages = [];
+  t.see = async () => { const r: any = await FB.orgFeedback(ORG, [...new Set(t.feedback_cycles.map((c: Row) => c.participant_id))] as string[]); return [r.reports, r.dims?.[0].all ?? null]; };
+  return t;
+};
+
+Deno.test('360: مجاميع الجهة من الأرقام المحفوظة نفسها، وأعدادها حية', async () => {
   const t: any = frozenWorld({ status: 'released' });
   await open();
-  const before = await FB.orgFeedback([P.id]);
+  const before = await FB.orgFeedback(ORG, [P.id]);
   t.raters.pop();
-  assertEquals(await FB.orgFeedback([P.id]), before);
-  assertEquals([before?.invited, before?.submitted], [4, 4]);
+  assertEquals(await FB.orgFeedback(ORG, [P.id]), before);
+  assertEquals([before?.invited, before?.submitted, before?.dims], [4, 4, null]);
+});
+
+Deno.test('360: متوسط الجهة يعدّ الأشخاص، ويبقى كما حُفظ حتى تصل تقارير خمسة', async () => {
+  const t = orgWorld([['a', 1, 2], ['a', 9, 2], ['b', 2, 2], ['b', 8, 2], ['c', 3, 2]]);
+  assertEquals([await t.see(), t.feedback_org_averages.length], [[5, null], 0]);
+  t.add('d', 10, 2); t.add('e', 11, 2);
+  assertEquals(await t.see(), [7, 2]);
+  assertEquals([t.feedback_org_averages[0].revision, JSON.stringify(t.feedback_org_averages[0].averages).includes('"a"')], [1, false]);
+  for (const [i, p] of ['f', 'g', 'h', 'i'].entries()) { t.add(p, 12 + i, 5); assertEquals((await t.see())[1], 2); }
+  t.add('j', 20, 5);
+  assertEquals([await t.see(), t.feedback_org_averages[0].revision], [[12, 3.5], 2]);
+});
+
+Deno.test('360: قارئان معًا لمتوسط الجهة يريان المحفوظ نفسه، وتعذّر الحفظ لا يعرض رقمًا لم يُحفظ', async () => {
+  const t = orgWorld(['a', 'b', 'c', 'd', 'e'].map((p, i) => [p, i + 1, 2] as [string, number, number]));
+  await t.see();
+  for (const [i, p] of ['f', 'g', 'h', 'i', 'j'].entries()) t.add(p, 12 + i, 5);
+  const from = db.from.bind(db);
+  // قارئ آخر يحفظ قبله بلحظة
+  let raced = false;
+  Object.assign(db as any, { from: (n: string) => { const q: any = from(n); if (n === 'feedback_org_averages') { const up = q.update.bind(q); q.update = (v: Row) => { if (!raced) { raced = true; t.feedback_org_averages[0] = { organization_id: ORG, revision: 2, averages: { 'milestone:all': { v: 3.1, n: 9, at: new Date(Date.UTC(2027, 0, 15)).toISOString() } } }; } return up(v); }; } return q; } });
+  assertEquals([await t.see(), raced], [[10, 3.1], true]);
+  t.feedback_org_averages = 'missing';
+  assertEquals(await t.see(), [10, null]);
 });
 
 Deno.test('360: سقوف المجموعات من قواعد الدورة، فخفضها بعد البدء لا يترك قائمة لا تكتمل', async () => {
