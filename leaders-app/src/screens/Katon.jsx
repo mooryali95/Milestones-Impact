@@ -176,7 +176,7 @@ export default function Katon({ onBack }) {
       <StepHead main titleRef={title} name="نموذج «كاتون»" title="دقة التحليل والمعايرة" />
       {unsaved}
       <div className="stp-now">
-        <p>احكم على كل جملة بثقتك الحقيقية: «أرجّح» لا يخسر، والثقة الأعلى تكسب أكثر وتخسر أكثر، وموقفك من الجملة لا يُحسب. يُكشف المفتاح حين تتم جمل الموضوع.</p>
+        <p>احكم على كل جملة بثقتك الحقيقية: {pts.wrong[1] === 0 ? '«أرجّح» لا يخسر، والثقة' : 'الثقة'} الأعلى تكسب أكثر وتخسر أكثر، وموقفك من الجملة لا يُحسب. يُكشف المفتاح حين تتم جمل الموضوع.</p>
         <ul className="q-people">
           {[1, 2, 3].map((c) => <li key={c}><span><b>{KATON_CONFIDENCE[c].ar}</b> <small className="muted">{KATON_CONFIDENCE[c].band}</small></span><b dir="ltr">{sign(pts.right[c])} / {sign(pts.wrong[c])}</b></li>)}
         </ul>

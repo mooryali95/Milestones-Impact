@@ -135,3 +135,29 @@ Deno.test('كاتون مُظهَر وحده والقاعة مخفية: الإج�
   assertEquals(saved('k1')?.verdict, 'true');
   assertEquals(tables.hall_sessions[0].version, 7);
 });
+
+// ما يراه المشارك قبل اختيار ثقته هو ما تُحسب به نقاطه: جدول البرنامج نفسه من قراءة واحدة
+const HALL = await import('./hall.ts');
+const TABLE = { right: { 1: 1, 2: 3, 3: 5 }, wrong: { 1: 0, 2: -4, 3: -14 } };
+async function hallState(id: string, raw: unknown, stage = 'round') {
+  seed({ stage, answered: ['k3'], revealed: stage === 'reveal' ? ['k3'] : [] });
+  Object.assign(tables.hall_sessions[0], { id, version: 1 });
+  tables.programs = [{ id: 'pr1', katon_points: raw }];
+  tables.participants = [{ id: 'p1', full_name: 'سارة', email: 's@x.org', organization_id: null, status: 'placed', is_test: false, is_demo: false }];
+  tables.hall_presence = [{ session_id: id, participant_id: 'p1', last_seen: new Date().toISOString(), hand: false }];
+  tables.cohort_roles = [];
+  return await HALL.state(P, {}) as any;
+}
+Deno.test('القاعة: جدول نقاط البرنامج يصل قبل الكشف بلا مفتاح، ونقاط الكشف منه نفسه', async () => {
+  const r = await hallState('s-a', TABLE);
+  assertEquals(r.points, TABLE);
+  assertEquals([r.revealed, 'key' in (r.sentence || {}), r.people.find((x: any) => x.id === 'p1')?.points], [false, false, null]);
+  const open = await hallState('s-b', TABLE, 'reveal');
+  // الجملة k3 مفتاحها «خاطئة» وحكمه «خاطئة» بثقة 2
+  assertEquals([open.revealed, open.people.find((x: any) => x.id === 'p1')?.points], [true, TABLE.right[2]]);
+});
+Deno.test('القاعة: برنامج بلا جدول أو بشكله القديم يأخذ الجدول الافتراضي', async () => {
+  const base = { right: { 1: 1, 2: 2, 3: 3 }, wrong: { 1: 0, 2: -2, 3: -6 } };
+  let n = 0;
+  for (const raw of [null, {}, { true: 1, false: -1 }]) assertEquals((await hallState(`s-c${n++}`, raw)).points, base);
+});

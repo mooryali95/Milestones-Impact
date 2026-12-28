@@ -76,6 +76,42 @@ test('المشارك: القياس البعدي بتقديرين ثم دعوة �
   expect(calls.find((c) => c.action === 'rater.invite')).toMatchObject({ email: 'boss@x.sa', relation: 'manager' });
 });
 
+test('المشارك: من بدّل «الآن» إلى «لا ينطبق» لا يُحفظ له «قبل»، ومن عاد عنه يُسأل عنه من جديد', async ({ page }) => {
+  const sent = [];
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action === 'assessment.answer') sent.push([b.question_id, b.k, b.before]);
+    const replies = {
+      me: me(false), 'assessment.answer': { success: true },
+      'assessment.get': {
+        success: true, assessment: { id: 'a1', kind: 'post', status: 'in_progress', est_minutes: 18, intro: 'مقدمة البعدي' }, answers: { q1: 3 }, before: { q1: 1 },
+        questions: ['q1', 'q2'].map((id) => ({ id, dimension: 'milestone', tier: 'behavior', kind: 'likert', retro: true, text: `عبارة ${id}.`, options: [...LIKERT, { k: 5, label: 'لا ينطبق على عملي', na: true }] })),
+      },
+    };
+    await route.fulfill({ json: replies[b.action] ?? { success: false, message: 'غير متوقع' } });
+  });
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_session', 't'); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
+  await page.goto('http://localhost:4304/');
+  await page.getByRole('button', { name: /القياس البعدي/ }).first().click();
+  await page.getByRole('button', { name: /^(ابدأ|تابع|واصل|أكمل)/ }).first().click();
+  const now = (id) => page.getByRole('radiogroup', { name: `عبارة ${id}.: الآن` });
+  const before = (id) => page.getByRole('radiogroup', { name: `عبارة ${id}.: قبل البرنامج` });
+  const text = (id) => page.getByText(`عبارة ${id}.`, { exact: true });
+  await expect(text('q2')).toBeVisible();
+  await page.getByRole('button', { name: 'السابق' }).click();
+  await expect(text('q1')).toBeVisible();
+  await page.getByRole('button', { name: /الآن.*غالبًا/ }).click();
+  await now('q1').getByRole('radio', { name: 'لا ينطبق على عملي' }).click();
+  await expect(text('q2')).toBeVisible();
+  await expect.poll(() => sent).toEqual([['q1', 5, null]]);
+  await page.getByRole('button', { name: 'السابق' }).click();
+  await now('q1').getByRole('radio', { name: 'دائمًا' }).click();
+  await expect(before('q1')).toBeVisible();
+  await expect(before('q1').getByRole('radio', { checked: true })).toHaveCount(0);
+  await before('q1').getByRole('radio', { name: 'أحيانًا' }).click();
+  await expect.poll(() => sent).toEqual([['q1', 5, null], ['q1', 4, null], ['q1', 4, 2]]);
+});
+
 test('المقيّم: تقديران لكل عبارة من رابط البريد', async ({ page }) => {
   let sent = null;
   await page.route(/functions\/v1\/leaders-api/, async (route) => {

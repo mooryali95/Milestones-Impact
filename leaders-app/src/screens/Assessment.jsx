@@ -176,7 +176,8 @@ export default function Assessment({ kind = 'baseline', me = null, invite = fals
     }
     setNaBlock(null);
     if (q?.retro) setNowOpen(true);
-    record(k, q?.retro ? before[q.id] ?? null : null);
+    // «لا ينطبق» لا قبل له: ما اختير قبله لا يُحفظ معه، ومن عاد إلى تقدير يُسأل عن «قبل» من جديد
+    record(k, q?.retro && !isNa(q, k) ? before[q.id] ?? null : null);
   }, [record, q, before, naLimit, qs, answers]);
   useEffect(() => { setNaBlock(null); if (mode === 'review') setReturnTo(null); }, [idx, mode]);
   useEffect(() => {

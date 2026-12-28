@@ -2577,18 +2577,27 @@ export function effectLabel(dz) {
   return a >= 0.8 ? 'كبير' : a >= 0.5 ? 'متوسط' : a >= 0.2 ? 'صغير' : 'ضئيل';
 }
 
+// تقدير «قبل البرنامج» الذي يُعتد به لعبارة رجعية، أو null. العبارة تدخل الجهتين معًا أو لا تدخل أيًّا منهما: «لا ينطبق»
+// في الآن لا قبل له ولو بقي من اختيار سابق، و«لا ينطبق» في القبل ليس تقديرًا. الحفظ وشاشة القياس والاكتمال والحساب كلها من هنا؛
+// ومراجعة الإجابات (answer-review.js) تعرض المخزن كما هو، فيبقى ظاهرًا ما حُفظ قبل هذه القاعدة
+export function retroBefore(q, value) {
+  if (!q?.retro || value?.k == null || value.before == null) return null;
+  const now = scoreFor(q, value.k), was = scoreFor(q, value.before);
+  return now != null && was != null && now >= 0 && was >= 0 ? value.before : null;
+}
+
 // إجابات القياس الرجعي "قبل البرنامج" بالصيغة التي تقرؤها tierPercents
 export function beforeAnswers(questions, values) {
   const out = {};
-  for (const q of questions) if (q.retro && values[q.id]?.before != null) out[q.id] = values[q.id].before;
+  for (const q of questions) { const b = retroBefore(q, values[q.id]); if (b != null) out[q.id] = b; }
   return out;
 }
 
 // نسبة الممارسة "قبل البرنامج" لكل إطار، من العبارات التي قُدّرت فعلًا
 // (ما أُجيب عنه بـ"لا ينطبق" الآن لا تقدير قبلي له، فلا يُحسب صفرًا)
 export function beforePercents(questions, values, opts = {}) {
-  const qs = questions.filter((q) => q.retro && values[q.id]?.before != null);
-  return tierPercents(qs, beforeAnswers(qs, values), opts);
+  const before = beforeAnswers(questions, values);
+  return tierPercents(questions.filter((q) => before[q.id] != null), before, opts);
 }
 
 // تقدير المقيّم (المدير غالبًا) للممارسة الآن وقبل البرنامج، نسبة من 100

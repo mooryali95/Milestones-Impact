@@ -30,7 +30,7 @@ import { PROVISIONAL, provisionalLevel } from './level-proof.js';
 import { provisionalApproval } from './journey.js';
 import {
   AUTO_CHECKS, cleanSurvey, SCOPES, buildJourney, contentLevels, continuousAssessment, FINAL_DECISION_AR, milestoneStatuses, milestoneSummary, googleIdentity, chapterPoints, cleanAnswers, filterHandbookMd, firstSharedModule, commonHandbookMd, gradeQuiz, handbookModulesFor, missingFields, modelsFor, quizFor, rankFor, shuffleQuiz, isEmail, trackKey, journeyProgress, normalizeEmail, strengthsLine, latinDigits, normalizePhone, placementFromAnswers, priorityFor, reasonWithFlags, behaviorNaExcess, BEHAVIOR_NA_MESSAGE, scoreFor,
-  seededShuffle, beforePercents, DEFAULT_MODEL, formFor, forForm, usesForms, skillSplit, commonBehavior,
+  seededShuffle, beforeAnswers, beforePercents, retroBefore, DEFAULT_MODEL, formFor, forForm, usesForms, skillSplit, commonBehavior,
   servedPost, anchorRepeat, levelGains, levelGated, postShortOn,
   VERIFIED_KINDS, workModeOf, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, PLACEMENT_COLS, inProgram, postRatedState, raterToInvite, cardGateOf, cardWaitStages, cardReviewGrace, toolsEligible } from './logic.js';
 import { guidanceAi, guidanceFor } from './guidance.ts';
@@ -1191,7 +1191,7 @@ export async function assessmentGet(p: any, b: Body = {}) {
       };
     }),
     answers: Object.fromEntries(answers.map((x: any) => [x.question_id, x.value?.k])),
-    before: Object.fromEntries(answers.filter((x: any) => x.value?.before != null).map((x: any) => [x.question_id, x.value.before])),
+    before: beforeAnswers(qs, Object.fromEntries(answers.map((x: any) => [x.question_id, x.value]))),
   };
 }
 
@@ -1266,6 +1266,8 @@ export async function assessmentAnswer(p: any, b: Body) {
   if (q.retro && b.before != null) {
     before = Number(b.before);
     if (!Number.isInteger(before) || scoreFor(q, before) == null) throw new Fail(UNEXPECTED_ERROR);
+    // «لا ينطبق» في إحدى الجهتين: لا يُحفظ قبلٌ لا يراه المشارك ولا يُحتسب
+    before = retroBefore(q, { k, before });
   }
   must(await db.from('assessment_answers').upsert({
     assessment_id: a.id, question_id: q.id, value: q.retro ? { k, before } : { k }, score, answered_at: new Date().toISOString(),
@@ -1386,7 +1388,7 @@ async function openProvisional(p: any, assessmentId: string, before: any[], fres
 async function postSubmit(p: any, a: any, questions: any[], rows: any[], model: any, form: { post_form: string; served_count: number } | null = null) {
   const values = Object.fromEntries(rows.map((x: any) => [x.question_id, x.value || {}]));
   const answers = Object.fromEntries(rows.map((x: any) => [x.question_id, x.value?.k]));
-  const noBefore = questions.filter((q: any) => q.retro && (scoreFor(q, answers[q.id]) ?? 0) >= 0 && values[q.id]?.before == null).length;
+  const noBefore = questions.filter((q: any) => q.retro && (scoreFor(q, answers[q.id]) ?? 0) >= 0 && retroBefore(q, values[q.id]) == null).length;
   if (noBefore) throw new Fail(`بقي تقدير "قبل البرنامج" في ${noBefore} من العبارات`, 400, 'incomplete');
   const served = questions.filter((q: any) => q.tier !== 'transfer');
   // فرق القبلي والبعدي على الفقرات العامة وحدها؛ فقرات المستوى تُحفظ منفصلة
