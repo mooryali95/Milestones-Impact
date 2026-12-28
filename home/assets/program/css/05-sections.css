@@ -2782,11 +2782,6 @@
   padding: 64px var(--gutter) 96px;
 }
 
-/* رأس الصفحة فوق الواجهة البترولية: الشعار والروابط بالألوان الفاتحة قبل التمرير */
-body:has(.doc-hero) .header:not(.scrolled) .logo__img {
-  content: url('/assets/brand/svg/milestone-impact-inverted.svg');
-}
-
 /* ─── الخطط ─── */
 .plans {
   display: grid;

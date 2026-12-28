@@ -79,7 +79,7 @@ describe('صفحة المنصات في الموقع الأم', () => {
 
   it('شعار الرأس يُقرأ: الأبيض فوق مشهد هذه الصفحة الداكن وحده، والداكن في صفحات الوثائق الفاتحة', () => {
     expect(page).toContain("logo__img{content:url('/assets/brand/svg/milestone-impact-inverted.svg')}");
-    expect(readFileSync('home/assets/program/css/main.css', 'utf8')).not.toMatch(/:has\(\.doc-hero\)[^{]*logo__img/);
+    for (const f of ['main.css', '05-sections.css']) expect(readFileSync(`home/assets/program/css/${f}`, 'utf8'), f).not.toMatch(/:has\(\.doc-hero\)[^{]*logo__img/);
   });
 
   it('الروابط إليها عنوانها واحد: اللوحات الثلاث وترويسة الموقع الأم', () => {
