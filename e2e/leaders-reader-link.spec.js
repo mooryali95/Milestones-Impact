@@ -112,14 +112,15 @@ test('اللوحة: ‎#/leaders/book?ch=…‎ يفتح الباب، والنس
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.goto(`${ADMIN}#/leaders/book?ch=impact.kb1`);
   await page.reload();
-  await expect(title(page)).toHaveText('تمهيد الأثر');
+  await expect(page.locator('.ob h1')).toHaveText('تمهيد الأثر');
+  await page.locator('.br-now').click();
   await page.getByRole('button', { name: 'انسخ رابط الباب' }).click();
   await expect.poll(async () => await page.evaluate(() => navigator.clipboard.readText())).toBe(`${ADMIN}#/leaders/book?ch=impact.kb1`);
   await page.getByRole('navigation', { name: 'التنقل بين الأبواب' }).getByRole('button', { name: /السابق/ }).click();
-  await expect(title(page)).toHaveText('خاتمة المعالم');
+  await expect(page.locator('.ob h1')).toHaveText('خاتمة المعالم');
   expect(await hashOf(page)).toBe('#/leaders/book?ch=milestone.ka2');
   await page.goBack();
-  await expect(title(page)).toHaveText('تمهيد الأثر');
+  await expect(page.locator('.ob h1')).toHaveText('تمهيد الأثر');
   await shot(page, 'admin-reader-link');
 });
 

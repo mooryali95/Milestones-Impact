@@ -13,9 +13,11 @@ import MasterBook from '../../../shared/master-book/MasterBook.jsx';
 import { L } from '../leaders.js';
 import { ScreenHead } from '../PageHeader.jsx';
 import { MENU_TEXT, MoreMenu } from './PersonShell.jsx';
+import OpenBook from './OpenBook.jsx';
 
 // مكونات المرحلتين 6 و18 تمر إلى القارئ المشترك: الترويسة الموحدة و«إجراءات ▾»
-const UI = { Head: ScreenHead, Menu: MoreMenu, menuText: MENU_TEXT };
+// والكتاب المفتوح نفسه (المرحلة 3 من تصور الكتب): قارئ كتاب القائد بأدوات المراجعة
+export const UI = { Head: ScreenHead, Menu: MoreMenu, menuText: MENU_TEXT, Book: OpenBook };
 
 const FULL_KEY = 'mi_admin_book_full';
 const typing = (t) => ['INPUT', 'TEXTAREA', 'SELECT'].includes(t?.tagName) || t?.isContentEditable;
@@ -32,7 +34,7 @@ export default function MasterBookScreen({ onClose, onExperts }) {
   useEffect(() => {
     const k = (e) => {
       if (e.key !== 'Escape' || e.defaultPrevented || typing(e.target)) return;
-      if (document.querySelector('.mb-sheet-wrap, [aria-modal="true"]')) return;
+      if (document.querySelector('.mb-sheet-wrap, dialog[open], .bn-on, [aria-modal="true"]')) return;
       e.preventDefault();
       if (full) setFull(false); else onClose?.();
     };

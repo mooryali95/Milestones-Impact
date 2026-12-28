@@ -11,6 +11,7 @@ vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: vi.fn(() => new
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: () => Promise.resolve(true), prompt: () => Promise.resolve('') }) }));
 
 const { Journey } = await import('./screens/Methodology.jsx');
+const { default: OpenBook } = await import('./screens/OpenBook.jsx');
 const { default: MasterBook } = await import('../../shared/master-book/MasterBook.jsx');
 const { bookShape } = await import('../../shared/master-book/reader.js');
 const { VisitsSkeleton } = await import('./screens/Visits.jsx');
@@ -49,7 +50,7 @@ describe('الكتاب الأم: رد ناجح ناقص الحقول', () => {
     expect(bookShape({ success: true, share: {} }).share.readers).toEqual([]);
   });
   it('القارئ يعرض الرف بلا انهيار', async () => {
-    const UI = { Head: ScreenHead, Menu: MoreMenu, menuText: MENU_TEXT };
+    const UI = { Head: ScreenHead, Menu: MoreMenu, menuText: MENU_TEXT, Book: OpenBook };
     await mount(<MasterBook api={{ get: async () => ({ success: true }) }} place="admin" ui={UI} />);
     expect(host.querySelector('.screen-head h2').textContent).toBe('مراجعة الكتاب وإصداره');
   });
