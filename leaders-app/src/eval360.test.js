@@ -348,7 +348,7 @@ describe('المرحلة 3: التقرير والاستلام', async () => {
   });
   it('مصدر واحد للتقرير: الشاشات الثلاث تعرض ناتج feedbackReport بمكوّن واحد', () => {
     expect(srv.match(/feedbackReport\(/g).length).toBe(2);
-    for (const f of ['leaders-app/src/screens/Feedback360.jsx', 'leaders-app/src/screens/Advisor360.jsx', 'admin-app/src/screens/Feedback360.jsx']) {
+    for (const f of ['leaders-app/src/screens/Feedback360.jsx', 'leaders-app/src/screens/Advisor360.jsx', 'admin-app/src/screens/Feedback360Report.jsx']) {
       expect(read(f), f).toMatch(/from '\.\.\/\.\.\/\.\.\/src\/lib\/Report360\.jsx';/);
     }
     expect(read('src/lib/Report360.jsx')).not.toMatch(/avg\s*[=:]\s*[^>]*reduce|min_group/);

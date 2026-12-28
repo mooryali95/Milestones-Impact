@@ -86,12 +86,17 @@ test('تقييم 360: الدورات بالأعداد، وتقرير فرد عن
     ] },
     'admin.f360-report': { success: true, cycle: { id: 'c1', wave: 't1', status: 'closed' }, participant: 'سارة الأحمد', report, notes: [] },
   });
-  await expect(page.getByText('استجابة 67% (2 من 3)')).toBeVisible();
-  await expect(page.getByRole('cell', { name: 'المدير المباشر 1/1 · الزملاء 1/2' })).toBeVisible();
+  const response = page.getByRole('region', { name: 'استجابة المقيّمين' });
+  await expect(response).toContainText('67%');
+  await expect(response).toContainText('أرسل 2 من 3');
+  const row = page.getByRole('listitem').filter({ hasText: 'سارة الأحمد' });
+  await expect(row).toContainText('المدير المباشر 1 من 1، الزملاء 1 من 2');
   expect(calls.some((c) => c.action === 'admin.f360-report')).toBe(false);
-  const btn = page.getByRole('button', { name: 'تقرير سارة الأحمد' });
-  await btn.click();
-  const d = page.getByRole('dialog', { name: 'تقرير 360 · سارة الأحمد' });
+  // الفعل الظاهر لدورة أُغلقت هو التسليم، والتقرير في بقية أفعال الصف
+  await expect(row.getByRole('button', { name: 'سلّم التقرير: سارة الأحمد' })).toBeVisible();
+  await row.getByRole('button', { name: 'إجراءات أخرى: سارة الأحمد' }).click();
+  await page.getByRole('menuitem', { name: 'التقرير' }).click();
+  const d = page.getByRole('dialog', { name: 'تقرير 360: سارة الأحمد' });
   await expect(d).toContainText('لا تقرير لهذه الموجة');
   await page.keyboard.press('Escape');
   await expect(d).toHaveCount(0);

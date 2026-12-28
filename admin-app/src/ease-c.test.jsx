@@ -35,6 +35,7 @@ const set = async (el, v) => { await act(async () => { Object.getOwnPropertyDesc
 describe('القاعة الحية', () => {
   it('تعذّر الدفعات يُقال ويُعاد، ولا يُكتب «لا دفعة مفتوحة»، ولا تُنسى الدفعة المحفوظة', async () => {
     localStorage.setItem('hall.cohort', 'c2');
+    reply['admin.peer'] = { success: true, items: [] };
     reply['admin.programs'] = { success: false, message: 'الخادم مشغول' };
     await show(<Hall canWrite />);
     expect(host.querySelector('[role="alert"]').textContent).toContain('الخادم مشغول');
@@ -49,28 +50,34 @@ describe('القاعة الحية', () => {
 
 describe('تقييم 360', () => {
   const cycle = { id: 'k1', participant_id: 'p1', participant: 'سارة', wave: 't1', status: 'open', status_ar: 'مفتوحة', closes_at: '2026-12-30', counts: {} };
+  const tab = (t) => [...host.querySelectorAll('[role=tab]')].find((b) => b.textContent.trim().startsWith(t));
   it('الحالة من الرابط وإليه، والقيمة المجهولة تُهمل', async () => {
     reply['admin.f360'] = { success: true, ready: true, cycles: [cycle] };
     at('#/leaders/f360?status=open');
     await show(<Feedback360 canWrite />);
-    expect(calls[0]).toEqual(['admin.f360', { status: 'open' }]);
-    await set(host.querySelector('select'), 'closed');
+    expect(calls).toEqual([['admin.f360', {}]]);
+    expect(tab('مفتوحة').getAttribute('aria-selected')).toBe('true');
+    expect(host.querySelectorAll('.stg-rows > li')).toHaveLength(1);
+    await click(tab('تنتظر التسليم'));
     expect(window.location.hash).toBe('#/leaders/f360?status=closed');
-    await set(host.querySelector('select'), '');
-    expect(window.location.hash).toBe('#/leaders/f360');
+    expect(host.querySelectorAll('.stg-rows > li')).toHaveLength(0);
+    await click(tab('الكل'));
+    expect(window.location.hash).toBe('#/leaders/f360?status=all');
+    expect(host.querySelectorAll('.stg-rows > li')).toHaveLength(1);
     act(() => root.unmount()); root = createRoot(host); at('#/leaders/f360?status=zzz'); calls.length = 0;
     await show(<Feedback360 canWrite />);
     expect(calls[0]).toEqual(['admin.f360', {}]);
+    expect(tab('مفتوحة').getAttribute('aria-selected')).toBe('true');
   });
-  it('كل قيمة بعنوانها لبطاقة الهاتف، والعنوان لا يتكرر، والتعذّر يُعاد', async () => {
-    at('#/leaders/f360');
+  it('الصف يقول الموجة والحال والمجموعات والإغلاق، والعنوان لا يتكرر، والتعذّر يُعاد', async () => {
+    at('#/leaders/f360?status=all');
     reply['admin.f360'] = { success: false, message: 'انقطع' };
     await show(<Feedback360 canWrite />);
-    reply['admin.f360'] = { success: true, ready: true, cycles: [cycle] };
+    reply['admin.f360'] = { success: true, ready: true, cycles: [{ ...cycle, invited: 3, submitted: 1, counts: { manager: { invited: 1, submitted: 1 }, peer: { invited: 2, submitted: 0 } } }] };
     await click('حاول مرة أخرى');
-    expect(host.querySelector('table').classList.contains('la-cards')).toBe(true);
-    const labels = [...host.querySelectorAll('tbody td')].map((x) => x.dataset.label);
-    expect(labels).toEqual([undefined, 'الموجة', 'الحالة', 'المجموعات', 'الإغلاق', undefined]);
+    const row = host.querySelector('.stg-rows > li').textContent;
+    for (const t of ['سارة', 'الموجة الأولى', 'مفتوح للمقيّمين', 'المدير المباشر 1 من 1، الزملاء 0 من 2', 'الإغلاق 30 ديسمبر 2026', 'أرسل 1 من 3']) expect(row).toContain(t);
+    expect(host.textContent.split('تقييم 360')).toHaveLength(2);
     expect(host.querySelector('h3')).toBeNull();
     expect(btn('أغلق الآن')).toBeTruthy();
   });
