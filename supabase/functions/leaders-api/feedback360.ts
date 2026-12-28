@@ -17,12 +17,13 @@ import { RATER_FLAG_AR, RATER_VERIFICATION_AR } from './domains.js';
 import { isEmail, journeyApproved, normalizeEmail } from './logic.js';
 import { requireWrite, type Admin } from './admin.ts';
 import {
-  closesAtRiyadh, CYCLE_STATUS_AR, feedbackPromiseAr, feedbackReport, groupCaps, groupCounts, nextWave, NOMINEE_GROUPS, nominationCheck, orgTotals, participantProgress, participantReportView, raterItems, remindersDue, reportItems,
+  closesAtRiyadh, cycleRules, CYCLE_STATUS_AR, feedbackPromiseAr, feedbackReport, groupCaps, groupCounts, nextWave, NOMINEE_GROUPS, nominationCheck, orgTotals, participantProgress, participantReportView, raterItems, remindersDue, reportComments, reportItems, reportNumbers, rulesOf,
 } from './feedback360.js';
 import { FEEDBACK_GROUP_AR, XP_SUP_AR } from './labels.js';
 import { personScopes, stampScope } from './person-scope.ts';
 import { requireVisible, visibilityOfParticipant } from './visibility.ts';
 import { listed } from './counting.ts';
+import { missingColumn } from './missing-column.ts';
 
 type Body = Record<string, any>;
 type Settings = Awaited<ReturnType<typeof appSettings>>['feedback360'];
@@ -81,16 +82,17 @@ export async function mine(p: any) {
   const cycles = await cyclesOf(p.id);
   if (cycles === null) return { success: true, enabled: false, ready: false };
   if (!s.enabled && !cycles.length) return { success: true, enabled: false, ready: true };
-  const views = await Promise.all(cycles.map(async (c) => participantView(c, await cycleRaters(c.id), s)));
+  const views = await Promise.all(cycles.map(async (c) => participantView(c, await cycleRaters(c.id), rulesOf(c, s))));
   const current = cycles.filter((c) => c.status !== 'cancelled').at(-1) || null;
+  const rules = rulesOf(current, s);
   // نموذج الذات للدورة الجارية قبل إرسال القائمة: العبارات بصيغة المتكلم، ومراسي السلم من الإعدادات
   const self = current && ['nominating', 'approval', 'open'].includes(current.status)
     ? (await items(current.instrument_id, 'self')).map((q: any) => ({ id: q.id, dimension: q.dimension, text: q.text_ar,
-      options: (q.options || []).map((o: any, k: number) => ({ k, label: o.score < 0 ? 'لا ينطبق على عملي' : s.scale_labels[Number(o.score)] ?? o.label })) }))
+      options: (q.options || []).map((o: any, k: number) => ({ k, label: o.score < 0 ? 'لا ينطبق على عملي' : rules.scale_labels[Number(o.score)] ?? o.label })) }))
     : [];
   const next = s.enabled ? nextWave(cycles, s) : { ok: false, reason: 'disabled' };
   return {
-    success: true, enabled: s.enabled, ready: true, settings: publicSettings(s), cycles: views, self_items: self,
+    success: true, enabled: s.enabled, ready: true, settings: publicSettings(rules), cycles: views, self_items: self,
     self_answers: current?.self_answers || {}, next,
     groups: Object.fromEntries(NOMINEE_GROUPS.map((g) => [g, (FEEDBACK_GROUP_AR as Record<string, string>)[g]])),
   };
@@ -107,7 +109,10 @@ export async function start(p: any) {
   const t1 = cycles.find((c) => c.wave === 't1' && c.status !== 'cancelled');
   const instrumentId = n.wave === 't2' ? t1.instrument_id : (await lastBaseline(p.id))?.instrument_id;
   if (!instrumentId) throw new Fail('أرسل قياسك المبدئي أولًا، فعباراته هي عبارات 360', 409, 'no_baseline');
-  const c = must(await db.from('feedback_cycles').insert({ participant_id: p.id, wave: n.wave, instrument_id: instrumentId }).select('id').single()) as any;
+  // قواعد الإخفاء تُثبَّت هنا وحده. قبل ترحيل عمودها لا تبدأ دورة: دورة بلا قواعد يتبدل تقريرها مع كل حفظ للإعدادات
+  const made = await db.from('feedback_cycles').insert({ participant_id: p.id, wave: n.wave, instrument_id: instrumentId, rules: cycleRules(s) }).select('id').single();
+  if (missingColumn(made.error)) throw new Fail('تقييم 360 غير متاح بعد', 409, 'not_migrated');
+  const c = must(made) as any;
   // الموجة الثانية: كل من دُعي في الأولى مرشح سلفًا، أرسل أو لم يرسل (الاقتصار على من أرسل يسمّيهم للمشارك)، ويعدّل قائمته قبل إرسالها
   if (n.wave === 't2') {
     const prev = await cycleRaters(t1.id);
@@ -178,8 +183,8 @@ export async function removeNominee(p: any, b: Body) {
 
 // إرسال القائمة إلى المستشار الفعلي (advisorOf: خبير المجموعة ثم مستشار الدفعة)
 export async function submitList(p: any, b: Body) {
-  const s = (await appSettings()).feedback360;
   const c = await ownCycle(p, b.cycle_id);
+  const s = rulesOf(c, (await appSettings()).feedback360);
   if (c.status !== 'nominating') throw new Fail('أُرسلت القائمة من قبل', 409, 'locked');
   const chk = nominationCheck(await cycleRaters(c.id), s, { selfDone: !!c.self_submitted_at });
   if (!chk.ok) {
@@ -229,7 +234,7 @@ export async function advisorList(e: any) {
     }
     // جلسات المشارك مع هذا المستشار: يختار منها جلسة الاستلام عند التسليم
     const { data: sessions } = await db.from('coaching_sessions').select('id, starts_at, status').eq('participant_id', c.participant_id).eq('expert_id', e.id).order('starts_at', { ascending: false }).limit(10);
-    return { kind: 'report', row: { ...base, closes_at: c.closes_at, closed_at: c.closed_at, released_at: c.released_at, counts: groupCounts(raters), sessions: sessions || [] } };
+    return { kind: 'report', row: { ...base, closes_at: c.closes_at, closed_at: c.closed_at, released_at: c.released_at, counts: c.report?.counts ?? groupCounts(raters), sessions: sessions || [] } };
   }));
   const rows = built.filter(Boolean) as any[];
   const scopes = await personScopes(rows.map((x) => x.row.participant_id));
@@ -263,7 +268,7 @@ export async function advisorDecide(e: any, b: Body, asSupervisor = false, asAdm
     if (p.email) await sendMail(p.email, FEEDBACK_MAIL.returned.subject(by), feedbackMail('returned', p.full_name, p.full_name, { note, url: CONFIG.appUrl, by }), [], { category: 'experts', ref: `participant:${p.id}` }).catch((x) => console.error('f360 return mail', x));
     return { success: true, decision: 'return' };
   }
-  const s = (await appSettings()).feedback360;
+  const s = rulesOf(c, (await appSettings()).feedback360);
   const now = new Date();
   const closes = closesAtRiyadh(now.getTime(), s.window_days);
   await decide({ status: 'open', approved_by: who, approved_at: now.toISOString(), opens_at: now.toISOString(), closes_at: closes, reminded_days: [] });
@@ -313,7 +318,7 @@ export async function sweep() {
       // الأولى، والدعوة المنتظرة في الطابور، والنموذج المفتوح برمزه، تبقى صالحة حتى الإغلاق كما وعدت الدعوة
       const token = randomToken();
       must(await db.from('raters').update(tokenPatch(r, await hash(token), true)).eq('id', r.id).eq('status', 'invited'));
-      await sendMail(r.email, `تذكير: تقديرك لـ${c.participants?.full_name || 'زميلك'}`, raterMail(r.full_name, c.participants?.full_name || 'زميلك', `${CONFIG.appUrl}/rate?t=${encodeURIComponent(token)}`, 'f360', { promise: feedbackPromiseAr(r.relation, s), closes: dayAr(c.closes_at), reminder: true }), [], { category: 'request', kind: 'bulk', ref: `rater:${r.id}`, expiresAt: c.closes_at })
+      await sendMail(r.email, `تذكير: تقديرك لـ${c.participants?.full_name || 'زميلك'}`, raterMail(r.full_name, c.participants?.full_name || 'زميلك', `${CONFIG.appUrl}/rate?t=${encodeURIComponent(token)}`, 'f360', { promise: feedbackPromiseAr(r.relation, rulesOf(c, s)), closes: dayAr(c.closes_at), reminder: true }), [], { category: 'request', kind: 'bulk', ref: `rater:${r.id}`, expiresAt: c.closes_at })
         .then(() => { reminded += 1; }).catch((x) => console.error('f360 reminder', r.id, x));
     }
   }
@@ -459,18 +464,31 @@ export async function resumeFrozen(by: string, now = Date.now()) {
 // ── المرحلة 3: التقرير والاستلام ──
 // التقرير من feedbackReport وحدها (feedback360.js)، بالمتوسطات نفسها لكل جمهور: المشارك بعد التسليم وبلا أعداد، والمستشار
 // الفعلي من الإغلاق، والإدارة للدعم الفني بسطر في السجل. للموجة الثانية تُضاف أرقام الأولى لكل إطار.
-async function buildReport(c: any, s: Settings) {
+// أرقامه تُحفظ مع دورتها عند أول فتح بعد الإغلاق، أيًا كان الفاتح، ثم تُقرأ كما حُفظت: مقيّم يُحذف بعدها، أو عبارة أو إعداد
+// أو حساب يتغير، لا يُخرج نسخة ثانية يُطرح منها. دورة بلا قواعد (سبقت العمود) تُحسب في كل فتح كما كانت ولا يُحفظ لها شيء
+async function reportNumbersOf(c: any, s: Settings): Promise<any> {
+  if (c.report) return c.report;
   const [qs, raters] = await Promise.all([
     db.from('questions').select('*').eq('instrument_id', c.instrument_id).eq('active', true).eq('tier', 'behavior').order('sort'),
     cycleRaters(c.id),
   ]);
-  const items = reportItems((must(qs) as any[]) ?? []);
   let previous = null;
   if (c.wave === 't2') {
     const t1 = must(await db.from('feedback_cycles').select('*').eq('participant_id', c.participant_id).eq('wave', 't1').in('status', ['closed', 'released']).maybeSingle()) as any;
-    if (t1) previous = feedbackReport({ items, selfAnswers: t1.self_answers || {}, raters: await cycleRaters(t1.id), s, seed: t1.id });
+    if (t1) previous = await reportNumbersOf(t1, s);
   }
-  return feedbackReport({ items, selfAnswers: c.self_answers || {}, raters, s, seed: c.id, previous });
+  const report = reportNumbers(feedbackReport({ items: reportItems((must(qs) as any[]) ?? []), selfAnswers: c.self_answers || {}, raters, s: rulesOf(c, s), seed: c.id, previous }));
+  if (!c.rules) return report;
+  // بشرط الخلو: فتحان معًا يحفظ أولهما، ويقرأ الثاني ما حُفظ لا ما حسبه
+  const hit = must(await db.from('feedback_cycles').update({ report }).eq('id', c.id).is('report', null).in('status', ['closed', 'released']).select('id')) as any[] | null;
+  if (hit?.length) return report;
+  const kept = must(await db.from('feedback_cycles').select('report').eq('id', c.id).maybeSingle()) as any;
+  if (!kept?.report) throw new Fail('تعذّر فتح التقرير الآن، حاول بعد قليل', 503, 'busy');
+  return kept.report;
+}
+async function buildReport(c: any, s: Settings) {
+  const numbers = await reportNumbersOf(c, s);
+  return numbers.releasable ? { ...numbers, comments: reportComments(await cycleRaters(c.id), c.id) } : numbers;
 }
 const reportMeta = (c: any, who: string | null) => ({ cycle: { id: c.id, wave: c.wave, status: c.status, closed_at: c.closed_at, released_at: c.released_at, plan: c.plan || null }, participant: who });
 
@@ -577,7 +595,7 @@ export async function orgFeedback(ids: string[]) {
   if (error) { if (missingTable(error)) return null; throw error; }
   if (!data?.length) return null;
   const reports = [];
-  for (const c of data) reports.push(c.status === 'released' ? await buildReport(c, s) : { releasable: false, ...(await responseOf(c.id)) });
+  for (const c of data) reports.push(c.status === 'released' ? await reportNumbersOf(c, s) : { releasable: false, ...(await responseOf(c.id)) });
   return orgTotals(reports, s);
 }
 async function responseOf(cycleId: string) {

@@ -15,7 +15,7 @@ import {
   DEFAULT_MODEL, levelGainReport, overallChange, pairComparable, placementFromAnswers, postPool, preOnPost, skillSplit, pairedStats, practiceEffect, anchorRepeat, anchorShareOf, raterPercents, raterProspective, surveySummary,
   linkAfterDecisionOk, LINK_CLOSED_AR,
 } from './logic.js';
-import { cleanOpenAnswers, CONTACT_FREQ, feedbackPromiseAr, OPEN_KEYS, raterItems } from './feedback360.js';
+import { cleanOpenAnswers, CONTACT_FREQ, feedbackPromiseAr, OPEN_KEYS, raterItems, rulesOf } from './feedback360.js';
 import { appSettings } from './settings.ts';
 import { COACH_OPEN_AR, contactAr, FEEDBACK_OPEN_AR, FEEDBACK_OPEN_MAX } from './labels.js';
 import { MANAGER_SEES_AR } from './confidentiality-copy.js';
@@ -589,8 +589,8 @@ export async function raterGet(b: Body) {
   const r = await raterFrom(b.t, raterPaused);
   if (!r.opened_at) await db.from('raters').update({ opened_at: new Date().toISOString() }).eq('id', r.id);
   const qs = await raterForm(r);
-  // تقييم 360: مراسي السلم ووعد الإخفاء من الإعدادات العامة (scale_labels وmin_group)، بحسب مجموعة المقيّم
-  const f360 = r.phase === 'f360' ? (await appSettings()).feedback360 : null;
+  // تقييم 360: مراسي السلم ووعد الإخفاء بحسب مجموعة المقيّم، من قواعد دورته (rulesOf) لا من إعدادات اليوم، فلا يخالف النموذج دعوته
+  const f360 = r.phase === 'f360' ? rulesOf(must(await db.from('feedback_cycles').select('*').eq('id', r.cycle_id).maybeSingle()), (await appSettings()).feedback360) : null;
   const label = (o: any) => (o.score < 0 ? NA_AR : f360 ? f360.scale_labels[Number(o.score)] ?? o.label : o.label);
   // اتفاق التعلم (المرحلة 3): السلوكان سياقًا لمدير قياس الأثر وحده، بلا سؤال جديد، ولا يُرسل الحقل لغيره
   const behaviors = await behaviorsOf(r);

@@ -48,6 +48,14 @@ export const CYCLE_STATUS_AR = {
 };
 const day = 864e5;
 
+// قواعد الدورة: تُنسخ من الإعدادات في صفها عند بدئها ولا تُكتب بعده، فيقرأ بها كل ما وُعد به المقيّم وما يُحسب له وعنه
+// (الدعوة والتذكير والنموذج وحالة النافذة والتقرير). تغيير الإعدادات يسري على ما يبدأ بعده وحده: حد يتغير بعد التسليم
+// يُخرج نسختين من تقرير واحد، ومن قارنهما استخرج تقدير فرد بالطرح
+export const CYCLE_RULES = ['min_group', 'min_others', 'gap_points', 'scale_labels'];
+export const cycleRules = (s) => Object.fromEntries(CYCLE_RULES.map((k) => [k, s[k]]));
+/** إعدادات اليوم بقواعد الدورة نفسها. دورة بلا قواعد (سبقت العمود) على إعدادات اليوم كما كانت @param {any} cycle @param {any} s @returns {any} */
+export const rulesOf = (cycle, s) => ({ ...s, ...(cycle?.rules || {}) });
+
 // سقف كل مجموعة: المدير واحد، وغيره من الإعدادات
 export const groupCaps = (s) => ({ manager: 1, peer: s.max_peer, report: s.max_report, stakeholder: s.max_stakeholder });
 
@@ -239,12 +247,26 @@ export function feedbackReport({ items = [], selfAnswers = {}, raters = [], s, s
   const ranked = [...scored].sort((a, b) => b.cells.all.avg - a.cells.all.avg || String(a.id).localeCompare(String(b.id)));
   const top = ranked.slice(0, 3);
   const bottom = ranked.slice(3).reverse().slice(0, 3);
-  const comments = Object.fromEntries(OPEN_KEYS.map((k) => [k, seeded(submitted.filter((r) => !r.comment_hidden).map((r) => r.open_answers?.[k]).filter(Boolean), `${seed}:${k}`)]));
   return {
     ...base, releasable: true,
     columns: cols.map(({ key, label_ar, members, merged, joined }) => ({ key, label_ar, n: members.length, ...(joined ? { joined } : {}), ...(merged ? { merged: merged.map((g) => FEEDBACK_GROUP_AR[g]) } : {}) })),
-    dims, items: rows, strengths, blind, top: top.map(pick), bottom: bottom.map(pick), comments,
+    dims, items: rows, strengths, blind, top: top.map(pick), bottom: bottom.map(pick), comments: reportComments(raters, seed),
   };
+}
+
+// الملاحظات المكتوبة من صفوف المقيّمين في كل فتح، فيسري حجب الإدارة لها قبل التسليم وبعده
+/** @param {any[]} raters @param {string} seed @returns {Record<string, string[]>} */
+export function reportComments(raters = [], seed = '') {
+  const from = raters.filter((r) => r.status === 'submitted' && !r.comment_hidden);
+  return Object.fromEntries(OPEN_KEYS.map((k) => [k, seeded(from.map((r) => r.open_answers?.[k]).filter(Boolean), `${seed}:${k}`)]));
+}
+
+// ما يُحفظ من التقرير مع دورته عند أول فتح بعد إغلاقها: الأرقام بلا الملاحظات (نصها في صف المقيّم وحده)
+/** @param {any} report @returns {any} */
+export function reportNumbers(report) {
+  const out = { ...report };
+  delete out.comments;
+  return out;
 }
 
 // نسخة المشارك من التقرير نفسه: المتوسطات والملاحظات بلا أي عدد (من أرسل، ومن قدّر كل عبارة، ومن لم يستطع الحكم)

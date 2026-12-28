@@ -2,9 +2,12 @@
 // ولا يُعدَّل بعد إرسال القائمة، والشاشة تقول «غير متاح» قبل الترحيل بدل أن تفشل.
 import './_test_env.ts';
 import { assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
-const { db, Fail } = await import('./core.ts');
+const { db, Fail, hash } = await import('./core.ts');
 const FB = await import('./feedback360.ts');
 const { resetSettingsCache } = await import('./settings.ts');
+const { raterGet } = await import('./impact.ts');
+const { cycleRules } = await import('./feedback360.js');
+const { DEFAULTS } = await import('./settings.js');
 
 type Row = Record<string, any>;
 function install(tables: Record<string, Row[] | 'missing'>) {
@@ -34,7 +37,9 @@ function install(tables: Record<string, Row[] | 'missing'>) {
       upsert: (v: any) => { op = { kind: 'insert', value: v }; return q; },
       eq: (c: string, v: unknown) => { filters.push((r) => (r[c] ?? null) === v); return q; },
       neq: (c: string, v: unknown) => { filters.push((r) => r[c] !== v); return q; },
+      is: (c: string, v: unknown) => { filters.push((r) => (r[c] ?? null) === v); return q; },
       in: (c: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[c])); return q; },
+      contains: (c: string, vs: unknown[]) => { filters.push((r) => Array.isArray(r[c]) && vs.every((v) => r[c].includes(v))); return q; },
       maybeSingle: () => { single = true; return q; }, single: () => { single = true; return q; },
       then: (ok: (x: unknown) => unknown, bad: (e: unknown) => unknown) => Promise.resolve(run()).then(ok, bad),
     };
@@ -104,4 +109,150 @@ Deno.test('360: بعد التسليم يقرأ المشارك تقريره، و�
   assertEquals([r.report.response, r.report.counts, r.report.items[0].na, r.report.items[0].cells.all], [undefined, undefined, undefined, { avg: 4 }]);
   await FB.savePlan(P, { cycle_id: CYCLE, items: [1, 2, 3, 4].map((n) => ({ behavior: `سلوك ${n}`, action: 'أفعل' })) });
   assertEquals((t.feedback_cycles as Row[])[0].plan.items.length, 3);
+});
+
+// ── تثبيت القواعد والأرقام مع الدورة (تصور حد الإخفاء، 2026-12-28) ──
+// التقرير لا يتغير بعد أول فتح له، فلا نسختان يُستخرج من فرقهما تقدير فرد
+const OPTS = [0, 1, 2, 3, 4].map((score) => ({ score, label: `خيار ${score}` }));
+const RULES = cycleRules(DEFAULTS.feedback360) as Row;
+const W = { email: 'm@x.sa', role: 'super_admin', method: 'passkey' } as any;
+const rated = (id: string, relation: string, v: number, extra: Row = {}) => ({ id, cycle_id: CYCLE, participant_id: P.id, phase: 'f360', relation, status: 'submitted', answers: { q1: { now: v - 1 } }, open_answers: { start: `ملاحظة ${id}` }, ...extra });
+function frozenWorld(cycle: Row = {}, raters?: Row[]) {
+  return install({
+    app_settings: [{ key: 'feedback360', value: { enabled: true } }],
+    feedback_cycles: [{ id: CYCLE, participant_id: P.id, wave: 't1', instrument_id: 'i1', status: 'closed', self_answers: { q1: 2 }, rules: RULES, participants: P, created_at: '2026-11-12', ...cycle }],
+    questions: [{ id: 'q1', instrument_id: 'i1', active: true, tier: 'behavior', dimension: 'impact', text_ar: 'أسأل', text_rater_ar: 'يسأل عن الأثر', options: OPTS }],
+    raters: raters || [rated('r1', 'peer', 4), rated('r2', 'peer', 4), rated('r3', 'peer', 5), rated('r4', 'peer', 1)],
+    audit_log: [], mail_queue: [],
+  });
+}
+const setLimits = (t: any, value: Row) => { t.app_settings[0].value = { enabled: true, ...value }; resetSettingsCache(); };
+const open = async () => ((await FB.adminReport(W, { cycle_id: CYCLE })) as any).report;
+const cyc = (t: any): Row => t.feedback_cycles[0];
+
+Deno.test('360: البدء يثبّت قواعد الدورة، وما يُحفظ بعده في الإعدادات لا يصلها', async () => {
+  const t: any = install({
+    app_settings: [{ key: 'feedback360', value: { enabled: true, min_group: 5, min_others: 5 } }],
+    feedback_cycles: [], raters: [], audit_log: [], questions: [],
+    assessments: [{ id: 'a1', participant_id: P.id, 'instruments.kind': 'baseline', status: 'submitted', instrument_id: 'i1', submitted_at: '2026-11-01' }],
+  });
+  await FB.start(P);
+  assertEquals([cyc(t).rules.min_group, cyc(t).rules.min_others, cyc(t).rules.scale_labels.length], [5, 5, 5]);
+  setLimits(t, { min_group: 3, min_others: 3 });
+  const m: any = await FB.mine(P);
+  assertEquals([m.settings.min_group, m.settings.min_others], [5, 5]);
+  // والقائمة تُقاس بحد الدورة لا بحد اليوم
+  t.raters.push(...[1, 2, 3, 4].map((n) => ({ id: `n${n}`, cycle_id: CYCLE, relation: 'peer', status: 'nominated' })));
+  t.raters.forEach((r: Row) => { r.cycle_id = cyc(t).id; });
+  Object.assign(cyc(t), { status: 'nominating', self_submitted_at: '2026-11-12' });
+  await assertRejects(() => FB.submitList(P, { cycle_id: cyc(t).id }), Fail, 'بأقل من 5');
+});
+
+Deno.test('360: قبل ترحيل عمود القواعد لا تبدأ دورة، ولا يُكتب صف', async () => {
+  const t: any = install({
+    app_settings: [{ key: 'feedback360', value: { enabled: true } }], feedback_cycles: [], raters: [], audit_log: [], questions: [],
+    assessments: [{ id: 'a1', participant_id: P.id, 'instruments.kind': 'baseline', status: 'submitted', instrument_id: 'i1', submitted_at: '2026-11-01' }],
+  });
+  const from = (db as any).from;
+  Object.assign(db as any, { from: (name: string) => {
+    const q = from(name);
+    if (name !== 'feedback_cycles') return q;
+    const none: any = { select: () => none, single: () => Promise.resolve({ data: null, error: { code: 'PGRST204', message: "Could not find the 'rules' column of 'feedback_cycles' in the schema cache" } }) };
+    return { ...q, insert: () => none };
+  } });
+  const e: any = await assertRejects(() => FB.start(P), Fail, 'غير متاح بعد');
+  assertEquals([e.code, t.feedback_cycles.length], ['not_migrated', 0]);
+});
+
+Deno.test('360: نموذج المقيّم يَعِد بحد دورته لا بحد اليوم، وكذلك مراسي سلمه', async () => {
+  const labels = ['أ', 'ب', 'ج', 'د', 'هـ'];
+  const mark = await hash('t'.repeat(43));
+  frozenWorld({ status: 'open', rules: { ...RULES, min_group: 5, min_others: 5, scale_labels: labels } }, [
+    { id: 'r1', cycle_id: CYCLE, participant_id: P.id, instrument_id: 'i1', phase: 'f360', relation: 'peer', status: 'invited', token_hash: mark, token_hashes: [mark], expires_at: new Date(Date.now() + 864e5).toISOString(), participants: { full_name: P.full_name } }]);
+  const f: any = await raterGet({ t: 't'.repeat(43) });
+  assertEquals(f.promise.includes('4 مقيّمين آخرين'), true);
+  assertEquals(f.questions[0].options.map((o: any) => o.label), labels);
+});
+
+Deno.test('360: بعد أول فتح لا يغيّر الأرقامَ حذف مقيّم ولا إعداد ولا عبارة، للإدارة وللمشارك', async () => {
+  const t: any = frozenWorld();
+  const first = await open();
+  assertEquals([first.items[0].cells.peer, first.counts.peer.submitted], [{ avg: 3.5, n: 4 }, 4]);
+  // المحفوظ أرقام بلا ملاحظة مكتوبة ولا معرّف مقيّم
+  const kept = JSON.stringify(cyc(t).report);
+  assertEquals([/ملاحظة|"r1"/.test(kept), 'comments' in cyc(t).report], [false, false]);
+  cyc(t).status = 'released';
+  const shown: any = await FB.participantReport(P, { cycle_id: CYCLE });
+  assertEquals(shown.report.items[0].cells.peer, { avg: 3.5 });
+  // بلا الحفظ كان المتوسط يصير 4.3 فيخرج أن المحذوف أعطى 1
+  t.raters.splice(t.raters.findIndex((r: Row) => r.id === 'r4'), 1);
+  setLimits(t, { min_group: 5, min_others: 5, gap_points: 2 });
+  t.questions[0].active = false;
+  const again = await open();
+  assertEquals({ ...again, comments: null }, { ...first, comments: null });
+  const p2: any = await FB.participantReport(P, { cycle_id: CYCLE });
+  assertEquals({ ...p2.report, comments: null }, { ...shown.report, comments: null });
+  // وملاحظة المحذوف ذهبت مع صفه
+  assertEquals([first.comments.start.length, again.comments.start.length], [4, 3]);
+});
+
+Deno.test('360: حجب ملاحظة بعد حفظ الأرقام يسري، ورفعه يعيدها', async () => {
+  const t: any = frozenWorld();
+  await open();
+  t.raters[1].comment_hidden = true;
+  assertEquals((await open()).comments.start.includes('ملاحظة r2'), false);
+  t.raters[1].comment_hidden = false;
+  assertEquals((await open()).comments.start.includes('ملاحظة r2'), true);
+});
+
+Deno.test('360: حذف مقيّم قبل أول فتح يُخرجه كاملًا، وتقرير دون الحد يبقى دونه', async () => {
+  const t: any = frozenWorld();
+  t.raters.pop();
+  assertEquals((await open()).items[0].cells.peer, { avg: 4.3, n: 3 });
+  const few: any = frozenWorld({}, [rated('r1', 'peer', 4), rated('r2', 'peer', 4)]);
+  assertEquals([(await open()).releasable, cyc(few).report.releasable], [false, false]);
+  setLimits(few, {});
+  few.raters.push(rated('r9', 'peer', 1));
+  assertEquals((await open()).releasable, false);
+});
+
+Deno.test('360: فتحان معًا يقرآن ما حُفظ أولًا', async () => {
+  const t: any = frozenWorld();
+  const from = (db as any).from;
+  // بين حساب هذا الفتح وحفظه حفظ فتح آخر أرقامًا غيرها
+  let once = false;
+  Object.assign(db as any, { from: (name: string) => {
+    const q = from(name);
+    if (name === 'feedback_cycles') { const up = q.update; q.update = (v: any) => { if (v.report && !once) { once = true; cyc(t).report = { ...v.report, response: { invited: 9, submitted: 9 } }; } return up(v); }; }
+    return q;
+  } });
+  assertEquals((await open()).response, { invited: 9, submitted: 9 });
+});
+
+Deno.test('360: الموجة الثانية تقارن بأرقام الأولى كما سُلّمت', async () => {
+  const t: any = frozenWorld({ status: 'released' });
+  await open();
+  const T2 = '00000000-0000-4000-8000-0000000000c2';
+  t.feedback_cycles.push({ ...cyc(t), id: T2, wave: 't2', status: 'closed', report: null, rules: { ...RULES, gap_points: 1 } });
+  t.raters.push(...[1, 2, 3].map((n) => rated(`s${n}`, 'peer', 5, { cycle_id: T2 })));
+  t.raters.splice(t.raters.findIndex((r: Row) => r.id === 'r4'), 1);
+  const r: any = ((await FB.adminReport(W, { cycle_id: T2 })) as any).report;
+  assertEquals([r.dims[0].prev.all, r.dims[0].cells.all.avg, r.gap_points], [3.5, 5, 1]);
+});
+
+Deno.test('360: دورة سبقت العمود تُحسب كما كانت ولا يُحفظ لها تقرير', async () => {
+  const t: any = frozenWorld({ rules: null });
+  assertEquals((await open()).items[0].cells.peer.n, 4);
+  assertEquals(cyc(t).report ?? null, null);
+  setLimits(t, { min_group: 5, min_others: 5 });
+  assertEquals((await open()).releasable, false);
+});
+
+Deno.test('360: مجاميع الجهة من الأرقام المحفوظة نفسها', async () => {
+  const t: any = frozenWorld({ status: 'released' });
+  await open();
+  const before = await FB.orgFeedback([P.id]);
+  t.raters.pop();
+  assertEquals(await FB.orgFeedback([P.id]), before);
+  assertEquals([before?.invited, before?.submitted], [4, 4]);
 });
