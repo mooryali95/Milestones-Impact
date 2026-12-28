@@ -2,6 +2,7 @@
 // والبريد مقنّع، وتعطل سلاك لا يُفشل المستدعي، وغياب الجدول ينشر بلا سلاسل، والفيض يُجمع، ورسالة الربط مرة.
 import './_test_env.ts';
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
+import { SITES } from '../_shared/sites.js';
 const S = await import('../_shared/slack.ts');
 const { sendCounted, alertWebhook } = await import('../_shared/mail.ts');
 const { db, raiseAlert, sendMail, CONFIG } = await import('./core.ts');
@@ -310,7 +311,7 @@ Deno.test('سلاك: alertOps ومسار تنبيه البريد المشترك 
       assertEquals(sc.slice(1).map((c) => c.body.thread_ts), ['17000.1', '17000.1']);
       // نوع لا يعرفه الفهرس يصل برمزه، والمعروف بعنوانه وخطوته ومكان إصلاحه
       assert(sc[1].body.text.startsWith('*slack_probe_kind*\n') && sc[1].body.text.includes('ملاحظة: x'));
-      assertEquals(sc[2].body.text.split('\n').filter((_: string, i: number) => i !== 1), ['*بلغ البريد سقفه اليومي*', 'افتح صحة البريد: https://admin.sunkvalue.com/#/leaders/mailcenter', 'mail_cap source=user-api']);
+      assertEquals(sc[2].body.text.split('\n').filter((_: string, i: number) => i !== 1), ['*بلغ البريد سقفه اليومي*', `افتح صحة البريد: ${SITES.admin}/#/leaders/mailcenter`, 'mail_cap source=user-api']);
       assertEquals(calls.filter((c) => c.url.includes('hooks.example')).length, 2);
     });
   } finally {
