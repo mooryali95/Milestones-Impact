@@ -232,7 +232,8 @@ describe('المرحلة 2: الدورة والمجموعات', async () => {
     expect(imp).toMatch(/const pre = r\.phase !== 'post';/);
   });
   it('مراسي السلم ووعد الإخفاء للمقيّم من الإعدادات', () => {
-    expect(imp).toMatch(/const f360 = r\.phase === 'f360' \? \(await appSettings\(\)\)\.feedback360 : null;/);
+    // من قواعد الدورة لا من إعدادات اليوم: النموذج لا يخالف ما وعدت به الدعوة
+    expect(imp).toMatch(/const f360 = r\.phase === 'f360' \? rulesOf\(must\(await db\.from\('feedback_cycles'\)[^\n]*\(await appSettings\(\)\)\.feedback360\) : null;/);
     expect(imp).toMatch(/f360\.scale_labels\[Number\(o\.score\)\]/);
     expect(imp).toMatch(/promise: feedbackPromiseAr\(r\.relation, f360\)/);
   });
@@ -416,7 +417,16 @@ describe('المرحلة 3: التقرير والاستلام', async () => {
     expect(srv).toMatch(/return orgTotals\(reports, s\);/);
   });
   it('مصدر واحد للتقرير: الشاشات الثلاث تعرض ناتج feedbackReport بمكوّن واحد', () => {
-    expect(srv.match(/feedbackReport\(/g).length).toBe(2);
+    // حساب واحد يُحفظ مع الدورة، والموجة الثانية تقرأ أرقام الأولى المحفوظة لا حسابًا ثانيًا لها
+    expect(srv.match(/feedbackReport\(/g)).toHaveLength(1);
+    // القواعد تُكتب عند البدء وحده، والأرقام وهي خالية وحدها
+    expect(srv.match(/rules: cycleRules\(s\)/g)).toHaveLength(1);
+    expect(srv.match(/update\(\{ report \}\)/g)).toHaveLength(1);
+    expect(srv).toMatch(/update\(\{ report \}\)\.eq\('id', c\.id\)\.is\('report', null\)\.in\('status', \['closed', 'released'\]\)/);
+    // وكل وعد وتقرير بقواعد الدورة
+    expect(srv.match(/feedbackPromiseAr\(/g)).toHaveLength(2);
+    expect(srv).toMatch(/const s = rulesOf\(c, \(await appSettings\(\)\)\.feedback360\);\n  const now = new Date\(\);/);
+    expect(srv).toMatch(/feedbackPromiseAr\(r\.relation, rulesOf\(c, s\)\)/);
     // المشارك وحده بنسخته بلا أعداد، والمستشار والإدارة بأعدادهما
     expect(srv.match(/participantReportView\(await buildReport\(c, s\)\)/g)).toHaveLength(1);
     for (const f of ['leaders-app/src/screens/Feedback360.jsx', 'leaders-app/src/screens/Advisor360.jsx', 'admin-app/src/screens/Feedback360Report.jsx']) {

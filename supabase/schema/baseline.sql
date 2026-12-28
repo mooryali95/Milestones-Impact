@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261225100000_leaders_book_notes
+-- as-of migration: 20261226100000_leaders_f360_cycle_rules
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -1518,10 +1518,14 @@ create table if not exists leaders.feedback_cycles (
   plan jsonb,
   plan_at timestamp with time zone,
   created_at timestamp with time zone default now() not null,
+  rules jsonb,
+  report jsonb,
   constraint feedback_cycles_approved_by_check CHECK (((approved_by IS NULL) OR (char_length(approved_by) <= 300))),
   constraint feedback_cycles_plan_check CHECK (((plan IS NULL) OR ((jsonb_typeof(plan) = 'object'::text) AND (char_length((plan)::text) <= 4000)))),
   constraint feedback_cycles_released_by_check CHECK (((released_by IS NULL) OR (char_length(released_by) <= 300))),
+  constraint feedback_cycles_report_object CHECK (((report IS NULL) OR (jsonb_typeof(report) = 'object'::text))),
   constraint feedback_cycles_return_note_check CHECK (((return_note IS NULL) OR (char_length(return_note) <= 500))),
+  constraint feedback_cycles_rules_object CHECK (((rules IS NULL) OR (jsonb_typeof(rules) = 'object'::text))),
   constraint feedback_cycles_self_answers_check CHECK (((self_answers IS NULL) OR (jsonb_typeof(self_answers) = 'object'::text))),
   constraint feedback_cycles_status_check CHECK ((status = ANY (ARRAY['nominating'::text, 'approval'::text, 'open'::text, 'closed'::text, 'released'::text, 'cancelled'::text]))),
   constraint feedback_cycles_wave_check CHECK ((wave = ANY (ARRAY['t1'::text, 't2'::text]))),
