@@ -6,7 +6,7 @@
 // (raterCheck، D19)، والموافقة (logConsent في raterSubmit، D18)، والبريد بمرجع rater:<id> وحصته (sendMail
 // بنوع bulk يدخل الطابور عند الحد)، والسجل (audit).
 // للتطوير وحده: لا يقرؤه التقييم الختامي ولا الشهادة ولا تقارير الجهة الفردية (يحرسه eval360.test.js).
-// المشارك يرى أعدادًا لكل مجموعة بعد فتح النافذة، لا من أرسل ومن لم يرسل.
+// المشارك يرى بعد فتح النافذة حالة بلا أعداد (participantProgress)، لا من أرسل ومن لم يرسل ولا كم أرسل. أما تقريره بعد التسليم ففيه أعداد (feedbackReport).
 import { actionDeadline, audit, CONFIG, db, enqueueMail, Fail, FEEDBACK_MAIL, feedbackMail, hash, must, notify, randomToken, raterMail, resolveNotes, sendMail } from './core.ts';
 import { advisorOf, myParticipantIds } from './advisor.ts';
 import { lastBaseline } from './participant.ts';
@@ -17,7 +17,7 @@ import { RATER_FLAG_AR, RATER_VERIFICATION_AR } from './domains.js';
 import { isEmail, journeyApproved, normalizeEmail } from './logic.js';
 import { requireWrite, type Admin } from './admin.ts';
 import {
-  closesAtRiyadh, CYCLE_STATUS_AR, feedbackPromiseAr, feedbackReport, groupCaps, groupCounts, nextWave, NOMINEE_GROUPS, nominationCheck, orgTotals, raterItems, remindersDue, reportItems,
+  closesAtRiyadh, CYCLE_STATUS_AR, feedbackPromiseAr, feedbackReport, groupCaps, groupCounts, nextWave, NOMINEE_GROUPS, nominationCheck, orgTotals, participantProgress, raterItems, remindersDue, reportItems,
 } from './feedback360.js';
 import { FEEDBACK_GROUP_AR, XP_SUP_AR } from './labels.js';
 import { personScopes, stampScope } from './person-scope.ts';
@@ -37,8 +37,9 @@ async function cyclesOf(participantId: string): Promise<any[] | null> {
   if (error) { if (missingTable(error)) return null; throw error; }
   return data || [];
 }
+// id ثانيًا: الدعوة تختم الجميع بوقت واحد، وبلا مفتاح ثابت يتبع الترتيب آخر من حُدّث صفه، أي من فتح وأرسل
 async function cycleRaters(cycleId: string) {
-  return (must(await db.from('raters').select('*').eq('cycle_id', cycleId).neq('status', 'revoked').order('invited_at')) as any[]) ?? [];
+  return (must(await db.from('raters').select('*').eq('cycle_id', cycleId).neq('status', 'revoked').order('invited_at').order('id')) as any[]) ?? [];
 }
 /** قائمة مقيّمي دورة لقرار المشرف العام (supervisor.ts، بعد نطاقه): الاسم والعلاقة وعلامات التحقق، بلا بريد المقيّم */
 export const nomineesOf = async (cycleId: string) => (await cycleRaters(cycleId)).map((r) => ({ id: r.id, full_name: r.full_name, relation_ar: RELATION_AR[r.relation] || r.relation,
@@ -56,8 +57,8 @@ async function items(instrumentId: string, relation: string) {
 }
 
 // ── المشارك ──
-// ما يراه من دورته: قبل الفتح قائمته التي كتبها هو (ليعدلها)، وبعده أعداد لكل مجموعة لا أسماء
-function participantView(c: any, raters: any[]) {
+// ما يراه من دورته: قبل الفتح قائمته التي كتبها هو (ليعدلها)، وفي النافذة المفتوحة وحدها حالة بلا أعداد ولا أسماء
+function participantView(c: any, raters: any[], s: Settings) {
   const before = ['nominating', 'approval'].includes(c.status);
   return {
     id: c.id, wave: c.wave, status: c.status, status_ar: (CYCLE_STATUS_AR as Record<string, string>)[c.status],
@@ -66,7 +67,9 @@ function participantView(c: any, raters: any[]) {
     nominees: before ? raters.map((r) => ({ id: r.id, email: r.email, full_name: r.full_name, relation: r.relation,
       verification_ar: r.verification ? (RATER_VERIFICATION_AR as Record<string, string>)[r.verification] : null,
       flags_ar: (r.verification_flags || []).map((f: string) => (RATER_FLAG_AR as Record<string, string>)[f] || f) })) : [],
-    counts: groupCounts(raters),
+    progress: c.status === 'open' ? participantProgress(raters, s) : null,
+    // أصفار ثابتة للواجهة السابقة المحفوظة في المتصفح: تقرأ counts لكل مجموعة، ولا عدد حقيقي يخرج
+    counts: groupCounts([]),
   };
 }
 function publicSettings(s: Settings) {
@@ -78,7 +81,7 @@ export async function mine(p: any) {
   const cycles = await cyclesOf(p.id);
   if (cycles === null) return { success: true, enabled: false, ready: false };
   if (!s.enabled && !cycles.length) return { success: true, enabled: false, ready: true };
-  const views = await Promise.all(cycles.map(async (c) => participantView(c, await cycleRaters(c.id))));
+  const views = await Promise.all(cycles.map(async (c) => participantView(c, await cycleRaters(c.id), s)));
   const current = cycles.filter((c) => c.status !== 'cancelled').at(-1) || null;
   // نموذج الذات للدورة الجارية قبل إرسال القائمة: العبارات بصيغة المتكلم، ومراسي السلم من الإعدادات
   const self = current && ['nominating', 'approval', 'open'].includes(current.status)
@@ -105,10 +108,10 @@ export async function start(p: any) {
   const instrumentId = n.wave === 't2' ? t1.instrument_id : (await lastBaseline(p.id))?.instrument_id;
   if (!instrumentId) throw new Fail('أرسل قياسك المبدئي أولًا، فعباراته هي عبارات 360', 409, 'no_baseline');
   const c = must(await db.from('feedback_cycles').insert({ participant_id: p.id, wave: n.wave, instrument_id: instrumentId }).select('id').single()) as any;
-  // الموجة الثانية: المقيّمون أنفسهم مرشحون سلفًا، ويعدّل المشارك القائمة قبل إرسالها
+  // الموجة الثانية: كل من دُعي في الأولى مرشح سلفًا، أرسل أو لم يرسل (الاقتصار على من أرسل يسمّيهم للمشارك)، ويعدّل قائمته قبل إرسالها
   if (n.wave === 't2') {
     const prev = await cycleRaters(t1.id);
-    for (const r of prev.filter((x) => x.status === 'submitted')) {
+    for (const r of prev) {
       await db.from('raters').insert(await nomineeRow(p, c.id, instrumentId, r.email, r.full_name, r.relation, { verdict: r.verification === 'org_domain' ? 'org_domain' : 'pending', flags: r.verification_flags || [] }, s));
     }
   }
@@ -554,13 +557,13 @@ export async function adminReport(a: Admin, b: Body) {
   return { success: true, ...reportMeta(c, c.participants?.full_name || null), report: await buildReport(c, s), notes };
 }
 
-// حجب ملاحظة تكشف صاحبها أو تسيء، قبل التسليم وبعده، بسطر في السجل
+// حجب ملاحظة تكشف صاحبها أو تسيء، قبل التسليم وبعده، بسطر في السجل. ومنها ما كتبه المدير في قياس الأثر (managerItemsFor)
 export async function adminHideComment(a: Admin, b: Body) {
   requireWrite(a);
   if (!isUuid(b.rater_id)) throw new Fail('بيانات ناقصة');
   const hidden = b.hidden !== false;
-  const r = must(await db.from('raters').update({ comment_hidden: hidden }).eq('id', String(b.rater_id)).eq('phase', 'f360').select('id, cycle_id').maybeSingle()) as any;
-  if (!r) throw new Fail('لا مقيّم 360 بهذا المعرّف', 404, 'not_found');
+  const r = must(await db.from('raters').update({ comment_hidden: hidden }).eq('id', String(b.rater_id)).in('phase', ['f360', 'pre', 'post']).select('id, cycle_id').maybeSingle()) as any;
+  if (!r) throw new Fail('لا مقيّم بهذا المعرّف', 404, 'not_found');
   await audit('admin', a.email, 'admin.f360-comment', 'raters', r.id, null, { cycle_id: r.cycle_id, hidden });
   return { success: true, hidden };
 }

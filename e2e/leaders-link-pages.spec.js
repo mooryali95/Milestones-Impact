@@ -52,7 +52,7 @@ test('تأكيد الأثر على الجوال: «الآن» و«التحقق»
 
 test('المقيّم: كل مجموعة تقدير مسمّاة بالعبارة ووقتها، والخطأ يُعلن', async ({ page }) => {
   await mock(page, {
-    'rater.get': { success: true, done: false, participant: 'سارة الأحمد', relation: 'المدير المباشر', rater: null, questions: [
+    'rater.get': { success: true, done: false, participant: 'سارة الأحمد', relation: 'المدير المباشر', rater: null, open: [{ k: 'coach', label: 'ما الذي لو بدأه أو زاد منه لصار أكثر أثرًا؟', hint: 'اكتب ما رأيته في عمله، بلا أسماء ولا تفاصيل شخصية.' }], questions: [
       { id: 'q1', dimension: 'milestone', text: 'يختم الاجتماع بقرار موثق.', options: LIKERT },
     ] },
     'rater.submit': { success: false, message: 'انتهت صلاحية الرابط' },
@@ -69,10 +69,8 @@ test('المقيّم: كل مجموعة تقدير مسمّاة بالعبارة
   await expect(before).toBeVisible();
   await expect(page.getByRole('radiogroup')).toHaveCount(1);
   await before.getByRole('radio', { name: 'نادرًا', exact: true }).click();
-  for (const n of [1, 2, 3]) {
-    await expect(page.getByTestId('quiz-pos')).toHaveText(`سؤال ${n} من 3 · اختياري`);
-    await page.getByRole('button', { name: 'تخطَّ' }).click();
-  }
+  await expect(page.getByTestId('quiz-pos')).toHaveText('سؤال أخير · اختياري');
+  await page.getByRole('button', { name: 'تخطَّ' }).click();
   await page.getByRole('button', { name: 'أرسل التقدير' }).click();
   await expect(page.getByRole('alert')).toContainText('انتهت صلاحية الرابط');
 });

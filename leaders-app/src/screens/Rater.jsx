@@ -2,10 +2,10 @@
 // تقدير المقيّم الخارجي: leaders.sunkvalue.com/rate?t=<الرمز>
 // ════════════════════════════════════════════════════════════════
 // صفحة مفتوحة بلا حساب، يصلها المدير أو الزميل من بريد الدعوة. لكل عبارة
-// تقديران: الآن وقبل البرنامج، و"لا أستطيع الحكم" إن لم يرَ الموقف.
+// تقديران: الآن وقبل البرنامج، و"لا أستطيع الحكم" إن لم يرَ الموقف، ومن اختارها في «الآن» لا يُسأل عما قبله.
 // دعوة ما قبل البرنامج (phase pre) تقدير واحد: الأشهر الثلاثة الأخيرة.
 // تقييم 360، المرحلة 1: دليل قصير قبل البدء، وسؤال الصلة أولًا، والعبارات التي تشهدها مجموعته وحدها
-// (الخادم يحجب المعكوسة)، وثلاثة أسئلة مفتوحة اختيارية بدل الملاحظة الواحدة.
+// (الخادم يحجب المعكوسة)، والمكتوب ثلاثة أسئلة اختيارية في 360، وواحد لخانة المدير في قياس الأثر يرسله الخادم (open) ويقرؤه المستشار.
 // تقييم 360، المرحلة 2 (phase f360): تقدير واحد لكل عبارة بمراسي السلم من الإعدادات، ووعد الإخفاء بحسب مجموعته
 // (promise من الخادم: المدير باسم دوره، وغيره مجمّعًا)، والغرض تقرير تطويري لا قياس الأثر.
 // المرحلة 4ج من «شكل يناسب كل صفحة»: سؤال في كل شاشة. ترتيبه: الصلة، ثم العبارات، ثم الأسئلة المكتوبة، ثم الختام.
@@ -32,7 +32,15 @@ function Behaviors({ data, pre }) {
   );
 }
 
-const OPEN = Object.keys(FEEDBACK_OPEN_AR);
+const OPEN_360 = Object.entries(FEEDBACK_OPEN_AR).map(([k, label], i) => ({ k, label, hint: i ? '' : 'اذكر موقفًا محددًا: «في اجتماع المراجعة يوم الأحد لخّص المواقف فهدأ النقاش» أنفع له من «ممتاز».' }));
+// «لا أستطيع الحكم» يعلّمها الخادم (na)، وخادم أسبق لا يعلّمها فيُسأل عن التقديرين كما يشترط
+const cannot = (q, k) => !!q.options.find((o) => o.k === k)?.na;
+// نقر مزدوج نقل الشاشة: نقرته الثانية تقع على ما حلّ مكان الزر، ومنه رابط الخصوصية، فتُبتلع أيًا كان موضعها
+const swallowSecond = () => {
+  const stop = (e) => { if (e.detail > 1) { e.preventDefault(); e.stopPropagation(); } };
+  document.addEventListener('click', stop, true);
+  setTimeout(() => document.removeEventListener('click', stop, true), 600);
+};
 // تعذّر الوصول إلى الخادم: الرابط سليم والمسودة باقية، فيُعاد الطلب
 const unreached = (r) => !!r && !r.success && (r.code === 'network' || r.code === 'busy');
 
@@ -84,12 +92,14 @@ export default function Rater() {
   if (unreached(data)) return <div className="page stp quiz"><StepHead main title="لم تُفتح الصفحة" /><ErrorBox message={data.message} onRetry={() => { setData(null); load(); }} /></div>;
   if (!data.success) return <div className="page stp quiz"><StepHead main title="الرابط غير متاح" /><div className="alert err" role="alert">{data.message}</div></div>;
   const f360 = data.phase === 'f360';
+  // خانة المدير: الخادم يرسل وعدها، ومستشار المشارك يقرأ إجاباتها
+  const sees = data.promise || RATER_SEES_AR;
   if (done || data.done) {
     return (
       <div className="page stp quiz">
         <div className="stp-head"><h1 className="stp-title" ref={title} tabIndex={-1}>شكرًا لك</h1></div>
         <div className="stp-now">
-          <p>{f360 ? 'وصل تقديرك، ويدخل في تقرير تطويري يناقشه مع مستشاره في جلسة توجيه.' : `وصل تقديرك، ويدخل في قياس أثر البرنامج. ${RATER_SEES_AR}`}</p>
+          <p>{f360 ? 'وصل تقديرك، ويدخل في تقرير تطويري يناقشه مع مستشاره في جلسة توجيه.' : `وصل تقديرك، ويدخل في قياس أثر البرنامج. ${sees}`}</p>
           <p className="muted" data-next>لا مطلوب منك الآن، ويمكنك إغلاق هذه الصفحة.</p>
         </div>
       </div>
@@ -100,13 +110,16 @@ export default function Rater() {
   const pre = data.phase === 'pre' || f360;
   const name = f360 ? 'تقييم 360 للتطوير' : pre ? 'تقدير الممارسة قبل البرنامج' : 'تقدير تغير الممارسة';
   const qs = data.questions;
-  const complete = (q) => answers[q.id]?.now != null && (pre || answers[q.id]?.before != null);
+  const OPEN = f360 ? OPEN_360 : data.open || [];
+  const wrote = (k) => !!open[k]?.trim();
+  const both = (q, a) => !pre && a?.now != null && !cannot(q, a.now);   // يُسأل عما قبل البرنامج
+  const complete = (q) => { const a = answers[q.id]; return a?.now != null && (!both(q, a) || a.before != null); };
   const left = qs.filter((q) => !complete(q)).length + (contact ? 0 : 1);
-  const steps = ['contact', ...qs.map((q) => `q:${q.id}`), ...OPEN.map((k) => `o:${k}`), 'review'];
+  const steps = ['contact', ...qs.map((q) => `q:${q.id}`), ...OPEN.map((o) => `o:${o.k}`), 'review'];
   const missing = () => { if (!contact) return 'contact'; const q = firstMissing(qs, complete); return q ? `q:${q.id}` : null; };
   const go = (to) => { clearTimeout(timer.current); if (to === 'review') setSeen(true); setAt(to); };
   const next = (from) => steps[steps.indexOf(from) + 1];
-  const begin = () => { setStarted(true); go(missing() || (OPEN.some((k) => open[k]?.trim()) ? 'review' : `o:${OPEN[0]}`)); };
+  const begin = () => { setStarted(true); go(missing() || (!OPEN.length || OPEN.some((o) => wrote(o.k)) ? 'review' : `o:${OPEN[0].k}`)); };
   const later = (fn) => { clearTimeout(timer.current); timer.current = setTimeout(fn, ADVANCE_MS); };
   const forward = () => { setHint(false); go(seen ? 'review' : next(at)); };
 
@@ -120,7 +133,7 @@ export default function Rater() {
           <p className="muted">بصفتك {data.relation || 'مقيّمًا'} لـ{data.participant}. يستغرق التقدير نحو {f360 ? 'عشر' : pre ? 'ثلاث' : 'خمس'} دقائق.</p>
           <p>قدّر ما رأيته فعلًا في الأشهر الثلاثة الأخيرة{pre ? '' : '، ثم كما كان قبل البرنامج'}، لا انطباعك العام عنه.{data.phase === 'pre' ? ' سنطلب التقدير نفسه بعد البرنامج للمقارنة.' : ''}</p>
           <p>اختر «لا أستطيع الحكم» إن لم تشهد الموقف، فهو أصدق من تقدير بالتخمين.</p>
-          <p>{data.promise || RATER_SEES_AR}</p>
+          <p>{sees}</p>
         </div>
         {data.behaviors?.length > 0 && <Behaviors data={data} pre={pre} />}
         <div className="stp-do"><button type="button" className="btn gold" onClick={begin}>{started && said ? `تابع (${said} من ${qs.length + 1})` : 'ابدأ'}</button></div>
@@ -158,13 +171,14 @@ export default function Rater() {
     const i = qs.findIndex((q) => `q:${q.id}` === at);
     const q = qs[i], a = answers[q.id] || {};
     const label = (k) => q.options.find((o) => o.k === k)?.label;
-    // «الآن» يُطوى بعد اختياره ويبقى مقروءًا، فالحكم الرجعي مقارنة به. و«لا أستطيع الحكم» لا يغني عن الثاني: الخادم يلزم الاثنين
-    const folded = !pre && a.now != null && !nowOpen;
+    // «الآن» يُطوى بعد اختياره ويبقى مقروءًا، فالحكم الرجعي مقارنة به. و«لا أستطيع الحكم» تكفي وحدها
+    const folded = both(q, a) && !nowOpen;
     const pick = (k, v) => {
       const now = { ...a, [k]: v };
-      setAnswers((all) => ({ ...all, [q.id]: { ...all[q.id], [k]: v } }));
+      if (!both(q, now)) delete now.before;
+      setAnswers((all) => ({ ...all, [q.id]: now }));
       if (k === 'now' && !pre) setNowOpen(true);
-      if (now.now != null && (pre || now.before != null)) later(forward);
+      if (!both(q, now) || now.before != null) later(forward);
       else later(() => { setNowOpen(false); setLand({ at: 'before' }); });
     };
     return (
@@ -184,7 +198,7 @@ export default function Rater() {
             <div data-pair="now">
               <p className="retro-label" id="rq-now">{pre ? 'في الأشهر الثلاثة الأخيرة' : 'الآن'}</p>
               <Choices className="likert" labelledby="rq-text rq-now" options={q.options} value={a.now ?? null} onPick={(k) => pick('now', k)} />
-              {!pre && a.before != null && <p className="q-help">قبل البرنامج: {label(a.before)}</p>}
+              {both(q, a) && a.before != null && <p className="q-help">قبل البرنامج: {label(a.before)}</p>}
             </div>
           )}
         </div>
@@ -195,20 +209,20 @@ export default function Rater() {
   }
 
   if (at.startsWith('o:')) {
-    const k = at.slice(2), n = OPEN.indexOf(k);
-    const wrote = !!open[k]?.trim();
-    // النقرة الثانية من نقر مزدوج (detail 2) تقع على الشاشة الجديدة: لا تُحسب، فلا يُتخطى سؤال لم يره
+    const n = OPEN.findIndex((o) => o.k === at.slice(2)), { k, label, hint: tip } = OPEN[n];
+    // ونقرة ثانية بدأت في الشاشة السابقة لا تُحسب، فلا يُتخطى سؤال لم يره
+    const move = (fn) => (e) => { if (e.detail > 1) return; swallowSecond(); fn(); };
     return (
       <div className="page stp quiz" data-run="open">
-        <QuizHead pos={`سؤال ${n + 1} من ${OPEN.length}`} note="اختياري" end={who} frac={frac} />
+        <QuizHead pos={OPEN.length > 1 ? `سؤال ${n + 1} من ${OPEN.length}` : 'سؤال أخير'} note="اختياري" end={who} frac={frac} />
         <div key={k}>
-          <h1 className="q-text" ref={title} tabIndex={-1}><label htmlFor="rt-open">{FEEDBACK_OPEN_AR[k]}</label></h1>
-          {n === 0 && <p className="q-help">اذكر موقفًا محددًا: «في اجتماع المراجعة يوم الأحد لخّص المواقف فهدأ النقاش» أنفع له من «ممتاز».</p>}
+          <h1 className="q-text" ref={title} tabIndex={-1}><label htmlFor="rt-open">{label}</label></h1>
+          {tip && <p className="q-help">{tip}</p>}
           <textarea id="rt-open" className="input" rows={4} maxLength={FEEDBACK_OPEN_MAX} value={open[k] || ''} onChange={(e) => setOpen({ ...open, [k]: e.target.value })} />
           {n === 0 && data.promise && <p className="q-help">{data.promise}</p>}
         </div>
-        <div className="stp-do"><button type="button" className={`btn ${wrote ? 'gold' : 'ghost'}`} onClick={(e) => { if (e.detail < 2) forward(); }}>{wrote ? 'التالي' : 'تخطَّ'}</button></div>
-        <div className="e-side"><button type="button" className="link" onClick={(e) => { if (e.detail < 2) go(back); }}>السابق</button></div>
+        <div className="stp-do"><button type="button" className={`btn ${wrote(k) ? 'gold' : 'ghost'}`} onClick={move(forward)}>{wrote(k) ? 'التالي' : 'تخطَّ'}</button></div>
+        <div className="e-side"><button type="button" className="link" onClick={move(() => go(back))}>السابق</button></div>
       </div>
     );
   }
@@ -219,13 +233,15 @@ export default function Rater() {
     if (left > 0) { setHint(true); go(missing()); return; }
     setHint(false);
     setBusy(true); setError('');
-    const res = await call('rater.submit', { t, answers: onlyKnown(answers, qs.map((q) => q.id)), contact_freq: contact, open });
+    // مسودة من نسخة أسبق قد تحمل «قبل» بلا مقابل، أو نصًا لسؤال لم يُسأل هنا
+    const clean = Object.fromEntries(qs.map((q) => { const a = answers[q.id]; return [q.id, both(q, a) ? a : { now: a.now }]; }));
+    const res = await call('rater.submit', { t, answers: clean, contact_freq: contact, open: onlyKnown(open, OPEN.map((o) => o.k)) });
     setBusy(false);
     if (res.success) setDone(true); else if (res.paused) setData(res); else setError(res.message);
   };
   const value = (q) => {
     const a = answers[q.id] || {}, l = (k) => q.options.find((o) => o.k === k)?.label || 'لم تُجب';
-    return pre ? l(a.now) : `${l(a.now)}، وقبل البرنامج: ${l(a.before)}`;
+    return !both(q, a) ? l(a.now) : `${l(a.now)}، وقبل البرنامج: ${l(a.before)}`;
   };
   return (
     <div className="page stp quiz" data-run="review">
@@ -235,11 +251,11 @@ export default function Rater() {
         <AnswerRows onOpen={go} rows={[
           { id: 'contact', text: 'كم مرة ترى عمله؟', value: CONTACT_FREQ_AR[contact] || 'لم تُجب' },
           ...qs.map((q) => ({ id: `q:${q.id}`, text: q.text, value: value(q) })),
-          ...OPEN.map((k) => ({ id: `o:${k}`, text: FEEDBACK_OPEN_AR[k], value: open[k]?.trim() ? 'كتبت' : 'بلا إجابة' })),
+          ...OPEN.map((o) => ({ id: `o:${o.k}`, text: o.label, value: wrote(o.k) ? 'كتبت' : 'بلا إجابة' })),
         ]} />
       </div>
       {/* D18 وD19: إشعار خصوصية المقيّم وسطر موافقته، ويُسجَّل قبوله بإرسال التقدير */}
-      <p className="rater-privacy">نحفظ اسمك وبريدك وصلتك بالمشارك وتقديرك {f360 ? 'لتقرير تطويري له يسلّمه مستشاره في جلسة توجيه، ولا يدخل أي تقييم أو شهادة' : 'لقياس أثر البرنامج وحده'}. {f360 ? '' : `${RATER_SEES_AR} `}يُحذف مع بيانات البرنامج عند طلبك، وتراسلنا لذلك من بريدك. بإرسالك التقدير توافق على ذلك وفق <a className="link" href={LEGAL_PATH.privacy} target="_blank" rel="noopener noreferrer">سياسة الخصوصية</a>.</p>
+      <p className="rater-privacy">نحفظ اسمك وبريدك وصلتك بالمشارك وتقديرك {f360 ? 'لتقرير تطويري له يسلّمه مستشاره في جلسة توجيه، ولا يدخل أي تقييم أو شهادة' : data.promise ? 'لقياس أثر البرنامج وتوجيه المشارك فيه' : 'لقياس أثر البرنامج وحده'}. {f360 ? '' : `${sees} `}يُحذف مع بيانات البرنامج عند طلبك، وتراسلنا لذلك من بريدك. بإرسالك التقدير توافق على ذلك وفق <a className="link" href={LEGAL_PATH.privacy} target="_blank" rel="noopener noreferrer">سياسة الخصوصية</a>.</p>
       {error && <div className="alert err" role="alert">{error}</div>}
       <div className="stp-do">
         <button type="button" className="btn gold" aria-disabled={busy || left > 0} onClick={submit}>{busy ? 'جارٍ الإرسال…' : left ? `بقي ${left}` : 'أرسل التقدير'}</button>

@@ -55,6 +55,11 @@ describe('قراءة المخزن', () => {
     expect(s.answer_review.idle_seconds).toBe(600);
     expect(s.answer_review.fast_ratio).toBe(0.3);
   });
+  it('حدّا 360 لا ينزلان عن ثلاثة، وما خُزّن أقل من ذلك يعود إلى ثلاثة ويبقى معه الإظهار والنافذة', () => {
+    for (const k of ['min_group', 'min_others']) expect(cleanGroup('feedback360', { [k]: 2 }).errors[k]).toMatch(/بين/);
+    const s = resolveSettings([{ key: 'feedback360', value: { enabled: true, min_group: 2, min_others: 2, window_days: 21 } }]).feedback360;
+    expect(s).toMatchObject({ enabled: true, min_group: 3, min_others: 3, window_days: 21 });
+  });
   it('مجموعة تخالف قاعدة بين حقولها تعود كلها إلى الافتراضي', () => {
     expect(resolveSettings([{ key: 'feedback360', value: { window_days: 6, remind_days: [10] } }]).feedback360.window_days).toBe(14);
   });

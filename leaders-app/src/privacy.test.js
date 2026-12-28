@@ -127,7 +127,7 @@ describe('نسخة البيانات لا تسرّب ما يُحجب', () => {
   });
   it('مقيّمو 360: يخرج من سُمّي، لا من استجاب ومتى. ومقيّمو الأثر تبقى حالتهم', async () => {
     const { scrubRow } = await import('../../supabase/functions/leaders-api/privacy.js');
-    const r = { full_name: 'زميل', phase: 'f360', status: 'submitted', opened_at: 'x', submitted_at: 'y', invited_at: 'z' };
+    const r = { full_name: 'زميل', phase: 'f360', status: 'submitted', opened_at: 'x', submitted_at: 'y', expires_at: 'w', invited_at: 'z' };
     expect(scrubRow('raters', r)).toEqual({ full_name: 'زميل', phase: 'f360', invited_at: 'z' });
     expect(scrubRow('raters', { ...r, phase: 'post' }).status).toBe('submitted');
   });

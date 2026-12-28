@@ -194,7 +194,33 @@ describe('المرحلة 2: الدورة والمجموعات', async () => {
     expect(srv).toMatch(/verification: 'confirmed', verified_by: who/);
     expect(srv).toMatch(/if \(\(await advisorOf\(c\.participants\)\)\?\.id !== e\.id\) return null;/);
   });
-  it('المشارك يرى قائمته قبل الفتح وأعدادًا بعده', () => {
+  it('المشارك يرى حالة بلا أعداد: المدير بحالته، وغيره حالة واحدة مرة في اليوم، والقائمة القصيرة بلا حالة', () => {
+    const now = Date.parse('2026-11-12T09:00:00Z');                       // الظهر في الرياض، ومنتصف ليلها 11-11 الساعة 21:00Z
+    const sent = (relation, at = '2026-11-11T10:00:00Z') => ({ relation, status: 'submitted', submitted_at: at });
+    const wait = (relation) => ({ relation, status: 'invited' });
+    const p = (list, s = S, t = now) => F.participantProgress(list, s, t);
+    const five = (n, at) => [...Array.from({ length: n }, () => sent('peer', at)), ...Array.from({ length: 5 - n }, () => wait('report'))];
+    expect(p([wait('manager'), ...five(2)])).toEqual({ manager: 'waiting', others: 'not_enough' });
+    expect(p([sent('manager', '2026-11-12T08:59:00Z'), ...five(3)])).toEqual({ manager: 'sent', others: 'enough' });
+    // ما أُرسل اليوم لا يبدّل الحالة حتى منتصف الليل في الرياض، ولا يُحسب المدير معهم
+    expect(p(five(3, '2026-11-11T21:00:00Z')).others).toBe('not_enough');
+    expect(p(five(3, '2026-11-11T20:59:59Z')).others).toBe('enough');
+    expect(p(five(3, '2026-11-11T21:00:00Z'), S, Date.parse('2026-11-12T21:00:00Z')).others).toBe('enough');
+    expect(p([sent('manager'), ...five(2)]).others).toBe('not_enough');
+    // أقل من الحد باثنين: لا حالة، ولو أرسلوا كلهم. والملغى لا يطيل القائمة
+    expect(p([sent('peer'), sent('peer'), sent('report'), sent('report')])).toEqual({ manager: null, others: 'short_list' });
+    expect(p([...five(3).slice(0, 4), { relation: 'peer', status: 'revoked' }]).others).toBe('short_list');
+    expect(p(five(3), { ...S, min_others: 4 }).others).toBe('short_list');
+    // لا رقم يخرج
+    expect(JSON.stringify(p([wait('manager'), ...five(4)]))).not.toMatch(/\d/);
+  });
+  it('المشارك يرى قائمته قبل الفتح وحالة بعده، ولا يصله عدد من أرسل', () => {
+    const view = srv.slice(srv.indexOf('function participantView'), srv.indexOf('function publicSettings'));
+    expect(view).toContain("progress: c.status === 'open' ? participantProgress(raters, s) : null");
+    expect(view).toContain('counts: groupCounts([])');
+    expect(view).not.toMatch(/groupCounts\(raters|submitted_at: r/);
+    expect(srv).toContain(".order('invited_at').order('id')");
+    expect(read('leaders-app/src/screens/Feedback360.jsx')).not.toMatch(/\.counts|\.submitted\b/);
     expect(srv).toMatch(/const before = \['nominating', 'approval'\]\.includes\(c\.status\);[\s\S]{0,400}nominees: before \?/);
   });
   it('قياس الأثر لا يقرأ مقيّمي 360، والمرشح بلا رابط، وE-MGR للبعدي وحده', () => {
