@@ -433,7 +433,7 @@ test('المستشار: يعتمد قائمة المقيّمين فتُرسل ا
   await expect(box.getByRole('button', { name: 'أعدها بملاحظة' })).toBeDisabled();
   await box.getByRole('button', { name: 'إلغاء' }).click();
   await box.getByRole('button', { name: 'اعتمد القائمة وأرسل الدعوات' }).click();
-  await expect(page.getByText('اعتُمدت قائمة سارة الأحمد وأُرسلت 2 دعوات.')).toBeVisible();
+  await expect(page.getByText('اعتُمدت قائمة سارة الأحمد وأُرسلت دعوتان.')).toBeVisible();
   expect(sent.find((x) => x.action === 'xp.f360-decide')).toMatchObject({ cycle_id: 'c1', decision: 'approve' });
 });
 
