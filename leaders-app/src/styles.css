@@ -1678,6 +1678,10 @@ body:has(.tour) main{padding-bottom:260px}
 .hall-stage-bar .step:focus-visible { outline: 2px solid var(--accent); }
 .hall-screen { background: var(--graphite); border-radius: var(--r-lg); }
 .hall-screen:fullscreen { display: grid; place-items: center; padding: 2vh 2vw; }
+/* يملأ المنظور ما تسعه الشاشة بنسبته، كما في لوحة الإدارة (hall-stage.css) */
+.hall-screen:fullscreen .hv-wrap { width: min(96vw, calc(96vh * 16 / 9)); }
+.hall-need { margin-top: 8px; color: var(--bad); }
+.hall-person:focus { outline: none; }
 .hall-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 10px; }
 .hall-controls h4 { margin: 0 0 6px; font-size: var(--fs-sm); }
 .hall-teams { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: var(--fs-sm); margin-bottom: 8px; }

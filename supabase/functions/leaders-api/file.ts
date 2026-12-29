@@ -898,7 +898,12 @@ export async function finalVote(e: any, b: Body) { const d = await requireFinalE
 export async function milestone(e: any, b: Body) { await requireAdvisorOf(e, String(b.participant_id || '')); return participantMilestone(actorOf(e), b); }
 
 // ── القاعة من البوابة: دفعات المستشار وحدها ──
-export async function hall(e: any, b: Body) { await requireAdvisorCohort(e, b.cohort_id); return H.adminState(b); }
+// can_control: الواجهة لا تعرض أزرارًا يرفضها الخادم (مفتاح «إدارة القاعة الحية» للدفعة)
+export async function hall(e: any, b: Body) {
+  await requireAdvisorCohort(e, b.cohort_id);
+  const [state, vis] = await Promise.all([H.adminState(b), visibilityOfCohort(String(b.cohort_id))]);
+  return { ...state, can_control: vis.adv_hall_control };
+}
 export async function hallOpen(e: any, b: Body) { await requireAdvisorCohort(e, b.cohort_id); requireVisible(await visibilityOfCohort(String(b.cohort_id)), 'adv_hall_control'); return H.open(actorOf(e), b); }
 async function hallSessionOf(e: any, b: Body) { const s = await H.adminSession(b); await requireAdvisorCohort(e, s.cohort_id); requireVisible(await visibilityOfCohort(s.cohort_id), 'adv_hall_control'); }
 export async function hallStep(e: any, b: Body) { await hallSessionOf(e, b); return H.step(actorOf(e), b); }
