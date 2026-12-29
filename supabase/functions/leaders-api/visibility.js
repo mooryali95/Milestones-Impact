@@ -83,6 +83,16 @@ export function examplesView(flags) {
   return { field: flags?.field !== false && sectors.length > 0, doc: flags?.doc !== false && sectors.length > 0, sectors };
 }
 
+/**
+ * المبادرات المحلولة في مكتبة المشارك: كثافة مساره (track-manifest.js density.examples) ومفاتيح الرؤية معًا، كما في صفحة المبادرة.
+ * التأسيسي (adjacent) مثاله بجانب الحقل وحده، والمتوسط (sector) مثال واحد، والمتقدم (all) كلها. null: لا شيء يُعرض
+ * @param {string | undefined} density
+ * @param {{ doc: boolean, sectors: string[], context?: string | null } | null} view
+ */
+export function libraryExamples(density, view) {
+  return view?.doc && ['sector', 'all'].includes(String(density)) ? { sectors: view.sectors, context: view.context ?? null, one: density === 'sector' } : null;
+}
+
 /** استثناء الدفعة: المفاتيح المعروفة بقيم منطقية وحدها. ما لم يُذكر يتبع الافتراضي العام */
 export function cleanVisibility(v) {
   const out = {};

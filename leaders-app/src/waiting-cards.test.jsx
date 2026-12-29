@@ -28,9 +28,10 @@ describe('ابدأ بالفصل الأول', () => {
     expect(host.textContent).toContain('ابدأ بالفصل الأول');
     expect(calls).toEqual([]);
     await act(async () => btn(host, 'اقرأ الفصل الأول').click());
-    await flush();
+    await vi.waitFor(async () => { await flush(); expect(host.querySelector('.bt-x h3')).toBeTruthy(); }, 5000);   // ورقة الكتاب تُحمَّل عند الفتح
     expect(calls.map(([a]) => a)).toEqual(['handbook.preview']);
-    expect(host.querySelector('h2').textContent).toBe('لماذا المعالم');
+    expect(host.querySelector('.br-op h2').textContent).toBe('المقدمة');
+    expect(host.querySelector('.bt-x h3').textContent).toBe('لماذا المعالم');
     expect(host.textContent).toContain('نص مشترك');
     expect(host.textContent).toContain('قراءة فقط');
     expect(calls.some(([a]) => a === 'handbook.ping' || a === 'handbook.complete')).toBe(false);

@@ -97,7 +97,7 @@ export function createMockServer() {
       };
       case 'assessment.answer': return { success: true };
       case 'assessment.submit': s.assessed = true; if (s.approveOnSubmit) s.approved = true; return me();
-      case 'handbook.toc': return { success: true, name: NAME, code: 'M3I2L2', chapters, points: { total: s.points, rank: { title: 'مستكشف', next: { title: 'ممارس', at: 75, left: 75 - s.points } } }, models: { total: 4, submitted: 1 } };
+      case 'handbook.toc': return { success: true, name: NAME, code: 'M3I2L2', chapters, points: { total: s.points, rank: { title: 'مستكشف', next: { title: 'ممارس', at: 75, left: 75 - s.points } } }, models: { total: 4, submitted: 1 }, library: { examples: { sectors: ['gov', 'health', 'startup'], context: null, one: false } } };
       case 'handbook.chapter': {
         const ch = chapters.find((c) => c.id === b.id) || chapters[0];
         return {

@@ -64,7 +64,7 @@ import { placeQuietly } from './cohort-intake.ts';
 import { placementSource } from './cohort-intake.js';
 import { reviewerKind } from './model-review.js';
 import { visibilityOfCohort, visibilityOfParticipant } from './visibility.ts';
-import { examplesView, resolveVisibility } from './visibility.js';
+import { examplesView, libraryExamples, resolveVisibility } from './visibility.js';
 import { features } from './features.ts';
 import { handedIn } from './journey-map.js';
 import { participantWindows, stageWindows, personalCohort, sprintOpens, trackWindows } from './stage-windows.js';
@@ -1525,7 +1525,8 @@ export async function approvedState(p: any) {
   const [pl, earlier] = await Promise.all([db.from('placements').select(PLACEMENT_COLS).eq('participant_id', p.id), approvalEvidence(p.id)]);
   const a = approvalOf(must(pl) ?? [], earlier);
   if (!a.opened) throw new Fail('يُفتح كتابك بعد اعتماد مسارك', 403, 'locked');
-  return { levels: await contentLevelsFor(p, a.levels as Record<string, string>), since: a.since };
+  // measured: مستوياته كما قيست. مستوى المحتوى الموحّد للدفعة يحدد كتابه، ومسار مبادرته من قياسه (capstone.ts levelsOf)
+  return { levels: await contentLevelsFor(p, a.levels as Record<string, string>), measured: a.levels as Record<string, string>, since: a.since };
 }
 
 // نقاط المشارك ولقبه من سجل النقاط
@@ -1557,7 +1558,8 @@ export async function sprintTime(p: any) {
 }
 
 export async function handbookToc(p: any) {
-  const levels = await approvedLevels(p);
+  const { levels, measured } = await approvedState(p);
+  const examples = examplesFor(p).catch(() => null);   // المبادرات المحلولة في المكتبة، بمفاتيح الرؤية نفسها التي تحكمها في «مبادرتي»
   const [mods, prog, models, subs, pts, reads] = await Promise.all([
     db.from('handbook_modules').select('id, dimension, chapter_key, sort, title_ar, min_level, body_md, quiz_md'),
     db.from('handbook_progress').select('module_id, quiz_score, quiz_total, completed_at').eq('participant_id', p.id),
@@ -1568,7 +1570,9 @@ export async function handbookToc(p: any) {
   ]);
   // ترتيب أطر الكتاب ومسرد كل إطار من بطاقة المسار (إطار الأولوية أولًا)
   const key = trackKey(levels);
-  const card = key ? trackManifest(key, await participantPriority(p.id, levels).catch(() => null)).card : null;
+  const track = key ? trackManifest(key, await participantPriority(p.id, levels).catch(() => null)) : null;
+  const ownKey = trackKey(measured);
+  const card = track?.card ?? null;
   const order = card?.handbook.order || ['milestone', 'impact', 'leadership'];
   const started = new Set([...(prog.data || []), ...(reads.data || [])].map((r: any) => String(r.module_id)));
   const chapters = handbookModulesFor(must(mods) ?? [], levels, started).sort((a: any, b: any) => order.indexOf(a.dimension) - order.indexOf(b.dimension) || a.sort - b.sort);
@@ -1598,6 +1602,7 @@ export async function handbookToc(p: any) {
     card: card ? { type: card.handbook.type, order: card.handbook.order, deepened: card.handbook.deepened, frameworks: card.handbook.frameworks } : null,
     // ملحق الأدوات للدفعات المفعّل لها (تصور استقبال الأدوات v2، T4): أسماؤها وأجزاؤها بلا متن، ويُفتح كل منها بـ tools.get
     tool_pages: await import('./tools.ts').then((m) => m.bookTools(p, levels, false)).catch(() => []),
+    library: { examples: libraryExamples(ownKey ? trackManifest(ownKey, null).density.examples : undefined, await examples) },
   };
 }
 

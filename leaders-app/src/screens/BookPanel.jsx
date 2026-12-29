@@ -4,8 +4,10 @@ import { call } from '../api.js';
 import { sectionLabel } from './BookText.jsx';
 import { FONTS, normalizeAr, SIZES, SPACINGS, THEMES } from '../../../shared/master-book/reader.js';
 
-const TITLE = { find: 'ابحث في الكتاب', marks: 'علاماتي', text: 'شكل النص' };
-export default function BookPanel({ kind, list, marks, prefs, onPrefs, onOpen, onClose, here = null }) {
+const TITLE = { marks: 'علاماتي', text: 'شكل النص' };
+// الكتاب يبحث فيه الخادم، والمكتبة (Library.jsx) تبحث في نصوصها المفتوحة أمامه
+const BOOK = { find: 'ابحث في الكتاب', hint: 'كلمة أو عبارة من الكتاب', busy: 'نبحث في كتابك…', one: 'هذا الباب', search: (q) => call('handbook.search', { q }) };
+export default function BookPanel({ kind, list, marks, prefs, onPrefs, onOpen, onClose, here = null, place = BOOK }) {
   const ref = useRef(null);
   // الإغلاق بـclose قبل أن تُزال النافذة: به وحده يعيد المتصفح التركيز إلى الزر الذي فتحها
   useLayoutEffect(() => {
@@ -15,20 +17,20 @@ export default function BookPanel({ kind, list, marks, prefs, onPrefs, onOpen, o
   }, []);
   return (
     <dialog ref={ref} className="br-pn" aria-labelledby="br-pn-t" onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
-      <header><h2 id="br-pn-t">{kind !== 'here' ? TITLE[kind] : here?.heads.length ? `القسم ${here.at + 1} من ${here.heads.length}` : 'هذا الباب'}</h2><button type="button" className="br-lk br-ink" onClick={onClose}>أغلق</button></header>
+      <header><h2 id="br-pn-t">{kind !== 'here' ? TITLE[kind] || place.find : here?.heads.length ? `القسم ${here.at + 1} من ${here.heads.length}` : place.one}</h2><button type="button" className="br-lk br-ink" onClick={onClose}>أغلق</button></header>
       {kind === 'here' && here && (
         <>
           <ol className="br-secs">
             {here.heads.map((k, i) => <li key={k}><button type="button" aria-current={i === here.at ? 'true' : undefined} onClick={() => onOpen(here.id, k)}>{sectionLabel(k)}</button></li>)}
           </ol>
           <div className="br-acts">
-            <button type="button" className="br-lk br-ink" onClick={here.onFind}>ابحث في الكتاب</button>
+            <button type="button" className="br-lk br-ink" onClick={here.onFind}>{place.find}</button>
             <button type="button" className="br-lk br-ink" onClick={here.onMark}>{here.marked ? 'أزل العلامة' : 'ضع علامة هنا'}</button>
             {here.onNotes && <button type="button" className="br-lk br-ink" onClick={here.onNotes}>ملاحظاتي</button>}
           </div>
         </>
       )}
-      {kind === 'find' && <Find onOpen={onOpen} />}
+      {kind === 'find' && <Find place={place} onOpen={onOpen} />}
       {kind === 'marks' && (
         <ul className="br-hits">
           {marks.map((m) => {
@@ -58,22 +60,22 @@ function Pick({ label, name, value, items, onPick }) {
   );
 }
 
-function Find({ onOpen }) {
+function Find({ place, onOpen }) {
   const [q, setQ] = useState('');
   const [r, setR] = useState(null);
   useEffect(() => {
     if (normalizeAr(q).length < 2) { setR(null); return undefined; }
     let live = true;
     const t = setTimeout(async () => {
-      const x = await call('handbook.search', { q });
+      const x = await place.search(q);
       if (live) setR(x.success ? { q, hits: x.hits } : { q, error: x.message });
     }, 350);
     return () => { live = false; clearTimeout(t); };
   }, [q]);
   return (
     <>
-      <input className="br-q" type="search" enterKeyHint="search" aria-label="كلمة أو عبارة" placeholder="كلمة أو عبارة من الكتاب" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
-      <p className="br-st" role="status">{r?.error || (r ? (r.hits.length ? '' : `لا نتيجة لعبارة «${r.q}». جرّب كلمة أقصر.`) : normalizeAr(q).length >= 2 ? 'نبحث في كتابك…' : '')}</p>
+      <input className="br-q" type="search" enterKeyHint="search" aria-label="كلمة أو عبارة" placeholder={place.hint} value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+      <p className="br-st" role="status">{r?.error || (r ? (r.hits.length ? '' : `لا نتيجة لعبارة «${r.q}». جرّب كلمة أقصر.`) : normalizeAr(q).length >= 2 ? place.busy : '')}</p>
       <ul className="br-hits">
         {(r?.hits || []).map((h, i) => (
           <li key={i}><button type="button" onClick={() => onOpen(h.id, h.section)}>
