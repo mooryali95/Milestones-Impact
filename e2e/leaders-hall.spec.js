@@ -418,3 +418,29 @@ test('الخبير: القاعة لا تُفتح بلا موضوع، ومن لا
   await expect(region.getByRole('button', { name: 'إغلاق القاعة' })).toHaveCount(0);
   await expect(region.locator('.hall-screen')).toBeVisible();
 });
+
+test('المشارك: من أجاب عن الجملة قبل الجلسة يؤكّد إجابته بنقرة فتُحسب', async ({ page }) => {
+  const srv = createMockServer();
+  Object.assign(srv.s, { named: true, profileDone: true, assessed: true, approved: true });
+  const sent = [];
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action === 'katon.answer') { sent.push(b); return route.fulfill({ json: { success: true } }); }
+    if (b.action !== 'hall.state') return route.fulfill({ json: srv.reply(b) });
+    const h = hall();
+    Object.assign(h.people[7], sent.length ? { answered: true, choice: 'false', confidence: 2 } : { answered: false, before: { verdict: 'false', confidence: 2, stances: [], note: '' } });
+    h.session.version += sent.length;
+    return route.fulfill({ json: { ...h, me: 'p7', inside: true } });
+  });
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_session', 't'.repeat(40)); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(APP);
+  await page.locator('[data-tour="nav-hall"]').locator('visible=true').first().click();
+  await expect(page.locator('.hall-again')).toContainText('أجبت عن هذه الجملة قبل الجلسة');
+  await expect(page.locator('.hall-receipt')).not.toContainText('استُلمت إجابتك');
+  await page.getByRole('button', { name: 'أكّد إجابتي' }).click();
+  await expect(page.locator('.hall-receipt')).toContainText('استُلمت إجابتك');
+  await expect(page.locator('.hall-again')).toHaveText('✓ حُسبت إجابتك في هذه الجولة.');
+  await expect(page.getByRole('button', { name: 'أكّد إجابتي' })).toHaveCount(0);
+  await expect.poll(() => sent.map((b) => [b.verdict, b.confidence])).toEqual([['false', 2]]);
+});

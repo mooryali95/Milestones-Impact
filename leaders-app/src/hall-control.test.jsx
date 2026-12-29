@@ -107,3 +107,25 @@ describe('شاشة العرض', () => {
     expect(host.querySelector('.hall-screen').textContent).toContain('اعرف فريقك وطاولتك من جوالك');
   });
 });
+
+describe('فرق الجلسة السابقة', () => {
+  const before = (o = {}) => hall({ sentence: null, previous: 2, people: [P('a', { team: null, table: null, was: 'lead' }), P('b', { team: null, table: null, was: 'lead' }), P('c', { team: null, table: null })], ...o, session: { stage: 'train', split_method: null, ...o.session } });
+  it('يراها الخبير ويبقيها بزر، ولا تُرسم على شاشة العرض', async () => {
+    await open(before());
+    expect(host.textContent).toContain('فرق الجلسة السابقة: فريق القيادة 2');
+    expect(host.querySelector('.hall-screen').innerHTML).not.toContain('فريق القيادة، ');
+    await press('أبقِ الفرق السابقة');
+    expect(sent).toEqual([['split', { session_id: 's1', method: 'keep' }]]);
+    expect(asked).toEqual([]);
+  });
+  it('التوزيع الآلي يستبدلها فيُسأل عنه، وبعد التوزيع لا زر إبقاء', async () => {
+    yes = false;
+    await open(before());
+    await press('آلي متنوع المستويات');
+    expect([asked.length, sent.length]).toEqual([1, 0]);
+    expect(asked[0]).toContain('أبقِ الفرق السابقة');
+    change({ session: { stage: 'split', split_method: 'mixed' } });
+    await flush(POLL_MS.live); await flush(5);
+    expect(btn('أبقِ الفرق السابقة')).toBeFalsy();
+  });
+});

@@ -4,7 +4,7 @@
 // التزامن بالسؤال الخفيف: كل تغيير يرفع version، والجهاز يرسل رقمه فيُرد عليه
 // «لا جديد» بقراءة واحدة، أو بالحالة كاملة حين تتغير. الحضور يتجدد مع كل سؤال.
 import { audit, db, Fail, must } from './core.ts';
-import { answersClosed, answerSeconds, assignTables, hallAttendance, HALL_TEAMS, hallView, nextLeader, splitTeams, HALL_PRESENT_SECONDS } from './hall.js';
+import { answersClosed, answerSeconds, assignTables, hallAttendance, HALL_TEAMS, hallView, inSession, nextLeader, splitTeams, HALL_PRESENT_SECONDS } from './hall.js';
 import { katonPoints } from './katon.js';
 import { checkinOpen, inProgram, isUndated } from './logic.js';
 import { cohortMembers, cohortOf } from './programs.ts';
@@ -43,9 +43,13 @@ async function bump(id: string, patch: Body = {}) {
 
 // فرق الدفعة وطاولاتها. table_no يأتي بالترحيل 20261110120000؛ القراءة بـ* والكتابة بمحاولة ثانية بلا العمود،
 // فتعمل الدالة قبل الترحيل (الطاولات تُشتق ولا تُحفظ) وبعده (deploy-gate: tolerant).
-async function seats(cohortId: string) {
-  const rows = ((await db.from('cohort_roles').select('*').eq('cohort_id', cohortId)).data || []) as any[];
+// الفريق محفوظ للدفعة لا للجلسة: roles وtables ما كُتب في هذه الجلسة، وprevious ما بقي من جلسة قبلها (يراه الخبير وحده)
+async function seats(session: any) {
+  const all = ((await db.from('cohort_roles').select('*').eq('cohort_id', session.cohort_id)).data || []) as any[];
+  const rows = all.filter((r) => inSession(session, r.updated_at));
+  const old = all.filter((r) => !inSession(session, r.updated_at));
   return {
+    previous: Object.fromEntries(old.map((r) => [r.participant_id, r.team])) as Record<string, string>,
     roles: Object.fromEntries(rows.map((r) => [r.participant_id, r.team])) as Record<string, string>,
     tables: Object.fromEntries(rows.filter((r) => r.table_no).map((r) => [r.participant_id, r.table_no])) as Record<string, number>,
   };
@@ -61,13 +65,30 @@ async function saveSeats(cohortId: string, roles: Record<string, string>, tables
   if (error) must(await db.from('cohort_roles').upsert(rows.map(({ table_no, ...r }) => r)));
 }
 // يضع مشاركًا في فريق (ويُلحقه بأصغر طاولاته) ويحفظ مقعده وحده
-async function seatOne(cohortId: string, participantId: string, team: string) {
-  const cur = await seats(cohortId);
+async function seatOne(session: any, participantId: string, team: string) {
+  const cur = await seats(session);
   const roles = { ...cur.roles, [participantId]: team };
   const stored = { ...cur.tables };
   delete stored[participantId];
   const tables = assignTables(roles, stored);
-  await saveSeats(cohortId, roles, tables, [participantId]);
+  await saveSeats(session.cohort_id, roles, tables, [participantId]);
+}
+// يُبقي فرق الجلسة السابقة وطاولاتها لهذه الجلسة بتجديد وقتها. الشرط في الكتابة نفسها: من كُتب له فريق في هذه الجلسة،
+// ولو من جهاز آخر الآن، لا يمسه. وإن بدأ التقسيم فأرقام الطاولات لهذه الجلسة، والعائد يُلحق بأصغر طاولات فريقه
+async function keepSeats(session: any) {
+  const cur = await seats(session);
+  if (!Object.keys(cur.previous).length) return 0;
+  const cohort = must(await db.from('cohorts').select('*').eq('id', session.cohort_id).single());
+  const ids = (await hallMembers(cohort)).map((m: any) => m.id).filter((id: string) => cur.previous[id]);
+  if (!ids.length) return 0;
+  const begun = Object.keys(cur.roles).length > 0;
+  const kept = must(await db.from('cohort_roles').update({ updated_at: new Date().toISOString(), ...(begun ? { table_no: null } : {}) })
+    .eq('cohort_id', session.cohort_id).in('participant_id', ids).lt('updated_at', session.created_at).select('participant_id')) as any[];
+  if (begun && kept?.length) {
+    const now = await seats(session);
+    await saveSeats(session.cohort_id, now.roles, assignTables(now.roles, now.tables), kept.map((r) => r.participant_id).filter((id) => now.roles[id] && !now.tables[id]));
+  }
+  return kept?.length || 0;
 }
 
 // أعضاء القاعة من cohortMembers، ومنهم من تفتح له بوابة البرنامج وحده (P1-04): رحلة مفتوحة وحالة داخل البرنامج.
@@ -84,11 +105,11 @@ async function workshopsFor(cohortId: string) {
   return ((data || []) as any[]).filter((w) => !isUndated(w) && (!w.cohort_id || w.cohort_id === cohortId))
     .map((w) => ({ id: w.id, title: w.title_ar, starts_at: w.starts_at, ends_at: w.ends_at, open: checkinOpen(w, now) }));
 }
-// من يُكتب حضوره لو أُغلقت القاعة الآن: من أجاب عن 60% من الجولات المكشوفة
+// من يُكتب حضوره لو أُغلقت القاعة الآن: من أجاب أثناءها عن 60% من الجولات المكشوفة
 async function attendanceOf(session: any, memberIds: string[]) {
   const revealed = (session.revealed || []) as string[];
-  const answers = revealed.length ? ((await db.from('katon_answers').select('participant_id, sentence_id').in('sentence_id', revealed)).data || []) : [];
-  return hallAttendance(revealed, answers as any[], memberIds);
+  const answers = revealed.length ? ((await db.from('katon_answers').select('participant_id, sentence_id, updated_at').in('sentence_id', revealed)).data || []) : [];
+  return hallAttendance(revealed, (answers as any[]).filter((x) => inSession(session, x.updated_at)), memberIds);
 }
 
 // ما تشترك فيه كل الأجهزة من حالة القاعة: يُقرأ من القاعدة مرة لكل إصدار ويُشارك بين السائلين.
@@ -103,13 +124,13 @@ async function readShared(session: any) {
   const cohort = must(await db.from('cohorts').select('*').eq('id', session.cohort_id).single()) as any;
   const [members, seat, presence, sentence, prog] = await Promise.all([
     hallMembers(cohort),
-    seats(cohort.id),
+    seats(session),
     db.from('hall_presence').select('participant_id, last_seen, hand').eq('session_id', session.id),
     session.sentence_id ? db.from('katon_sentences').select('*').eq('id', session.sentence_id).maybeSingle() : Promise.resolve({ data: null }),
     db.from('programs').select('katon_points').eq('id', cohort.program_id).maybeSingle(),
   ]);
   const answers = session.sentence_id
-    ? ((await db.from('katon_answers').select('participant_id, sentence_id, choice, verdict, confidence, stances, note').eq('sentence_id', session.sentence_id)).data || [])
+    ? ((await db.from('katon_answers').select('participant_id, sentence_id, choice, verdict, confidence, stances, note, updated_at').eq('sentence_id', session.sentence_id)).data || [])
     : [];
   const topic = session.topic_id ? (await db.from('katon_topics').select('id, title_ar').eq('id', session.topic_id).maybeSingle()).data : null;
   // نص كل جملة يُقرأ مرة مع المشترك، ولا يخرج إلا للخبير (buildState): المشارك لا تصله الجمل القادمة
@@ -138,7 +159,7 @@ async function buildState(session: any, viewer: { kind: 'participant' | 'admin';
   const { cohort, members } = sh;
   const view = hallView({
     session, sentence: sh.sentence, presence: sh.presence, answers: sh.answers, members,
-    roles: sh.seat.roles, tables: sh.seat.tables, points: sh.points, viewer,
+    roles: sh.seat.roles, tables: sh.seat.tables, previous: sh.seat.previous, points: sh.points, viewer,
   });
   // نص الجملة في قائمة الخبير وحده (يختار وهو يقرأ)؛ للمشارك المعرّف والترتيب ونوع السؤال فقط
   const sentences = viewer.kind === 'admin' ? sh.sentences : (sh.sentences as any[]).map((x) => ({ id: x.id, sort: x.sort, question: x.question }));
@@ -198,13 +219,13 @@ export async function join(p: any) {
   must(await db.from('hall_presence').upsert({ session_id: s.id, participant_id: p.id, last_seen: new Date().toISOString() }));
   // المتأخر بعد تقسيم آلي: يُلحق بأصغر طاولة في القاعة (من غير فريق القيادة)، ويستطيع الخبير نقله
   if (['split', 'round', 'reveal'].includes(s.stage) && (s.split_method === 'mixed' || s.split_method === 'level')) {
-    const cur = await seats(cohort.id);
+    const cur = await seats(s);
     if (!cur.roles[p.id]) {
       const all = assignTables(cur.roles, cur.tables);
       const size = new Map<number, { team: string; n: number }>();
       for (const [id, no] of Object.entries(all)) { const t = size.get(no) || { team: cur.roles[id], n: 0 }; t.n++; size.set(no, t); }
       const pick = [...size.entries()].filter(([, t]) => t.team !== 'lead').sort((a, b) => a[1].n - b[1].n || a[0] - b[0])[0];
-      await seatOne(cohort.id, p.id, pick ? pick[1].team : 'support');
+      await seatOne(s, p.id, pick ? pick[1].team : 'support');
     }
   }
   await bump(s.id);
@@ -226,7 +247,7 @@ export async function pick(p: any, b: Body) {
   const s = cohort ? await openSession(cohort.id) : null;
   if (!s || s.stage !== 'split' || s.split_method !== 'choose') throw new Fail('اختيار الفريق غير متاح الآن', 409);
   if (!HALL_TEAMS.includes(b.team)) throw new Fail('اختر أحد الفرق الأربعة');
-  await seatOne(cohort.id, p.id, b.team);
+  await seatOne(s, p.id, b.team);
   await bump(s.id);
   return state(p, {});
 }
@@ -326,10 +347,14 @@ export async function step(a: Actor, b: Body) {
     const nxt = (list || [])[i + 1];
     if (!nxt) throw new Fail('هذه آخر جملة في الموضوع');
     patch.sentence_id = nxt.id; patch.stage = 'round'; patch.round = s.round + 1;
-    const roles = Object.fromEntries(((await db.from('cohort_roles').select('participant_id, team').eq('cohort_id', s.cohort_id)).data || []).map((r: any) => [r.participant_id, r.team]));
+    const { roles } = await seats(s);
     const { data: pres } = await db.from('hall_presence').select('participant_id').eq('session_id', s.id);
     patch.leader_id = nextLeader(roles, s.leader_id, new Set((pres || []).map((x: any) => x.participant_id)));
   }
+  // إلى الجولة بلا توزيع آلي في هذه الجلسة: تبقى الفرق السابقة، ومن نُقل منها يدويًا في فريقه الجديد. وحين يختار
+  // المشاركون فرقهم لا يعود من لم يختر إلى فريقه القديم، إلا إن لم يختر أحد
+  if (patch.stage === 'round' && s.mode === 'live' && (!s.split_method || s.split_method === 'manual'
+    || (s.split_method === 'choose' && !Object.keys((await seats(s)).roles).length))) await keepSeats(s);
   // المؤقت: يبدأ مع كل جملة تُعرض للإجابة، ويُمدَّد بطلب الخبير، ويُمحى خارج الجولة
   const stage = patch.stage || s.stage;
   const newSentence = !!patch.sentence_id && patch.sentence_id !== s.sentence_id;
@@ -346,6 +371,15 @@ export async function step(a: Actor, b: Body) {
 // التقسيم: آلي (متنوع أو متقارب) على الحاضرين، أو فتح الاختيار للمشاركين، أو يدوي
 export async function split(a: Actor, b: Body) {
   const s = await adminSession(b);
+  if (b.method === 'keep') {
+    if (s.split_method === 'mixed' || s.split_method === 'level') throw new Fail('وُزّعت الفرق في هذه الجلسة، فلا رجوع إلى فرق الجلسة السابقة', 409);
+    if (!(await keepSeats(s))) throw new Fail('لا فرق من جلسة سابقة لهذه الدفعة', 409);
+    // «يدوي»: القيد في القاعدة على الطرق الأربع، والفرق باقية لا يوزّعها أحد ولا يُلحق بها متأخر آليًا
+    const { data: pres } = await db.from('hall_presence').select('participant_id').eq('session_id', s.id);
+    await bump(s.id, { stage: 'split', split_method: 'manual', leader_id: s.leader_id || nextLeader((await seats(s)).roles, null as any, new Set((pres || []).map((x: any) => x.participant_id))) });
+    await audit(a.actor || 'admin', a.email, 'hall.split', 'cohorts', s.cohort_id, null, { method: 'keep' });
+    return adminState({ cohort_id: s.cohort_id });
+  }
   const method = ['mixed', 'level', 'choose', 'manual'].includes(b.method) ? b.method : 'mixed';
   if (method === 'mixed' || method === 'level') {
     const cohort = must(await db.from('cohorts').select('*').eq('id', s.cohort_id).single());
@@ -377,7 +411,7 @@ export async function assign(a: Actor, b: Body) {
   }
   if (b.team) {
     if (!HALL_TEAMS.includes(b.team)) throw new Fail('فريق غير معروف');
-    await seatOne(s.cohort_id, String(b.participant_id), b.team);
+    await seatOne(s, String(b.participant_id), b.team);
   }
   const patch: Body = {};
   if (b.leader === true) patch.leader_id = b.participant_id;

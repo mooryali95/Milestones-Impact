@@ -1681,6 +1681,10 @@ body:has(.tour) main{padding-bottom:260px}
 /* يملأ المنظور ما تسعه الشاشة بنسبته، كما في لوحة الإدارة (hall-stage.css) */
 .hall-screen:fullscreen .hv-wrap { width: min(96vw, calc(96vh * 16 / 9)); }
 .hall-need { margin-top: 8px; color: var(--bad); }
+.hall-again { margin: 8px 0 20px; }
+.hall-again p { margin: 0 0 10px; }
+.hall-before { margin: 12px 0; }
+.hall-before p { margin: 0 0 8px; }
 .hall-person:focus { outline: none; }
 .hall-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 10px; }
 .hall-controls h4 { margin: 0 0 6px; font-size: var(--fs-sm); }

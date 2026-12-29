@@ -50,6 +50,7 @@ export default function Hall({ onBack, onHidden, userId = null }) {
   // إجابة رفضها الخادم (كُشفت، أو تبدلت الجملة، أو انتهى الوقت) لا تبقى على الشاشة كأنها حُفظت: يُعاد رسم الإجابة من آخر ما استلمه
   const [rejected, setRejected] = useState(0);
   const saved = hallPending(userId);
+  const [again, setAgain] = useState(null);       // الجملة التي أكّد إجابته السابقة عنها
   // تُقرأ مرة قبل أول تحميل، فالتحميل الأول يعيد إرسالها
   const pending = useRef(undefined);
   if (pending.current === undefined) pending.current = saved.get();
@@ -141,6 +142,8 @@ export default function Hall({ onBack, onHidden, userId = null }) {
   const me = v.people.find((p) => p.id === v.me);
   const s = v.sentence, st = v.session.stage;
   const live = v.session.mode === 'live';
+  // أجاب عن الجملة قبل فتح القاعة: لا تُحسب في الجولة حتى يؤكدها أو يعدّلها
+  const before = !me?.answered && (me?.before?.verdict || me?.before?.stances?.length) ? me.before : null;
   const timeUp = live && left === 0;
   const canAnswer = s && !v.revealed && (st === 'round' || !live) && !timeUp;
 
@@ -197,17 +200,26 @@ export default function Hall({ onBack, onHidden, userId = null }) {
           <div className="stp-now">
             <p className="stp-line">المفتاح: <b>{keyAr}</b>{me?.points != null ? <> · نقاطك <b>{signed(me.points)}</b></> : ''}</p>
             {s.explain_ar && <p>{s.explain_ar}</p>}
-            <p className="muted">{mineAr(me)}</p>
+            <p className="muted">{before ? 'أجبت عن هذه الجملة قبل الجلسة ولم تؤكّد إجابتك، فلم تُحسب في هذه الجولة.' : mineAr(me)}</p>
           </div>
         ) : (
-          // حكم بثقة مدرَّجة ووسوم موقف (CBM الثلاثي)؛ me.choice هو الحكم وme.confidence درجته
-          <KatonAnswer key={`${s.id}:${rejected}`} mine={me?.answered ? { verdict: me.choice, confidence: me.confidence, stances: me.stances || [], note: me.note || '' } : null} points={v.points} disabled={!canAnswer} busy={busy}
+          <>
+          {before && canAnswer && receipt?.state !== 'pending' && (
+            <div className="hall-again">
+              <p>أجبت عن هذه الجملة قبل الجلسة. أكّد إجابتك لتُحسب في هذه الجولة، أو عدّلها.</p>
+              <button type="button" className="btn gold" aria-disabled={busy || undefined} onClick={() => { if (busy) return; setAgain(s.id); act('katon.answer', { sentence_id: s.id, verdict: before.verdict, confidence: before.confidence, stances: before.stances || [], note: before.note || null }); }}>أكّد إجابتي</button>
+            </div>
+          )}
+          {me?.answered && again === s.id && <p className="hall-again ok">✓ حُسبت إجابتك في هذه الجولة.</p>}
+          {/* حكم بثقة مدرَّجة ووسوم موقف (CBM الثلاثي)؛ me.choice هو الحكم وme.confidence درجته */}
+          <KatonAnswer key={`${s.id}:${rejected}`} mine={me?.answered ? { verdict: me.choice, confidence: me.confidence, stances: me.stances || [], note: me.note || '' } : before} stale={!!before} points={v.points} disabled={!canAnswer} busy={busy}
             onAnswer={(a) => act('katon.answer', { sentence_id: s.id, ...a })} onAsk={(text) => setAsk({ source: 'sentence', ref_id: s.id, text, label: `جملة «${Q_AR[s.question]}»` })} />
+          </>
         )}
         <p className="hall-receipt" role="status" aria-live="polite">
           {!v.revealed && receipt?.sentence_id === s.id && receipt.state === 'pending' ? <span className="warn">لم تصل إجابتك بعد. محفوظة على جهازك ونعيد إرسالها تلقائيًا.</span>
             : !v.revealed && me?.answered ? <span className="ok">✓ استُلمت إجابتك. {timeUp ? 'انتهى الوقت، بانتظار كشف المفتاح.' : left != null ? 'تستطيع تعديلها حتى ينتهي الوقت.' : 'تستطيع تعديلها حتى يُكشف المفتاح.'}</span>
-              : timeUp && !v.revealed ? <span className="muted">انتهى وقت الإجابة. بانتظار كشف المفتاح.</span> : null}
+              : timeUp && !v.revealed ? <span className="muted">{before ? 'انتهى وقت الإجابة ولم تؤكّد إجابتك السابقة، فلم تُحسب في هذه الجولة.' : 'انتهى وقت الإجابة. بانتظار كشف المفتاح.'}</span> : null}
         </p>
       </React.Fragment>
     );
