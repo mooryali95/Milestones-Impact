@@ -1,5 +1,5 @@
 // فصل خدمة الرحلة عن لجان الكتاب (المرحلة 1، اعتمده المالك 2026-11-15): عضو اللجنة بلا دور يدخل /x نفسه، فلا يُطلب منه
-// D18 ولا يرى أقسام الرحلة، ويتعهد بالسرية في أول دخول ثم يُفتح له القارئ مباشرة. ومن جمع الخدمتين يرى لوحته وبطاقة الكتاب.
+// D18 ولا يرى أقسام الرحلة، ويتعهد بالسرية في أول دخول ثم يُفتح له القارئ مباشرة. ومن جمع الخدمتين يرى لوحته، والكتاب في مكتبته وقائمة حسابه.
 // الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 
@@ -31,7 +31,7 @@ async function mount(page, first) {
   return calls;
 }
 
-test('عضو اللجنة بلا دور: بلا D18 ولا أقسام الرحلة، تعهد السرية ثم القارئ مباشرة، والرجوع إلى مدخل الكتاب وحده', async ({ browser }) => {
+test('عضو اللجنة بلا دور: بلا D18 ولا أقسام الرحلة، تعهد السرية ثم القارئ مباشرة، والرجوع إلى مكتبته', async ({ browser }) => {
   const ctx = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: 1100, height: 900 }, locale: 'ar-SA' });
   const page = await ctx.newPage();
   const calls = await mount(page, { success: true, content_only: true, consent_needed: false, book_access: true, pledge_needed: true, pledge: PLEDGE, switch_to: [], expert: reviewer });
@@ -48,10 +48,12 @@ test('عضو اللجنة بلا دور: بلا D18 ولا أقسام الرحل
   await go.click();
   await expect(page.getByText('تقرأ بصفتك:')).toBeVisible();
   expect(calls).toEqual(['xp.dashboard', 'xp.pledge', 'xp.dashboard', 'xp.book']);
-  // الرجوع من القارئ: مدخل الكتاب وحده، بلا مؤشرات ولا طلبات ولا جلسات ولا مشاركين ولا شهادة ساعات
-  await page.getByRole('button', { name: 'رجوع' }).first().click();
+  // الرجوع من القارئ: مكتبته، الكتاب أولها ومعه المبادرات المحلولة، بلا دليل الخدمة ومهام التحكيم، بلا مؤشرات ولا طلبات ولا جلسات ولا مشاركين ولا شهادة ساعات
+  await page.getByRole('button', { name: 'المكتبة' }).click();
   await expect(page.getByRole('heading', { name: 'أهلًا د. هند الشمري' })).toBeVisible();
-  await expect(page.locator('.xpp-book')).toContainText('لجنة المحتوى');
+  await expect(page.locator('.br-hd')).toContainText('لجنة المحتوى');
+  await expect(page.locator('.toc-ch')).toHaveCount(4);
+  await expect(page.locator('.toc-ch').first()).toContainText('الكتاب الأم');
   for (const t of ['شهادة ساعات الخبرة', 'جلساتك القادمة', 'طلبات بانتظار ردك', 'مشاركوك', 'ساعة قدّمتها', 'بداية عملك في الشبكة']) await expect(page.getByText(t), t).toHaveCount(0);
   await expect(page.locator('.xpp-kpis')).toHaveCount(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/portal-reviewer-entry.png`, fullPage: true });
@@ -104,7 +106,7 @@ test('من جمع الخدمتين: بعد التعهد يقرأ الكتاب، 
   await page.getByLabel('قرأت التعهد وألتزم به').check();
   await page.getByRole('button', { name: 'أتعهد وأفتح الكتاب' }).click();
   await expect(page.getByText('تقرأ بصفتك:')).toBeVisible();
-  await page.getByRole('button', { name: 'رجوع' }).first().click();
+  await page.getByRole('button', { name: 'صفحتي' }).click();
   await expect(page.getByText('جلساتك القادمة')).toBeVisible();
   await expect(page.locator('.xpp-book-link')).toHaveCount(1);
   await expect.poll(() => calls.filter((a) => a === 'xp.dashboard').length).toBeGreaterThanOrEqual(2);
@@ -114,7 +116,7 @@ test('معتمد بلا خدمة: سطر يدله على الإدارة، بلا
   await mount(page, { success: true, no_service: true, consent_needed: false, book_access: false, switch_to: [], expert: { ...reviewer, committees: [] } });
   await page.goto(PORTAL);
   await expect(page.getByText('لم تُحدَّد خدمتك في البرنامج بعد')).toBeVisible();
-  await expect(page.locator('.xpp-book')).toHaveCount(0);
+  await expect(page.locator('.toc-ch')).toHaveCount(0);
   for (const t of ['جلساتك القادمة', 'طلبات بانتظار ردك', 'مشاركوك']) await expect(page.getByText(t), t).toHaveCount(0);
 });
 
@@ -127,8 +129,9 @@ test('القارئ: علامة مائية باسم العضو وبريده، و�
   const bg = decodeURIComponent(await wm.evaluate((el) => el.style.backgroundImage));
   expect(bg).toContain('د. هند الشمري · h@x.com · ');
   await expect(wm).toHaveCSS('pointer-events', 'none');
-  await page.locator('.mb-btn.gold').click();
-  await page.getByRole('button', { name: 'تعليقات القسم: المدخل' }).click();
+  await page.getByRole('button', { name: 'افتح الكتاب' }).click();
+  await page.getByRole('button', { name: 'أدوات القسم: المدخل' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'علّق على القسم' }).click();
   await expect(page.getByText('عضويتك في اللجنة موقوفة مؤقتًا: تقرأ الكتاب ولا تعلّق حتى تُفعَّل.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'أضف التعليق' })).toHaveCount(0);
   // العلامة فوق نافذة السلسلة، فلا تخلو لقطتها منها

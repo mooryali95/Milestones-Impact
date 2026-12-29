@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // كتاب الإدارة المفتوح (OpenBook.jsx): متن الباب بمستواه وأداة كل قسم
 import { describe, expect, it } from 'vitest';
-import { masterText, withTools } from './screens/OpenBook.jsx';
+import { masterText, withTools } from '../../shared/master-book/OpenBook.jsx';
 
 const MD = ['## الأول', 'نص عام.', '::: min=advanced', 'للمتقدم وحده.', '## قسم متقدم', 'متنه.', ':::', '## الأخير', 'خاتمة.'].join('\n\n');
 

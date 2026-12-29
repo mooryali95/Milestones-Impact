@@ -32,42 +32,49 @@ async function mount(page) {
   // موضع القراءة يُمسح في أول تحميل وحده، فتبقى إعادة التحميل على ما حُفظ
   await page.addInitScript((t) => { localStorage.setItem('mi_leaders_expert_session', t); if (!sessionStorage.getItem('mb-fresh')) { Object.keys(localStorage).filter((k) => k.startsWith('mi-master-book')).forEach((k) => localStorage.removeItem(k)); sessionStorage.setItem('mb-fresh', '1'); } }, XP_TOKEN);
   await page.goto(PORTAL);
-  await expect(page.locator('.mb-shelf')).toBeVisible();
+  await expect(page.locator('.ob-home')).toBeVisible();
 }
 
-const scopeBtn = (page, name) => page.getByRole('radiogroup', { name: 'نطاق القراءة' }).getByRole('radio', { name });
+const reader = (page) => page.locator('.ob h1');
+// الباب يُفتح من صفحة المحتويات: الجزء لسان، والباب سطر تحته
+const openPart = async (page, part, n = 0) => { await page.getByRole('tab', { name: part }).click(); await page.locator('.br-toc .toc-ch').nth(n).click(); };
+// النطاق في «إعدادات القراءة»: خيار يُضغط ثم تُغلق اللوحة
+const setScope = async (page, name) => {
+  await page.getByRole('button', { name: 'إعدادات القراءة' }).click();
+  const g = page.getByRole('radiogroup', { name: 'نطاق القراءة' });
+  await g.getByRole('radio', { name }).check({ force: true });
+  await expect(g.getByRole('radio', { name })).toBeChecked();
+  await page.getByRole('button', { name: 'أغلق' }).click();
+};
+const foot = (page) => page.getByRole('navigation', { name: 'التنقل بين الأبواب' });
 
 test('«الجزء وحده»: الفهرس والتقليب يقتصران على الجزء الحالي، والوضع يُحفظ مع موضع القراءة', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mount(page);
-  await page.locator('.mb-vol').filter({ hasText: 'تحويل المشروع إلى أثر' }).click();
-  await expect(page.locator('.mb-top-t b')).toHaveText('تمهيد الأثر');
+  await openPart(page, 'تحويل المشروع إلى أثر');
+  await expect(reader(page)).toHaveText('تمهيد الأثر');
   // الافتراضي الكتاب كاملًا: التالي يعبر إلى الجزء التالي
-  await expect(scopeBtn(page, 'الكتاب كاملًا')).toHaveAttribute('aria-checked', 'true');
-  await page.getByRole('button', { name: /^التالي/ }).click();
-  await expect(page.locator('.mb-top-t b')).toHaveText('خاتمة الأثر');
-  await expect(page.getByRole('button', { name: /^التالي/ })).toContainText('تمهيد القيادة');
+  await foot(page).getByRole('button', { name: /^التالي/ }).click();
+  await expect(reader(page)).toHaveText('خاتمة الأثر');
+  await expect(foot(page).getByRole('button', { name: /^التالي/ })).toContainText('تمهيد القيادة');
   // الجزء وحده: التقليب يقف عند آخر الجزء وأوله
-  await scopeBtn(page, 'الجزء وحده').click();
-  await expect(scopeBtn(page, 'الجزء وحده')).toHaveAttribute('aria-checked', 'true');
-  const next = page.getByRole('button', { name: /^التالي/ });
-  await expect(next).toBeDisabled();
-  await expect(next).toContainText('آخر الجزء');
-  await expect(page.locator('.mb-colophon')).toContainText('الباب 2 من 2 في هذا الجزء');
-  await page.getByRole('button', { name: /^السابق/ }).click();
-  await expect(page.locator('.mb-top-t b')).toHaveText('تمهيد الأثر');
-  await expect(page.getByRole('button', { name: /^السابق/ })).toBeDisabled();
-  // الفهرس: الجزء وحده، والبحث فيه وحده
-  await page.getByRole('button', { name: 'الفهرس' }).click();
-  const toc = page.getByRole('navigation', { name: 'فهرس الكتاب الأم' });
-  await expect(toc.locator('.mb-sheet-h b')).toHaveText('فهرس الجزء');
-  await expect(toc.locator('.mb-toc-part')).toHaveCount(1);
-  await expect(toc.locator('.mb-toc-ch')).toHaveText([/تمهيد الأثر/, /خاتمة الأثر/]);
+  await setScope(page, 'الجزء وحده');
+  await expect(foot(page).getByRole('button', { name: /^التالي/ })).toHaveCount(0);
+  await expect(foot(page)).toContainText('آخر الجزء');
+  await expect(page.getByRole('list', { name: 'الباب 2 من 2 في هذا الجزء' })).toBeVisible();
+  await foot(page).getByRole('button', { name: /^السابق/ }).click();
+  await expect(reader(page)).toHaveText('تمهيد الأثر');
+  await expect(foot(page).getByRole('button', { name: /^السابق/ })).toHaveCount(0);
+  // البحث وفهرسه: الجزء وحده
+  await page.locator('.br-bar').getByRole('button', { name: 'ابحث' }).click();
+  const find = page.getByRole('dialog', { name: 'ابحث في الكتاب' });
+  await expect(find.locator('.ob-out')).toHaveCount(1);
+  await expect(find.locator('summary')).toHaveText([/تمهيد الأثر/, /خاتمة الأثر/]);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/parts-toc-desktop.png` });
-  await toc.getByRole('searchbox').fill('نص الباب');
-  await expect(toc.locator('.mb-hit')).toHaveCount(2);
-  await expect(toc.locator('.mb-hit').filter({ hasText: 'المعالم' })).toHaveCount(0);
-  await toc.getByRole('button', { name: 'إغلاق' }).click();
+  await find.getByRole('searchbox').fill('نص الباب');
+  await expect(find.locator('.br-hits li')).toHaveCount(2);
+  await expect(find.locator('.br-hits li').filter({ hasText: 'المعالم' })).toHaveCount(0);
+  await find.getByRole('button', { name: 'أغلق' }).click();
   // يُحفظ مع موضع القراءة: بعد إعادة التحميل يعود القارئ إلى الجزء وحده والباب نفسه
   // مفتاح لكل قارئ (المرحلة 3 من القارئ)، والموضع معرّف الباب لا رقم ترتيبه
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('mi-master-book:')))));
@@ -75,12 +82,11 @@ test('«الجزء وحده»: الفهرس والتقليب يقتصران عل
   // فتح البوابة من جديد بلا رابط الباب (الرابط نفسه يعيد الباب مباشرة، leaders-reader-link.spec.js)
   await page.goto(PORTAL);
   await page.getByRole('button', { name: 'تابع القراءة' }).click();
-  await expect(page.locator('.mb-top-t b')).toHaveText('تمهيد الأثر');
-  await expect(scopeBtn(page, 'الجزء وحده')).toHaveAttribute('aria-checked', 'true');
+  await expect(reader(page)).toHaveText('تمهيد الأثر');
   // العودة إلى الكتاب كاملًا: الفهرس بأجزائه الثلاثة
-  await scopeBtn(page, 'الكتاب كاملًا').click();
-  await page.getByRole('button', { name: 'الفهرس' }).click();
-  await expect(page.locator('.mb-toc-part')).toHaveCount(3);
+  await setScope(page, 'الكتاب كاملًا');
+  await page.locator('.br-bar').getByRole('button', { name: 'ابحث' }).click();
+  await expect(page.locator('.ob-out')).toHaveCount(3);
 });
 
 test('«نسخة PDF»: الكتاب كاملًا أو جزء، وجزء المقعد أولًا، والجزء كتاب مكتمل ببدايته ونهايته', async ({ page }) => {
@@ -129,12 +135,12 @@ test('على الهاتف: المفتاح واختيار النسخة وطبعة
   const page = await ctx.newPage();
   await mount(page);
   const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
-  await page.locator('.mb-vol').filter({ hasText: 'تمكين القائد' }).click();
-  await scopeBtn(page, 'الجزء وحده').click();
-  await expect(page.locator('.mb-colophon')).toContainText('في هذا الجزء');
+  await openPart(page, 'تمكين القائد');
+  await setScope(page, 'الجزء وحده');
+  await expect(page.locator('.br-spine')).toHaveAttribute('aria-label', /في هذا الجزء/);
   expect(await wide(page)).toBe(false);
   if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${SHOTS}/parts-reader-iphone13.png` }); }
-  await page.getByRole('button', { name: 'غلاف الكتاب' }).click();
+  await page.locator('.br-toc-go').click();
   await page.getByRole('button', { name: 'نسخة PDF' }).click();
   await expect(page.getByRole('dialog', { name: 'نسخة PDF' })).toBeVisible();
   expect(await wide(page)).toBe(false);
