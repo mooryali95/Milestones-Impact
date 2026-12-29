@@ -295,20 +295,36 @@ export function participantReportView(r) {
   };
 }
 
-// ما تراه الجهة: أعداد ونسبة استجابة دائمًا، ومتوسط كل إطار (الذات وكل المقيّمين) إن بلغ عدد التقارير org_min.
+// متوسطات الجهة لكل إطار (الذات وكل المقيّمين)، محفوظة بين تحديث وآخر (المرحلة 3 من تصور حد الإخفاء، اعتمده المالك 2026-12-28).
+// الحد يعدّ الأشخاص لا التقارير: لكل شخص أحدث تقرير له. ولا يتغير رقم إلا بتقارير جديدة من خمسة أشخاص، فلا يُطرح
+// متوسط أمس من متوسط اليوم فيخرج تقدير واحد. والقاعدة لكل رقم وحده: تقرير حُجب فيه إطار لا يُحسب جديدًا لذلك الإطار.
+// rows: [{ person, at, dims }] لكل تقرير مُسلَّم، وat وقت تسليمه. prev: المحفوظ { 'impact:self': { v, n, at } } أو null
+export const ORG_FRESH = 5;
+/** @param {any[]} rows @param {any} prev @param {number} min @returns {{ averages: any, changed: boolean }} */
+export function orgAverages(rows, prev, min) {
+  const time = (x) => Date.parse(x.at) || 0;
+  const latest = new Map();
+  for (const r of rows) if (!latest.has(r.person) || time(r) > time(latest.get(r.person))) latest.set(r.person, r);
+  const averages = { ...(prev || {}) };
+  let changed = false;
+  for (const d of DIMENSIONS) for (const [who, of] of [['self', (x) => x.self], ['all', (x) => x.cells?.all?.avg]]) {
+    const key = `${d}:${who}`, old = averages[key];
+    const own = [...latest.values()].map((r) => ({ at: time(r), v: of(r.dims.find((x) => x.dimension === d) || {}) })).filter((x) => x.v != null);
+    if (own.length < min || (old && own.filter((x) => x.at > Date.parse(old.at)).length < ORG_FRESH)) continue;
+    averages[key] = { v: mean(own.map((x) => x.v)), n: own.length, at: new Date(Math.max(...own.map((x) => x.at))).toISOString() };
+    changed = true;
+  }
+  return { averages, changed };
+}
+
+// ما تراه الجهة: أعداد ونسبة استجابة دائمًا، والمتوسطات المحفوظة (orgAverages) التي بلغ أشخاصها org_min.
+// people: من لهم تقرير مُسلَّم في الجهة الآن. إن خرجوا منها فقلّوا عن الحد تُحجب متوسطاتهم، وبلوغهم إياه مع dims خالية انتظار لتقارير جديدة
 // لا صف فردي ولو وافق المشارك على اطلاع جهته على مستوياته (360 مستثنى منه)
-/** @param {any[]} reports @param {any} s @returns {any} */
-export function orgTotals(reports = [], s) {
-  const ok = reports.filter((r) => r?.releasable);
+/** @param {any[]} reports @param {any} s @param {any} [averages] @param {number} [people] @returns {any} */
+export function orgTotals(reports = [], s, averages = null, people = 0) {
   const invited = reports.reduce((n, r) => n + (r?.response?.invited || 0), 0);
   const submitted = reports.reduce((n, r) => n + (r?.response?.submitted || 0), 0);
-  const out = { reports: ok.length, min: s.org_min, invited, submitted, response_pct: invited ? Math.round((submitted / invited) * 100) : null, dims: null };
-  if (ok.length < s.org_min) return out;
-  out.dims = DIMENSIONS.map((d) => {
-    const xs = ok.map((r) => r.dims.find((x) => x.dimension === d)).filter(Boolean);
-    // الحد لكل رقم لا لعدد التقارير: إطار محجوب في أكثرها كان يعرض متوسط من بقي، ولو كان واحدًا
-    const avg = (f) => { const v = xs.map(f).filter((n) => n != null); return v.length >= s.org_min ? mean(v) : null; };
-    return { dimension: d, self: avg((x) => x.self), all: avg((x) => x.cells?.all?.avg) };
-  });
-  return out;
+  const val = (k) => (people >= s.org_min && averages?.[k]?.n >= s.org_min ? averages[k].v : null);
+  const dims = DIMENSIONS.map((d) => ({ dimension: d, self: val(`${d}:self`), all: val(`${d}:all`) }));
+  return { reports: reports.filter((r) => r?.releasable).length, people, min: s.org_min, invited, submitted, response_pct: invited ? Math.round((submitted / invited) * 100) : null, dims: dims.some((d) => d.self != null || d.all != null) ? dims : null };
 }

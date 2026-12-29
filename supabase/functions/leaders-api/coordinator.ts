@@ -426,12 +426,12 @@ export async function dashboard(c: any) {
     r.initiative_stats = ini.stats;
     for (const [id, s] of Object.entries(cohortStats(ini.st || {}, r.by_cohort || [], cohortOf))) r.by_cohort.find((g: any) => g.cohort_id === id).initiative_stats = s;
   }
-  // تقييم 360: أعداد ونسبة استجابة، ومتوسط كل إطار فوق حد الجهة وحده (orgTotals)، لمن يرى الدرجات. لا صف فردي أبدًا
+  // تقييم 360: أعداد ونسبة استجابة، ومتوسط كل إطار بعدد الأشخاص فوق حد الجهة (orgTotals)، لمن يرى الدرجات. لا صف فردي أبدًا
   // و360 المخفي (feedback360.enabled) لا يصل المنسق: null فتخفي البطاقة نفسها. يُضاف إلى مفتاح الرؤية ولا يحل محله،
   // والمفاتيح الثلاثة في الحمولة لتقرأها الواجهة (المرحلة P3)
   const flags = await features();
   r.features = flags;
-  r.feedback360 = coordFeedbackShown(coordPermissions(c.permissions).scores, { coord_f360: vis.coord_f360 }, flags) ? await orgFeedback((r.participants || []).map((p: any) => p.id)).catch(() => null) : null;
+  r.feedback360 = coordFeedbackShown(coordPermissions(c.permissions).scores, { coord_f360: vis.coord_f360 }, flags) ? await orgFeedback(c.organization_id, (r.participants || []).map((p: any) => p.id)).catch(() => null) : null;
   return r;
 }
 

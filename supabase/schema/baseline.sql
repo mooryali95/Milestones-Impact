@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261228100000_leaders_f360_merge_guard
+-- as-of migration: 20261228120000_leaders_f360_org_averages
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -1531,6 +1531,16 @@ create table if not exists leaders.feedback_cycles (
   constraint feedback_cycles_wave_check CHECK ((wave = ANY (ARRAY['t1'::text, 't2'::text]))),
   constraint feedback_cycles_pkey PRIMARY KEY (id),
   constraint feedback_cycles_participant_id_wave_key UNIQUE (participant_id, wave)
+);
+
+create table if not exists leaders.feedback_org_averages (
+  organization_id uuid not null,
+  averages jsonb not null,
+  revision integer default 1 not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint feedback_org_averages_averages_check CHECK ((jsonb_typeof(averages) = 'object'::text)),
+  constraint feedback_org_averages_revision_check CHECK ((revision > 0)),
+  constraint feedback_org_averages_pkey PRIMARY KEY (organization_id)
 );
 
 create table if not exists leaders.final_evaluations (
@@ -4174,6 +4184,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.feedback_org_averages add constraint feedback_org_averages_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES leaders.organizations(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.final_evaluations add constraint final_evaluations_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -5517,6 +5531,8 @@ alter table leaders.expert_sessions enable row level security;
 alter table leaders.experts enable row level security;
 
 alter table leaders.feedback_cycles enable row level security;
+
+alter table leaders.feedback_org_averages enable row level security;
 
 alter table leaders.final_evaluations enable row level security;
 
@@ -10337,6 +10353,9 @@ grant select, insert, update, delete, truncate, references, trigger on table lea
 
 revoke all on table leaders.feedback_cycles from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.feedback_cycles to service_role;
+
+revoke all on table leaders.feedback_org_averages from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.feedback_org_averages to service_role;
 
 revoke all on table leaders.final_evaluations from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.final_evaluations to service_role;
