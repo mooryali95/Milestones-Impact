@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // القائمة والقارئ فقط. النصوص في library.js، والصفحة والتقليب والموضع من BookText.jsx، والبحث والعلامات وشكل النص من BookPanel.jsx.
 // الموضع والعلامات على جهاز صاحبها مع تفضيلات كتابه، ولا يُرسل من هذه الصفحة شيء.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GROUPS, libraryOf, searchLibrary } from '../library.js';
 import { isMarked, toggleMark } from '../../../shared/master-book/reader.js';
 import BookText, { sectionLabel } from './BookText.jsx';
@@ -16,6 +16,8 @@ const place = (texts) => ({ find: 'ابحث في المكتبة', hint: 'كلم�
 export default function Library({ toc, me, open, onOpen, phone, spread, prefs, keep, shield, stamp, tabs, consult = null, head = null }) {
   const texts = useMemo(() => libraryOf({ examples: toc.library?.examples, sector: me.participant.sector, policy: me.final_policy, card: toc.card }), [toc, me]);
   const [panel, setPanel] = useState(null);
+  // فتح نص أو إغلاقه بزر الرجوع في المتصفح يغلق لوحته معه
+  useLayoutEffect(() => { setPanel(null); }, [open?.id]);
   const marks = prefs.marks.filter((m) => texts.some((t) => t.id === m.id));
   const text = open && texts.find((t) => t.id === open.id);
   const go = (id, section = '') => { setPanel(null); onOpen({ id, section, n: Date.now() }); };

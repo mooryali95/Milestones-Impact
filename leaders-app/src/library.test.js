@@ -93,6 +93,8 @@ describe('البحث والموضع', () => {
     expect(hits.every((h) => texts.some((t) => t.id === h.id && t.sections.some((s) => s.key === h.section)))).toBe(true);
     expect(hits.some((h) => h.snip?.match)).toBe(true);
     expect(searchLibrary(libraryOf({}), 'العيادات الخارجية')).toEqual([]);
+    // عنوان النص نفسه يُبحث عنه ويفتح من أوله، ولو بدأ بقسم له عنوان
+    for (const [q, id] of [['مصطلحات البرنامج', 'terms'], ['دليل بناء وثيقتك', 'guide']]) expect(searchLibrary(libraryOf({}), q)[0]).toMatchObject({ id, section: '' });
   });
   it('موضع المكتبة محفوظ وحده، فلا يغيّر موضع القارئ في الكتاب', () => {
     const p = cleanPrefs({ pos: { id: 'hm-1', section: 'أ' }, lib: { id: 'guide', section: 'ب' } });
@@ -102,6 +104,6 @@ describe('البحث والموضع', () => {
   });
   it('النصوص تُحمَّل عند فتح التبويب، والخادم يرسل ما يُعرض منها', () => {
     expect(read('leaders-app/src/screens/Handbook.jsx')).toContain("lazyRetry(() => import('./Library.jsx'))");
-    expect(read('supabase/functions/leaders-api/participant.ts')).toContain('library: { examples: libraryExamples(track?.density.examples, await examples) }');
+    expect(read('supabase/functions/leaders-api/participant.ts')).toMatch(/const ownKey = trackKey\(measured\);[\s\S]*library: \{ examples: libraryExamples\(ownKey \? trackManifest\(ownKey, null\)\.density\.examples : undefined, await examples\) \}/);
   });
 });

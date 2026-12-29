@@ -660,6 +660,24 @@ Deno.test('البحث في الكتاب: في أبواب المشارك بمست
     assertEquals((await w.call('approved', 'handbook.search', { q: 'ق' })).hits, []);
   } finally { w.restore(); }
 });
+Deno.test('المكتبة: المبادرات المحلولة بمستوى قياسه كما في صفحة المبادرة، لا بمستوى المحتوى الموحّد للدفعة', async () => {
+  const w = await world();
+  try {
+    w.tables.handbook_modules = []; w.tables.handbook_progress = []; w.tables.reading_progress = []; w.tables.model_submissions = []; w.tables.learning_models = [];
+    const pid = (await w.call('approved', 'me')).participant.id;
+    const cohort = w.tables.cohorts[0];
+    const seen = async (measured: string, content: string | null) => {
+      for (const x of w.tables.placements) if (x.participant_id === pid) x.level = measured;
+      Object.assign(cohort, content ? { level_mode: 'uniform', content_level: content } : { level_mode: 'individual', content_level: null });
+      const r = await w.call('approved', 'handbook.toc');
+      assertEquals(r.success, true);
+      return [r.code, r.library.examples?.one ?? null];
+    };
+    assertEquals(await seen('beginner', null), ['M1I1L1', null]);
+    assertEquals(await seen('beginner', 'advanced'), ['M3I3L3', null]);
+    assertEquals(await seen('advanced', 'beginner'), ['M1I1L1', false]);
+  } finally { w.restore(); }
+});
 Deno.test('نبضة القراءة: باب أتمه ثم خرج من مستواه تُحتسب قراءته، وباب لم يبدأه خارج مستواه يُرفض', async () => {
   const w = await world();
   try {

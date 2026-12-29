@@ -94,3 +94,31 @@ test('المكتبة: بلا مبادرات لمن لا يعرضها مساره�
   await expect(p2.locator('[data-lib^="example-"]')).toHaveCount(1);
   await p2.close();
 });
+
+test('المكتبة: الرجوع من صفحة أخرى يعيد النص إلى موضعه، وزر الرجوع يغلق لوحة النص معه، والتركيز يبقى على اللسان', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page);
+  // لوحة المفاتيح: اختيار اللسان لا يفقد التركيز في الدخول والخروج
+  await page.getByRole('tab').first().focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-lib="terms"]')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'المكتبة' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'terms')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'المكتبة' })).toBeFocused();
+  await row(page, 'guide').click();
+  await page.locator('.br-now').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'احفظ وأنهِ الفصل' }).click();
+  await expect(page.locator('.br-now')).toContainText('احفظ وأنهِ الفصل');
+  await page.locator('[data-tour="nav-capstone"]').locator('visible=true').first().click();
+  await expect(text(page, 'guide')).toHaveCount(0);
+  await page.goBack();
+  await expect(text(page, 'guide')).toBeVisible();
+  await expect(page.locator('.br-now')).toContainText('احفظ وأنهِ الفصل');
+  await page.locator('.br-now').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.goBack();
+  await expect(row(page, 'guide')).toContainText('توقفت هنا');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

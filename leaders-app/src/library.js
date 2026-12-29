@@ -113,6 +113,6 @@ export function libraryOf({ examples = null, sector = null, policy = null, card 
   return [guideText(), howTextOf(policy), ...(examples?.one ? solved.slice(0, 1) : solved).map(exampleText), termsText(card)].filter(Boolean);
 }
 
-/** البحث في نصوص المكتبة كلها، بصيغة نتائج بحث الكتاب نفسها */
-export const searchLibrary = (texts, q, limit = 30) => searchBook(texts, q, (t) => t.sections.map((s) => ({ key: s.key, title: s.key, md: s.text })), limit)
+/** البحث في نصوص المكتبة كلها وعناوينها، بصيغة نتائج بحث الكتاب نفسها */
+export const searchLibrary = (texts, q, limit = 30) => searchBook(texts, q, (t) => (t.sections[0]?.key ? [{ key: '', text: '' }, ...t.sections] : t.sections).map((s) => ({ key: s.key, title: s.key, md: s.text })), limit)
   .map((h) => ({ id: h.c.id, chapter: h.c.title, section: h.s.key, snip: h.snip }));

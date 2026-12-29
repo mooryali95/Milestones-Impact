@@ -419,10 +419,15 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   useBookProtection(setShield);
   // نص المكتبة المفتوح { id, section }: طبقة في سجل المتصفح، فزر الرجوع يعيد إلى المكتبة لا خارج الكتاب
   const [libAt, setLibAt] = useState(null);
-  useHistoryLayer('lib', libAt?.id || null, (id) => { if (id) { setTab('lib'); setLibAt((x) => (x?.id === id ? x : { id, section: '' })); } else setLibAt(null); });
+  useHistoryLayer('lib', libAt?.id || null, (id) => { if (id) { setTab('lib'); setLibAt((x) => (x?.id === id ? x : { id, section: prefs.lib?.id === id ? prefs.lib.section : '' })); } else setLibAt(null); });
   // اللسان المختار ظاهر دائمًا في صف الألسنة على الهاتف: عند ظهور الصف (والمكتبة تُحمَّل عند الطلب) وعند تغيّر الاختيار
+  // والمكتبة تعيد بناء الصف عند الدخول إليها والخروج منها، فتركيز لوحة المفاتيح يعود إلى اللسان المختار
+  const rowEl = useRef(null), held = useRef(false);
   const tabRow = useCallback((row) => {
-    const on = row?.querySelector('[aria-selected="true"]');
+    if (!row) { held.current = held.current || !!rowEl.current?.contains(document.activeElement); rowEl.current = null; return; }
+    rowEl.current = row;
+    const on = row.querySelector('[aria-selected="true"]');
+    if (held.current) { held.current = false; on?.focus({ preventScroll: true }); }
     if (on && row.scrollWidth > row.clientWidth) { const a = on.getBoundingClientRect(), b = row.getBoundingClientRect(); row.scrollLeft += (a.left + a.right - b.left - b.right) / 2; }
   }, [tab, part, appendix]);   // يُعاد حين يتغير المختار
   const mine = useMemo(() => (notes.items && data ? notes.items.filter((x) => String(x.chapter) === String(data.chapter.id)) : null), [notes.items, data]);

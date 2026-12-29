@@ -204,4 +204,5 @@
 .br-libr .bt:not(.bt-2) .br-op { box-shadow: inset 0 0 0 100vmax rgba(var(--rgb-brand-ink), .56); }
 .bt-x .lb-rec { border-inline-start: 2px solid var(--br-gold); padding-inline-start: var(--br-2); margin-bottom: var(--br-2); } .bt-x .lb-rec b { display: block; break-after: avoid; } .bt-x .lb-rec p { margin: 0; line-height: 1.8; } .bt-x .lb-rec span { color: var(--br-soft); }
 /* الفصل الأول أثناء انتظار اعتماد المسار (FirstPage.jsx): ورقة الكتاب داخل «رحلتي» */
+.br-first .bt { scroll-margin-top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px) + 16px); }
 .page.book.br.br-first { margin: 0; padding: 0; min-height: 0; background: none; }
