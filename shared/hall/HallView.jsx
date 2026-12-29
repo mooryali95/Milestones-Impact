@@ -5,6 +5,7 @@
 // مقعد للشخصية الافتراضية، تاج القائد، يد مرفوعة، ودوائر تنتقل بحركة ناعمة.
 // يرسم ما يصله فقط (view من hallView)؛ لا يقرر من يرى ماذا.
 import React, { useMemo, useState } from 'react';
+import { firstName } from '../../supabase/functions/leaders-api/hall.js';
 
 export const TEAM_COLOR = { support: '#5fa8a0', lead: '#d9a85a', guide: '#7d93d6', eval: '#c9786b', persona: '#b48ad1' };
 const TEAM_AR = { support: 'فريق الدعم', lead: 'فريق القيادة', guide: 'فريق التوجيه', eval: 'فريق التقييم', persona: 'الشخصية الافتراضية' };
@@ -128,7 +129,8 @@ export default function HallView({ view, me = null, onPerson, compact = false, t
   const stage = view?.session?.stage || 'enter';
   const atTables = ['split', 'round', 'reveal'].includes(stage);
   const pos = useMemo(() => layout(people, stage), [people, stage]);
-  const s = view?.sentence;
+  // في التقسيم لا جملة على الشاشة ولو بقيت من جولة قبله: المطلوب من الحضور فرقهم
+  const s = stage === 'split' ? null : view?.sentence;
   const dist = view?.distribution;
   const numbered = atTables && view?.tables?.length > 0 && people.some((p) => p.table);
   const slots = useMemo(() => (numbered ? tableSlots(view.tables.map((t) => t.no)) : {}), [numbered, view?.tables]);
@@ -156,9 +158,10 @@ export default function HallView({ view, me = null, onPerson, compact = false, t
           {timer && atTables && <text x="362" y="56" textAnchor="start" direction="ltr" fill="#f3ead9" fontSize="28" fontWeight="700" aria-hidden="true">{timer}</text>}
           <foreignObject x="360" y="64" width="880" height="118">
             <div xmlns="http://www.w3.org/1999/xhtml" style={{ color: '#f3ead9', font: `500 ${screenFont(stage, s)}px/1.5 'IBM Plex Sans Arabic',sans-serif`, direction: 'rtl', textAlign: 'right', maxHeight: 118, overflow: 'hidden' }}>
-              {stage === 'enter' ? `أهلًا بكم. ادخلوا القاعة من التطبيق${view?.session?.code ? ` برمز ${view.session.code}` : ''}`
+              {stage === 'enter' ? 'أهلًا بكم. ادخلوا القاعة من التطبيق'
                 : stage === 'train' ? 'التدريب: الجميع أمام المنصة'
-                  : s ? s.text_ar : 'اختر جملة لتبدأ الجولة'}
+                  : stage === 'split' ? (view?.session?.split_method === 'choose' ? 'اختر فريقك من جوالك' : people.some((p) => p.team) ? 'اعرف فريقك وطاولتك من جوالك' : 'يُقسَّم الحضور الآن إلى فرق')
+                    : s ? s.text_ar : view?.session?.mode === 'self' ? 'أجب عن الجمل من التطبيق في الوقت الذي يناسبك' : 'تبدأ الجولة بعد لحظات'}
             </div>
           </foreignObject>
           {dist && atTables && s && (() => {
@@ -174,7 +177,10 @@ export default function HallView({ view, me = null, onPerson, compact = false, t
             });
           })()}
           <path d="M560,236 L1040,236 L1080,262 L520,262 Z" fill="#203a43" stroke="#2a4651" />
-          <text x="800" y="256" textAnchor="middle" fill="#c5d2d5" fontSize="16">منصة المدرّب{s && atTables ? ` · أجاب ${view.answered} من ${view.total}` : view && !atTables ? ` · دخل ${people.length - waiting} من ${people.length}` : ''}</text>
+          {/* المفتاح نصًا لا لونًا وحده */}
+          {view?.revealed && s && atTables && OPT_AR[s.key]
+            ? <text x="800" y="256" textAnchor="middle" fill="#e6c78d" fontSize="20" fontWeight="700">الجواب: الجملة {OPT_AR[s.key]} · أجاب {view.answered} من {view.total}</text>
+            : <text x="800" y="256" textAnchor="middle" fill="#c5d2d5" fontSize="16">منصة المدرّب{s && atTables ? ` · أجاب ${view.answered} من ${view.total}` : view && !atTables ? ` · دخل ${people.length - waiting} من ${people.length}` : ''}</text>}
         </g>
 
         {numbered && view.tables.map((t) => {
@@ -238,7 +244,7 @@ export default function HallView({ view, me = null, onPerson, compact = false, t
         }}>
           {(tip.p.persona || tip.p.team) && <span style={{ background: TEAM_COLOR[tip.p.persona ? 'persona' : tip.p.team], color: '#0d1b22', fontWeight: 600, fontSize: 14, padding: '2px 8px', borderRadius: 999 }}>
             {TEAM_AR[tip.p.persona ? 'persona' : tip.p.team]}{tip.p.table && !tip.p.persona ? ` · طاولة ${tip.p.table}` : ''}{tip.p.leader ? ' · قائد الجولة' : ''}</span>}
-          <div style={{ fontWeight: 600, fontSize: 15, marginTop: 4 }}>{tip.p.name}</div>
+          <div style={{ fontWeight: 600, fontSize: 15, marginTop: 4 }}>{firstName(tip.p.name)}</div>
           {(tip.p.title || tip.p.org) && <div style={{ color: '#93a8ad' }}>{[tip.p.title, tip.p.org].filter(Boolean).join(' · ')}</div>}
           {tip.p.level && <div style={{ color: '#93a8ad' }}>المستوى: {LVL_AR[tip.p.level]}</div>}
           {tip.p.choice && <div>حكمه: {GLYPH[tip.p.choice]} {OPT_AR[tip.p.choice]}{tip.p.confidence ? ` (${CONF_AR[tip.p.confidence]})` : ''}</div>}

@@ -271,21 +271,23 @@ export async function open(a: Actor, b: Body) {
   if (!isUuid(b.cohort_id)) throw new Fail('اختر الدفعة');
   if (await openSession(String(b.cohort_id))) throw new Fail('للدفعة قاعة مفتوحة؛ أغلقها أولًا', 409);
   const mode = b.mode === 'self' ? 'self' : 'live';
-  if (isUuid(b.topic_id)) await requirePublished(String(b.topic_id));
+  // قاعة بلا موضوع لا جمل فيها ولا جولات ولا حضور، ولا سبيل إلى إضافته بعد الفتح
+  if (!isUuid(b.topic_id)) throw new Fail('اختر موضوع الجلسة قبل فتح القاعة', 400, 'topic_required');
+  await requirePublished(String(b.topic_id));
   // جلسة الورشة التي يُكتب فيها الحضور: ما اختاره الخبير، وإلا الجلسة المفتوحة نافذتها الآن؛ وبلا جلسة لا حضور من القاعة
   const ws = await workshopsFor(String(b.cohort_id));
   const workshopId = b.workshop_session_id === null ? null : (ws.find((w) => w.id === b.workshop_session_id) || ws.find((w) => w.open))?.id || null;
   // رمز الدخول ستة أرقام عشوائية؛ تصادمه مع قاعة مفتوحة أخرى نادر ويُعاد السحب بدل الفشل
   for (let tries = 0; ; tries += 1) {
     const code = String(Math.floor(100000 + Math.random() * 900000));
-    const row = { cohort_id: b.cohort_id, topic_id: isUuid(b.topic_id) ? b.topic_id : null, mode, code, stage: mode === 'self' ? 'round' : 'enter', created_by: a.email };
+    const row = { cohort_id: b.cohort_id, topic_id: b.topic_id, mode, code, stage: mode === 'self' ? 'round' : 'enter', created_by: a.email };
     let error: any = (await db.from('hall_sessions').insert({ ...row, workshop_session_id: workshopId }).select(SESSION_COLS).single()).error;
     // قبل الترحيل 20261110140000 لا عمود للربط: تُفتح القاعة بلا جلسة ورشة
     if (error && error.code !== '23505') error = (await db.from('hall_sessions').insert(row).select(SESSION_COLS).single()).error;
     if (!error) break;
     if (error.code !== '23505' || tries >= 4) { console.error(error); throw new Fail('تعذّر فتح القاعة', 500, 'db_error'); }
   }
-  await audit(a.actor || 'admin', a.email, 'hall.open', 'cohorts', String(b.cohort_id), null, { mode, topic: b.topic_id || null });
+  await audit(a.actor || 'admin', a.email, 'hall.open', 'cohorts', String(b.cohort_id), null, { mode, topic: b.topic_id });
   return adminState({ cohort_id: b.cohort_id });
 }
 
