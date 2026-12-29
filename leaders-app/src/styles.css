@@ -2395,6 +2395,10 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .msgs-item + .msgs-item { border-top: 1px solid rgba(var(--rgb-000000), .06); }
 .msgs-pref { gap: 12px; padding: 8px 4px; border-radius: var(--r-md); }
 .xp-msgs-count { margin-inline-start: 6px; }
+/* نتيجة الحفظ سطر تحت الصف، فلا تضيّق اسمه ولا تحرّك مفتاحه */
+.msgs-pref > .msgs-near { order: 1; flex: 0 0 100%; text-align: end; }
+.msgs-near:empty { display: none; }
+.msgs-near.bad { color: var(--bad); }
 .msgs-pref.focus { background: rgba(var(--rgb-brand-copper), .12); }
 .msgs-pref input[type="checkbox"] { width: 22px; height: 22px; flex: none; }
 /* حتى الحاسب: الأيقونة والعدّاد وحدهما (الاسم في aria-label) كاسم المشارك في .who، فلا يدفع زر الخروج خارج الترويسة على الآيباد الرأسي */

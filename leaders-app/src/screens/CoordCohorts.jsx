@@ -72,7 +72,7 @@ function Remind({ cohort, reason, count, scope, remind, empty, onDone }) {
           </div>
         </div>
       )}
-      <p id="cc-remind-hint" className="small muted">{count ? T.remindHint : T.nobody}</p>
+      <p id="cc-remind-hint" className="small muted">{count ? T.remindHint(Math.min(count, remind.left)) : T.nobody}</p>
     </div>
   );
 }

@@ -9,6 +9,7 @@
 import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
 import Captcha from '../Captcha.jsx';
+import { useUnsavedGuard } from '../unsaved.js';
 import { captchaGate } from '../captcha.js';
 import { DIM_AR, EXPERT_ROLE_AR, LEVEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { APPLY_TRACKS, COMMITTEE_AR, CONTENT_DIM_AR, COMMITTEE_NEEDED_AR } from '../../../supabase/functions/leaders-api/committees.js';
@@ -38,10 +39,11 @@ const fromExpert = (e) => ({ ...EMPTY, ...Object.fromEntries(Object.keys(EMPTY).
   sectors: (e.sectors || []).join('، '), years_experience: e.years_experience ?? '', weekly_hours: e.weekly_hours ?? '', languages: e.languages?.length ? e.languages : ['ar'] });
 
 // الإرسال بالتحقق البشري: الخادم يطلب الأداة، فتظهر، ويُعاد الإرسال برمزها وحده. save للوحة الخبير بلا تحقق
-function useSubmit({ send, save = null, onSaved = null, check = null }) {
+function useSubmit({ send, save = null, onSaved = null, onSent = null, check = null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [captchaKey, setCaptchaKey] = useState(null);
   const submit = async (e, captcha) => {
     e?.preventDefault();
@@ -53,13 +55,13 @@ function useSubmit({ send, save = null, onSaved = null, check = null }) {
     setBusy(false);
     if (!save && r.code === 'captcha') { const g = captchaGate(r, captcha); setCaptchaKey(g.box); return setError(g.error); }
     setCaptchaKey(null);
-    if (r.success) { if (onSaved) onSaved(r); else setDone(true); window.scrollTo({ top: 0 }); } else setError(r.message);
+    if (r.success) { setSaved(true); onSent?.(); if (onSaved) onSaved(r); else setDone(true); window.scrollTo({ top: 0 }); } else setError(r.message);
   };
   const gate = <>
     {error && <div className="alert err" role="alert">{error}</div>}
     {captchaKey && <Captcha key={captchaKey.n} siteKey={captchaKey.site} onToken={(t) => submit(null, t)} />}
   </>;
-  return { busy, done, submit, gate };
+  return { busy, done, saved, submit, gate };
 }
 
 function Received({ title, text }) {
@@ -83,8 +85,20 @@ export default function ExpertApply(props) {
   return <OpenApply />;
 }
 
+// قيم النموذج: base ما بدأ به. kept وonKeep من OpenApply، فما كُتب يبقى إن عاد صاحبه إلى المسارين أو بدّل بينهما
+function useForm(base, kept, onKeep) {
+  const [first] = useState(base);
+  const [v, set] = useState(kept || first);
+  const dirty = JSON.stringify(v) !== JSON.stringify(first);
+  return { v, dirty, setV: (x) => { set(x); onKeep?.(JSON.stringify(x) === JSON.stringify(first) ? null : x); } };
+}
+
 function OpenApply() {
   const [track, setTrack] = useState(readTrack);
+  // ما كُتب في كل مسار، في ذاكرة الصفحة وحدها: لا يُخزَّن على الجهاز، ويحذّر المتصفح قبل إغلاقها
+  const [kept, setKept] = useState(/** @type {Record<string, any>} */ ({}));
+  const keep = (k) => (x) => setKept((o) => ({ ...o, [k]: x }));
+  useUnsavedGuard(Object.values(kept).some(Boolean));
   useEffect(() => {
     const back = () => setTrack(readTrack());
     window.addEventListener('popstate', back);
@@ -98,13 +112,13 @@ function OpenApply() {
     setTrack(t);
     window.scrollTo({ top: 0 });
   };
-  if (track === 'content') return <ContentForm onBack={() => pick(null)} />;
-  if (track === 'journey') return <JourneyForm onBack={() => pick(null)} />;
+  if (track === 'content') return <ContentForm onBack={() => pick(null)} kept={kept.content} onKeep={keep('content')} />;
+  if (track === 'journey') return <JourneyForm onBack={() => pick(null)} kept={kept.journey} onKeep={keep('journey')} />;
   return <Tracks onPick={pick} />;
 }
 
 const TRACKS = [
-  { key: 'journey', title: 'خبير رحلة', lead: 'يرافق القادة كوتشًا ومستشارًا ومقيّمًا.', more: 'تخدم المشاركين في مراحل البرنامج بالدور الذي تختاره، وتُسند إليك الخدمات بحسب أبعادك ومستوياتك وطاقتك.' },
+  { key: 'journey', title: 'خبير رحلة', lead: 'يرافق القادة موجّهًا ومستشارًا ومقيّمًا.', more: 'تخدم المشاركين في مراحل البرنامج بالدور الذي تختاره، وتُسند إليك الخدمات بحسب أبعادك ومستوياتك وطاقتك.' },
   { key: 'content', title: 'خبير محتوى', lead: 'يراجع الكتاب الأم ومحتوى البرنامج ضمن لجنة المحتوى أو لجنة القياس.', more: 'تقرأ الكتاب الأم قبل أن يصل إلى القادة، وتعلّق على أي قسم باسمك وصفتك.' },
 ];
 function Tracks({ onPick }) {
@@ -139,12 +153,13 @@ const WHY = [
   ['كيف يُنسب تعليقك', 'يظهر كل تعليق باسمك وصفتك في اللجنة. وما تكتبه في جزء خارج إطارك يظهر موسومًا: «خبير من خارج الإطار».'],
   ['السرية', 'في أول دخول تؤكد تعهد السرية قبل أن يُفتح الكتاب، وكل نسخة منه تحمل علامة مائية باسمك وبريدك.'],
 ];
-function ContentForm({ onBack }) {
-  const [v, setV] = useState(CONTENT_EMPTY);
+function ContentForm({ onBack, kept, onKeep }) {
+  const { v, setV } = useForm(CONTENT_EMPTY, kept, onKeep);
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   const needsDim = v.committees.includes('content');
   const { busy, done, submit, gate } = useSubmit({
     send: (captcha) => call('expert.apply', { ...v, track: 'content', captcha }),
+    onSent: () => onKeep?.(null),
     check: () => (!v.committees.length ? COMMITTEE_NEEDED_AR : needsDim && !v.dimensions.length ? CONTENT_DIM_AR : null),
   });
   if (done) return <Received title="وصل طلب عضويتك" text="نراجع طلبات العضوية خلال 5 أيام عمل، ونراسلك بالنتيجة على بريدك. وإن اعتُمدت فُتح لك الكتاب الأم في بوابة الخبير." />;
@@ -182,11 +197,12 @@ function ContentForm({ onBack }) {
 
 // ── خبير الرحلة: النموذج نفسه للطلب المفتوح، ولاستكمال المدعو ملفه في لوحة الخبير (expert + onSaved) ──
 // reviewer: عضو لجنة مدعو بلا دور في الرحلة، يُطلب منه الاسم والنبذة والإطار وحدها بلا حقول المطابقة (portalProfileSave)
-function JourneyForm({ expert = null, save = null, onSaved = null, reviewer = false, onBack = null }) {
+function JourneyForm({ expert = null, save = null, onSaved = null, reviewer = false, onBack = null, kept = null, onKeep = null }) {
   const needsDim = !reviewer || (expert?.committees || []).includes('content');
-  const [v, setV] = useState(() => (expert ? fromExpert(expert) : EMPTY));
+  const { v, setV, dirty } = useForm(() => (expert ? fromExpert(expert) : EMPTY), kept, onKeep);
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
-  const { busy, done, submit, gate } = useSubmit({ send: (captcha) => call('expert.apply', { ...v, captcha }), save: save && (() => save(v)), onSaved });
+  const { busy, done, saved, submit, gate } = useSubmit({ send: (captcha) => call('expert.apply', { ...v, captcha }), save: save && (() => save(v)), onSaved, onSent: () => onKeep?.(null) });
+  useUnsavedGuard(!onKeep && dirty && !saved);
 
   if (done) return <Received title="وصل طلبك" text="نراجع طلبات الانضمام خلال 5 أيام عمل، ونراسلك بالنتيجة على بريدك." />;
   return (

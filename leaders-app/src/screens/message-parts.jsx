@@ -32,7 +32,10 @@ export const when = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-ca-gregor
 export const metaLine = (parts) => parts.filter(Boolean).join(' · ');
 
 /** ما يصل بالبريد لكل فئة. aria-disabled لا disabled: المفتاح لا يفقد التركيز وهو يُحفظ (onToggle يتجاهل النقر الثاني) */
-export function PrefList({ d, T, focus, busy, onToggle }) {
+/** نتيجة الحفظ بجانب ما تغيّر نفسه، لا في رأس صفحة قد يكون فوق الشاشة. at: مفتاح موضعها */
+export const Near = ({ note, at }) => <><span className="small msgs-near" role="status">{note?.at === at && !note.bad ? note.text : ''}</span><span className="small msgs-near bad" role="alert">{note?.at === at && note.bad ? note.text : ''}</span></>;
+
+export function PrefList({ d, T, focus, busy, onToggle, near = undefined }) {
   return (
     <ul className="stack" role="list">
       {d.categories.map((c) => (
@@ -41,6 +44,7 @@ export function PrefList({ d, T, focus, busy, onToggle }) {
             <b>{c.label}</b>
             <span className="small muted" style={{ display: 'block' }}>{c.hint}</span>
           </label>
+          {near !== undefined && !c.locked && <Near note={near} at={c.key} />}
           {c.locked
             ? <span className="small muted" id={`pref-${c.key}`}>{T.locked}</span>
             : <input id={`pref-${c.key}`} type="checkbox" role="switch" checked={!d.muted.includes(c.key)} aria-disabled={busy || undefined} onChange={() => onToggle(c.key)}

@@ -104,6 +104,21 @@ test('ملف المشارك: ما كتبه المدير يصل المستشار 
   await expect(card).toContainText('يستمع قبل أن يقترح: لا أستطيع الحكم');
 });
 
+test('سؤال عدد السبرنتات في «المطلوب منك» يفتح موضعه، والعدد لا يلتصق بعنوان طلبات التوجيه', async ({ page }) => {
+  const s = server();
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action !== 'xp.participant') return s.route(route);
+    const f = s.file();
+    return route.fulfill({ json: { ...f, sprint_review: { count: 5, base: 5, unit: 'sprint', reviewed: null }, needs: [...f.needs, { key: 'sprint_review', n: 1, text: 'هل يكفيه عدد السبرنتات؟' }] } });
+  });
+  await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
+  await page.goto(`${PORTAL}/p/p1`);
+  await page.locator('.xf-needs').getByRole('button', { name: /هل يكفيه عدد السبرنتات/ }).click();
+  await expect(page.getByTestId('sprint-review')).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'طلبات توجيهه · 1 إجابتان بانتظار تأكيدك' })).toBeVisible();
+});
+
 test('مشاركو الخبير وملف المشارك: المطلوب الآن، اعتماد الختامي، تقييم المعلم بالمعيار، وتأكيد إجابات الأقران', async ({ page }) => {
   const s = server();
   await page.route(/functions\/v1\/leaders-api/, s.route);

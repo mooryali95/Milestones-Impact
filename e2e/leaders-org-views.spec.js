@@ -156,7 +156,7 @@ test('المسودة: وسمها وحده في كل عرض، ولا أثر لع�
   const DRAFT = 'عنوان مسودة لا يجوز أن يظهر';
   Object.assign(me.preload.dashboard.initiatives.find((i) => i.draft_hidden), { initiative: DRAFT, objective: DRAFT });
   await open(page, '/org?view=initiatives', { me });
-  await expect(page.getByTestId('org-card-draft')).toHaveText('البطاقة · مسودة');
+  await expect(page.getByTestId('org-card-draft')).toHaveText('لم يُرسل اسمها بعد');
   const row = page.locator('.op-inits tr', { has: page.getByTestId('org-card-draft') });
   await expect(row).toContainText('فهد الدوسري');
   // وأسماء أزراره باسم صاحبها لا بعنوان المسودة، ووثيقته يحجب الخادم فصولها غير المسلَّمة

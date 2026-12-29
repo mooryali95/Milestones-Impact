@@ -15,6 +15,7 @@ import DocFrame from '../../../shared/ui/DocFrame.jsx';
 import { postDocScroll } from '../../../shared/ui/doc-scroll.js';
 import { downloadErrorAr } from '../../../src/lib/brand/download-errors.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
+import { blindKept, goneFor } from '../blind-kept.js';
 import { notDeciderReason } from '../xp-team.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
@@ -30,7 +31,7 @@ import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
 import { FIELD_DIFF_AR } from '../../../supabase/functions/leaders-api/word-diff.js';
 import { SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
-import { BLIND_AR, ITEM_KIND_AR, PANEL_AR, XP_INBOX_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { BLIND_AR, BLIND_KEPT_AR, ITEM_KIND_AR, PANEL_AR, XP_INBOX_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { secondLate } from '../xp-inbox.js';
 import { transientFail } from '../xp-triage.js';
 import { canResetBaseline, journeyEmptyAr } from '../../../supabase/functions/leaders-api/detail-view.js';
@@ -406,13 +407,29 @@ export function BlindDocSplit({ doc, children, label }) {
   );
 }
 
+// ما يكتبه المقيّم المستقل قبل الإرسال: يبقى إن تنقّل في اللوحة وعاد (blind-kept.js)، والإغلاق يسأل قبل حذفه
+function useBlindScore(key) {
+  const [v, setV] = useState(() => blindKept.get(key) || { scores: {}, note: '' });
+  const [back] = useState(() => !!blindKept.get(key));
+  const edit = (x) => { const n = { ...v, ...x }; setV(n); blindKept.keep(key, n); };
+  // المحفوظ على الخادم لا يحل محل ما كتبه هنا ولم يُرسل
+  const load = (x) => { if (!blindKept.get(key)) setV({ scores: x.scores || {}, note: x.note || '' }); };
+  const close = async (then) => {
+    if (blindKept.get(key) && !(await askConfirm(BLIND_KEPT_AR.closeMsg, { title: BLIND_KEPT_AR.closeTitle, ok: BLIND_KEPT_AR.closeGo, cancel: BLIND_KEPT_AR.closeStay, danger: true }))) return;
+    blindKept.drop(key);
+    then?.();
+  };
+  return { ...v, back, edit, load, close, drop: () => blindKept.drop(key) };
+}
+const KeptNote = ({ on }) => (on ? <p className="small" role="status" data-testid="blind-kept">{BLIND_KEPT_AR.back}</p> : null);
+
 // ── الرأي الثاني من بوابة الخبير (الوثيقة الحية، المرحلة الرابعة) ──
 // طلبات أسندتها الإدارة إليه عند الاستثناء: يقرأ الوثيقة ويقيّمها بالمعيار نفسه مستقلًا. لا يرى تقييم المراجع الأول ولا الرأي
 // الآلي، ولا يرى المشارك رأيه، والقرار النهائي للإدارة. الخادم (xp.second-opinion*) يتحقق أن الطلب مفتوح له وحده
 export function SecondOpinionForm({ id, onDone, onClose }) {
   const [d, setD] = useState(null);
-  const [scores, setScores] = useState({});
-  const [note, setNote] = useState('');
+  const mine = useBlindScore(`second:${id}`);
+  const { scores, note } = mine;
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   useEffect(() => { let on = true; xpCall('xp.second-opinion', { id }).then((r) => { if (on) (r?.success ? setD(r) : setErr(r?.message || SECOND_AR.notFound)); }, (e) => on && setErr(e.message)); return () => { on = false; }; }, [id]);
@@ -427,13 +444,16 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
     setBusy('send'); setErr('');
     const r = await xpCall('xp.second-opinion-submit', { id, scores, note }).catch((e) => ({ success: false, message: e.message }));
     setBusy('');
+    if (goneFor(r)) mine.drop();
     if (!r.success) return setErr(r.message);
+    mine.drop();
     onDone?.(r.message || SECOND_AR.sent);
   };
-  if (!d) return err ? <p className="alert err small" role="alert">{err}</p> : <p className="small muted">لحظة…</p>;
+  if (!d) return err ? <div className="row"><p className="alert err small" role="alert">{err}</p><button type="button" className="link small" onClick={onClose}>إغلاق</button></div> : <p className="small muted">لحظة…</p>;
   return <BlindDocSplit doc={d.doc} label={SECOND_AR.title}>{(jump) => (
     <div className="stack" style={{ gap: 8 }} aria-label={SECOND_AR.title} data-testid="second-opinion-form">
       <p className="small muted">{SECOND_AR.inboxNote}</p>
+      <KeptNote on={mine.back} />
       <p className="small"><b data-testid="blind-name">{d.name || BLIND_AR.unknown}</b> <span className="muted">· {BLIND_AR.note}</span></p>
       <div className="row"><button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(d.due_date)}</small>}</div>
       {/* وصف المستويات ظاهر بالمكوّن نفسه الذي يقرر به المراجع (المرحلة 3 من تقرير خبراء الوثيقة)، لا في تلميح */}
@@ -441,15 +461,15 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
       <FrameworkCriteria x={blindContext(d.doc, 'second')} own={scores} onJump={jump} />
       <ol className="dz-crits" data-testid="second-rubric">{rubric.map((r) => (
         <li key={r.key} className="dz-crit"><b>{r.title}</b>
-          <RubricLevels r={r} value={scores[r.key] || null} disabled={!!busy} onPick={(n) => setScores({ ...scores, [r.key]: n })} /></li>
+          <RubricLevels r={r} value={scores[r.key] || null} disabled={!!busy} onPick={(n) => mine.edit({ scores: { ...scores, [r.key]: n } })} /></li>
       ))}</ol>
       <label className="small stack" style={{ gap: 2 }}>{SECOND_AR.summary}
-        <textarea className="input" rows={2} maxLength={3000} value={note} onChange={(e) => setNote(e.target.value)} />
+        <textarea className="input" rows={2} maxLength={3000} value={note} onChange={(e) => mine.edit({ note: e.target.value })} />
       </label>
       {err && <p className="alert err small" role="alert">{err}</p>}
       <div className="row">
         <DisabledWhy why={rubric.some((r) => !scores[r.key]) ? PANEL_AR.scoresNeeded : null} text={PANEL_AR.scoresNeeded} id="second-why"><button type="button" className="btn sm" disabled={!!busy || rubric.some((r) => !scores[r.key])} onClick={send} data-testid="second-send">{busy ? 'لحظة…' : SECOND_AR.send}</button></DisabledWhy>
-        <button type="button" className="link small" onClick={onClose}>إلغاء</button>
+        <button type="button" className="link small" disabled={!!busy} onClick={() => mine.close(onClose)}>إلغاء</button>
       </div>
     </div>
   )}</BlindDocSplit>;
@@ -462,17 +482,18 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
 export function PanelJudgeForm({ item, onDone, onClose }) {
   const [coi, setCoi] = useState(!!item.no_conflict);
   const [d, setD] = useState(null);
-  const [scores, setScores] = useState({});
-  const [note, setNote] = useState('');
+  const mine = useBlindScore(`panel:${item.id}`);
+  const { scores, note } = mine;
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const open = async () => {
     setBusy('open'); setErr('');
     const r = await xpCall('xp.panel-open', { id: item.id, no_conflict: true }).catch((e) => ({ success: false, message: e.message }));
     setBusy('');
+    if (goneFor(r)) mine.drop();
     if (!r.success) return setErr(r.message);
     setD(r);
-    if (r.mine) { setScores(r.mine.scores || {}); setNote(r.mine.note || ''); }
+    if (r.mine) mine.load(r.mine);
   };
   useEffect(() => { if (item.no_conflict) open(); }, [item.id]);
   const read = async () => {
@@ -485,7 +506,9 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
     setBusy('send'); setErr('');
     const r = await xpCall('xp.panel-submit', { id: item.id, scores, note }).catch((e) => ({ success: false, message: e.message }));
     setBusy('');
+    if (goneFor(r)) mine.drop();
     if (!r.success) return setErr(r.message);
+    mine.drop();
     onDone?.(r.message || PANEL_AR.sent);
   };
   const giveBack = async (reason) => {
@@ -493,7 +516,9 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
     setBusy('release'); setErr('');
     const r = await xpCall('xp.panel-release', { id: item.id, reason }).catch((e) => ({ success: false, message: e.message }));
     setBusy('');
+    if (goneFor(r)) mine.drop();
     if (!r.success) return setErr(r.message);
+    mine.drop();
     onDone?.('');
   };
   const rubric = d?.rubric || [];
@@ -516,20 +541,21 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
   return <BlindDocSplit doc={d.doc} label={PANEL_AR.title}>{(jump) => (
     <div className="stack" style={{ gap: 8 }} aria-label={PANEL_AR.title} data-testid="panel-judge-form">
       <p className="small muted">{PANEL_AR.independent}</p>
+      <KeptNote on={mine.back} />
       <div className="row"><button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(d.due_date)}</small>}</div>
       <FrameworkCriteria x={blindContext(d.doc, 'panel')} own={scores} onJump={jump} />
       <ol className="dz-crits" data-testid="panel-rubric">{rubric.map((r) => (
         <li key={r.key} className="dz-crit"><b>{r.title}</b>
-          <RubricLevels r={r} value={scores[r.key] || null} disabled={!!busy} onPick={(n) => setScores({ ...scores, [r.key]: n })} /></li>
+          <RubricLevels r={r} value={scores[r.key] || null} disabled={!!busy} onPick={(n) => mine.edit({ scores: { ...scores, [r.key]: n } })} /></li>
       ))}</ol>
       <label className="small stack" style={{ gap: 2 }}>{PANEL_AR.noteLabel}
-        <textarea className="input" rows={2} maxLength={3000} value={note} onChange={(e) => setNote(e.target.value)} />
+        <textarea className="input" rows={2} maxLength={3000} value={note} onChange={(e) => mine.edit({ note: e.target.value })} />
       </label>
       {err && <p className="alert err small" role="alert">{err}</p>}
       <div className="row wrap">
         <DisabledWhy why={!rubric.length || rubric.some((r) => !scores[r.key]) ? PANEL_AR.scoresNeeded : null} text={PANEL_AR.scoresNeeded} id="panel-why"><button type="button" className="btn sm" disabled={!!busy || !rubric.length || rubric.some((r) => !scores[r.key])} onClick={send} data-testid="panel-send">{busy === 'send' ? 'لحظة…' : PANEL_AR.submit}</button></DisabledWhy>
         {d.state !== 'submitted' && <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => giveBack('cannot')}>{PANEL_AR.release.cannot}</button>}
-        <button type="button" className="link small" onClick={onClose}>إغلاق</button>
+        <button type="button" className="link small" disabled={!!busy} onClick={() => mine.close(onClose)}>إغلاق</button>
       </div>
     </div>
   )}</BlindDocSplit>;
@@ -572,6 +598,11 @@ export function SecondOpinionInbox({ initial, rev = 0, onCount = null, onFail = 
     if (!lost) setItems(r?.success ? r.items || [] : []);
   });
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
+  // طلب سُحب وفيه تقييم لم يُرسل: القائمة الخالية قد تكون تعذّرًا عابرًا، فيُسأل الخادم عن الطلب نفسه ولا يُحذف شيء بالظن
+  useEffect(() => {
+    if (!items) return;
+    for (const id of blindKept.keys('second:').filter((x) => !items.some((y) => y.id === x))) xpCall('xp.second-opinion', { id }).then((r) => { if (goneFor(r)) blindKept.drop(`second:${id}`); }, () => {});
+  }, [items]);
   // العدد للصندوق الواحد في اللوحة (inboxTally، شريحة «رأي ثانٍ») من القائمة المعروضة نفسها
   useEffect(() => { if (items) { onCount?.(items.length, secondLate(items)); onData?.({ success: true, items }); } }, [items]);
   if (!items?.length && !msg) return null;

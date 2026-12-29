@@ -9,14 +9,17 @@ import { readWithRetry, transientFail, waitAgeAr } from './xp-triage.js';
 const days = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) : null; };
 
 // initial: من الطلب المجمّع (preload.proofs) فلا طلب ثانٍ عند فتح اللوحة؛ يُطلب وحده إن أُرجئ أو عند الرجوع إلى الصندوق
-export default function ProofInbox({ initial, onOpen, onCount = null }) {
+export default function ProofInbox({ initial, onOpen, onCount = null, onFail = null }) {
   const [r, setR] = useState(initial ?? null);
   const given = useRef(initial !== undefined);
   const load = useCallback(() => readWithRetry(() => xpCall('xp.proofs')).catch((e) => ({ success: false, code: 'network', message: e.message })).then(setR), []);
   useEffect(() => { if (given.current) given.current = false; else load(); }, [load]);
   const items = r?.success ? r.items || [] : [];
   useEffect(() => { onCount?.(items.length); }, [items.length, onCount]);
-  if (!items.length && !transientFail(r)) return null;
+  // تعذّر عابر: لا يُقال «اكتمل يومك» وما ينتظره لم يُقرأ
+  const lost = transientFail(r);
+  useEffect(() => { onFail?.(lost); }, [lost]);
+  if (!items.length && !lost) return null;
   return (
     <section className="card stack" aria-labelledby="xp-proofs" data-testid="xp-proofs">
       <h2 className="as-h3" id="xp-proofs">{PROOF_AR.title}{items.length > 0 && <small className="muted"> · <bdi>{items.length}</bdi></small>}</h2>

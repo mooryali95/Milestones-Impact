@@ -51,11 +51,13 @@ export function reviewTally(d, { finals = true } = {}, now = Date.now()) {
 /** جملة اليوم: المتأخر أولًا بعدده وعمر أقدمه، ثم ما ينتظر، ثم ما لا يستعجل، ثم «أنجزت» */
 // decisionsOnly: كل ما في decisions قرارات (inboxTally)، وإلا تقول الجملة «بنود» لا «قرارات»
 // failed: تعذّرت قراءة عدد (لا «جارٍ العدّ» إلى الأبد)، وlateMixed: في المتأخر رأي ثانٍ أو تحكيم فيُقال «بند» لا «قرار»
-export function todayLine({ decisions = null, late = 0, oldest = null, reading = 0, replies = 0, decisionsOnly = true, lateMixed = false, failed = false } = {}) {
+export function todayLine({ decisions = null, late = 0, oldest = null, reading = 0, replies = 0, aside = 0, decisionsOnly = true, lateMixed = false, failed = false } = {}) {
   if (failed) return { text: XP_TODAY_AR.failed, done: false, tone: 'bad', failed: true };
   if (decisions == null) return { text: XP_TODAY_AR.unknown, done: false, tone: '' };
   if (late > 0) return { text: (lateMixed ? XP_TODAY_AR.lateItemsLine : XP_TODAY_AR.lateLine)(late, oldest != null ? waitAgeAr(oldest) : ''), done: false, tone: 'bad' };
   if (decisions > 0) return { text: (decisionsOnly ? XP_TODAY_AR.dueLine : XP_TODAY_AR.dueItemsLine)(decisions), done: false, tone: '' };
+  // ما ينتظره خارج أعداد الصندوق، في سطره تحت الرأس
+  if (aside > 0) return { text: XP_TODAY_AR.asideLine, done: false, tone: '' };
   if (reading + replies > 0) return { text: XP_TODAY_AR.lightLine, done: false, tone: '' };
   return { text: XP_QUEUE_AR.allDone, done: true, tone: 'ok' };
 }

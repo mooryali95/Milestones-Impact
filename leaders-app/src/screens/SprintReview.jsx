@@ -26,7 +26,7 @@ export default function SprintReview({ pid, r, onDone }) {
   const choose = (k) => { setErr(''); setPick(pick === k ? null : k); };
   const stage = pick ? r[pick] : null;
   return (
-    <section className="xf-sprints stack" aria-labelledby="xf-spr-h" data-testid="sprint-review">
+    <section className="xf-sprints stack" data-need-at="sprints" aria-labelledby="xf-spr-h" data-testid="sprint-review">
       <div className="row between"><b id="xf-spr-h">{r.reviewed && !open ? `رحلته من ${unitCount(r.count, r.unit)}` : `هل تكفيه رحلة من ${unitCount(r.count, r.unit)}؟`}</b>
         {r.reviewed && <small className="muted">{DONE_AR[r.reviewed.choice]} في {dateAr(r.reviewed.at)}{!open && <> <button type="button" className="link small" onClick={() => setOpen(true)}>راجعه</button></>}</small>}</div>
       {open && (

@@ -315,5 +315,33 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await clean(second);
       await shot(page, 'second', vp.width < 900);
     });
+
+    test('تقييم الرأي الثاني يبقى إن انتقل الخبير وعاد، وإغلاقه يسأل، وزر إرساله زر لا رابط', async ({ page }) => {
+      await mount(page, panel);
+      await page.goto(`${PORTAL}?k=second`);
+      const second = page.getByTestId('second-inbox');
+      const give = () => second.getByRole('button', { name: SECOND_AR.give }).click();
+      const picked = () => page.getByTestId('second-opinion-form').locator('[role="radio"][aria-checked="true"]');
+      await give();
+      await page.getByTestId('second-opinion-form').locator('.dz-crits [role="radio"]').nth(1).click();
+      await expect(picked()).toHaveCount(1);
+      await expect.poll(() => page.getByTestId('second-send').evaluate((el) => getComputedStyle(el).backgroundColor)).not.toMatch(/, 0\)|transparent/);
+      await page.getByTestId('xs-tab-sessions').click();
+      await expect(page.getByTestId('second-opinion-form')).toBeHidden();
+      await page.goBack();
+      if (!(await page.getByTestId('second-opinion-form').isVisible())) await give();
+      await expect(picked()).toHaveCount(1);
+      await page.getByTestId('second-opinion-form').getByRole('button', { name: 'إلغاء' }).click();
+      const ask = page.getByTestId('confirm-dialog');
+      await expect(ask).toContainText('لم ترسل تقييمك');
+      await ask.getByRole('button', { name: 'عد إلى التقييم' }).click();
+      await expect(picked()).toHaveCount(1);
+      await page.getByTestId('second-opinion-form').getByRole('button', { name: 'إلغاء' }).click();
+      await ask.getByRole('button', { name: 'أغلقه واحذفه' }).click();
+      await expect(page.getByTestId('second-opinion-form')).toHaveCount(0);
+      await give();
+      await expect(page.getByTestId('second-opinion-form')).toBeVisible();
+      await expect(picked()).toHaveCount(0);
+    });
   });
 }

@@ -83,7 +83,7 @@ describe('الطلب بانتظار المراجعة لا يفتح شيئًا، 
 describe('الصفحة /expert: بطاقتا المسار، ونموذج المحتوى المختصر', () => {
   const src = read('leaders-app/src/screens/ExpertApply.jsx');
   it('بطاقتان بنصهما المعتمد، والمسار في العنوان', () => {
-    expect(src).toContain("title: 'خبير رحلة', lead: 'يرافق القادة كوتشًا ومستشارًا ومقيّمًا.'");
+    expect(src).toContain("title: 'خبير رحلة', lead: 'يرافق القادة موجّهًا ومستشارًا ومقيّمًا.'");
     expect(src).toContain("title: 'خبير محتوى', lead: 'يراجع الكتاب الأم ومحتوى البرنامج ضمن لجنة المحتوى أو لجنة القياس.'");
     expect(src).toContain("q.set('track', t)");
   });

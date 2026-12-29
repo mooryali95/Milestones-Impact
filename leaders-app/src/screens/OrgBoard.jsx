@@ -53,7 +53,7 @@ export function OrgAsks({ asks }) {
         <div key={a.cohort_id}>
           {asks.length > 1 && <p className="small muted">{a.cohort}</p>}
           <p className="ob-ask-need"><b>{a.need}</b></p>
-          <p className="small">{askLine(a)}{a.ask ? ` ${a.ask}` : ''}{a.day ? <span className="muted"> {ORG_ASK_AR.day} القادم {askDay(a.day)}.</span> : null}</p>
+          <p className="small">{askLine(a)}{a.ask ? ` ${a.ask}` : ''}{a.day && !a.need.includes(askDay(a.day)) ? <span className="muted"> {ORG_ASK_AR.day} القادم {askDay(a.day)}.</span> : null}</p>
         </div>
       ))}
     </section>

@@ -39,6 +39,8 @@ describe('جملة اليوم و«أنجزت ✓»', () => {
     expect(todayLine({ decisions: 4 }).text).toBe('4 قرارات تنتظرك، ولا شيء متأخر عن مهلته.');
     expect(todayLine({ decisions: 0, reading: 3 }).text).toBe(XP_TODAY_AR.lightLine);
     expect(todayLine({ decisions: 0, replies: 1 }).text).toBe(XP_TODAY_AR.lightLine);
+    // جلسة تنتظر تأكيد حضورها أو قائمة مقيّمين: لم يكتمل يومه ولو خلا صندوقه
+    expect(todayLine({ decisions: 0, aside: 1 })).toMatchObject({ text: XP_TODAY_AR.asideLine, done: false });
     expect(todayLine({ decisions: null }).text).toBe(XP_TODAY_AR.unknown);
   });
   it('لا شيء: «أنجزت ما عليك اليوم ✓» بنبرتها', () => {
@@ -58,7 +60,7 @@ describe('الرأس: جملة واحدة وزر، وشريط العروض وح�
     expect(Object.keys(XP_TODAY_AR.tiles)).toEqual(['inbox', 'reading']);
     expect(src).not.toMatch(/xpp-tile|TodayTiles/);
     expect(src).toContain('data-testid="xp-open-first" onClick={openFirst}>{XP_STAGE_AR.start}</button>');
-    expect(src).toContain('line.done && isNew ? XP_TODAY_AR.newLine : line.text');
+    expect(src).toContain('line.done && fresh ? XP_TODAY_AR.newLine : line.text');
   });
   it('repliesAnchor باقٍ للتوافق: أول قسم فيه رد بترتيب الصفحة', () => {
     expect(repliesAnchor({ offers: 1, peers: 2 })).toBe('xp-offers');

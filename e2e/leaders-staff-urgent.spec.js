@@ -166,7 +166,7 @@ test('سجل المبادرات عند 1440: لا تمرير أفقيًا مخف
   expect(m.sw).toBeLessThanOrEqual(m.cw);
   expect([m.n, m.cut]).toEqual([12, 0]);
   expect(m.name).toBeGreaterThanOrEqual(200);
-  await expect(register(page).getByTestId('org-card-draft')).toHaveText('البطاقة · مسودة');
+  await expect(register(page).getByTestId('org-card-draft')).toHaveText('لم يُرسل اسمها بعد');
   await expect(page.getByTestId('org-late').getByRole('button', { name: 'تجاوزت المهلة 1' })).toBeVisible();
   await shot(page, 'org-register');
 });
