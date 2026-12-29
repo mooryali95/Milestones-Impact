@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { APPEAL_BADGE_AR, capstoneStage, STAGE_STEPS, stageCtxOf } from '../../supabase/functions/leaders-api/capstone-stage.js';
+import { holdReason, reviewRights } from '../../supabase/functions/leaders-api/pass.js';
 
 describe('capstoneStage: الجدول المعتمد', () => {
   const pick = (s) => [s.key, s.label, s.tone, s.step, s.stamp];
@@ -14,7 +15,7 @@ describe('capstoneStage: الجدول المعتمد', () => {
     expect(pick(capstoneStage({ status: 'submitted' }))).toEqual(['submitted', 'قيد المراجعة', 'blue', 1, 'مقدَّمة للمراجعة']);
     expect(pick(capstoneStage({ status: 'returned' }))).toEqual(['returned', 'مطلوب تحسينها', 'bad', 0, 'معادة للتحسين']);
     expect(pick(capstoneStage({ status: 'returned' }, { resubmission: { used: true, until: '2026-12-20' } }))).toEqual(['resubmitting', 'إعادة تقديم', 'warn', 0, 'مسودة إعادة تقديم']);
-    expect(pick(capstoneStage({ status: 'accepted', score: 50 }, { held: true, resubmitUntil: '2026-12-15' }))).toEqual(['rated', 'مقيَّمة', 'gold', 1, 'مقيَّمة']);
+    expect(pick(capstoneStage({ status: 'accepted', score: 50 }, { hold: 'resubmit', resubmitUntil: '2026-12-15' }))).toEqual(['rated', 'مقيَّمة', 'gold', 1, 'مقيَّمة']);
     expect(pick(capstoneStage({ status: 'approved' }))).toEqual(['approved', 'معتمدة', 'ok', 2, null]);
   });
   it('إعادة التقديم التي طلبها المشارك لا تقول «أعاد المستشار»، ومهلتها واحدة', () => {
@@ -28,10 +29,25 @@ describe('capstoneStage: الجدول المعتمد', () => {
     expect([back.key, back.deadline]).toEqual(['returned', '2027-01-30']);
   });
   it('المقيَّمة تذكر الدرجة ومهلة إعادة التقديم، والمراجعة فيها مكتملة', () => {
-    const s = capstoneStage({ status: 'accepted', score: 54.6 }, { held: true, resubmitUntil: '2026-12-15' });
+    const s = capstoneStage({ status: 'accepted', score: 54.6 }, { hold: 'resubmit', resubmitUntil: '2026-12-15' });
     expect(s.line).toContain('55 من 100');
     expect(s.line).toContain('لك إعادة التقديم');
     expect([s.reviewDone, s.done, s.deadline]).toEqual([true, false, '2026-12-15']);
+  });
+  it('إعادة التقديم تُذكر لمن يحق له وحده، وغيره يعرف ما ينتظره الاعتماد', () => {
+    const cfg = { doc_threshold: 60, resubmit_days: 14, appeal_days: 7 };
+    const at = (score, review, day = '2026-12-26') => {
+      const c = { status: 'accepted', score, reviewed_at: '2026-12-24T00:00:00Z' };
+      const s = capstoneStage(c, stageCtxOf({ doc_options: { review } }, { hold: holdReason(c, review, cfg, day, 2), resubmitUntil: reviewRights(c, review, cfg, day, 2).resubmit.until }));
+      return [s.line.replace(/^.* من 100\./, '').trim(), s.deadline];
+    };
+    const after = ['تُعتمد بعد قرار التظلّم.', null], window = ['تُعتمد بعد انتهاء مهلة التظلّم.', null];
+    expect(at(52, {})).toEqual(['لك إعادة التقديم حتى نهاية 7 يناير 2027، ثم تُعتمد بدرجتها.', '2027-01-07']);
+    expect(at(52, { appeal: { status: 'open' } })).toEqual(after);
+    expect(at(75, { appeal: { status: 'open' } })).toEqual(after);
+    expect(at(75, {})).toEqual(window);
+    expect(at(52, { resubmission: { used: true } })).toEqual(window);
+    expect(at(75, {}, '2027-01-20')).toEqual(['تُعتمد بدرجتها.', null]);
   });
   it('التظلم المفتوح شارة على أي حالة، والسياق يُقرأ من doc_options', () => {
     const ctx = stageCtxOf({ doc_options: { review: { appeal: { status: 'open' } } }, sponsor_status: null });
