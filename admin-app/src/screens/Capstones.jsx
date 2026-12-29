@@ -1184,8 +1184,9 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   const seen = useRef(new Set()).current;
   seen.add(tab);
   const [host, setHost] = useState(null);
+  // يُمرَّر إليه حين لا يظهر أوله في نصف الشاشة الأعلى، فيبقى اسم المبادرة ظاهرًا معه حيث يتسع.
   // موضع القرار على الدرجة: من بند «الرئيسية» (?at=grade) أو من زر المشهد. يُرفع من الرابط بعد الوصول، فلا يعود إليه التحديث
-  const toGrade = useCallback(() => { setTab('decision'); requestAnimationFrame(() => { const el = document.querySelector(GRADE_SEL); el?.scrollIntoView?.({ block: 'start' }); el?.focus({ preventScroll: true }); }); }, [setTab]);
+  const toGrade = useCallback(() => { setTab('decision'); requestAnimationFrame(() => { const el = document.querySelector(GRADE_SEL); if (el && el.getBoundingClientRect().top > innerHeight / 2) el.scrollIntoView?.({ block: 'start' }); el?.focus({ preventScroll: true }); }); }, [setTab]);
   useEffect(() => {
     const q = new URLSearchParams(readQuery());
     if (!d?.success || q.get('at') !== 'grade') return;

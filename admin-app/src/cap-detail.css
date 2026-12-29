@@ -78,7 +78,8 @@
 .cdz > .la-warn { padding: 0 0 var(--s4); }
 
 /* ── القرار على الدرجة: التظلّم والرأي الثاني (screens/GradeDecision.jsx) ── */
-.cgd:focus { outline: none; }
+/* يصله التركيز بالانتقال إليه لا باللوحة، فلا إطار حول القسم كله (قاعدة admin.css بـ!important) */
+.cgd:is(:focus, :focus-visible) { outline: none !important; }
 .cgd.is-now { margin-bottom: var(--s8); padding-bottom: var(--s7); border-bottom: 1px solid var(--s-rule); scroll-margin-top: var(--s5); }
 .cgd fieldset { min-width: 0; margin: var(--s5) 0 0; padding: 0; border: 0; }
 .cgd .cgd-why { max-width: 68ch; margin: var(--s5) 0 0; }

@@ -83,7 +83,8 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
     const likeRe = (pattern: string, flags: string) => new RegExp(`^${pattern.split('%').map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/_/g, '.')).join('.*')}$`, flags);
     // عمود مضمَّن (participants.is_demo) يُقرأ من الصف المضمَّن نفسه، والعمود المسطح كما كان
     // after->>day: حقل نصي من عمود jsonb كما يقرؤه PostgREST (نص أو null)
-    const json = (r: Row, c: string) => { const x = c.split(/->>?/).reduce((v: any, k) => v?.[k], r); return x == null ? null : typeof x === 'object' ? JSON.stringify(x) : String(x); };
+    // صف كُتب مساره المضمّن مفتاحًا ('archived->context') يُقرأ منه، ثم ما بعده
+    const json = (r: Row, c: string) => { const flat = Object.keys(r).find((k) => k.includes('->') && c.startsWith(`${k}->`)); const x = (flat ? c.slice(flat.length).replace(/^->>?/, '') : c).split(/->>?/).reduce((v: any, k) => v?.[k], flat ? r[flat] : r); return x == null ? null : typeof x === 'object' ? JSON.stringify(x) : String(x); };
     const get = (r: Row, c: string) => (c in r ? r[c] : c.includes('->>') ? json(r, c) : c.split('.').reduce((x: any, k) => x?.[k], r));
     // or بصيغة PostgREST: شروط بفاصلة على المستوى الأعلى، وand(...) متداخلة، وعواملها eq وis وgte وlte وlt وin
     const split = (t: string) => { const out: string[] = []; let d = 0, cur = ''; for (const ch of t) { if (ch === '(') d++; if (ch === ')') d--; if (ch === ',' && !d) { out.push(cur); cur = ''; } else cur += ch; } if (cur) out.push(cur); return out; };

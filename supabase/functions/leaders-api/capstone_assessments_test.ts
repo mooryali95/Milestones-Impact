@@ -96,7 +96,9 @@ Deno.test('قرار التظلم: الإبقاء يسجل الدرجات الق�
   const appeal = { review: { appeal: { status: 'open', reason: 'سبب التظلم مكتوب بطول كاف', at: '2026-11-03T00:00:00Z' } } };
   const t = world({ status: 'accepted', scores: ALL(2), notes: {}, score: 50, doc_options: appeal });
   await withNet(() => X.adminAppeal(admin, { participant_id: P, decision: 'uphold', note: 'الدرجة تعكس الوثيقة' }));
-  t.capstones[0].doc_options = appeal;
+  // بلا سبب إبقاء آخر تُعتمد فور الحسم (قرار المالك 2026-12-29)، فتُعاد إلى «مقيَّمة» لفحص الحالة الثانية وحدها
+  assertEquals(t.capstones[0].status, 'approved');
+  Object.assign(t.capstones[0], { status: 'accepted', snapshot: null, approved_at: null, doc_options: appeal });
   await withNet(() => X.adminAppeal(admin, { participant_id: P, decision: 'rescore', note: 'أعيد التقييم بعد المراجعة', scores: ALL(3) }));
   assertEquals(t.capstone_assessments.map((a) => [a.kind, a.decision, a.score]), [['appeal', 'uphold', 50], ['appeal', 'rescore', 75]]);
   assertEquals(t.capstones[0].score, 75);
