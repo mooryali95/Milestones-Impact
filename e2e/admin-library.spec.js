@@ -124,6 +124,23 @@ test('الموضع يبقى: بالرجوع ثم التقدم، وحين تضي�
   }
 });
 
+test('الموضع يبقى حين يكبر الخط، في الكتاب المفتوح وفي التمرير', async ({ page }) => {
+  for (const width of [1440, 1100]) {
+    await setup(page, '#/leaders/library/operator', { width, height: 900 });
+    await page.locator('.br-now').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'رتّب الجلسات وسجّل الحضور' }).click();
+    await expect(spot(page)).toHaveText('رتّب الجلسات وسجّل الحضور');
+    await page.getByRole('button', { name: 'شكل النص' }).click();
+    const size = () => page.locator('.bt-t').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    const before = await size();
+    await page.getByRole('dialog').locator('input[name="br-size"]').last().check({ force: true });
+    await page.keyboard.press('Escape');
+    await expect.poll(size).toBeGreaterThan(before);
+    await expect(spot(page)).toHaveText('رتّب الجلسات وسجّل الحضور');
+    await expect(text(page, 'operator').getByRole('heading', { name: 'رتّب الجلسات وسجّل الحضور' })).toBeInViewport();
+  }
+});
+
 test.describe('الهاتف الداكن', () => {
   test.use({ colorScheme: 'dark' });
   test('عناوين الغلاف والمحتويات والقراءة والبحث واضحة على خلفيتها', async ({ page }) => {
