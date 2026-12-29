@@ -92,7 +92,7 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
       <div className="adm-main" id="adm-main" role={reviewing ? undefined : 'main'} tabIndex={-1} ref={main}>
       <Suspense fallback={<div className="la-loading">جارٍ التحميل…</div>}>
         {/* تغيّر الصلاحية (فعّل الكتابة) يعيد رسم الشاشة فتقرأ أزرارها وبياناتها من جديد */}
-        {ctx === 'leaders' ? <Leaders key={canWrite ? 'w' : 'r'} canWrite={canWrite} pending={pending} isSuper={(user.role_id || user.role) === 'super_admin'} isOwner={!!user.is_owner} /> : ctx === 'matrix' ? <Matrix canWrite={canWrite} tab={route.tab} id={route.id} /> : ctx === 'visits' ? <Visits /> : ctx === 'ecosystem' ? <Ecosystem /> : ctx === 'planner' || ctx === 'sspdf' ? <EcoTool key={ctx} app={ctx} /> : <Contacts canWrite={canWrite} />}
+        {ctx === 'leaders' ? <Leaders key={canWrite ? 'w' : 'r'} canWrite={canWrite} pending={pending} isSuper={(user.role_id || user.role) === 'super_admin'} isOwner={!!user.is_owner} reader={user.email || user.name || ''} /> : ctx === 'matrix' ? <Matrix canWrite={canWrite} tab={route.tab} id={route.id} /> : ctx === 'visits' ? <Visits /> : ctx === 'ecosystem' ? <Ecosystem /> : ctx === 'planner' || ctx === 'sspdf' ? <EcoTool key={ctx} app={ctx} /> : <Contacts canWrite={canWrite} />}
       </Suspense>
       </div>
 

@@ -14,6 +14,7 @@ import { chapterDeps } from './deps.js';
 import { canResume, FONTS, inHScroll, isMarked, normalizeAr, searchBook, SIZES, SPACINGS, THEMES } from './reader.js';
 import { dateAr, LEVELS, PART, PARTS, QuizReview, SCOPES, sectionsOf, SIZE_AR } from './MasterBook.jsx';
 import BookText, { bookText, sectionLabel } from '../../leaders-app/src/screens/BookText.jsx';
+import { useBox } from './use-box.js';
 import '../../leaders-app/src/book-notes.css';
 import './open-book.css';
 
@@ -49,21 +50,6 @@ export const withTools = (html, keys, countOf) => {
     return `<h3>${t}<button type="button" class="ob-h${n ? ' has' : ''}" data-ob="${i}" aria-haspopup="dialog" aria-label="${attr(`أدوات القسم: ${sectionLabel(keys[i])}${n ? `، ${n} بانتظار النظر` : ''}`)}">${n || '<i></i><i></i><i></i>'}</button></h3>`;
   });
 };
-
-// عرض الإطار وارتفاعه لا الشاشة: القائمة الجانبية تأخذ من عرضها، وملء الشاشة يعيده
-function useBox(ref) {
-  const [box, setBox] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return undefined;
-    const read = () => setBox((b) => (b.w === el.clientWidth && b.h === el.clientHeight ? b : { w: el.clientWidth, h: el.clientHeight }));
-    read();
-    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(read) : null;
-    ro?.observe(el);
-    return () => ro?.disconnect();
-  }, [ref]);
-  return box;
-}
 
 export default function OpenBook(p) {
   const { w, h } = useBox(p.root);

@@ -37,6 +37,7 @@ import { JOURNEY_SCOPE_AR as JS_AR, PROVISIONAL_MARK_AR } from '../../../supabas
 
 // بريد الجهة ولوحة التنزيل لا يحتاجهما فتح اللوحة، فلكل منهما قطعته
 const MessageCenter = lazyView(() => import('./MessageCenter.jsx'));
+const OrgLibrary = lazyView(() => import('./OrgLibrary.jsx'));
 const ParticipantsDownload = lazyView(() => import('../ParticipantsDownload.jsx'));
 // تفضيلات بريد المنسق وحدها (صندوقه لاحقًا، قرار المالك 6): coord.mail-prefs يقرأ بلا muted ويحفظ معها
 const COORD_PREFS = { list: 'coord.mail-prefs', prefs: 'coord.mail-prefs' };
@@ -461,11 +462,12 @@ function CopyJoin({ url }) {
 }
 
 // أفعال الترويسة في كل عرض: اللوحة وبريد الجهة وشاشة الخطأ والتحميل (كانت في الصفحة الرئيسة وحدها)
-function OrgHead({ me = null, onMsgs = null, onLogout, children = null }) {
+function OrgHead({ me = null, onGuide = null, onMsgs = null, onLogout, children = null }) {
   return (
     <HeaderActions>
       {children}
       {me?.coordinator?.full_name && <span className="os-who"><b>{me.coordinator.full_name}</b><small>{V.role}</small></span>}
+      {onGuide && <button type="button" className="btn sm xpp-head-btn" onClick={onGuide}>{V.guide}</button>}
       {onMsgs && <button type="button" className="btn sm xpp-head-btn" onClick={onMsgs}>{STAFF_MESSAGES_TEXT.coordinator.open}</button>}
       <HeaderIdentity name={me?.coordinator?.full_name} />
       <AccountSwitch here="org" doors={me?.switch_to} doSwitch={(to) => coordCall('coord.switch', { to })} />
@@ -587,7 +589,7 @@ function Dashboard({ me, onLogout }) {
   // رابط «مقيّمون ينتظرون تأكيدك» في الملخص الأسبوعي (/org#ra-h) ومراسي الصفحة القديمة: ينقل إلى قسمه حين تُحمَّل اللوحة.
   // وبعد التحديث يعود موضع التمرير المحفوظ
   useEffect(() => {
-    if (!ready || route.msgs) return;
+    if (!ready || route.msgs || route.guide) return;
     const id = window.location.hash.slice(1);
     requestAnimationFrame(() => {
       const el = /^(ra-h|op-[a-z0-9-]+)$/.test(id) ? document.getElementById(id) : null;
@@ -595,21 +597,25 @@ function Dashboard({ me, onLogout }) {
     });
   }, [ready]);
 
+  // بريد الجهة ودليلها فوق العرض المفتوح: كل منهما يحل مكان الآخر، والإغلاق يعيد العرض
+  const aside = route.msgs || route.guide;
   const openMsgs = () => { if (!route.msgs) go({ tab: 'messages', prefs: null }, { focus: null }); };
+  const openGuide = () => { if (!route.guide) go({ tab: 'guide', prefs: null }, { focus: null }); };
   // ما يلي رمز اللوحة: اسم الجهة وعروضها. على الحاسوب شريط جانبي، وعلى الهاتف العروض شريط سفلي (org-view.css)
   const inside = ready && all.kpis.total > 0;
   const count = { people: d?.kpis?.total, initiatives: d?.initiatives?.length };
   const lead = (
     <HeaderLead>
       <span className="os-org"><b>{all?.org?.name || me.org?.name}</b><small>{V.program}</small></span>
-      {inside && <ViewTabs view={route.msgs ? 'messages' : view} label={V.nav} onGo={(v) => go(orgViewPatch(v))} testId="org-tabs"
+      {inside && <ViewTabs view={aside ? 'aside' : view} label={V.nav} onGo={(v) => go(orgViewPatch(v))} testId="org-tabs"
         tabs={views.map((v) => ({ view: v, href: orgHref(v, known), label: V.tab[v], brief: V.tabShort[v], icon: <TabIcon v={v} />, testId: `org-tab-${v || 'today'}`,
           extra: count[v] ? <span className="xs-n"><span className="sr-only">: </span>{count[v]}</span> : null }))} />}
     </HeaderLead>
   );
-  const head = <>{lead}<OrgHead me={me} onMsgs={openMsgs} onLogout={onLogout}>{ready && <Seats org={all.org} kpis={all.kpis} />}{inside && all.org.join_url && <CopyJoin url={all.org.join_url} />}</OrgHead></>;
+  const head = <>{lead}<OrgHead me={me} onGuide={openGuide} onMsgs={openMsgs} onLogout={onLogout}>{ready && <Seats org={all.org} kpis={all.kpis} />}{inside && all.org.join_url && <CopyJoin url={all.org.join_url} />}</OrgHead></>;
   if (route.msgs) return <>{head}<React.Suspense fallback={<JourneySkeleton />}><MessageCenter call={coordCall} actions={COORD_PREFS} inbox={false} text={STAFF_MESSAGES_TEXT.coordinator} backLabel={V.backFrom}
     onBack={() => close({ tab: null, prefs: null })} /></React.Suspense></>;
+  if (route.guide) return <>{head}<React.Suspense fallback={<JourneySkeleton />}><OrgLibrary who={me.coordinator || {}} backLabel={V.backTo} onBack={() => close({ tab: null, prefs: null })} /></React.Suspense></>;
   if (!d) return <>{head}<JourneySkeleton /></>;
   if (!d.success) return <>{head}<div className="page narrow stack"><ErrorBox message={d.message} onRetry={load} /></div></>;
 

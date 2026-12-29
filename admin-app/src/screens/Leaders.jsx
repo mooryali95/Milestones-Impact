@@ -41,6 +41,7 @@ const Insight = lazyRetry(() => import('./Insight.jsx'));
 // «المساعد الذكي» بتبويباته الداخلية الثلاثة، وكل شاشة فيه تُحمَّل عند أول فتح لتبويبها (AiHub.jsx)
 const AiHub = lazyRetry(() => import('./AiHub.jsx'));
 const MasterBookScreen = lazyRetry(() => import('./MasterBookScreen.jsx'));
+const LibraryScreen = lazyRetry(() => import('./LibraryScreen.jsx'));
 const Review = lazyRetry(() => import('./Review.jsx'));
 const ProgressTable = lazyRetry(() => import('./ProgressTable.jsx'));
 const LevelProofs = lazyRetry(() => import('./LevelProofs.jsx'));
@@ -74,7 +75,7 @@ export const sectionTitle = (tab) => TAB_LABEL[tab] || 'تطبيق القادة'
 // التبويب والمعرّف من عنوان الصفحة: #/leaders/participants/<id> · orgs/<id> · tracks/<key> · capstones/<id>
 const at = (tab, id) => navigate({ ctx: 'leaders', tab, id });
 
-export default function Leaders({ canWrite, pending, isSuper = false, isOwner = false }) {
+export default function Leaders({ canWrite, pending, isSuper = false, isOwner = false, reader = '' }) {
   const route = useRoute();
   // رابط قديم (#/leaders/agent و/guidance و/guidance-access): يُستبدل بعنوان «المساعد الذكي» وتبويبه الداخلي دون إضافة إلى سجل المتصفح،
   // ويُحمل سؤاله (?…) معه فلا تضيع فلاتر رابط عميق قديم
@@ -194,6 +195,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   else if (tab === 'activities') body = <Activities canWrite={canWrite} />;
   else if (tab === 'handbook') body = <Handbook {...meth} />;
   else if (tab === 'book') body = <MasterBookScreen onClose={() => at('handbook')} onExperts={() => at('experts')} />;
+  else if (tab === 'library') body = <LibraryScreen reader={reader} textId={rId} onOpen={(id) => at('library', id)} onBook={() => at('book')} />;
   else if (tab === 'katon') body = <KatonBank canWrite={canWrite} programId={programId} />;   // البرنامج المختار في «الرحلة والمتطلبات»، فجدول نقاطه هو المعروض والمحرَّر
   else if (tab === 'hall') body = <HallScreen canWrite={canWrite} />;
   else if (tab === 'capstones') body = <Capstones canWrite={canWrite} capId={capId} onOpen={(id, query = '') => { navigate({ ctx: 'leaders', tab: 'capstones', id, query }); window.scrollTo({ top: 0 }); }} onPerson={openPerson} />;

@@ -46,7 +46,10 @@ const viewOf = (el) => (el
   : { y: window.scrollY, h: window.innerHeight, top: 0, max: document.documentElement.scrollHeight - window.innerHeight, to: (o) => window.scrollTo(o) });
 const TOP = 0.3;   // القسم «الحالي» في التمرير ما عبر عنوانه ثلث الشاشة الأعلى
 const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, spread, start, seek, shield, watermark, opening, foot, onSpot, onMove, notes = null, pick = null, onPick, onNote, onTurn, scroller = null }, ref) {
-  const view = () => viewOf(scroller?.current);
+  // بمرجع لا بقيمة الرسم: قلب الجهاز يبدل الإطار بالصفحة، وما حُفظ من الدوال يقرأ الحالي
+  const pane = useRef(scroller);
+  pane.current = scroller;
+  const view = () => viewOf(pane.current?.current);
   const box = useRef(null);
   const txt = useRef(null);
   const [pg, setPg] = useState({ at: 0, n: 1, step: 0 });
@@ -54,6 +57,13 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
   pgRef.current = pg;
   const [mark, setMark] = useState(null);
   const landed = useRef(null);
+  // هيئة العرض: كتاب بصفحتين، أو تمرير في إطار، أو تمرير الصفحة. تغيّرها (قلب الجهاز، تضييق النافذة) يهبط على القسم المقروء لا على الأول
+  const mode = spread ? 'two' : scroller ? 'frame' : 'page';
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const shown = useRef(mode);
+  // أين القارئ: قسمه، وكم مضى منه بين 0 و1. منه يُعاد الهبوط كلما تغيّر مقاس الصفحة أو هيئتها أو خطها
+  const told = useRef({ key: '', part: 0 });
 
   const headEls = useCallback(() => [...(txt.current?.querySelectorAll('.bt-x > h3') || [])], []);
   // عناوين الباب بمواضعها: رقم اللوح في الكتاب المفتوح، والبعد عن رأس المتن في التمرير
@@ -78,19 +88,24 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
   const rest = useRef(null);
   // القسم الحالي ما اختاره القارئ حتى يقلب أو يمرر: قد يبدأ قسمان في صفحتين متقابلتين، أو يقصر المختار على شاشة طويلة فيعلو تاليه خط القياس
   const chosen = useRef(null);
-  const land = useCallback((m, key, smooth) => {
+  const land = useCallback((m, key, smooth, part = 0) => {
     const list = heads(m.step);
-    const top = sectionTop(list, key);
-    if (spread) { const at = Math.min(m.n - 1, top ?? 0); chosen.current = top == null ? null : { at, text: sectionAt(list, key).text }; setPg({ ...m, at }); return top != null; }
+    const hit = sectionAt(list, key);
+    const top = hit?.top ?? null;
+    // نهاية القسم عنوان ما يليه، أو آخر المتن
+    const end = list[hit ? list.indexOf(hit) + 1 : 0]?.top ?? (spread ? m.n : txt.current.clientHeight);
+    const into = part > 0 ? part * Math.max(spread ? 1 : 0, end - (top ?? 0)) : 0;
+    const keep = top == null && !part ? null : { text: hit?.text || '', part };
+    if (spread) { const at = Math.min(m.n - 1, (top ?? 0) + Math.floor(into + 0.001)); chosen.current = keep && { at, ...keep }; setPg({ ...m, at }); return top != null; }
     setPg({ ...m, at: 0 });
-    const y = top == null ? box.current.getBoundingClientRect().top : txt.current.getBoundingClientRect().top + top;
+    const y = keep ? txt.current.getBoundingClientRect().top + (top ?? 0) + into : box.current.getBoundingClientRect().top;
     const off = parseFloat(getComputedStyle(box.current).scrollMarginTop) || 0;
     const v = view();
     const to = Math.min(Math.max(0, y - v.top + v.y - off), v.max);
-    chosen.current = top == null ? null : { y: to, text: sectionAt(list, key).text };
+    chosen.current = keep && { y: to, ...keep };
     const glide = smooth && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     v.to({ top: to, behavior: glide ? 'smooth' : 'auto' });
-    rest.current = glide ? null : { y: view().y, key };
+    rest.current = glide ? null : { y: view().y, key, part };
     return top != null;
   }, [heads, spread]);
 
@@ -102,10 +117,11 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
       if (!live || !m) return;
       const fresh = landed.current !== id;
       landed.current = id;
+      shown.current = mode;
       if (fresh) {
         const hit = land(m, seek || start, false);
         setMark(seek && hit ? seek : null);
-      } else setPg((p) => ({ ...m, at: Math.min(m.n - 1, Math.round((p.at / Math.max(1, p.n)) * m.n)) }));
+      } else land(m, told.current.key, false, told.current.part);
     };
     Promise.all(['400 18px "Noto Naskh Arabic"', '700 18px "Noto Naskh Arabic"', '400 30px "Amiri"'].map((f) => document.fonts?.load(f).catch(() => null))).then(go, go);
     let w = box.current?.clientWidth, h = box.current?.clientHeight;
@@ -116,7 +132,7 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
         if (b.clientHeight === h) return;
         h = b.clientHeight;
         const m = rest.current && Math.abs(view().y - rest.current.y) < 2 ? measure() : null;
-        if (m) land(m, rest.current.key, false);
+        if (m) land(m, rest.current.key, false, rest.current.part);
         return;
       }
       if (b.clientWidth === w && b.clientHeight === h) return;
@@ -124,7 +140,7 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
     }) : null;
     if (box.current) ro?.observe(box.current);
     return () => { live = false; ro?.disconnect(); };
-  }, [id, html, spread, prefs.size, prefs.spacing, prefs.font]);
+  }, [id, html, mode, prefs.size, prefs.spacing, prefs.font]);
 
   // علامة القسم المحال إليه على عنوانه نفسه، وتخفت بعد ثوانٍ
   useEffect(() => {
@@ -231,15 +247,21 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
 
   // القسم الذي يقرؤه الآن: يُحفظ موضعه منه، والعلامة توضع عليه
   const tell = useCallback(() => {
-    if (landed.current !== id || !txt.current) return;
+    if (landed.current !== id || shown.current !== modeRef.current || !txt.current) return;
     const { step, at } = pgRef.current;
     // شاشة قصيرة (هاتف بالعرض، أو تكبير 400%): العنوان يهبط تحت الشريط الثابت، وهو أدنى من ثلثها، فيُحسب من هناك
     const v = view();
     const line = v.top + Math.max(v.h * TOP, (parseFloat(getComputedStyle(box.current).scrollMarginTop) || 0) + 8);
     const y = step ? at : line - txt.current.getBoundingClientRect().top;
-    let cur = '';
-    for (const h of heads(step)) if (h.top <= y) cur = h.text;
-    if (chosen.current && (step ? chosen.current.at === at : Math.abs(v.y - chosen.current.y) < 4)) cur = chosen.current.text;
+    const list = heads(step);
+    let i = -1;
+    list.forEach((h, k) => { if (h.top <= y) i = k; });
+    const kept = chosen.current && (step ? chosen.current.at === at : Math.abs(v.y - chosen.current.y) < 4) ? chosen.current : null;
+    const cur = kept ? kept.text : list[i]?.text || '';
+    const from = list[i]?.top ?? 0, till = list[i + 1]?.top ?? (step ? pgRef.current.n : txt.current.clientHeight);
+    // الموضع داخل القسم من رأس ما يُقرأ، لا من خط القياس، فيعود الهبوط إلى السطر نفسه
+    const head = step ? at : v.top + (parseFloat(getComputedStyle(box.current).scrollMarginTop) || 0) - txt.current.getBoundingClientRect().top;
+    told.current = { key: cur, part: kept ? kept.part : Math.min(1, Math.max(0, (head - from) / Math.max(1, till - from))) };
     // وكم مضى من الباب بين 0 و1، لخط التقدم تحت الشريط
     const t = txt.current.getBoundingClientRect();
     onSpot?.(cur, step ? (at + 1) / pgRef.current.n : Math.min(1, Math.max(0, (v.top + v.h * 0.85 - t.top) / (t.height || 1))));
@@ -252,7 +274,7 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
     const at = scroller?.current || window;
     at.addEventListener('scroll', on, { passive: true });
     return () => { at.removeEventListener('scroll', on); cancelAnimationFrame(raf); };
-  }, [spread, tell]);
+  }, [mode, tell]);
 
   const turn = useCallback((d) => {
     const { at, n } = pgRef.current;

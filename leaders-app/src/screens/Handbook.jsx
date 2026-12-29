@@ -34,6 +34,7 @@ import MyNotes from './MyNotes.jsx';
 import { askedNote, dropAskedNote, useBookNotes } from '../book-notes.js';
 import { useAddressOnce } from '../address-once.js';
 
+const BOOK = { find: 'ابحث في الكتاب', hint: 'كلمة أو عبارة من الكتاب', busy: 'نبحث في كتابك…', one: 'هذا الباب', search: (q) => call('handbook.search', { q }) };
 const Library = lazyRetry(() => import('./Library.jsx'));   // نصوصها كثيرة فتُحمَّل عند فتح تبويبها
 
 const COVER = 'cover';   // الغلاف أول صفحة في القارئ، ويُفتح أولًا لمن لم يقرأ بعد
@@ -675,7 +676,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
           </div>
         </>
       )}
-      {panel && <BookPanel kind={panel} list={list} marks={marks} prefs={prefs} onPrefs={keep} onOpen={open} onClose={() => setPanel(null)}
+      {panel && <BookPanel kind={panel} place={BOOK} list={list} marks={marks} prefs={prefs} onPrefs={keep} onOpen={open} onClose={() => setPanel(null)}
         here={here && { id: current, at: sec, heads, marked, onMark: () => { markHere(); setPanel(null); }, onFind: () => setPanel('find'), onNotes: notes.items ? () => { setPanel(null); setNoteId(null); show('notes'); } : null }} />}
       {toast && <div className="toast pts-toast" role="status">{toast}</div>}
     </div>

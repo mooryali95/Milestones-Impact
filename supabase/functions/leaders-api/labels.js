@@ -2231,6 +2231,7 @@ export const ORG_VIEW_AR = Object.freeze({
   }),
   aria: 'أهم الأرقام',
   backFrom: 'رجوع إلى لوحة الجهة',
+  guide: 'الدليل', backTo: 'لوحة الجهة',
   // «اليوم»
   stuckTitle: 'من توقف ولماذا',
   stuckHint: 'كل من توقف من مشاركيك مرة واحدة، بسبب توقفه ومن عليه الخطوة التالية.',

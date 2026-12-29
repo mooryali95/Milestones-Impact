@@ -9,6 +9,7 @@ import { lastJourney } from './last-journey.js';
 import { afterSuccess, failureOf, report } from './telemetry.js';
 import { appUpdate } from '../../shared/ui/app-update.js';
 import { updateRefusal } from './update-refusal.js';
+import { localPref } from './local-store.js';
 import { ROLE_AR } from '../../supabase/functions/leaders-api/labels.js';
 
 const TOKEN_KEY = 'mi_leaders_session';
@@ -22,17 +23,13 @@ export const session = {
 };
 
 // تفضيلات محلية صغيرة: آخر باب قُرئ، وإخفاء بطاقة الترحيب. ضياعها لا يضر.
-const local = (key) => ({
-  get() { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
-  set(v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* وضع خاص */ } },
-});
-export const lastRead = local('mi_leaders_last_read');
+export const lastRead = localPref('mi_leaders_last_read');
 // تفضيلات القارئ وموضعه وعلاماته في كتابه (screens/Handbook.jsx)، بمفتاح لكل مشارك
-export const bookShelf = (key) => local(key);
-export const welcomeSeen = local('mi_leaders_welcome_seen');
+export const bookShelf = (key) => localPref(key);
+export const welcomeSeen = localPref('mi_leaders_welcome_seen');
 // معالج البداية: بطاقة «ما بعد ذلك» بعد القياس، وبطاقات أول فتح للكتاب والقاعة والمبادرة (راحة عرض لا حالة رحلة)
-export const nextSeen = local('mi_leaders_next_seen');
-export const firstOpenSeen = (key) => local(`mi_leaders_first_${key}`);
+export const nextSeen = localPref('mi_leaders_next_seen');
+export const firstOpenSeen = (key) => localPref(`mi_leaders_first_${key}`);
 
 // يُستدعى عند انتهاء الجلسة ليعود التطبيق لشاشة الدخول
 let onExpired = () => {};

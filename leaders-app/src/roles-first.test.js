@@ -45,9 +45,9 @@ describe('لوحة الجهة: ما ينتظر المنسق أولًا', () => {
   it('ما كان في «المزيد» ظاهر: الرسائل والخروج في الترويسة، والتقارير والتنزيل في عروضها', () => {
     const head = op.slice(op.indexOf('function OrgHead('), op.indexOf('const Mail = '));
     for (const s of ['STAFF_MESSAGES_TEXT.coordinator.open', '<AccountSwitch', '>خروج<']) expect(head, s).toContain(s);
-    // في كل عرض وحالة: بريد الجهة والتحميل والخطأ واللوحة والجهة الفارغة
+    // في كل عرض وحالة: بريد الجهة والدليل والتحميل والخطأ واللوحة والجهة الفارغة
     const dash = op.slice(op.indexOf('function Dashboard('), op.indexOf('function Today('));
-    expect(dash.match(/\{head\}/g)).toHaveLength(5);
+    expect(dash.match(/\{head\}/g)).toHaveLength(6);
     const dl = op.slice(op.indexOf('data-testid="org-downloads"'));
     expect(dl).toContain('onReport');
     expect(op.slice(op.indexOf('function People('))).toContain('<ParticipantsDownload');
