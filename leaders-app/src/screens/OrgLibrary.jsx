@@ -26,7 +26,7 @@ export default function OrgLibrary({ who, onBack, backLabel }) {
   const frame = rail ? { root, cls: `ob ${spread ? 'ob-two' : 'ob-flow'}`, style: { '--ob-w': `${w || 1000}px` } } : null;
   return (
     <div className={rail ? 'og-lib' : undefined} ref={root}>
-      {(!rail || w > 0) && <LibraryView key={rail ? 'frame' : 'page'} {...{ items, open, spread, prefs, keep, stamp, backLabel, frame }} groups={ORG_GROUPS} find="ابحث في الدليل" onOpen={(o) => (o ? setOpen(o) : onBack())} />}
+      {(!rail || w > 0) && <LibraryView {...{ items, open, spread, prefs, keep, stamp, backLabel, frame }} groups={ORG_GROUPS} find="ابحث في الدليل" onOpen={(o) => (o ? setOpen(o) : onBack())} />}
     </div>
   );
 }

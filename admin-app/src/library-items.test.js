@@ -51,7 +51,14 @@ describe('نصوص الأدلة', () => {
   const files = [];
   const walk = (p) => { for (const f of readdirSync(join(ROOT, p))) { const q = `${p}/${f}`; if (statSync(join(ROOT, q)).isDirectory()) walk(q); else if (/\.(js|jsx|ts)$/.test(f) && !/test/.test(f)) files.push(q); } };
   ['admin-app/src', 'leaders-app/src', 'shared', 'supabase/functions/leaders-api'].forEach(walk);
-  const src = files.map(read).join('\n');
+  // ما يظهر على الشاشة وحده: بلا تعليقات، ولا أسماء الأقسام القديمة وكلمات البحث التي تبقى في leaders-tabs.js عمدًا
+  const bare = (s) => s.replace(/^export const TAB_(?:WAS|KEYWORDS) = \{[\s\S]*?\};$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;{}(,])\/\/.*$/gm, '$1');
+  const src = files.map((f) => bare(read(f))).join('\n');
+  it('الفحص نفسه لا يرى التعليقات ولا الأسماء القديمة', () => {
+    const out = bare(read('admin-app/src/leaders-tabs.js'));
+    expect(out).toContain('المتوقفون');
+    expect(out).not.toMatch(/جدول التقدم الموحد|قائمة التعثر/);
+  });
   for (const k of ['org-guide', 'operator-guide', 'session-day-guide']) {
     it(`${k}: كل اسم بين «» موجود بنصه في الصفحات، فلا يصف زرًا تغيّر اسمه`, () => {
       const names = [...new Set([...read(`${V1}/${k}.md`).matchAll(/«([^»]+)»/g)].map((m) => m[1]))];

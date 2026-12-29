@@ -99,3 +99,51 @@ test('الهاتف: القائمة والقراءة بلا تمرير أفقي،
   await noHScroll(page);
   expect(errors).toEqual([]);
 });
+
+const spot = (page) => page.locator('.br-now span').first();
+
+test('الموضع يبقى: بالرجوع ثم التقدم، وحين تضيق النافذة عن صفحتين ثم تتسع', async ({ page }) => {
+  await setup(page, '#/leaders/library', { width: 1440, height: 900 });
+  await list(page).getByRole('button', { name: 'دليل المشغّل' }).click();
+  await expect(text(page, 'operator').locator('.br-pg')).toContainText('1 من');
+  const first = await spot(page).textContent();
+  for (const n of [2, 3, 4]) { await page.keyboard.press('ArrowLeft'); await expect(text(page, 'operator').locator('.br-pg')).toContainText(`${n} من`); }
+  // القسم المقروء ما حُفظ موضعه
+  const saved = () => page.evaluate(() => Object.values(localStorage).map((v) => { try { return JSON.parse(v)?.lib?.section; } catch { return ''; } }).find(Boolean) || '');
+  await expect.poll(async () => (await spot(page).textContent()) === await saved()).toBe(true);
+  const read = await spot(page).textContent();
+  expect(read).not.toBe(first);
+  await page.goBack();
+  await expect(list(page)).toBeVisible();
+  await page.goForward();
+  await expect(spot(page)).toHaveText(read);
+  for (const width of [1100, 1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(spot(page)).toHaveText(read);
+    await expect(text(page, 'operator').getByRole('heading', { name: read, exact: true })).toBeInViewport();
+  }
+});
+
+test.describe('الهاتف الداكن', () => {
+  test.use({ colorScheme: 'dark' });
+  test('عناوين الغلاف والمحتويات والقراءة والبحث واضحة على خلفيتها', async ({ page }) => {
+    await setup(page, '#/leaders/library', PHONE);
+    // الغلاف صورة فوق ليل الهوية: يُقاس نصه عليه، وغيره على أقرب خلفية ملونة
+    const ratio = (css) => page.locator(css).first().evaluate((el) => {
+      const rgb = (c) => { const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+      const lum = (c) => rgb(c).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+      let b = el; while (b && /^(transparent|rgba\(0, 0, 0, 0\))$/.test(getComputedStyle(b).backgroundColor)) b = b.parentElement;
+      const [x, y] = [lum(getComputedStyle(el).color), lum(getComputedStyle(b).backgroundColor)].sort((m, n) => n - m);
+      return (x + 0.05) / (y + 0.05);
+    });
+    await expect(list(page)).toBeVisible();
+    for (const css of ['.br-cap h2', '.br-toc h2', '.br-toc h3', '.br-toc .toc-ch span', '.br-toc .toc-ch em']) expect(await ratio(css), css).toBeGreaterThanOrEqual(4.5);
+    await list(page).getByRole('button', { name: 'دليل يوم الجلسة' }).click();
+    await expect(text(page, 'session')).toBeVisible();
+    for (const css of ['.br-now span', '.bt-x h3', '.bt-x li']) expect(await ratio(css), css).toBeGreaterThanOrEqual(4.5);
+    await page.locator('.br-now').click();
+    const panel = page.getByRole('dialog');
+    for (const css of ['.br-pn h2', '.br-pn button']) expect(await ratio(css), css).toBeGreaterThanOrEqual(4.5);
+    await expect(panel).toBeVisible();
+  });
+});

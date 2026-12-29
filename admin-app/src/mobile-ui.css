@@ -291,6 +291,23 @@
       --c-replied: var(--adm-dk-accent);
       --c-archived: var(--adm-dk-accent);
     }
+    /* صفحة الكتاب ورق في الوضعين كما يراها قارئها، ولها ورقها الليلي من «شكل النص»: ألوانها ألوان الهوية لا المقلوبة */
+    :root[data-mobile-ui="on"] :is(.page.book.br, .br-pn) {
+      color-scheme: light;
+      --brand-white: rgb(var(--rgb-brand-white));
+      --brand-paper: rgb(var(--rgb-brand-paper));
+      --brand-mist: rgb(var(--rgb-brand-mist));
+      --brand-cream: rgb(var(--rgb-brand-gold-pale));
+      --brand-graphite: rgb(var(--rgb-brand-graphite));
+      --brand-ink: rgb(var(--rgb-brand-ink));
+      --brand-ink-deep: rgb(var(--rgb-brand-ink));
+      --brand-ink-text: rgb(var(--rgb-brand-graphite));
+      --brand-muted: rgba(var(--rgb-brand-slate), .88);
+      --brand-gold-deep: color-mix(in srgb, rgb(var(--rgb-brand-gold-mid)) 86%, rgb(var(--rgb-brand-ink)));
+      --brand-line: rgba(var(--rgb-brand-graphite), .14);
+      --brand-line-strong: rgba(var(--rgb-brand-graphite), .24);
+      --brand-line-cool: rgba(var(--rgb-brand-graphite), .14);
+    }
     :root[data-mobile-ui="on"] .lb { --lb-muted: var(--adm-dk-hint); --lb-mist: var(--adm-dk-raised); --lb-ok: var(--adm-dk-ok); --lb-bad: var(--adm-dk-bad); --lb-warn: var(--adm-dk-warn); }
     :root[data-mobile-ui="on"] .lb-trayzone,
     :root[data-mobile-ui="on"] .lb-card,

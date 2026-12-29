@@ -343,3 +343,17 @@ test('دليل مسؤول الجهة: يفتح من الترويسة، والت�
   await expect(book).toBeVisible();
   await expect(page).toHaveURL(/tab=guide/);
 });
+
+test('دليل مسؤول الجهة: قلب الجهاز اللوحي يبقي القارئ على القسم الذي يقرؤه', async ({ page }) => {
+  await open(page, '/org?tab=guide');
+  const now = page.locator('.br-now span').first();
+  const go = page.getByRole('dialog').getByRole('button', { name: 'اقرأ الأثر وأخرج التقارير' });
+  await page.locator('.br-now').click();
+  await go.click();
+  await expect(now).toHaveText('اقرأ الأثر وأخرج التقارير');
+  for (const [width, height] of [[768, 1024], [1024, 768], [390, 844], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await expect(now).toHaveText('اقرأ الأثر وأخرج التقارير');
+    await expect(page.locator('.bt-x').getByRole('heading', { name: 'اقرأ الأثر وأخرج التقارير' })).toBeInViewport();
+  }
+});
