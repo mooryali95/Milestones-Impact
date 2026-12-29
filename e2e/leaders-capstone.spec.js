@@ -375,11 +375,13 @@ test('الإدارة: الرأي الثاني يُسند إلى خبير آخر�
     can_request: true, can_decide: true, experts: [{ id: 'e2', name: 'خبير ثانٍ' }], due_default: '2099-01-10' };
   const submitted = { ...panel, can_request: false, request: { id: 'r1', status: 'submitted', expert: { id: 'e2', name: 'خبير ثانٍ' }, due_date: '2099-01-10', triggers: panel.triggers },
     opinion: { scores: Object.fromEntries(RUBRIC.map((_, i) => [`k${i}`, i === 0 ? 1 : 3])), notes: {}, note: 'الأدلة أضعف مما قُدّر', by: 'second@x.sa', at: '2026-12-03T00:00:00Z' }, compare: compare(true) };
-  const srv = reviewServer({ sponsorEmail: null, endorse: false, review: () => ({ success: true }), extend: (c) => ({ ...c, capstone: { status: 'accepted', revisions: 0, score: 75, scores: Object.fromEntries(RUBRIC.map((_, i) => [`k${i}`, 3])) }, second: panel }) });
+  // الصفحة تُقرأ من جديد بعد الإسناد، فالخادم المحاكى يحفظ ما أُسند
+  let now = panel;
+  const srv = reviewServer({ sponsorEmail: null, endorse: false, review: () => ({ success: true }), extend: (c) => ({ ...c, capstone: { status: 'accepted', revisions: 0, score: 75, scores: Object.fromEntries(RUBRIC.map((_, i) => [`k${i}`, 3])) }, second: now }) });
   const route = srv.route;
   srv.route = async (r) => {
     const b = JSON.parse(r.request().postData() || '{}');
-    if (b.action === 'admin.capstone-second-request') { srv.calls.push(b); return r.fulfill({ json: { success: true, second: submitted } }); }
+    if (b.action === 'admin.capstone-second-request') { srv.calls.push(b); now = submitted; return r.fulfill({ json: { success: true, second: submitted } }); }
     if (b.action === 'admin.capstone-second-decide') { srv.calls.push(b); return r.fulfill({ json: { success: true, doc: { meta: { initiative: 'رقمنة خدمات المستفيدين', participant: { name: 'سارة الأحمد' } }, sections: [] }, capstone: { status: 'approved', revisions: 0, score: 50 }, readiness: 100, sections: sections(true), checks: [], leader: null, max_revisions: 1, rubric: [], second: { ...submitted, eligible: false, pending: false, can_decide: false, request: null, last: { ...submitted.request, status: 'decided' }, decided: { outcome: 'adjust', at: '2026-12-04T00:00:00Z', note: 'أُخذ بالرأي الثاني بعد مراجعة الأدلة' } } } }); }
     return route(r);
   };
