@@ -223,18 +223,47 @@ Deno.test('تحديث الوثيقة المعتمدة لا يغيّر درجة �
   });
 });
 
-Deno.test('تعذّر قراءة التقييم الختامي بعد الحسم: القرار محفوظ والوثيقة لا تُعتمد بالظن', async () => {
-  await run({ fail: (x) => x === 'final_evaluations' }, async (t) => {
-    await withNet(() => X.adminAppeal(who(OTHER), { participant_id: P, decision: 'uphold', note: WHY }));
-    assertEquals([t.capstones[0].status, t.capstones[0].doc_options.review.appeal.status], ['accepted', 'upheld']);
+Deno.test('تعذّر قراءة ما يُبنى عليه الاعتماد بعد الحسم: القرار محفوظ والوثيقة لا تُعتمد بالظن', async () => {
+  // الختامي، والأرشيف الذي يُسقط ختاميًا قديمًا، والإلحاق والدفعة (صيغة الاجتياز)، والبرنامج (الإعداد)
+  const old = [{ participant_id: P, program_id: PR, status: 'approved', decided_at: iso(-60 * DAY), adjust: {}, votes: [] }];
+  for (const x of ['final_evaluations', 'capstone_resets', 'enrollments', 'cohorts', 'programs']) {
+    let on = false;
+    await run({ fail: (t) => on && t === x, ...(x === 'capstone_resets' ? { final: old } : {}) }, async (t) => {
+      // تُقرأ الصفحة بعد القرار: التعذّر يبدأ مع أول كتابة له
+      const real = t.audit_log.push.bind(t.audit_log);
+      t.audit_log.push = (...r: Row[]) => { if (r.some((y) => y.action === 'capstone.appeal-decide')) on = true; return real(...r); };
+      await withNet(() => X.adminAppeal(who(OTHER), { participant_id: P, decision: 'uphold', note: WHY })).catch(() => null);
+      assert(on, x);
+      assertEquals([t.capstones[0].status, t.capstones[0].doc_options.review.appeal.status], ['accepted', 'upheld'], x);
+    });
+  }
+});
+
+Deno.test('الراعي لا يعيد ولا يؤيد وثيقة درجتها متظلَّم منها، ولا يُخبَر بالسبب، ودعوته باقية. ولا تُعتمد دون تأييده قبل الحسم', async () => {
+  const t0 = 'sponsor-token-of-the-appeal-test-01';
+  await run({ cap: { sponsor_status: 'pending', sponsor_email: 'sp@example.sa', sponsor_sent_at: iso(-DAY), sponsor_token_hash: await hash(t0) } }, async (t) => {
+    for (const decision of ['decline', 'endorse']) {
+      const e: any = await assertRejects(() => withNet(() => X.sponsorSubmit({ t: t0, decision, note: 'أضف مصدر التمويل' })), Fail);
+      assert(e.code === 'held' && !/تظلّ?م/.test(e.message));
+    }
+    for (const waive of [undefined, 'الراعي في إجازة طويلة']) {
+      const e: any = await assertRejects(() => withNet(() => X.adminSponsor(who(OTHER), { participant_id: P, waive })), Fail);
+      assertEquals([e.status, e.code], [409, 'appeal_open']);
+    }
+    assertEquals([t.capstones[0].status, t.capstones[0].sponsor_status], ['accepted', 'pending']);
   });
 });
 
-Deno.test('الراعي لا يعيد وثيقة درجتها متظلَّم منها، ولا يُخبَر بالسبب، ودعوته باقية', async () => {
-  const t0 = 'sponsor-token-of-the-appeal-test-01';
-  await run({ cap: { sponsor_status: 'pending', sponsor_email: 'sp@example.sa', sponsor_sent_at: iso(-DAY), sponsor_token_hash: await hash(t0) } }, async (t) => {
-    const e: any = await assertRejects(() => withNet(() => X.sponsorSubmit({ t: t0, decision: 'decline', note: 'أضف مصدر التمويل' })), Fail);
-    assert(e.code === 'held' && !/تظلّ?م/.test(e.message));
-    assertEquals([t.capstones[0].status, t.capstones[0].sponsor_status], ['accepted', 'pending']);
+Deno.test('معتمدة قبل حسم تظلّمها: يُعاد تقييمها، فتتغيّر الدرجة وحدها ويبقى المحتوى المعتمد وبصمته', async () => {
+  const issued = { fingerprint: 'AAAA-BBBB-CCCC-DDDD', sections: [{ key: 's', fields: [] }] };
+  const snapshot = { meta: { status: 'approved', version: 2 }, sections: [{ key: 's', title: 'الفصل', fields: [] }], issued, review: { score: 75, scores: ALL(3), notes: {}, note: 'ملاحظة المراجع', priority: null } };
+  const at = iso(-8 * DAY);
+  await run({ cap: { status: 'approved', approved_at: at, updated_at: at, snapshot } }, async (t) => {
+    await withNet(() => X.adminAppeal(who(OTHER), { participant_id: P, decision: 'rescore', scores: ALL(4), note: WHY }));
+    const c = t.capstones[0];
+    assertEquals([c.status, c.approved_at, c.score, c.doc_options.review.appeal.status, c.doc_options.review.appeal.previous_score], ['approved', at, 100, 'rescored', 75]);
+    assertEquals([c.snapshot.review.score, c.snapshot.review.note, c.snapshot.rubric.length], [100, 'ملاحظة المراجع', RUBRIC.length]);
+    assertEquals([c.snapshot.issued, c.snapshot.sections, c.snapshot.meta], [issued, snapshot.sections, snapshot.meta]);
+    assertEquals(t.capstone_versions.length, 0);
   });
 });

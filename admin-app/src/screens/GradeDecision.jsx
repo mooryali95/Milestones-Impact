@@ -102,7 +102,7 @@ export function PassPanel({ d, canWrite, onSaved, now = false, onReady = null })
           {same === 'alone' && <p className="stg-note" role="note" data-testid="appeal-alone">أنت من أعطى هذه الدرجة، ولا مدير غيرك. لك أن تحسم بعد تأكيد يُسجَّل.</p>}
           <Pick label="قرار التظلّم" value={mode} onPick={setMode} options={[['uphold', 'أبقِ الدرجة'], ['rescore', 'أعد التقييم']]} />
           {mode === 'rescore' && <>
-            {d.capstone?.status === 'approved' && <p className="stg-note" role="note">الوثيقة معتمدة. إن كانت لها نسخة معتمدة محفوظة فتقييمها من مسار تحديثها.</p>}
+            {d.capstone?.status === 'approved' && <p className="stg-note" role="note">الوثيقة معتمدة. تتغيّر درجتها وحدها، ويبقى محتواها كما اعتُمد.</p>}
             {opinion && <p className="stg-note">بدأت الدرجات من رأي الخبير الثاني.</p>}
             <Scores rubric={d.rubric || []} scores={scores} onPick={(k, n) => setEdits((s) => ({ ...s, [k]: n }))} />
           </>}
@@ -126,11 +126,13 @@ export function SecondOpinionPanel({ d, canWrite, onSaved, onReload = null, now 
   const [expert, setExpert] = useState('');
   const [due, setDue] = useState(() => sp?.due_default || '');
   const [mode, setMode] = useState('keep');
-  const [scores, setScores] = useState(() => ({ ...(d.capstone?.scores || {}) }));
+  const [edits, setEdits] = useState({});
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState('');
   const [local, setLocal] = useState(null);
   const s = local || sp;
+  // تُقرأ من الصفحة في كل عرض: اللوحة تبقى مركّبة بين جولتين، ودرجات جولة سابقة لا تُرسل قرارًا على ما بعدها
+  const scores = { ...(d.capstone?.scores || {}), ...(liveOpinion(s) || {}), ...edits };
   const left = mode === 'adjust' ? unrated(d.rubric, scores) : 0;
   // في التظلّم المفتوح القرار واحد، وموضعه قرار التظلّم: يحسم الرأي الثاني معه في الخادم
   const decides = canWrite && !!s?.can_decide && !s.appeal_open;
@@ -145,11 +147,10 @@ export function SecondOpinionPanel({ d, canWrite, onSaved, onReload = null, now 
     setBusy('');
     if (!r.success) return toast(r.message, 'error');
     toast(ok);
-    if (whole) { setLocal(null); onSaved(r); return; }
+    if (whole) { setLocal(null); setEdits({}); setMode('keep'); setNote(''); onSaved(r); return; }
     setLocal(r.second || null);
     if ((await onReload?.())?.success) setLocal(null);
   };
-  const fromSecond = () => setScores({ ...(d.capstone?.scores || {}), ...(liveOpinion(s) || {}) });
   const decide = async () => {
     if (!(await confirm(mode === 'adjust' ? 'تُعدَّل درجات الوثيقة بما اخترت، ثم تُعتمد ما لم يبقَ سبب إبقاء آخر. متابعة؟' : 'يُثبَّت تقييم المراجع الأول، ثم تُعتمد الوثيقة ما لم يبقَ سبب إبقاء آخر. متابعة؟', { ok: mode === 'adjust' ? 'عدّل الدرجات' : 'ثبّت التقييم' }))) return;
     call('admin.capstone-second-decide', { decision: mode, note, ...(mode === 'adjust' ? { scores } : {}) }, SECOND_AR.decided, true);
@@ -189,8 +190,8 @@ export function SecondOpinionPanel({ d, canWrite, onSaved, onReload = null, now 
         <fieldset disabled={!!busy} data-testid="second-decide">
           <legend className="cgd-h3">{SECOND_AR.decide}</legend>
           {!s.opinion && <p className="stg-note">{SECOND_AR.decideWithout}</p>}
-          <Pick label={SECOND_AR.decide} value={mode} onPick={(k) => { setMode(k); if (k === 'adjust' && liveOpinion(s)) fromSecond(); }} options={[['keep', SECOND_AR.keep], ['adjust', SECOND_AR.adjust]]} />
-          {mode === 'adjust' && <Scores rubric={d.rubric || []} scores={scores} onPick={(k, n) => setScores((x) => ({ ...x, [k]: n }))} />}
+          <Pick label={SECOND_AR.decide} value={mode} onPick={setMode} options={[['keep', SECOND_AR.keep], ['adjust', SECOND_AR.adjust]]} />
+          {mode === 'adjust' && <Scores rubric={d.rubric || []} scores={scores} onPick={(k, n) => setEdits((x) => ({ ...x, [k]: n }))} />}
           <label className="cdz-field">سبب القرار
             <textarea className="la-input" rows={3} maxLength={1500} value={note} onChange={(e) => setNote(e.target.value)} data-testid="second-note" /></label>
           <div className="cdz-acts">

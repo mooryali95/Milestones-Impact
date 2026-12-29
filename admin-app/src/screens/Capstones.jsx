@@ -795,6 +795,7 @@ function Sponsor({ d, canWrite, onSaved, onFailed }) {
   const c = d.capstone;
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState('');
+  const appeal = d.grade_wait?.kind === 'appeal';   // القاعدة في الخادم (adminSponsor)
   const act = async (kind) => {
     if (kind === 'waive' && !(await confirm('تُعتمد الوثيقة نهائيًا دون تأييد الراعي باسم الإدارة: تُمنح نقاط الاعتماد ويُبلَّغ المشارك، ولا تراجع عن ذلك. متابعة؟', { lines: [`السبب: ${reason.trim()}`], ok: 'اعتمد دون تأييد' }))) return;
     setBusy(kind);
@@ -809,7 +810,8 @@ function Sponsor({ d, canWrite, onSaved, onFailed }) {
     <section className="la-card" data-testid="cps-sponsor" tabIndex={-1}>
       <h3>تأييد الراعي</h3>
       <p>{c.sponsor_name || 'الراعي'} {c.sponsor_email && <span className="la-muted" dir="ltr">{c.sponsor_email}</span>} · {c.sponsor_state ? <SponsorChip state={c.sponsor_state} /> : 'لم يُدعَ'}{c.sponsor_invited_at ? ` · دُعي ${date(c.sponsor_invited_at)}` : ''}</p>
-      {canWrite && (
+      {canWrite && appeal && <p className="la-muted" role="note" data-testid="sponsor-appeal">على درجة الوثيقة تظلّم مفتوح. احسمه أولًا، ثم ادعُ الراعي أو اعتمدها دون تأييده.</p>}
+      {canWrite && !appeal && (
         <div className="la-row">
           <button className="btn-sm ghost" disabled={!!busy} onClick={() => act('invite')}>{busy === 'invite' ? 'لحظة…' : 'أعد الدعوة'}</button>
           <input aria-label="سبب الاعتماد دون تأييد" placeholder="سبب الاعتماد دون تأييد الراعي" value={reason} onChange={(e) => setReason(e.target.value)} />

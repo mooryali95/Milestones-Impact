@@ -126,6 +126,16 @@ describe('الرأي الثاني', () => {
     await click(adjust);
     expect(host.querySelector('[aria-label^="الخطة: "][role="radio"]:last-child').getAttribute('aria-checked')).toBe('true');
   });
+  it('اللوحة الباقية بين جولتين تبدأ من درجات الجولة القائمة، لا من سابقتها', async () => {
+    const page = (scores) => D({ capstone: { status: 'accepted', score: 62, scores }, grade_wait: wait({ kind: 'second' }), second });
+    await show(<SecondOpinionPanel d={page({ a: 1, b: 1 })} canWrite now onSaved={() => {}} />);
+    await show(<SecondOpinionPanel d={page({ a: 3, b: 2 })} canWrite now onSaved={() => {}} />);
+    await click(host.querySelectorAll('.dz-seg [role="radio"]')[1]);
+    await click(host.querySelector('[aria-label^="الخطة: "][role="radio"]:last-child'));
+    await type(q('second-note'), 'عُدّل بُعد الخطة بأدلته');
+    await click(q('second-decide-go'));
+    expect(calls[0][1]).toMatchObject({ decision: 'adjust', scores: { a: 3, b: 4 } });
+  });
   it('وحده: يتصدر القسم ويقرر بسبب مكتوب', async () => {
     const ready = [];
     await show(<SecondOpinionPanel d={D({ grade_wait: wait({ kind: 'second' }), second })} canWrite now onReady={(r) => ready.push(r)} onSaved={() => {}} />);
