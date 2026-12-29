@@ -29,7 +29,7 @@ async function portal(page, hash = '', { access = true } = {}) {
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
   await page.goto(PORTAL + hash);
 }
-const title = (page) => page.locator('.mb-top-t b');
+const title = (page) => page.locator('.ob h1');
 const shot = async (page, name) => { if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${SHOTS}/${name}-${page.viewportSize().width}.png` }); } };
 const hashOf = (page) => page.evaluate(() => location.hash);
 
@@ -41,13 +41,14 @@ for (const width of [390, 1440]) {
     await portal(page, '#ch=milestone.ka2');
     await expect(title(page)).toHaveText('خاتمة المعالم');
     // التحديث على الباب نفسه يعود إلى القسم الذي بلغه القارئ فيه
-    await page.locator('.mb-inside').getByRole('link', { name: /الخلاصة/ }).click();
+    await page.locator('.br-now').click();
+    await page.getByRole('dialog').locator('.br-secs').getByRole('button', { name: 'الخلاصة' }).click();
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('mi-master-book:'))))?.pos?.section)).toBe('الخلاصة');
     await page.reload();
     await expect(title(page)).toHaveText('خاتمة المعالم');
-    const sec = page.locator('.mb-sec[data-section="الخلاصة"]');
-    await expect.poll(() => sec.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBeLessThan(220);
+    await expect(page.locator('.br-now')).toHaveText('الخلاصة');
     // النسخ: الرابط الكامل للباب، ويقول السطر إنه لمن له وصول وحده
+    await page.locator('.br-now').click();
     await page.getByRole('button', { name: 'انسخ رابط الباب' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'نُسخ رابط الباب' })).toContainText('يفتحه من له وصول إلى الكتاب وحده');
     await expect.poll(async () => await page.evaluate(() => navigator.clipboard.readText())).toBe(`${PORTAL}#ch=milestone.ka2`);
@@ -62,14 +63,15 @@ for (const width of [390, 1440]) {
     await page.goForward();
     await expect(title(page)).toHaveText('تمهيد الأثر');
     // الرف بلا باب في العنوان، والرجوع منه إلى الباب
-    await page.getByRole('button', { name: 'غلاف الكتاب' }).click();
-    await expect(page.locator('.mb-shelf')).toBeVisible();
+    await page.locator('.br-toc-go').click();
+    await expect(page.locator('.ob-home')).toBeVisible();
     expect(await hashOf(page)).toBe('');
     await page.goBack();
     await expect(title(page)).toHaveText('تمهيد الأثر');
-    // الفهرس يكتب الباب أيضًا
-    await page.getByRole('button', { name: 'الفهرس' }).click();
-    await page.getByRole('navigation', { name: 'فهرس الكتاب الأم' }).getByRole('button', { name: /تمهيد المعالم/ }).first().click();
+    // المحتويات تكتب الباب أيضًا
+    await page.locator('.br-toc-go').click();
+    await page.getByRole('tab', { name: 'إدارة المشروعات' }).click();
+    await page.locator('.br-toc').getByRole('button', { name: /تمهيد المعالم/ }).click();
     await expect(title(page)).toHaveText('تمهيد المعالم');
     expect(await hashOf(page)).toBe('#ch=milestone.ka1');
   });
@@ -78,7 +80,7 @@ for (const width of [390, 1440]) {
 test('باب لا يُتاح للقارئ أو لم يعد في الكتاب: الرف بتنبيه، ويُزال من العنوان', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await portal(page, '#ch=leadership.k9');
-  await expect(page.locator('.mb-shelf')).toBeVisible();
+  await expect(page.locator('.ob-home')).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('الرابط لباب غير متاح لك، أو لم يعد في الكتاب');
   expect(await hashOf(page)).toBe('');
   await shot(page, 'reader-link-missing');
@@ -130,11 +132,12 @@ test('منطقة إعلان النسخ ثابتة قبل الضغط، وإن ت�
   await portal(page, '#ch=milestone.ka2');
   await expect(title(page)).toHaveText('خاتمة المعالم');
   // المنطقة موجودة فارغة قبل الضغط، فيُعلَن نصها حين يتغير
-  const live = page.locator('p[role="status"].sr-only');
+  const live = page.locator('.ob > p[role="status"].sr-only');
   await expect(live).toHaveCount(1);
   await expect(live).toHaveText('');
+  await page.locator('.br-now').click();
   await page.getByRole('button', { name: 'انسخ رابط الباب' }).click();
-  const st = page.locator('p.mb-copied[role="status"]');
+  const st = page.locator('p.ob-toast[role="status"]');
   await expect(st).toContainText('انسخ الرابط:');
   await expect(st.locator('bdi[dir="ltr"]')).toHaveText(`${PORTAL}#ch=milestone.ka2`);
   await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);

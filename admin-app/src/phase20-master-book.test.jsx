@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import MasterBook, { NO_VERSION, WM_TILE, watermarkUrl } from '../../shared/master-book/MasterBook.jsx';
 import { ScreenHead } from './PageHeader.jsx';
 import { MENU_TEXT, MoreMenu } from './screens/PersonShell.jsx';
-import OpenBook from './screens/OpenBook.jsx';
+import OpenBook from '../../shared/master-book/OpenBook.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const UI = { Head: ScreenHead, Menu: MoreMenu, menuText: MENU_TEXT, Book: OpenBook };

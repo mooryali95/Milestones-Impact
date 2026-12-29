@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-// المكتبة: تبويب في «كتابي» وصفحتان من الكتاب نفسه (المرحلة 4 من تصور الكتب، اعتمدها المالك 2026-12-28)
+// المكتبة: تبويب في «كتابي» وصفحة في بوابة الخبير (XpLibrary.jsx)، وصفحتان من الكتاب نفسه (المرحلة 4 من تصور الكتب، اعتمدها المالك 2026-12-28)
 // ════════════════════════════════════════════════════════════════
 // القائمة والقارئ فقط. النصوص في library.js، والصفحة والتقليب والموضع من BookText.jsx، والبحث والعلامات وشكل النص من BookPanel.jsx.
 // الموضع والعلامات على جهاز صاحبها مع تفضيلات كتابه، ولا يُرسل من هذه الصفحة شيء.
@@ -12,9 +12,15 @@ import BookPanel from './BookPanel.jsx';
 const Ic = ({ d }) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 const place = (texts) => ({ find: 'ابحث في المكتبة', hint: 'كلمة أو عبارة من المكتبة', busy: '', one: 'هذا النص', search: async (q) => ({ success: true, hits: searchLibrary(texts, q) }) });
 
-// open: { id, section } النص المفتوح، أو null للقائمة. يملكه Handbook.jsx لأن الرجوع في المتصفح يمر به
-export default function Library({ toc, me, open, onOpen, phone, spread, prefs, keep, shield, stamp, tabs, consult = null, head = null }) {
+export default function Library({ toc, me, ...rest }) {
   const texts = useMemo(() => libraryOf({ examples: toc.library?.examples, sector: me.participant.sector, policy: me.final_policy, card: toc.card }), [toc, me]);
+  return <LibraryView {...rest} items={texts} groups={GROUPS} />;
+}
+
+// open: { id, section } النص المفتوح، أو null للقائمة. تملكه الصفحة التي تعرض المكتبة لأن الرجوع في المتصفح يمر بها
+// items: النصوص بترتيب حاجتها، ومعها بند يفتح شاشة غير نص (open: true، الكتاب الأم) فيُبلَّغ به onScreen
+export function LibraryView({ items, groups, title = 'المكتبة', onScreen = null, open, onOpen, phone, spread, prefs, keep, shield = false, stamp, tabs = null, consult = null, head = null }) {
+  const texts = useMemo(() => items.filter((t) => !t.open), [items]);
   const [panel, setPanel] = useState(null);
   // فتح نص أو إغلاقه بزر الرجوع في المتصفح يغلق لوحته معه
   useLayoutEffect(() => { setPanel(null); }, [open?.id]);
@@ -25,13 +31,14 @@ export default function Library({ toc, me, open, onOpen, phone, spread, prefs, k
   if (text) return <Reader key={text.id} {...{ text, open, spread, prefs, keep, shield, stamp, consult, panel, setPanel, shared }} onBack={() => onOpen(null)} />;
 
   const at = texts.find((t) => t.id === prefs.lib?.id) || null;
-  const top = at || texts[0];
+  const top = at || items[0];
+  const enter = (t) => (t.open ? onScreen?.(t) : go(t.id, t.id === at?.id ? prefs.lib.section : ''));
   const art = (
     <section className="br-art" style={{ backgroundImage: `url("${top.art}")` }}>
       <div className="br-cap">
         <small>{!at ? 'اقرأه أولًا' : prefs.lib.section ? `توقفت عند «${sectionLabel(prefs.lib.section)}»` : 'توقفت هنا'}</small>
         <h2>{top.title}</h2>
-        <button type="button" className="br-bt br-go" onClick={() => go(top.id, at ? prefs.lib.section : '')}>{at ? 'تابع القراءة' : 'ابدأ القراءة'}</button>
+        <button type="button" className="br-bt br-go" onClick={() => enter(top)}>{at ? 'تابع القراءة' : top.open ? 'افتح الكتاب' : 'ابدأ القراءة'}</button>
       </div>
     </section>
   );
@@ -43,13 +50,13 @@ export default function Library({ toc, me, open, onOpen, phone, spread, prefs, k
       <div className="br-bk br-home">
         {!phone && art}
         <nav className="br-toc br-lib" aria-label="المكتبة">
-          <h2>المكتبة</h2>
-          {Object.entries(GROUPS).map(([g, name]) => {
-            const list = texts.filter((t) => t.group === g);
+          <h2>{title}</h2>
+          {Object.entries(groups).map(([g, name]) => {
+            const list = items.filter((t) => t.group === g);
             return list.length > 0 && (
               <section key={g} aria-label={name}><h3>{name}</h3>
                 <ol>{list.map((t) => (
-                  <li key={t.id}><button type="button" className={`toc-ch${t.id === at?.id ? ' on' : ''}`} data-lib={t.id} onClick={() => go(t.id, t.id === at?.id ? prefs.lib.section : '')}><span>{t.title}</span><i aria-hidden="true" /><em>{t.id === at?.id ? 'توقفت هنا' : t.unit}</em></button></li>
+                  <li key={t.id}><button type="button" className={`toc-ch${t.id === at?.id ? ' on' : ''}`} data-lib={t.id} onClick={() => enter(t)}><span>{t.title}</span><i aria-hidden="true" /><em>{t.id === at?.id ? 'توقفت هنا' : t.unit}</em></button></li>
                 ))}</ol>
               </section>
             );

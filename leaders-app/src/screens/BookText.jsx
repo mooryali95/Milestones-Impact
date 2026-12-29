@@ -88,8 +88,9 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
     const v = view();
     const to = Math.min(Math.max(0, y - v.top + v.y - off), v.max);
     chosen.current = top == null ? null : { y: to, text: sectionAt(list, key).text };
-    v.to({ top: to, behavior: smooth ? 'smooth' : 'auto' });
-    rest.current = smooth ? null : { y: view().y, key };
+    const glide = smooth && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    v.to({ top: to, behavior: glide ? 'smooth' : 'auto' });
+    rest.current = glide ? null : { y: view().y, key };
     return top != null;
   }, [heads, spread]);
 

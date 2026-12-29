@@ -57,3 +57,8 @@
 .ob-phone .br-bar .br-toc-go span { display: none; } .ob-flow .br-op::before { background: linear-gradient(180deg, rgba(var(--rgb-brand-ink), .5), rgba(var(--rgb-brand-ink), .88) 70%); }
 @media (max-width: 759px) { .ob-pn { margin: auto 0 0; } }
 .ob .ob-none { margin: var(--br-3) 0 0; } .ob-home .ob-say { margin-top: var(--br-3); }
+
+/* الكتاب الأم في بوابة الخبير: طبقة على الشاشة كلها، ورأسها رأس الكتاب بدل ترويسة اللوحة */
+.mb-root.place-expert:has(.ob) { background: var(--brand-night); }
+.ob .ob-facts { gap: 0 var(--br-4); } .ob-facts b { font-weight: 600; color: var(--brand-white); }
+.ob-away { font-weight: 600; color: var(--brand-gold-deep); margin-inline-start: var(--br-2); }

@@ -26,7 +26,7 @@ const seatLine = (seat) => {
   if (seat === 'all') return { label: 'نطاقك', text: 'الكتاب كاملًا' };
   if (!Array.isArray(seat)) return null;
   if (!seat.length) return { label: 'مقعدك', text: 'لم يُحدَّد إطارك بعد، فتعليقك يظهر موسومًا من خارج الإطار' };
-  return { label: 'مقعدك', text: PARTS.filter((p) => seat.includes(p.key)).map((p) => `${PART[p.key]} · ${p.title}`).join('، ') };
+  return { label: 'مقعدك', text: PARTS.filter((p) => seat.includes(p.key)).map((p) => `${PART[p.key]}، ${p.title}`).join('، و') };
 };
 // شارة التعليق من خارج إطار كاتبه: محايدة لا توحي بالخطأ
 const OutSeat = () => <span className="mb-outseat">{OUT_OF_SEAT_AR}</span>;
@@ -786,7 +786,7 @@ export default function MasterBook({ api, onClose, onExperts, place = 'admin', u
       {Book ? (
         <Book ui={ui} data={data} root={root} view={view} idx={idx} prefs={prefs} patch={patch} marks={marks} onMark={onMark} onSpot={onSpot} land={landing.current} landN={landN}
           prev={prevIdx} next={nextIdx} step={step} go={go} toShelf={toShelf} lastAt={lastAt} missing={missing} copied={copied} onCopyLink={copyLink} acts={acts} readAct={readAct} propsAct={propsAct} review={review}
-          onAll={() => setAll(true)} onThread={setThread} onDeps={setDepsOf} onProposals={propose} />
+          onAll={() => setAll(true)} onThread={setThread} onDeps={setDepsOf} onProposals={propose} parts={shelfParts} seat={seatInfo} onClose={onClose} />
       ) : view === 'shelf' ? (
         <div className="mb-shelf">
           <header className="mb-top dark">

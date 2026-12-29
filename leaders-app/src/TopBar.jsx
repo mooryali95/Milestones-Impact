@@ -83,16 +83,16 @@ export default function TopBar({ logo = null, tag, tagHref, onTagClick, tagLabel
     const layer = (t) => !!t?.closest?.('[role="dialog"], [aria-modal="true"]');
     const down = (e) => { if (!sheet.current?.contains(e.target) && !btn.current?.contains(e.target) && !layer(e.target)) close(false); };
     const key = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !layer(e.target)) { e.preventDefault(); close(true); } };
+    // الضغط على فعل داخل اللوح يغلقه، إلا ما يفتح قائمته الخاصة (تبديل الحساب) أو يبدّل خيارًا فيه (المظهر).
+    // مستمع على العنصر نفسه: أفعال الصفحات تصل اللوح عبر بوابة، فلا يبلغه ضغطها بـonClick من React
+    const el = sheet.current;
+    const pick = (e) => { const t = e.target.closest?.('a, button'); if (t && !t.matches('[aria-haspopup], [aria-expanded], [role="radio"], summary')) setOpen(false); };
+    el?.addEventListener('click', pick);
     document.addEventListener('pointerdown', down);
     document.addEventListener('keydown', key);
     sheet.current?.querySelector('a[href], button:not([disabled])')?.focus();
-    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key); };
+    return () => { el?.removeEventListener('click', pick); document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key); };
   }, [open, close]);
-  // الضغط على فعل داخل اللوح يغلقه، إلا ما يفتح قائمته الخاصة (تبديل الحساب) أو يبدّل خيارًا فيه (المظهر)
-  const onSheetClick = (e) => {
-    const t = e.target.closest?.('a, button');
-    if (t && !t.matches('[aria-haspopup], [aria-expanded], [role="radio"], summary')) setOpen(false);
-  };
   const menu = phone ? { role: 'menu', 'aria-label': MENU_LABEL, id: 'topbar-menu' } : {};
   return (
     <Slot.Provider value={el}><Lead.Provider value={lead}><Who.Provider value={setWho}>
@@ -106,7 +106,7 @@ export default function TopBar({ logo = null, tag, tagHref, onTagClick, tagLabel
           {logo}
           {items}
           <span className="spacer" />
-          <span className="topbar-end" ref={(n) => { setEl(n); sheet.current = n; }} {...menu} onClick={phone ? onSheetClick : undefined}>
+          <span className="topbar-end" ref={(n) => { setEl(n); sheet.current = n; }} {...menu}>
             {/* صفوف القائمة لا تُرسم إلا على الهاتف والتابلت، فالحاسوب كما كان تمامًا */}
             {phone && <span className="pm-head">
               {name && <strong className="pm-name">{name}</strong>}

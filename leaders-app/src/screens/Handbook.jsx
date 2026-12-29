@@ -21,8 +21,8 @@ import { GuidanceButton } from './Guidance.jsx';
 import { openConsult, useConsultReady, useConsultSpot } from '../consult.js';
 import { BOOK_FILE_AR, BOOK_NOTES_AR, CONSULT_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import { chapterImage, coverImage, inlineHtml, partImage } from '../../../src/lib/brand/book.js';
-import { cleanPrefs, isMarked, readerKey, toggleMark } from '../../../shared/master-book/reader.js';
-import { bookShelf } from '../api.js';
+import { isMarked, toggleMark } from '../../../shared/master-book/reader.js';
+import { useBookPrefs } from '../book-prefs.js';
 import ToolReader from './ToolReader.jsx';
 import BookCopy from './BookCopy.jsx';
 import BookText, { bookText, sectionLabel } from './BookText.jsx';
@@ -327,9 +327,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const spread = useMedia(WIDE);
   const phone = useMedia(PHONE);
   // التفضيلات والموضع والعلامات على جهاز صاحبها وحده، بمفتاح لكل مشارك
-  const shelf = useMemo(() => bookShelf(readerKey({ kind: 'participant', email: me.participant.id })), [me.participant.id]);
-  const [prefs, setPrefs] = useState(() => cleanPrefs(shelf.get()));
-  const keep = useCallback((patch) => setPrefs((p) => { const n = cleanPrefs({ ...p, ...(typeof patch === 'function' ? patch(p) : patch) }); shelf.set(n); return n; }), [shelf]);
+  const [prefs, keep] = useBookPrefs('participant', me.participant.id);
   const [spot, setSpot] = useState('');           // القسم المفتوح الآن
   const line = useRef(null);                      // خط التقدم في الباب تحت الشريط الثابت
   // الكتاب التفاعلي: التمييز والملاحظات والأسئلة (book-notes.js). notes.items فارغة null قبل جدولها، فلا تظهر أدواتها

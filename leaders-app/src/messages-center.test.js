@@ -197,7 +197,9 @@ describe('تفضيلات الخبير والمنسق في /x و/org (المرح�
     expect(read('screens/Messages.jsx')).toMatch(/<MessageCenter call=\{call\} actions=\{ACTIONS\}/);
     expect(read('screens/ExpertPortal.jsx')).toMatch(/<MessageCenter call=\{xpCall\} actions=\{XP_MESSAGES\}/);
     expect(read('screens/OrgPortal.jsx')).toMatch(/<MessageCenter call=\{coordCall\} actions=\{COORD_PREFS\} inbox=\{false\}/);
-    for (const f of ['screens/ExpertPortal.jsx', 'org-route.js']) expect(read(f)).toMatch(/get\('tab'\) === 'messages'/);
+    expect(read('org-route.js')).toMatch(/get\('tab'\) === 'messages'/);
+    expect(read('screens/ExpertPortal.jsx')).toMatch(/const tabOf = .*get\('tab'\)/);
+    expect(read('screens/ExpertPortal.jsx')).toMatch(/useState\(\(\) => tabOf\(\) === 'messages'\)/);
     expect(read('screens/MessageCenter.jsx')).not.toMatch(/'me\.messages'/);
   });
   it('إجراءات الخادم تأخذ صاحب المركز من الجلسة وحدها', () => {

@@ -1,20 +1,21 @@
 // ════════════════════════════════════════════════════════════════
-// كتاب الإدارة المفتوح (المرحلة 3 من تصور الكتب، بدأها المالك 2026-12-28): قارئ كتاب القائد نفسه بأدوات المراجعة
+// الكتاب الأم المفتوح (المرحلة 3 من تصور الكتب، بدأها المالك 2026-12-28): قارئ كتاب القائد نفسه بأدوات المراجعة
 // ════════════════════════════════════════════════════════════════
 // الصفحة والتقليب والموضع والاختيار من BookText.jsx، والورق والمشهد من book-reader.css، فلا قارئ ثانٍ. والبيانات والصلاحيات والرابط
 // والنوافذ (التعليقات والمقترحات والاعتماديات والإصدار) في shared/master-book/MasterBook.jsx كما كانت.
+// في اللوحة رأسه ترويستها وقائمة أفعالها (ui.Head وui.Menu)، وعند الخبير وعضو اللجنة رأس الكتاب نفسه وطريق عودته (بلا ui.Head).
 // كل قسم زر واحد بجانب عنوانه يفتح أدواته، والتعليق المفتوح على جملة يظهر عندها في هامش الصفحة.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { chapterImage, coverImage, inlineHtml, partImage } from '../../../src/lib/brand/book.js';
-import { countAr, LEVEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { bookSections, chapterVisible, markTiers, tierVisible } from '../../../supabase/functions/leaders-api/master-book.js';
-import { REFLECTION } from '../../../supabase/functions/leaders-api/book-proposals.js';
-import { chapterDeps } from '../../../shared/master-book/deps.js';
-import { canResume, FONTS, inHScroll, isMarked, normalizeAr, searchBook, SIZES, SPACINGS, THEMES } from '../../../shared/master-book/reader.js';
-import { dateAr, LEVELS, PART, PARTS, QuizReview, SCOPES, sectionsOf, SIZE_AR } from '../../../shared/master-book/MasterBook.jsx';
-import BookText, { bookText, sectionLabel } from '../../../leaders-app/src/screens/BookText.jsx';
-import '../../../leaders-app/src/book-notes.css';
-import '../open-book.css';
+import { chapterImage, coverImage, inlineHtml, partImage } from '../../src/lib/brand/book.js';
+import { countAr, LEVEL_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { bookSections, chapterVisible, markTiers, outOfSeat, tierVisible } from '../../supabase/functions/leaders-api/master-book.js';
+import { REFLECTION } from '../../supabase/functions/leaders-api/book-proposals.js';
+import { chapterDeps } from './deps.js';
+import { canResume, FONTS, inHScroll, isMarked, normalizeAr, searchBook, SIZES, SPACINGS, THEMES } from './reader.js';
+import { dateAr, LEVELS, PART, PARTS, QuizReview, SCOPES, sectionsOf, SIZE_AR } from './MasterBook.jsx';
+import BookText, { bookText, sectionLabel } from '../../leaders-app/src/screens/BookText.jsx';
+import '../../leaders-app/src/book-notes.css';
+import './open-book.css';
 
 const LIVE = ['draft', 'review', 'approved'];
 const openAr = (n) => countAr(n, 'تعليق مفتوح', 'تعليقان مفتوحان', 'تعليقات مفتوحة', 'تعليقًا مفتوحًا');
@@ -83,10 +84,12 @@ export default function OpenBook(p) {
 }
 
 // ── البيت: موضعه من الكتاب في صفحة، والمحتويات في التي تقابلها ──
-function Home({ ui, data, prefs, marks, lastAt, missing, acts, readAct, propsAct, review, onAll, go, total, cls, style, phone, setPanel }) {
+function Home({ ui, data, prefs, marks, lastAt, missing, acts, readAct, propsAct, review, onAll, go, total, cls, style, phone, setPanel, parts: order, seat, onClose }) {
   const kept = lastAt >= 0 ? data.chapters[lastAt] : null;
-  const next = kept || data.chapters[0];
-  const parts = PARTS.filter((x) => data.chapters.some((c) => c.dimension === x.key));
+  // أجزاء مقعد العضو أولًا (order من MasterBook.jsx)، فيبدأ من جزئه. والإدارة بالترتيب الثابت
+  const parts = order.filter((x) => data.chapters.some((c) => c.dimension === x.key));
+  const next = kept || data.chapters.find((c) => c.dimension === parts[0]?.key) || data.chapters[0];
+  const away = (k) => k !== 'draft' && outOfSeat(data.viewer, { dimension: k });
   const [part, setPart] = useState(null);
   const key = part || next?.dimension || parts[0]?.key;
   const list = data.chapters.filter((c) => c.dimension === key);
@@ -97,29 +100,37 @@ function Home({ ui, data, prefs, marks, lastAt, missing, acts, readAct, propsAct
   const art = next && (
     <section className="br-art" style={{ backgroundImage: `url("${kept ? chapterImage(kept.id) || partImage(kept.dimension) : coverImage}")` }}>
       <div className="br-cap">
-        <small>{kept ? `توقفت هنا${prefs.pos?.section ? `، قسم ${sectionLabel(prefs.pos.section)}` : ''}` : 'من أول الكتاب'}</small>
+        <small>{kept ? `توقفت هنا${prefs.pos?.section ? `، قسم ${sectionLabel(prefs.pos.section)}` : ''}` : next === data.chapters[0] ? 'من أول الكتاب' : 'من أول جزئك'}</small>
         <h2>{next.title}</h2>
-        <button type="button" className="br-bt br-go" onClick={readAct.run}>{canResume(data.chapters, prefs.pos) ? 'تابع القراءة' : 'افتح الكتاب'}</button>
+        <button type="button" className="br-bt br-go" onClick={kept ? readAct.run : () => go(data.chapters.indexOf(next))}>{canResume(data.chapters, prefs.pos) ? 'تابع القراءة' : 'افتح الكتاب'}</button>
       </div>
     </section>
   );
+  const facts = (
+    <>
+      <span>الإصدار: <b>{data.version || 'لم يصدر بعد'}</b></span>
+      <span>{countAr(n, 'باب واحد', 'بابان', 'أبواب', 'بابًا')}</span>
+      <span>{total ? openAr(total) : 'لا تعليقات مفتوحة'}</span>
+      <span>تقرأ بصفتك: <b>{data.viewer.name}</b>{data.viewer.role ? ` (${data.viewer.role})` : ''}</span>
+      {seat && <span className="ob-seat">{seat.label}: <b>{seat.text}</b></span>}
+    </>
+  );
   return (
     <div className="ob-home">
-      <div className="mb-shelf compact ob-head">
+      {ui.Head && <div className="mb-shelf compact ob-head">
         <ui.Head title="مراجعة الكتاب وإصداره" desc="الكتاب الأم هو المرجع الواحد لبرنامج القادة، ومنه تُشتق نسخة كل مشارك بحسب مستواه ونطاق عمله."
           actions={<>
             {waiting && <button type="button" className="mb-btn" onClick={propsAct.run}>{propsAct.label}</button>}
             <ui.Menu text={ui.menuText} label="الكتاب الأم" items={rest} />
             {ui.full && !ui.full.on && <button type="button" className="btn-sm ghost" data-full onClick={ui.full.open}>ملء الشاشة</button>}
           </>}
-          status={<p className="mb-status">
-            <span>الإصدار: <b>{data.version || 'لم يصدر بعد'}</b></span>
-            <span>{countAr(n, 'باب واحد', 'بابان', 'أبواب', 'بابًا')}</span>
-            <span>{total ? openAr(total) : 'لا تعليقات مفتوحة'}</span>
-            <span>تقرأ بصفتك: <b>{data.viewer.name}</b>{data.viewer.role ? ` (${data.viewer.role})` : ''}</span>
-          </p>} />
-      </div>
+          status={<p className="mb-status">{facts}</p>} />
+      </div>}
       <div className={cls} style={style}>
+        {!ui.Head && <>
+          <header className="book-hero br-hd"><h1>الكتاب الأم</h1>{onClose && <button type="button" className="br-lk" onClick={onClose}>→ {ui.back || 'رجوع'}</button>}</header>
+          <p className="ob-say ob-facts">{facts}</p>
+        </>}
         {missing && <p className="ob-say" role="alert">الرابط لباب غير متاح لك، أو لم يعد في الكتاب. اختر بابًا من المحتويات.</p>}
         {!data.comments_ready && <p className="ob-say">التعليقات تُفعَّل بعد تطبيق ترحيلها على الإنتاج. القراءة متاحة الآن.</p>}
         {phone && art}
@@ -129,7 +140,7 @@ function Home({ ui, data, prefs, marks, lastAt, missing, acts, readAct, propsAct
         <div className="br-bk br-home">
           {!phone && art}
           <nav className="br-toc" aria-label="محتويات الكتاب">
-            <h2>{key === 'draft' ? 'المسودات' : 'المحتويات'}{key && <small>{PART[key] || 'معروضة على لجنة المحتوى'}</small>}</h2>
+            <h2>{key === 'draft' ? 'المسودات' : 'المحتويات'}{key && <small>{PART[key] || 'معروضة على لجنة المحتوى'}{away(key) && <b className="ob-away">خارج إطارك</b>}</small>}</h2>
             {!next && <p className="ob-none">لا أبواب في الكتاب بعد. تظهر هنا حين تُضاف.</p>}
             <ol>{list.map((c) => {
               const k = data.counts.byModule[c.id] || 0, r = data.proposal_counts?.byModule?.[c.id] || 0;
@@ -147,6 +158,7 @@ function Home({ ui, data, prefs, marks, lastAt, missing, acts, readAct, propsAct
           <button type="button" className="br-lk" onClick={() => setPanel({ kind: 'find' })}>ابحث في الكتاب</button>
           <button type="button" className="br-lk" onClick={onAll}>التعليقات {total > 0 && <em>{total}</em>}</button>
           {marks.length > 0 && <button type="button" className="br-lk" onClick={() => setPanel({ kind: 'marks' })}>علاماتي <em>{marks.length}</em></button>}
+          {!ui.Head && rest.map((a) => <button key={a.label} type="button" className="br-lk" onClick={a.run}>{a.label}</button>)}
         </nav>
       </div>
     </div>

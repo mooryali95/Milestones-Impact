@@ -48,31 +48,34 @@ export function fieldHtml(f) {
   return `<h4>${label}</h4>${v.split(/\n+/).map((p) => `<p>${p}</p>`).join('')}`;
 }
 
-const text = ({ lead = '', parts, ...x }) => ({
+/** نص من مقدمة وأقسام، بصيغة القارئ والبحث */
+export const libText = ({ lead = '', parts, ...x }) => ({
   ...x, html: polish(`${lead}${parts.map((s) => `<h3>${esc(s.title)}</h3>${s.html}`).join('')}`),
   sections: [...(lead ? [{ key: '', text: strip(lead) }] : []), ...parts.map((s) => ({ key: s.title, text: strip(s.html) }))],
 });
 
-export const exampleText = (ex) => text({
+export const exampleText = (ex) => libText({
   id: `example-${ex.sector}`, group: 'example', title: ex.initiative, unit: ex.sector_title, art: EXAMPLE_ART[ex.sector] || partImage('impact'),
   kicker: `مبادرة محلولة كاملة، ${ex.sector_title}`, size: countAr(ex.sections.length, 'فصل', 'فصلان', 'فصول', 'فصلًا'),
   lead: `<p>${esc(ex.about)}</p>`, parts: ex.sections.map((s) => ({ title: s.title, html: s.fields.map(fieldHtml).join('') })),
 });
 
-/** دليل بناء الوثيقة: عناوينه محطاته */
-export function guideText(md = GUIDE_MD) {
+/** نص من ملف: مقدمته ما قبل أول عنوان، وأقسامه عناوينه «###» */
+export function stationsText(md, meta, unitOf) {
   const [head, ...rest] = String(md).split(/^### /m);
   if (!rest.length) return null;
   const parts = rest.map((x) => { const i = x.indexOf('\n'); return { title: x.slice(0, i).trim(), html: mdHtml(x.slice(i + 1)) }; });
-  const n = countAr(parts.length, 'محطة', 'محطتان', 'محطات', 'محطة');
-  return text({ id: 'guide', group: 'start', title: 'دليل بناء وثيقتك', unit: n, size: n, art: START_ART, kicker: GROUPS.start, lead: mdHtml(head), parts });
+  const n = unitOf(parts.length);
+  return libText({ ...meta, unit: n, size: n, lead: mdHtml(head), parts });
 }
+/** دليل بناء الوثيقة: عناوينه محطاته */
+export const guideText = (md = GUIDE_MD) => stationsText(md, { id: 'guide', group: 'start', title: 'دليل بناء وثيقتك', art: START_ART, kicker: GROUPS.start }, (n) => countAr(n, 'محطة', 'محطتان', 'محطات', 'محطة'));
 
 export function howTextOf(policy) {
   const x = howParts(policy);
   if (!x) return null;
   const p = (t) => mdHtml(t);
-  return text({
+  return libText({
     id: 'how', group: 'start', title: 'كيف يُقيَّم عملك', unit: 'صفحة واحدة', size: '', art: partImage('leadership'), kicker: GROUPS.start, lead: p(x.lead),
     parts: [
       { title: 'مكوّنات الدرجة', html: mdHtml(x.weights.map((w) => `- ${w.text}`).join('\n')) },
@@ -104,7 +107,7 @@ export function termsText(card) {
   });
   const all = [...doc, ...frames].filter((g) => g.title && g.list.length);
   const n = countAr(all.reduce((a, g) => a + g.list.length, 0), 'مصطلح', 'مصطلحان', 'مصطلحات', 'مصطلحًا');
-  return text({ id: 'terms', group: 'ref', title: 'مصطلحات البرنامج', unit: n, size: n, art: partImage('impact'), kicker: GROUPS.ref, parts: all.map((g) => ({ title: g.title, html: g.list.map((t) => line(t.term, t.def, t.en)).join('') })) });
+  return libText({ id: 'terms', group: 'ref', title: 'مصطلحات البرنامج', unit: n, size: n, art: partImage('impact'), kicker: GROUPS.ref, parts: all.map((g) => ({ title: g.title, html: g.list.map((t) => line(t.term, t.def, t.en)).join('') })) });
 }
 
 /** نصوص مكتبته بترتيب حاجته. examples من الخادم (visibility.js libraryExamples): غيابها لا يعرض مبادرة محلولة */
