@@ -463,7 +463,7 @@ function MethodRef({ m, v, withSteps, withWhen = true }) {
 // owner: معرّف المشارك، يميّز نسخة الجلسة الاحتياطية لما لم يُحفظ عن حساب آخر في التبويب نفسه
 // الفصل للكتابة أولًا على الهاتف (تقرير خبراء الوثيقة، المرحلة 2): وضع التركيز افتراضي داخل فصول الوثيقة على الشاشة الضيقة،
 // وزره باقٍ يعيد الخط. العرض نفسه في spine.css (900px)
-export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة النماذج', nav = null, chapter = null, leaveRef = null, owner = '' }) {
+export function ModelView({ id, name, onBack, onPoints, backLabel = 'النماذج التعليمية', nav = null, chapter = null, leaveRef = null, owner = '' }) {
   const [focus, setFocus] = useState(() => !!chapter && onPhone());
   // سؤالًا سؤالًا أو الفصل كاملًا (chapter-steps.js): اختيار المستخدم على جهازه، وat الشاشة الحالية (بلا قيمة: أول ما بقي)
   const [write, setWrite] = useState(() => readWriteView(onPhone()));
@@ -1115,7 +1115,7 @@ export function Models({ name, onPoints, openKey = null, onCapstone = null, owne
       <section className="models-intro">
         <div>
           <span className="book-eyebrow" lang="en">The Practice Library</span>
-          <h2>مكتبة النماذج التعليمية</h2>
+          <h2>النماذج التعليمية</h2>
           <p className="muted">أدوات عمل مستلهمة من مراجع عالمية مثل PMBOK وPRINCE2 ونظرية التغيير، مكيّفة لمسارك. تطبّق كل نموذج على مبادرتك، ويُحتسب حين تقدّمه، ويقرؤه {REVIEWER_AR[d.reviewer] || REVIEWER_AR.advisor} ويكتب لك ملاحظاته.</p>
         </div>
         <div className="models-kpis">

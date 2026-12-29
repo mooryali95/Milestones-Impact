@@ -27,10 +27,14 @@ import ToolReader from './ToolReader.jsx';
 import BookCopy from './BookCopy.jsx';
 import BookText, { bookText, sectionLabel } from './BookText.jsx';
 import BookPanel from './BookPanel.jsx';
+import { lazyRetry } from '../../../shared/ui/lazy-retry.js';
+import { useHistoryLayer } from '../history-layer.js';
 import ChapterNotes from './BookNotes.jsx';
 import MyNotes from './MyNotes.jsx';
 import { askedNote, dropAskedNote, useBookNotes } from '../book-notes.js';
 import { useAddressOnce } from '../address-once.js';
+
+const Library = lazyRetry(() => import('./Library.jsx'));   // نصوصها كثيرة فتُحمَّل عند فتح تبويبها
 
 const COVER = 'cover';   // الغلاف أول صفحة في القارئ، ويُفتح أولًا لمن لم يقرأ بعد
 export const PART = { milestone: 'الجزء الأول', impact: 'الجزء الثاني', leadership: 'الجزء الثالث' };
@@ -413,6 +417,14 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const stamp = useMemo(() => (data ? `${data.watermark} · ${new Date().toLocaleDateString('en-CA')}` : ''), [data]);
 
   useBookProtection(setShield);
+  // نص المكتبة المفتوح { id, section }: طبقة في سجل المتصفح، فزر الرجوع يعيد إلى المكتبة لا خارج الكتاب
+  const [libAt, setLibAt] = useState(null);
+  useHistoryLayer('lib', libAt?.id || null, (id) => { if (id) { setTab('lib'); setLibAt((x) => (x?.id === id ? x : { id, section: '' })); } else setLibAt(null); });
+  // اللسان المختار ظاهر دائمًا في صف الألسنة على الهاتف: عند ظهور الصف (والمكتبة تُحمَّل عند الطلب) وعند تغيّر الاختيار
+  const tabRow = useCallback((row) => {
+    const on = row?.querySelector('[aria-selected="true"]');
+    if (on && row.scrollWidth > row.clientWidth) { const a = on.getBoundingClientRect(), b = row.getBoundingClientRect(); row.scrollLeft += (a.left + a.right - b.left - b.right) / 2; }
+  }, [tab, part, appendix]);   // يُعاد حين يتغير المختار
   const mine = useMemo(() => (notes.items && data ? notes.items.filter((x) => String(x.chapter) === String(data.chapter.id)) : null), [notes.items, data]);
   // «افتح موضعه في الكتاب» بعد وصول الباب وهبوطه
   useEffect(() => {
@@ -499,11 +511,12 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const reading_ = tab === 'read' && current !== COVER;
 
   const tabs = !reading_ && tab !== 'notes' && (
-    <div className="br-tabs" role="tablist" aria-label="أقسام الكتاب">
+    <div className="br-tabs" role="tablist" ref={tabRow} aria-label="أقسام الكتاب">
       {orderedDims(toc.card).filter((d) => list.some((c) => c.dimension === d.key)).map((d) => (
         <button key={d.key} type="button" role="tab" aria-selected={tab === 'read' && !appendix && partKey === d.key} onClick={() => { setTab('read'); setAppendix(false); setPart(d.key); }}>{d.title}</button>
       ))}
       <button type="button" role="tab" aria-selected={tab === 'models'} onClick={() => show('models')}>النماذج التعليمية{toc.models?.total ? <em> {toc.models.submitted} من {toc.models.total}</em> : null}</button>
+      <button type="button" role="tab" aria-selected={tab === 'lib'} onClick={() => show('lib')}>المكتبة</button>
       {/* ملحق الأدوات (تصور استقبال الأدوات v2، T4): للدفعات المفعّل لها par_tools_book وحدها، والخادم يرسله فارغًا لغيرها */}
       {(toc.tool_pages || []).length > 0 && <button type="button" role="tab" aria-selected={tab === 'read' && appendix} onClick={() => { setTab('read'); setAppendix(true); }}>ملحق الأدوات</button>}
     </div>
@@ -525,15 +538,25 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const terms = (data && toc.card?.frameworks?.[data.chapter.dimension]?.terms?.length) || 0;
   const chapterDone = !!list[idx] && complete(list[idx]);
 
+  const head = (
+    <header className="book-hero br-hd">
+      <h1>{TERMS.handbook}</h1>
+      <button type="button" className="br-lk br-out" onClick={onBack}>→ رحلتي</button>
+    </header>
+  );
+  if (tab === 'lib') {
+    return (
+      <React.Suspense fallback={<div className="page book br">{head}{tabs}<BookSkeleton /></div>}>
+        <Library {...{ toc, me, phone, spread, prefs, keep, shield, tabs, head }} open={libAt} onOpen={setLibAt} consult={consult}
+          stamp={`${toc.name || me.participant.full_name} · ${new Date().toLocaleDateString('en-CA')}`} />
+      </React.Suspense>
+    );
+  }
+
   return (
     <div className={`page book br${reading_ ? ' br-r' : ''}`}>
       {tab === 'notes' && notes.items && <MyNotes api={notes} chapters={list} name={toc.name || me.participant.full_name} picked={noteId} onPicked={setNoteId} onOpen={openPlace} onBack={() => setTab('read')} say={setToast} />}
-      {!reading_ && tab !== 'notes' && (
-        <header className="book-hero br-hd">
-          <h1>{TERMS.handbook}</h1>
-          <button type="button" className="br-lk br-out" onClick={onBack}>→ رحلتي</button>
-        </header>
-      )}
+      {!reading_ && tab !== 'notes' && head}
       {phone && tab === 'read' && !reading_ && !appendix && art}
       {tabs}
 

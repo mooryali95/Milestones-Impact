@@ -13,7 +13,7 @@ export const FONTS = [['naskh', 'نسخ'], ['kufi', 'كوفي']];
 export const SIZES = [16, 18, 20, 22];
 export const SPACINGS = [['snug', 'متقاربة', 1.9], ['normal', 'متوسطة', 2.15], ['wide', 'واسعة', 2.45]];
 export const THEMES = [['paper', 'ورقي'], ['sepia', 'دافئ'], ['night', 'ليلي']];
-export const DEFAULT_PREFS = Object.freeze({ font: 'naskh', size: 18, spacing: 'normal', theme: 'paper', level: 'all', scope: 'book', pos: null, marks: [] });
+export const DEFAULT_PREFS = Object.freeze({ font: 'naskh', size: 18, spacing: 'normal', theme: 'paper', level: 'all', scope: 'book', pos: null, lib: null, marks: [] });
 const LEVEL_KEYS = ['all', 'beginner', 'intermediate', 'advanced'];
 
 // بصمة FNV-1a بست عشرية: تفصل قراءة كل شخص على جهاز مشترك دون أن يُكتب بريده في مفتاح التخزين
@@ -41,6 +41,7 @@ export function cleanPrefs(raw) {
     level: pick(r.level, LEVEL_KEYS, DEFAULT_PREFS.level),
     scope: r.scope === 'part' ? 'part' : 'book',
     pos: cleanPos(r.pos),
+    lib: cleanPos(r.lib),   // موضعه في المكتبة (نصوص بجانب الكتاب)، فلا يغيّر «تابع القراءة» في الكتاب نفسه
     marks: marks.slice(0, MARKS_MAX),
   };
 }
