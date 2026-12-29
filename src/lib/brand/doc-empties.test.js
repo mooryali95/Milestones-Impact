@@ -33,8 +33,9 @@ const h = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').sl
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-18T09:00:00Z')); });
 afterAll(() => { vi.useRealTimers(); });
 // بصمات الرسم قبل إضافة الخيار (2026-12-18): بلا { empties } لا يتغير شيء. حُدّثت 2026-12-21 للفتحة في «مَعلم» وحدها
-// (تُحقق منه: بنزع الفتحة من الرسم تعود البصمات السابقة حرفًا)
-const BEFORE = {"working":"17752d9e3ab9bef3","institutional":"84ab1040ca2080d6","reader":"84ab1040ca2080d6","external":"a9f87f7167777ba2","final":"9d103873304c696a","cap":"59c29734cba49124","working:ap":"4950104cfb1b7155","institutional:ap":"ad507c4cd60ce3d1","reader:ap":"ad507c4cd60ce3d1","external:ap":"302cdebc01705182","final:ap":"238bbcfbe466e5e0","cap:ap":"46fd764ff64643b7"};
+// (تُحقق منه: بنزع الفتحة من الرسم تعود البصمات السابقة حرفًا)، ثم 2026-12-29 لتعريفات المسرد الأربعة في ملحق المصطلحات
+// (تُحقق منه: بالتعريفات السابقة تعود البصمات حرفًا، والنسخة المرسلة والنهائية لم تتغير)
+const BEFORE = {"working":"fff8bfe85fb4b4d0","institutional":"84ab1040ca2080d6","reader":"84ab1040ca2080d6","external":"a9f87f7167777ba2","final":"9d103873304c696a","cap":"edac9e5fcd7e150a","working:ap":"fafffb8197d64d91","institutional:ap":"ad507c4cd60ce3d1","reader:ap":"ad507c4cd60ce3d1","external:ap":"302cdebc01705182","final:ap":"238bbcfbe466e5e0","cap:ap":"385ae4cd8ebafd1c"};
 
 function outputs(extra = {}) {
   const out = {};
