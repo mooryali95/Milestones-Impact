@@ -68,7 +68,7 @@ async function around(p: any, cohortId: string | null, viewer: { email: string }
     db.from('coaching_sessions').select('id, status, starts_at, ends_at, expert_id, experts(full_name)').eq('participant_id', p.id).order('starts_at', { ascending: false }).limit(50),
     db.from('expert_requests').select('id, role, dimension, status, accepted_at, created_at, experts(full_name)').eq('participant_id', p.id).order('created_at', { ascending: false }).limit(50),
     peerFor(p.id, audience === 'admin' ? true : undefined),
-    F.get({ participant_id: p.id }, viewer || undefined).catch(() => null),
+    F.get({ participant_id: p.id }, viewer ? { ...viewer, ...(audience === 'expert' ? { actor: 'system' } : {}) } : undefined).catch(() => null),
     audience === 'admin' ? true : hallTeams(),
   ]);
   const t = teams ? team.data?.team || null : null;
@@ -77,7 +77,9 @@ async function around(p: any, cohortId: string | null, viewer: { email: string }
     sessions: (sessions.data || []).map((s: any) => ({ id: s.id, status: s.status, starts_at: s.starts_at, ends_at: s.ends_at, expert: s.experts?.full_name || null })),
     expert_requests: (reqs.data || []).map((r: any) => ({ id: r.id, role: r.role, role_ar: roleAr(r.role), dimension: r.dimension, status: r.status, status_ar: (EXPERT_REQUEST_STATUS as Record<string, string>)[r.status] || r.status, expert: r.experts?.full_name || null, at: r.accepted_at || r.created_at })),
     peer,
-    final: fe && (fe as any).success ? { live: (fe as any).live, record: (fe as any).record, frozen: (fe as any).frozen, approval: (fe as any).approval, vote_block: (fe as any).vote_block, program: (fe as any).program, current_version: (fe as any).current_version } : null,
+    final: fe && (fe as any).success ? { live: (fe as any).live, record: (fe as any).record, frozen: (fe as any).frozen, approval: (fe as any).approval, vote_block: (fe as any).vote_block, program: (fe as any).program, current_version: (fe as any).current_version,
+      // بلا مشاهد معروف لا يُقال للخبير شيء: صياغة السبب بحسب من يقرأ (docHoldAr)
+      doc_hold: audience === 'admin' || viewer ? (fe as any).doc_hold ?? null : null } : null,
   };
 }
 
@@ -852,7 +854,7 @@ export async function finalGet(e: any, b: Body) {
   const pid = String(b.participant_id || '');
   // من يصوّت يقرأ (2ب: النائب المعتمد)؛ ومن لا يقرّر يبقى على نطاق المستشار القائم كما كان
   await finalDeciderOf(e, pid).catch(async (err) => { if ((err as any)?.code === 'not_decider') return await requireAdvisorOf(e, pid); throw err; });
-  const r0: any = await F.get(b, { email: e.email });
+  const r0: any = await F.get(b, actorOf(e));
   const gated: any = await finalGatedFor(r0, pid);
   const r: any = gated?.success && await isLevelHidden(pid) ? hideFinalExam(gated) : gated;
   if ((await visibilityOfParticipant(pid)).adv_final_edit !== false) return r;

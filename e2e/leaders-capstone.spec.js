@@ -375,11 +375,13 @@ test('الإدارة: الرأي الثاني يُسند إلى خبير آخر�
     can_request: true, can_decide: true, experts: [{ id: 'e2', name: 'خبير ثانٍ' }], due_default: '2099-01-10' };
   const submitted = { ...panel, can_request: false, request: { id: 'r1', status: 'submitted', expert: { id: 'e2', name: 'خبير ثانٍ' }, due_date: '2099-01-10', triggers: panel.triggers },
     opinion: { scores: Object.fromEntries(RUBRIC.map((_, i) => [`k${i}`, i === 0 ? 1 : 3])), notes: {}, note: 'الأدلة أضعف مما قُدّر', by: 'second@x.sa', at: '2026-12-03T00:00:00Z' }, compare: compare(true) };
-  const srv = reviewServer({ sponsorEmail: null, endorse: false, review: () => ({ success: true }), extend: (c) => ({ ...c, capstone: { status: 'accepted', revisions: 0, score: 75, scores: Object.fromEntries(RUBRIC.map((_, i) => [`k${i}`, 3])) }, second: panel }) });
+  // الصفحة تُقرأ من جديد بعد الإسناد، فالخادم المحاكى يحفظ ما أُسند
+  let now = panel;
+  const srv = reviewServer({ sponsorEmail: null, endorse: false, review: () => ({ success: true }), extend: (c) => ({ ...c, capstone: { status: 'accepted', revisions: 0, score: 75, scores: Object.fromEntries(RUBRIC.map((_, i) => [`k${i}`, 3])) }, second: now }) });
   const route = srv.route;
   srv.route = async (r) => {
     const b = JSON.parse(r.request().postData() || '{}');
-    if (b.action === 'admin.capstone-second-request') { srv.calls.push(b); return r.fulfill({ json: { success: true, second: submitted } }); }
+    if (b.action === 'admin.capstone-second-request') { srv.calls.push(b); now = submitted; return r.fulfill({ json: { success: true, second: submitted } }); }
     if (b.action === 'admin.capstone-second-decide') { srv.calls.push(b); return r.fulfill({ json: { success: true, doc: { meta: { initiative: 'رقمنة خدمات المستفيدين', participant: { name: 'سارة الأحمد' } }, sections: [] }, capstone: { status: 'approved', revisions: 0, score: 50 }, readiness: 100, sections: sections(true), checks: [], leader: null, max_revisions: 1, rubric: [], second: { ...submitted, eligible: false, pending: false, can_decide: false, request: null, last: { ...submitted.request, status: 'decided' }, decided: { outcome: 'adjust', at: '2026-12-04T00:00:00Z', note: 'أُخذ بالرأي الثاني بعد مراجعة الأدلة' } } } }); }
     return route(r);
   };
@@ -415,6 +417,41 @@ test('الإدارة: الرأي الثاني يُسند إلى خبير آخر�
   await page.getByRole('alertdialog').getByRole('button', { name: 'عدّل الدرجات' }).click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-second-decide')).toMatchObject({ decision: 'adjust', note: 'أُخذ بالرأي الثاني بعد مراجعة الأدلة', scores: { k0: 1, k1: 3 } });
   await expect(page.getByTestId('second-decided')).toContainText('عُدّل التقييم');
+});
+
+// قرار الإدارة على درجة وثيقة (2026-12-29): بند «الرئيسية» يفتح موضع القرار، ومن أعطى الدرجة لا يحسم، والقرار بتعليل يصل المشارك
+for (const same of [null, 'blocked']) test(`الإدارة: التظلّم من الدرجة ${same ? 'لا يحسمه من أعطاها' : 'يُفتح على موضع القرار ويُحسم بتعليل'}`, async ({ page }) => {
+  const srv = reviewServer({ sponsorEmail: null, endorse: false, review: () => ({ success: true }), extend: (c) => ({ ...c, capstone: { status: 'accepted', revisions: 0, score: 55, scores: Object.fromEntries(RUBRIC.map((_, i) => [`k${i}`, 2])) },
+    grade_wait: { kind: 'appeal', at: '2026-12-01T00:00:00Z', waited_days: 9, waiting: { over: true, limit: 3 }, same },
+    pass: { threshold: 60, below: true, score_line: 'درجة الوثيقة: 55 من 100', resubmit: {}, appeal: { status: 'open', reason: 'لم تُحتسب مؤشرات الفصل الثالث', at: '2026-12-01T00:00:00Z' } } }) });
+  const route = srv.route;
+  srv.route = async (r) => {
+    const b = JSON.parse(r.request().postData() || '{}');
+    if (b.action !== 'admin.capstone-appeal') return route(r);
+    srv.calls.push(b);
+    return r.fulfill({ json: { success: false, message: 'تعذّر الحفظ' } });
+  };
+  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
+  await page.route(/functions\/v1\/leaders-api/, srv.route);
+  await page.goto(ADMIN);
+  await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
+  await page.goto(`${ADMIN}#/leaders/capstones/p1?at=grade`);
+  await page.reload();
+  const box = page.getByTestId('pass-panel');
+  await expect(box).toBeFocused();
+  await expect(box).toBeInViewport();
+  await expect(box).toContainText('لم تُحتسب مؤشرات الفصل الثالث');
+  await expect.poll(() => page.evaluate(() => window.location.hash)).not.toContain('at=grade');
+  if (same) {
+    await expect(box.getByTestId('appeal-same')).toBeVisible();
+    await expect(box.getByTestId('appeal-decide')).toHaveCount(0);
+    return;
+  }
+  await box.getByTestId('appeal-note').fill('راجعنا الأدلة والدرجة تعكسها');
+  await box.getByTestId('appeal-decide-go').click();
+  await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-appeal')).toMatchObject({ participant_id: 'p1', decision: 'uphold', note: 'راجعنا الأدلة والدرجة تعكسها' });
+  // تعذّر الحفظ لا يضيع ما كُتب
+  await expect(box.getByTestId('appeal-note')).toHaveValue('راجعنا الأدلة والدرجة تعكسها');
 });
 
 // المرحلة 4 من مصفوفة الوثيقة بحسب المستوى: بجانب كل فصل مستوى القائد في إطاره، وموقعه منه، ومعيار مستواه

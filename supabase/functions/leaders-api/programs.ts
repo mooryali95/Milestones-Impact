@@ -669,7 +669,9 @@ const startedCohort = (c: any) => !!c?.starts_on && String(c.starts_on).slice(0,
 
 /** إعداد وثيقة المبادرة كما يسري على المشارك: من نسخة دفعته المجمدة، وإلا البرنامج الحي، والافتراض لما غاب (capstoneConfig) */
 // خطأ القراءة يعيد الافتراض (capstoneConfig(null)) فلا تسقط صفحة المبادرة كلها بسبب الإعداد
-export async function capstoneSettingsOf(p: { id?: string | null; organization_id?: string | null }) {
+// strict: لمن يعتمد بناءً عليه، فتعذّر القراءة يرمي ولا يُفترض
+export async function capstoneSettingsOf(p: { id?: string | null; organization_id?: string | null }, { strict = false } = {}) {
+  if (strict) return await capstoneSettingsRead(p, true);
   try { return await capstoneSettingsRead(p); } catch (e) { console.error('capstoneSettingsOf', (e as Error)?.message); return capstoneConfig(null); }
 }
 
@@ -680,8 +682,8 @@ function capstoneSettingsFrom(cohort: any, version: any | null, program: any | n
   return capstoneSettingsFor(cohort, (version ? version.data?.capstone_settings : program?.capstone_settings) || null);
 }
 
-async function capstoneSettingsRead(p: { id?: string | null; organization_id?: string | null }) {
-  const { cohort } = await cohortOf(p);
+async function capstoneSettingsRead(p: { id?: string | null; organization_id?: string | null }, strict = false) {
+  const { cohort } = await cohortOf(p, { strict });
   if ((cohort as any)?.program_version_id) {
     const v = must(await db.from('program_versions').select('data').eq('id', (cohort as any).program_version_id).maybeSingle()) as any;
     if (v) return capstoneSettingsFrom(cohort, v, null);

@@ -19,6 +19,8 @@ export const ITEM_KIND_AR = Object.freeze({
   model: Object.freeze({ name: 'نموذج للقراءة', short: 'نموذج', many: 'قراءة' }),
   core_update: Object.freeze({ name: 'تحديث وثيقة معتمدة', short: 'طلب تعديل', many: 'طلبات تعديل' }),
   card_reopen: Object.freeze({ name: 'طلب تعديل بطاقة معتمدة', short: 'طلب تعديل', many: 'طلبات تعديل' }),
+  capstone_appeal: Object.freeze({ name: 'تظلّم من درجة وثيقة' }),
+  capstone_second: Object.freeze({ name: 'رأي ثانٍ ينتظر قرارك' }),
   final_returned: Object.freeze({ name: 'تقييم ختامي معاد', short: 'طلب تعديل', many: 'طلبات تعديل' }),
   team: Object.freeze({ name: 'مبادرة من فريقي', short: 'فريقي', many: 'مبادرات فريقي' }),
   consultation: Object.freeze({ name: 'طلب استشارة', short: 'استشارة', many: 'استشارات' }),
@@ -55,7 +57,7 @@ export const pendingKindAr = (kind) => ITEM_KIND_AR[kind]?.pending || ITEM_KIND_
 /** اسم طابور النوع بالجمع: سطره في رئيسية الإدارة وعنوان شاشة المراجعة التي يفتحها، فالاسم المضغوط هو العنوان الذي يصل إليه */
 export const QUEUE_KIND_AR = Object.freeze({
   approval: 'قبول المشاركين', requirement: 'متطلبات الرحلة', model: 'نماذج للقراءة', model_gate: 'بطاقات المبادرات', capstone: 'وثائق المبادرات',
-  final: 'التقييمات الختامية', core_update: 'تعديل وثائق معتمدة', card_reopen: 'تعديل بطاقات معتمدة', f360: 'قوائم مقيّمي 360',
+  final: 'التقييمات الختامية', core_update: 'تعديل وثائق معتمدة', card_reopen: 'تعديل بطاقات معتمدة', capstone_appeal: 'تظلّمات من درجات الوثائق', capstone_second: 'آراء ثانية تنتظر قرارك', f360: 'قوائم مقيّمي 360',
   expert_application: 'انضمام خبراء', expert_unmatched: 'طلبات خبير بلا مطابق', expert_unoffered: 'طلبات خبير لم تُعرض على أحد',
   sponsor: 'طلبات الرعاية', payment_held: 'دفعات معلّقة', erasure: 'طلبات حذف البيانات', level_proof: 'إثبات المستوى', attendance_check: 'حضور لم يُسجَّل', coaching_confirm: 'جلسات تنتظر التأكيد', coaching_group_confirm: 'حضور الجلسات الجماعية',
   rater_confirm: 'مقيّمون ينتظرون التأكيد', panel_volunteers_pending: 'متطوعون للجنة التحكيم', panel_overdue: 'تحكيم تأخر عن موعده',

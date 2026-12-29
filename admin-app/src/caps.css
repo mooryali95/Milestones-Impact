@@ -23,6 +23,8 @@
 .cap-pg .flt-panel .is-near { display: none; }
 .cap-pg .flt-calm :is(.flt-more, .flt-link, .flt-chip-clear) { min-height: var(--c-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); text-decoration: none; }
 .cap-pg .flt-calm .flt-tools { margin-inline-start: auto; }
+.cap-pg .flt-calm .flt-status { gap: 0 var(--c5); }
+.cap-pg .flt-calm .flt-more { white-space: nowrap; }
 
 /* ── الأسطر ── */
 .cap-pg .cap-rows > li { grid-template-columns: 200px minmax(0, 1fr) minmax(150px, 250px) auto; gap: 0 var(--c7); min-height: 100px; padding: var(--c4) 0; }

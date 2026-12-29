@@ -47,7 +47,7 @@ describe('الربط', () => {
     expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/export async function capstoneSavedDoc[\s\S]{0,120}await requireTeamOfDoc\(e, pid\)/);
   });
   it('لا شاشة جديدة: لوحة في صفحة المبادرة، وصندوق في لوحة الخبير، وتقرير مطوي في إعداد الوثيقة', () => {
-    expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/\{d\.second && <SecondOpinionPanel /);
+    expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/d\.second && <SecondOpinionPanel /);
     expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toMatch(/<SecondOpinionInbox initial=\{pre\.second\} rev=\{revs\.second\} .*?\/>/);
     expect(read('admin-app/src/screens/CapstoneSettings.jsx')).toMatch(/<CalibrationPanel \/>/);
   });

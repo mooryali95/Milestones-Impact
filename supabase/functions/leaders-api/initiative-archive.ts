@@ -176,15 +176,15 @@ export async function movedSince(pid: string): Promise<{ at: string; programs: s
 }
 
 // التقييم الختامي لبرنامج أُرشفت مبادرته لا يجمّد حقوق المبادرة الجارية (finalFrozenOf في capstone.ts). يعيد من صفوف الختامي ما يخص
-// الجارية: كلها إلا المعتمد قبل أرشفة برنامجه. تعذّر قراءة الأرشيف يبقيها كلها، فتبقى مجمّدة عند الشك
-export async function currentFinals<T extends { participant_id: string; program_id?: string | null; status?: string; decided_at?: string | null }>(rows: T[]): Promise<T[]> {
+// الجارية: كلها إلا المعتمد قبل أرشفة برنامجه. تعذّر قراءة الأرشيف يبقيها كلها، فتبقى مجمّدة عند الشك. وstrict يرمي
+export async function currentFinals<T extends { participant_id: string; program_id?: string | null; status?: string; decided_at?: string | null }>(rows: T[], strict = false): Promise<T[]> {
   if (!rows.length) return rows;
   try {
     const ids = [...new Set(rows.map((r) => r.participant_id))];
     const archived: any[] = [];
     for (let i = 0; i < ids.length; i += 200) archived.push(...rowsOf(await moved(db.from('capstone_resets').select('participant_id, created_at, context:archived->context').in('participant_id', ids.slice(i, i + 200))).order('created_at', { ascending: false })));
     return rows.filter((r) => !(r.status === 'approved' && archived.some((x) => x.participant_id === r.participant_id && x.context?.program_id === r.program_id && !(Date.parse(String(r.decided_at)) > Date.parse(x.created_at)))));
-  } catch (e) { console.error('final frozen archives:', (e as Error)?.message || e); return rows; }
+  } catch (e) { if (strict) throw e; console.error('final frozen archives:', (e as Error)?.message || e); return rows; }
 }
 
 // نسخ الوثائق المؤرشفة التي فيها هذه البصمة: صفوف capstone_versions كما أُرشفت، لوثيقة حساب غير تجريبي

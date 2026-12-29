@@ -13,7 +13,7 @@ import { DIM, L as rawL, date, dateOnly, dayMonth } from '../leaders.js';
 import { CHAPTER_STANDING_AR, CHARTER_KEY, docScaleAr, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CARD_FILTER_AR, GAP_PANEL_AR, CARD_STATE_AR, CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, TERMS, decidedByAr, DOC_QR_AR, DOC_TERMS_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN, SUBMISSION_STATUS_STAFF_AR, PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
-import { CAP_FLAGS, CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, TURN_KEYS, TURN_WAITS, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
+import { APPEAL_OPEN_AR, CAP_FLAGS, CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, TURN_KEYS, TURN_WAITS, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import StageBoard, { CapFlags } from './StageBoard.jsx';
 import CapStage, { CapRows, capTabs, viewOptions } from './CapStage.jsx';
 import { Stage, StagePage } from '../Stage.jsx';
@@ -67,7 +67,7 @@ import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../.
 import { acceptAskAr, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import ChapterCriteria from '../../../shared/ui/ChapterCriteria.jsx';
 import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
-import { SECOND_AR, SECOND_NOTE_MIN } from '../../../supabase/functions/leaders-api/capstone-second.js';
+import { GRADE_SEL, PassPanel, SecondOpinionPanel } from './GradeDecision.jsx';
 import TableWrap from '../TableWrap.jsx';
 import { mergeProgressCols, mergedSortKey, progressPct } from '../cap-progress.js';
 import Moment from '../Moment.jsx';
@@ -753,137 +753,6 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false, onReady = nul
   );
 }
 
-// درجة الوثيقة المستقلة والتظلم (المرحلة هـ): المدير يقرر التظلم بإبقاء الدرجة أو إعادة التقييم بالمعيار نفسه، بتعليل يصل
-// المشارك. القرار منسوب لمن اتخذه في سجل التدقيق، والدرجة قبله محفوظة مع التظلم
-export function PassPanel({ d, canWrite, onSaved }) {
-  const { toast } = useUI();
-  const p = d.pass;
-  const [note, setNote] = useState('');
-  const [mode, setMode] = useState('uphold');
-  const [scores, setScores] = useState(() => d.capstone?.scores || {});
-  const [busy, setBusy] = useState(false);
-  if (!p?.score_line && !p?.appeal && !p?.resubmit?.used) return null;
-  const open = p.appeal?.status === 'open';
-  const decide = async () => {
-    setBusy(true);
-    const r = await L('admin.capstone-appeal', { participant_id: d.participant_id, decision: mode, note, ...(mode === 'rescore' ? { scores } : {}) });
-    setBusy(false);
-    if (!r.success) return toast(r.message, 'error');
-    toast('سُجل قرار التظلم وأُبلغ المشارك');
-    onSaved(r);
-  };
-  return (
-    <section className="la-card" data-testid="pass-panel">
-      <h3>درجة الوثيقة</h3>
-      {p.score_line && <p><b>{p.score_line}</b>{p.threshold != null && <small className="la-muted"> · العتبة {p.threshold}{p.below ? ' · دونها' : ''}</small>}</p>}
-      {p.resubmit?.used && <p className="la-muted">استخدم المشارك إعادة التقديم الواحدة{p.resubmit.until ? ` (المهلة ${p.resubmit.until})` : ''}.</p>}
-      {p.attested_at && <p className="la-muted small">أقرّ المشارك بأصالة الوثيقة عند تقديمها.</p>}
-      {p.appeal && !open && <p className="la-muted">التظلم: {p.appeal.status === 'rescored' ? 'أُعيد التقييم' : 'بقيت الدرجة'}{p.appeal.decided_by ? ' بقرار فريق البرنامج' : ''}{p.appeal.previous_score != null ? ` (كانت ${p.appeal.previous_score})` : ''}.</p>}
-      {open && (
-        <fieldset disabled={!canWrite || busy} data-testid="appeal-decide">
-          <p className="la-warn" role="note">تظلم مفتوح: {p.appeal.reason}</p>
-          <div className="la-row" role="radiogroup" aria-label="قرار التظلم">
-            <label><input type="radio" name="appeal-decision" checked={mode === 'uphold'} onChange={() => setMode('uphold')} /> إبقاء الدرجة</label>
-            <label><input type="radio" name="appeal-decision" checked={mode === 'rescore'} onChange={() => setMode('rescore')} /> إعادة التقييم</label>
-          </div>
-          {mode === 'rescore' && d.rubric.map((r) => (
-            <div key={r.key} className="cps-crit"><b id={`appeal-crit-${r.key}`}>{r.title}</b>
-              <div className="la-row" role="radiogroup" aria-labelledby={`appeal-crit-${r.key}`}>
-                {[1, 2, 3, 4].map((n) => <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} aria-label={`${r.title}: ${n}`} className={`btn-sm ${scores[r.key] === n ? 'primary' : 'ghost'}`} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>)}
-              </div>
-              {scores[r.key] && r.anchors?.[scores[r.key] - 1] && <p className="la-muted small" aria-live="polite">{r.anchors[scores[r.key] - 1]}</p>}
-            </div>
-          ))}
-          <label className="cps-note">تعليل القرار للمشارك<textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-          <button className="btn-sm primary" disabled={note.trim().length < 10} onClick={decide}>{busy ? 'لحظة…' : 'سجّل القرار'}</button>
-        </fieldset>
-      )}
-    </section>
-  );
-}
-
-// الرأي الثاني عند الاستثناء (الوثيقة الحية، المرحلة الرابعة): المحفزات، وإسناد خبير غير المراجع الأول، والمقارنة بُعدًا ببُعد
-// بين المراجع الأول والرأي الآلي والرأي الثاني، والقرار النهائي للإدارة. لا يراه المشارك، والقرار برأي ثانٍ أو دونه
-export function SecondOpinionPanel({ d, canWrite, onSaved }) {
-  const { toast, confirm } = useUI();
-  const sp = d.second;
-  const [expert, setExpert] = useState('');
-  const [due, setDue] = useState(() => sp?.due_default || '');
-  const [mode, setMode] = useState('keep');
-  const [scores, setScores] = useState(() => ({ ...(d.capstone?.scores || {}) }));
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState('');
-  const [local, setLocal] = useState(null);
-  const s = local || sp;
-  if (!s || (!s.eligible && !s.request && !s.last && !s.decided)) return null;
-  // الإسناد والإلغاء يعيدان اللوحة وحدها، والقرار يعيد صفحة الوثيقة كلها (adminGet) لأن الحالة والدرجة قد تتغيران
-  const call = async (action, body, ok, whole = false) => {
-    setBusy(action);
-    const r = await L(action, { participant_id: d.participant_id, ...body });
-    setBusy('');
-    if (!r.success) return toast(r.message, 'error');
-    toast(ok);
-    if (whole) { setLocal(null); onSaved(r); } else setLocal(r.second || null);
-  };
-  const fromSecond = () => setScores({ ...(d.capstone?.scores || {}), ...(s.opinion?.scores || {}) });
-  const decide = async () => {
-    if (!(await confirm(mode === 'adjust' ? 'تُعدَّل درجات الوثيقة بما اخترت، ثم تُعتمد ما لم يبقَ سبب إبقاء آخر. متابعة؟' : 'يُثبَّت تقييم المراجع الأول، ثم تُعتمد الوثيقة ما لم يبقَ سبب إبقاء آخر. متابعة؟', { ok: mode === 'adjust' ? 'عدّل الدرجات' : 'ثبّت القرار' }))) return;
-    call('admin.capstone-second-decide', { decision: mode, note, ...(mode === 'adjust' ? { scores } : {}) }, SECOND_AR.decided, true);
-  };
-  const lvl = (n) => (n ? RUBRIC_LEVEL_NAMES_AR[n - 1] : SECOND_AR.calNone);
-  return (
-    <section className="la-card" data-testid="second-opinion">
-      <h3>{SECOND_AR.title}</h3>
-      <p className="la-muted small">{SECOND_AR.note}</p>
-      {s.triggers?.length > 0 && <p data-testid="second-triggers">{SECOND_AR.eligible}: {s.triggers.map((t) => <span key={t.key} className="la-chip warn">{t.label}</span>)}{s.pending && <span className="la-muted small"> · {SECOND_AR.held}</span>}</p>}
-      {s.request && <p data-testid="second-request">{s.request.status === 'submitted' ? SECOND_AR.submitted : SECOND_AR.waiting}: <b>{s.request.expert?.name || ''}</b>
-        {s.request.due_date ? <span className="la-muted"> · {SECOND_AR.due} {dateOnly(s.request.due_date)}</span> : null}
-        {canWrite && s.request.status === 'open' && <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={() => call('admin.capstone-second-cancel', {}, SECOND_AR.cancelled)}>{SECOND_AR.cancel}</button>}</p>}
-      {s.decided && <p className="la-muted" data-testid="second-decided">{SECOND_AR.decide}: {s.decided.outcome === 'adjust' ? SECOND_AR.adjusted : SECOND_AR.kept}{s.decided.at ? ` · ${date(s.decided.at)}` : ''}{s.decided.note ? ` · ${s.decided.note}` : ''}</p>}
-      {canWrite && s.can_request && (
-        <fieldset disabled={!!busy} data-testid="second-assign">
-          <legend>{SECOND_AR.request}</legend>
-          {!s.experts?.length ? <p className="la-muted">{SECOND_AR.noExperts}</p> : (<>
-            <label>{SECOND_AR.expert} <select className="la-input" value={expert} onChange={(e) => setExpert(e.target.value)} data-testid="second-expert">
-              <option value="">{SECOND_AR.pickExpert}</option>
-              {s.experts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select></label>
-            <label>{SECOND_AR.due} <input className="la-input" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
-            <button type="button" className="btn-sm primary" disabled={!expert} onClick={() => call('admin.capstone-second-request', { expert_id: expert, due_date: due }, SECOND_AR.requested)}>{busy === 'admin.capstone-second-request' ? 'لحظة…' : SECOND_AR.request}</button>
-          </>)}
-        </fieldset>
-      )}
-      {s.compare?.length > 0 && (s.opinion || s.compare.some((r) => r.ai)) && (<>
-        <h4>{SECOND_AR.compare}</h4>
-        <TableWrap><table className="la-table" data-testid="second-compare"><thead><tr><th>البُعد</th><th>{SECOND_AR.first}</th><th>{SECOND_AR.ai}</th><th>{SECOND_AR.second}</th></tr></thead><tbody>
-          {s.compare.map((r) => <tr key={r.key}><td>{r.title}</td><td>{lvl(r.first)}</td><td>{lvl(r.ai)}{r.ai_wide ? <span className="la-chip warn"> {SECOND_AR.gap}</span> : null}</td><td>{lvl(r.second)}{r.wide ? <span className="la-chip warn"> {SECOND_AR.gap}</span> : null}</td></tr>)}
-        </tbody></table></TableWrap>
-        {s.opinion?.note && <p className="la-muted">{SECOND_AR.second}: {s.opinion.note}</p>}
-      </>)}
-      {canWrite && s.can_decide && (
-        <fieldset disabled={!!busy} data-testid="second-decide">
-          <legend>{SECOND_AR.decide}</legend>
-          {s.appeal_open && <p className="la-warn small" role="note">{SECOND_AR.appealNote}</p>}
-          {!s.opinion && <p className="la-muted small">{SECOND_AR.decideWithout}</p>}
-          <div className="la-row" role="radiogroup" aria-label={SECOND_AR.decide}>
-            <label><input type="radio" name="second-decision" checked={mode === 'keep'} onChange={() => setMode('keep')} /> {SECOND_AR.keep}</label>
-            <label><input type="radio" name="second-decision" checked={mode === 'adjust'} onChange={() => { setMode('adjust'); if (s.opinion) fromSecond(); }} /> {SECOND_AR.adjust}</label>
-          </div>
-          {mode === 'adjust' && d.rubric.map((r) => (
-            <div key={r.key} className="cps-crit"><b id={`second-crit-${r.key}`}>{r.title}</b>
-              <div className="la-row" role="radiogroup" aria-labelledby={`second-crit-${r.key}`}>
-                {RUBRIC_LEVEL_NAMES_AR.map((_, i) => i + 1).map((n) => <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} aria-label={`${r.title}: ${RUBRIC_LEVEL_NAMES_AR[n - 1]}`} className={`btn-sm ${scores[r.key] === n ? 'primary' : 'ghost'}`} onClick={() => setScores({ ...scores, [r.key]: n })}>{RUBRIC_LEVEL_NAMES_AR[n - 1]}</button>)}
-              </div>
-            </div>
-          ))}
-          <label className="cps-note">{s.appeal_open ? SECOND_AR.decideAppealNote : SECOND_AR.decideNote}<textarea rows={2} maxLength={1500} value={note} onChange={(e) => setNote(e.target.value)} data-testid="second-note" /></label>
-          <button type="button" className="btn-sm primary" disabled={note.trim().length < SECOND_NOTE_MIN || (mode === 'adjust' && d.rubric.some((r) => !scores[r.key]))} onClick={decide} data-testid="second-decide-go">{busy === 'admin.capstone-second-decide' ? 'لحظة…' : SECOND_AR.decide}</button>
-        </fieldset>
-      )}
-    </section>
-  );
-}
-
 // قرار رمز التحقق (المرحلة 33): يتبع صاحبها (الافتراض) أو إظهار أو منع، ومن قرر ومتى وسبب اختياري. قرار الأدمن يعلو
 // تفضيل القائد، والقيمة الفعلية من الخادم (effectiveQr) وتُقرأ حيًا في كل نسخة وفي التحقق
 export function QrDecision({ id, q, canWrite, onSaved }) {
@@ -926,6 +795,7 @@ function Sponsor({ d, canWrite, onSaved, onFailed }) {
   const c = d.capstone;
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState('');
+  const appeal = d.grade_wait?.kind === 'appeal';   // القاعدة في الخادم (adminSponsor)
   const act = async (kind) => {
     if (kind === 'waive' && !(await confirm('تُعتمد الوثيقة نهائيًا دون تأييد الراعي باسم الإدارة: تُمنح نقاط الاعتماد ويُبلَّغ المشارك، ولا تراجع عن ذلك. متابعة؟', { lines: [`السبب: ${reason.trim()}`], ok: 'اعتمد دون تأييد' }))) return;
     setBusy(kind);
@@ -940,7 +810,8 @@ function Sponsor({ d, canWrite, onSaved, onFailed }) {
     <section className="la-card" data-testid="cps-sponsor" tabIndex={-1}>
       <h3>تأييد الراعي</h3>
       <p>{c.sponsor_name || 'الراعي'} {c.sponsor_email && <span className="la-muted" dir="ltr">{c.sponsor_email}</span>} · {c.sponsor_state ? <SponsorChip state={c.sponsor_state} /> : 'لم يُدعَ'}{c.sponsor_invited_at ? ` · دُعي ${date(c.sponsor_invited_at)}` : ''}</p>
-      {canWrite && (
+      {canWrite && appeal && <p className="la-muted" role="note" data-testid="sponsor-appeal">على درجة الوثيقة تظلّم مفتوح. احسمه أولًا، ثم ادعُ الراعي أو اعتمدها دون تأييده.</p>}
+      {canWrite && !appeal && (
         <div className="la-row">
           <button className="btn-sm ghost" disabled={!!busy} onClick={() => act('invite')}>{busy === 'invite' ? 'لحظة…' : 'أعد الدعوة'}</button>
           <input aria-label="سبب الاعتماد دون تأييد" placeholder="سبب الاعتماد دون تأييد الراعي" value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -1315,9 +1186,20 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   const seen = useRef(new Set()).current;
   seen.add(tab);
   const [host, setHost] = useState(null);
+  // يُمرَّر إليه حين لا يظهر أوله في نصف الشاشة الأعلى، فيبقى اسم المبادرة ظاهرًا معه حيث يتسع.
+  // موضع القرار على الدرجة: من بند «الرئيسية» (?at=grade) أو من زر المشهد. يُرفع من الرابط بعد الوصول، فلا يعود إليه التحديث
+  const toGrade = useCallback(() => { setTab('decision'); requestAnimationFrame(() => { const el = document.querySelector(GRADE_SEL); if (el && el.getBoundingClientRect().top > innerHeight / 2) el.scrollIntoView?.({ block: 'start' }); el?.focus({ preventScroll: true }); }); }, [setTab]);
+  useEffect(() => {
+    const q = new URLSearchParams(readQuery());
+    // نسخة محفوظة سبقت التظلّم لا تستهلكه: ينتظر القراءة الجديدة
+    if (!d?.success || !d.grade_wait || q.get('at') !== 'grade') return;
+    q.delete('at');
+    writeQuery(q.toString());
+    toGrade();
+  }, [d, toGrade]);
   // الفعل الذهبي واحد في الشاشة: القراءة حتى يكتمل التقييم، ثم القرار، وفي قسم «القرار» زر القرار نفسه
   const [ready, setReady] = useState(null);
-  const toDecision = () => { setTab('decision'); requestAnimationFrame(() => { const b = document.querySelector('.cdz [data-testid="decision-send"], .cdz [data-testid="send-request"]'); b?.scrollIntoView?.({ block: 'center' }); b?.focus({ preventScroll: true }); }); };
+  const toDecision = () => { if (d?.grade_wait) { toGrade(); return; } setTab('decision'); requestAnimationFrame(() => { const b = document.querySelector('.cdz [data-testid="decision-send"], .cdz [data-testid="send-request"]'); b?.scrollIntoView?.({ block: 'center' }); b?.focus({ preventScroll: true }); }); };
   const wsCtx = useMemo(() => (wide ? { host, urlSync: true } : null), [wide, host]);
   const gap = useGapInspect(d?.success ? d : null, { onOpen: () => setTab('chapters') });
   const near = useMemo(() => (d?.success ? copiedFromExamples(d.doc, EXAMPLES) : []), [d]);
@@ -1362,6 +1244,10 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   const review = c.status === 'submitted' && <Review d={d} canWrite={canWrite} onReady={setReady} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={reviewFailed} />;
   const panel = (key, children) => <div role="tabpanel" id={`cap-panel-${key}`} aria-labelledby={`cap-tab-${key}`} hidden={tab !== key} data-testid={`cap-${key}`}>{children}</div>;
   const strip = queue.left || openStep || blocked;
+  // قرار على الدرجة ينتظر الإدارة (تظلّم أو رأي ثانٍ): لوحته أول القسم، وإلا ففي موضعها تحت حال الوثيقة
+  const gradeNow = d.grade_wait?.kind || null;
+  const passPanel = (now) => d.pass && <PassPanel key={`pass-${id}`} d={{ ...d, participant_id: id }} canWrite={canWrite} now={now} onReady={setReady} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />;
+  const secondPanel = (now) => d.second && <SecondOpinionPanel key={`second-${id}`} d={{ ...d, participant_id: id }} canWrite={canWrite} now={now} onReload={() => load({ keep: true })} onReady={setReady} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />;
   return (<>
     <CapHead d={d} row={row} nav={nav} headRef={headRef} tab={tab} onTab={setTab} step={openStep?.key || null} onStep={(x) => (x.tab ? setTab('after') : setStep(openStep?.key === x.key ? null : x.key))}
       name={m.initiative || <Untitled name={m.participant?.name} />}
@@ -1410,13 +1296,15 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
     <div className={`stg-pg psn-pg cpd-pg${tab === 'decision' || (tab === 'chapters' && wide) ? ' has-side' : ''}${tab === 'chapters' && wide ? ' is-read' : ''}`}>
       <div className="stg-main">
         {panel('decision', <>
+          {gradeNow === 'appeal' && passPanel(true)}
+          {gradeNow === 'second' && secondPanel(true)}
           <DecisionPanel d={d} id={id} canWrite={canWrite} onReload={load} hasNext={!!queue.pos?.next} onDecided={decided}>{review}</DecisionPanel>
           {!d.decision_state && review}
           {c.status === 'returned' && <OpenChangeRequest r={d.change_request?.open} />}
           <CardReopenAdmin pid={id} canWrite={canWrite} />
           {c.status === 'accepted' && d.sponsor_endorsement === true && <Sponsor d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} onFailed={load} />}
-          {d.pass && <PassPanel d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
-          {d.second && <SecondOpinionPanel key={id} d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />}
+          {gradeNow !== 'appeal' && passPanel(false)}
+          {gradeNow !== 'second' && secondPanel(false)}
           <FinalScore d={d} />
         </>)}
         {panel('chapters', <>
@@ -1520,7 +1408,7 @@ export function capEmpty(state, total) {
 const CAP_COLS = [
   { key: 'name', label: 'المبادرة', width: 34, get: (x) => x.initiative }, { key: 'lead', label: 'القائد', width: 26, get: (x) => x.full_name },
   { key: 'org', label: 'الجهة', width: 24, get: (x) => x.organization }, { key: 'scope', label: 'النوع', width: 10, get: (x) => SCOPE[x.scope] },
-  { key: 'status', label: 'الحالة', width: 18, get: (x) => STATUS[x.status] }, { key: 'complete', label: FULLY_COMPLETE_AR, width: 10, get: (x) => (x.status === 'approved' ? (x.fully_complete ? 'نعم' : 'لا') : '') },
+  { key: 'status', label: 'الحالة', width: 18, get: (x) => `${STATUS[x.status] || ''}${x.grade_wait === 'appeal' ? `، ${APPEAL_OPEN_AR}` : ''}` }, { key: 'complete', label: FULLY_COMPLETE_AR, width: 10, get: (x) => (x.status === 'approved' ? (x.fully_complete ? 'نعم' : 'لا') : '') },
   { key: 'sponsor', label: 'الراعي', width: 16, get: (x) => SPONSOR[x.sponsor_state] },
   { key: 'reviewer', label: JOURNEY_COL_AR.reviewer, width: 22, get: (x) => reviewerAr(x.reviewer) },
   { key: 'decided', label: 'صفة آخر قرار', width: 18, get: (x) => (x.decided_by ? decidedByAr(x.decided_by, { returned: x.status === 'returned', obj: 'ها' }) : '') },
@@ -1552,6 +1440,7 @@ const CAP_TABLE = [
     {cardLineShown(x) && !(x.status === 'draft' && x.card_state === 'approved') && <small className="la-muted" data-testid="cap-row-card" data-card={x.card_state}> {TERMS.card}: {CARD_STATE_AR[x.card_state]}</small>}
     {x.sponsor_state && x.status === 'accepted' ? (x.sponsor_state === 'expired' ? <> <SponsorChip state={x.sponsor_state} domain /></> : <small className="la-muted" data-testid="cap-sponsor"> {domainBadgeAr('sponsor', SPONSOR[x.sponsor_state])}</small>) : null}
     {x.tracking && <> <StatusChip status={x.tracking.health} labels={{ [x.tracking.health]: domainBadgeAr('tracking', x.tracking.health_title) }} tones={HEALTH_CHIP} /></>}
+    {x.grade_wait === 'appeal' && <> <span className="la-chip bad" data-testid="cap-appeal">{APPEAL_OPEN_AR}</span></>}
     {x.mail_skipped && <> <span className="la-chip bad" data-testid="cap-mail-skipped" title="تعذّر إرسال إشعار التقديم إلى مراجع">{domainBadgeAr('mail', 'لم يصل')}</span></>}
   </>) },
   { key: 'reviewer', label: JOURNEY_COL_AR.reviewer, sort: true, fold: true, get: (x) => reviewerAr(x.reviewer), cell: (x) => (x.reviewer?.state === 'none'

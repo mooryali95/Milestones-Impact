@@ -8,9 +8,11 @@ import { CARD_FILTER_AR, countAr, NO_REVIEWER_VIEW, REVIEWER_STATE_AR } from './
 import { capstoneConfig, STALE_CARD_WORKING_DAYS, STATUS_TITLES_ADMIN, workingDaysSince } from './capstone.js';
 import { PANEL_ITEM_STATES } from './panel-admin.js';
 import { ownerOf } from './ownership.js';
+import { GRADE_SLA_DAYS } from './grade-wait.js';
 
 export const SPONSOR_EXPIRED_AR = 'انتهت مهلة الراعي';
 export const OVER_SLA_AR = 'تجاوز المهلة';
+export const APPEAL_OPEN_AR = 'تظلّم مفتوح';
 /** الأعلام: كل علم شرط على الصف المحسوب، وقد يجتمع علمان في صف، فلا تُجمع عداداتها */
 /** «بطاقة معتمدة ولم تُقدَّم الوثيقة» (تصور البطاقة والوثيقة، المرحلة 3): card_state محسوبة لكل صف له بطاقة، والمرحلة قبل التقديم */
 export const CARD_READY_VIEW = 'card_ready';
@@ -21,6 +23,7 @@ export const CAP_FLAGS = Object.freeze([
   { key: 'sponsor_expired', label: SPONSOR_EXPIRED_AR, test: (x) => x.sponsor_state === 'expired' },
   { key: 'over_sla', label: OVER_SLA_AR, test: (x) => !!x.waiting?.over },
   { key: CARD_READY_VIEW, label: CARD_FILTER_AR.ready, test: cardReady },
+  { key: 'appeal', label: APPEAL_OPEN_AR, test: (x) => x.grade_wait === 'appeal' },
 ]);
 const FLAG_KEYS = CAP_FLAGS.map((f) => f.key);
 
@@ -29,9 +32,10 @@ const FLAG_KEYS = CAP_FLAGS.map((f) => f.key);
 // الإدارة، فلا يختلف «تنتظرك» هنا عن عدّاد القائمة الجانبية. والمشرف العام مع الخبراء
 export const TURN_KEYS = Object.freeze(['mine', 'experts', 'owners', 'rated', 'approved']);
 export const TURN_AR = Object.freeze({ mine: 'تنتظرك', experts: 'عند المراجعين', owners: 'عند أصحابها', rated: 'قُيّمت ولم تُعتمد', approved: 'معتمدة' });
-/** @param {{ stage: string, card_state?: string|null, at?: string|null, reviewer_id?: string|null, review_owner?: string|null, supervisor?: boolean }} x
- *  at: وقت تسليم ما ينتظر (الوثيقة أو البطاقة). reviewer_id: المستشار المعيَّن وحده، لا المشرف الذي يغطي من بلا مستشار */
-export function turnOf({ stage, card_state = null, at = null, reviewer_id = null, review_owner = null, supervisor = false }, now = Date.now()) {
+/** @param {{ stage: string, card_state?: string|null, at?: string|null, reviewer_id?: string|null, review_owner?: string|null, supervisor?: boolean, grade?: string|null }} x
+ *  grade: قرار على الدرجة ينتظر الإدارة (grade-wait.js)، فالصف عندها أيًّا كانت مرحلته. at: وقت تسليم ما ينتظر (الوثيقة أو البطاقة). reviewer_id: المستشار المعيَّن وحده، لا المشرف الذي يغطي من بلا مستشار */
+export function turnOf({ stage, card_state = null, at = null, reviewer_id = null, review_owner = null, supervisor = false, grade = null }, now = Date.now()) {
+  if (grade) return 'mine';
   if (stage === 'approved') return 'approved';
   if (stage === 'accepted' || stage === 'sponsor') return 'rated';
   const kind = stage === 'submitted' ? 'capstone' : stage === 'card' && card_state === 'waiting' ? 'model_gate' : '';
@@ -54,7 +58,7 @@ export function turnSummary(rows) {
 }
 
 // العروض السريعة في شريط الفلترة: المراحل بترتيب الطابور أولًا، والأعلام بعد ما تخصه، ثم «الكل»
-const BAR = ['submitted', NO_REVIEWER_VIEW, 'accepted', 'sponsor', 'sponsor_expired', 'returned', 'approved', 'chapters', 'card', CARD_READY_VIEW, 'not_started', 'over_sla'];
+const BAR = ['submitted', NO_REVIEWER_VIEW, 'accepted', 'appeal', 'sponsor', 'sponsor_expired', 'returned', 'approved', 'chapters', 'card', CARD_READY_VIEW, 'not_started', 'over_sla'];
 export const CAP_VIEWS = Object.freeze([
   ...BAR.map((k) => (INITIATIVE_STAGE_KEYS.includes(k) ? { key: k, label: INITIATIVE_STAGE_LABEL[k], kind: 'stage' } : { ...CAP_FLAGS.find((f) => f.key === k), kind: 'flag' })),
   { key: 'all', label: 'الكل', kind: 'all' },
@@ -136,6 +140,11 @@ export function cardWaitingFor(card, days, cfg, now = Date.now()) {
   }
   if (k === 'returned') return waitingFor('returned', days, cfg);
   return null;
+}
+/** قرار على الدرجة ينتظر الفريق: مهلته بأيام العمل من حين وصله @param {{ at: string|null }} grade @param {number|null} days @param {number} [now] */
+export function gradeWaitingFor(grade, days, now = Date.now()) {
+  if (days == null) return null;
+  return { party: 'team', days, limit: GRADE_SLA_DAYS, over: workingDaysSince(grade.at, now) > GRADE_SLA_DAYS, working: true };
 }
 /** «المراجع منذ 9 أيام» @param {{ party: string, days: number } | null | undefined} w */
 export function waitingAr(w) {

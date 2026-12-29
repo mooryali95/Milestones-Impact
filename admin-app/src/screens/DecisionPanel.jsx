@@ -172,7 +172,8 @@ export default function DecisionPanel({ d, id, canWrite, onReload, children, has
       </>}
       {s.stage === 'draft' && s.card && <CardDecision card={s.card} canWrite={canWrite} hasNext={hasNext && !!onDecided} onDone={(andNext) => { if (!andNext) onReload(); onDecided?.(andNext); }} />}
       {children}
-      {canWrite && ['draft', 'returned', 'accepted'].includes(s.stage) && (
+      {/* قرار على الدرجة ينتظر الإدارة: لا شيء عند المشارك ليُذكَّر به */}
+      {canWrite && !d.grade_wait && ['draft', 'returned', 'accepted'].includes(s.stage) && (
         <button type="button" className="stg-act" disabled={busy} onClick={remind}>{busy ? 'لحظة…' : 'ذكّر المشارك'}</button>
       )}
       {['submitted', 'accepted', 'approved'].includes(s.stage) && <PanelBlock id={id} canWrite={canWrite} onReload={onReload} />}
