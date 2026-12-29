@@ -7,6 +7,7 @@
 //   ?q=&state=&stage=&track=&sort= تصفية «المشاركون»، ولا تبقى في غيره
 //   ?person=<معرف>                رحلة مشارك مفتوحة في «المشاركون»
 //   ?tab=messages&prefs=          بريد الجهة (رابط ذيل الملخص الأسبوعي)
+//   ?tab=guide                    دليل مسؤول الجهة
 //   #ra-h                         المقيّمون المنتظرون (رابط الملخص الأسبوعي)، وبقية مراسي الصفحة الواحدة القديمة تُقرأ إلى عرضها
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { mergeXpSearch as mergeSearch } from './xp-route.js';
@@ -19,7 +20,7 @@ export const ORG_STATES = Object.freeze(['', 'stuck', 'moving', 'done']);
 const ID_RE = /^[A-Za-z0-9-]{1,64}$/;
 const HASH_VIEW = Object.freeze({ 'op-people-h': 'people', 'op-init-h': 'initiatives', 'op-stats-h': 'initiatives', 'op-xp-h': 'initiatives', 'op-dl-h': 'impact', 'op-ind-h': 'impact', 'op-team-h': 'impact', 'op-f360': 'impact' });
 
-/** @returns {{ view: string, cohort: string|null, q: string, state: string, stage: string, track: string, sort: string, person: string|null, msgs: boolean }} */
+/** @returns {{ view: string, cohort: string|null, q: string, state: string, stage: string, track: string, sort: string, person: string|null, msgs: boolean, guide: boolean }} */
 export function parseOrgRoute(search = '', hash = '') {
   const s = new URLSearchParams(search || '');
   const id = (k) => (ID_RE.test(s.get(k) || '') ? s.get(k) : null);
@@ -30,7 +31,7 @@ export function parseOrgRoute(search = '', hash = '') {
   return {
     view, cohort: id('cohort'), person: view === 'people' ? person : null,
     q: text('q', 80), state: ORG_STATES.includes(s.get('state')) ? s.get('state') : '', stage: text('stage', 80), track: text('track', 40), sort: ORG_SORTS.includes(s.get('sort')) ? s.get('sort') : 'name',
-    msgs: s.get('tab') === 'messages',
+    msgs: s.get('tab') === 'messages', guide: s.get('tab') === 'guide',
   };
 }
 
@@ -44,8 +45,8 @@ export const orgHref = (view, cohort = null) => ORG_BASE + mergeSearch('', { vie
 /** رابط قديم يُكتب بعنوان عرضه الحالي، وغيره يعود كما هو */
 export function orgUrl(pathname, search, hash) {
   const s = new URLSearchParams(search || '');
-  const { view, msgs } = parseOrgRoute(search, hash);
-  const old = (!s.has('view') && view) || (s.has('tab') && !msgs);
+  const { view, msgs, guide } = parseOrgRoute(search, hash);
+  const old = (!s.has('view') && view) || (s.has('tab') && !msgs && !guide);
   if (!old) return pathname + (search || '') + (hash || '');
   return pathname + mergeSearch(search, { view: view || null, tab: null }) + (HASH_VIEW[String(hash || '').replace(/^#/, '')] ? '' : hash || '');
 }

@@ -19,7 +19,7 @@ import { expertGuide, judgeText } from '../../leaders-app/src/xp-library.js';
 import { orgGuide } from '../../leaders-app/src/org-library.js';
 import { dayOnly } from './dates.js';
 
-export const GROUPS = Object.freeze({ participant: 'يقرؤها المشارك', expert: 'يقرؤها الخبير', org: 'يقرؤها منسق الجهة', admin: 'تقرؤها الإدارة' });
+export const GROUPS = Object.freeze({ participant: 'يقرؤها المشارك', expert: 'يقرؤها الخبير', org: 'يقرؤها مسؤول الجهة', admin: 'تقرؤها الإدارة' });
 /** أبواب الكتاب الأم (library-items.test.js يطابقها بمصدر الكتاب) */
 export const BOOK_CHAPTERS = 27;
 const FRESH_DAYS = 183;

@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
 const BASE = 'http://localhost:4303/';
 const DESKTOP = { width: 1440, height: 900 }, PHONE = { width: 390, height: 844 };
 const TITLES = ['كتاب القائد', 'دليل بناء وثيقتك', 'كيف يُقيَّم عملك', 'مبادرة محلولة، الخدمات الحكومية', 'مبادرة محلولة، الصحة', 'مبادرة محلولة، ريادة الأعمال', 'مصطلحات البرنامج',
-  'دليل الخبير', 'مهام المحكّم في العرض النهائي', 'دليل منسق الجهة', 'دليل المشغّل', 'دليل يوم الجلسة', 'دليل بناء الرحلة'];
+  'دليل الخبير', 'مهام المحكّم في العرض النهائي', 'دليل مسؤول الجهة', 'دليل المشغّل', 'دليل يوم الجلسة', 'دليل بناء الرحلة'];
 
 async function setup(page, hash, size = DESKTOP) {
   const errors = [];
@@ -30,8 +30,8 @@ test('القائمة: كل نص تحت قارئه، والأدلة بتاريخ 
   const errors = await setup(page, '#/leaders/library');
   await expect(page.getByRole('heading', { level: 1, name: 'المكتبة' })).toBeVisible();
   await expect(list(page).locator('.toc-ch span')).toHaveText(TITLES);
-  await expect(list(page).getByRole('heading', { level: 3 })).toHaveText(['يقرؤها المشارك', 'يقرؤها الخبير', 'يقرؤها منسق الجهة', 'تقرؤها الإدارة']);
-  for (const name of ['دليل المشغّل', 'دليل منسق الجهة']) await expect(list(page).getByRole('button', { name })).toContainText(/روجع في|يحتاج مراجعة/);
+  await expect(list(page).getByRole('heading', { level: 3 })).toHaveText(['يقرؤها المشارك', 'يقرؤها الخبير', 'يقرؤها مسؤول الجهة', 'تقرؤها الإدارة']);
+  for (const name of ['دليل المشغّل', 'دليل مسؤول الجهة']) await expect(list(page).getByRole('button', { name })).toContainText(/روجع في|يحتاج مراجعة/);
   // الفعل الأول في مجال النظر ولو طالت القائمة
   await expect(page.getByRole('button', { name: 'افتح الكتاب' })).toBeInViewport({ ratio: 1 });
   await noHScroll(page);
@@ -66,7 +66,7 @@ test('التقليب والبحث: الأسهم تقلب، ونتيجة البح
   await expect(text(page, 'session').locator('.br-pg')).toContainText('2 من');
   await page.getByRole('button', { name: 'ابحث', exact: true }).click();
   await page.getByRole('dialog').getByRole('searchbox').fill('رمز الدخول');
-  await page.getByRole('dialog').getByRole('listitem').getByRole('button').filter({ hasText: 'دليل منسق الجهة' }).first().click();
+  await page.getByRole('dialog').getByRole('listitem').getByRole('button').filter({ hasText: 'دليل مسؤول الجهة' }).first().click();
   await expect(page).toHaveURL(/#\/leaders\/library\/oguide$/);
   await expect(text(page, 'oguide')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
