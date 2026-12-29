@@ -37,6 +37,7 @@ const P = {
   file: <path d="M4 3h12v14H4zM7 7h6M7 10h6M7 13h3" />,
   globe: <><circle cx="10" cy="10" r="7.200" /><path d="M2.800 10h14.400M10 2.800c4.500 4.500 4.500 9.900 0 14.400M10 2.800c-4.500 4.500-4.500 9.900 0 14.400" /></>,
   network: <><circle cx="10" cy="4.500" r="2" /><circle cx="4.500" cy="15" r="2" /><circle cx="15.500" cy="15" r="2" /><path d="M9 6.300 5.500 13.200M11 6.300l3.500 6.900M6.500 15h7" /></>,
+  shelf: <path d="M4 4h3v12H4zM7 4h3v12H7zM11.500 5l2.800-.8 3 11.200-2.800.8z" />,
   search: <><circle cx="9" cy="9" r="5.500" /><path d="m13 13 4 4" /></>,
   gear: <><circle cx="10" cy="10" r="2.600" /><path d="M10 2.500v3M10 14.500v3M2.500 10h3M14.500 10h3M4.700 4.700l2.100 2.100M13.200 13.200l2.100 2.100M15.300 4.700l-2.100 2.100M6.800 13.200l-2.100 2.100" /></>,
   exit: <path d="M8 3H3v14h5M13 6l-4 4 4 4M9 10h9" />,
@@ -55,7 +56,7 @@ export const NAV_ICON = {
   overview: 'home', insight: 'eye', hall: 'live', contacts: 'message',
   programs: 'programs', participants: 'people', orgs: 'org', capstones: 'doc', activities: 'calendar', progress: 'table', experts: 'star',
   impact: 'bars', analytics: 'line', certs: 'award', f360: 'ring',
-  journey: 'path', handbook: 'book', book: 'volume', content: 'stack', katon: 'game', lab: 'flask', assessment: 'question', levels: 'steps', proofs: 'seal', tracks: 'tracks',
+  journey: 'path', handbook: 'book', book: 'volume', library: 'shelf', content: 'stack', katon: 'game', lab: 'flask', assessment: 'question', levels: 'steps', proofs: 'seal', tracks: 'tracks',
   payments: 'card', mailcenter: 'mail', mail: 'template', health: 'pulse', ai: 'spark', settings: 'sliders',
   matrix: 'matrix', planner: 'plan', sspdf: 'file', visits: 'globe', ecosystem: 'network',
 };

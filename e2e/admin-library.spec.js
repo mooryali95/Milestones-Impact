@@ -1,0 +1,101 @@
+// مكتبة الإدارة (المرحلة 4 من تصور الكتب): قائمة واحدة بكل ما يُقرأ، والنص في العنوان فيعمل الرابط والتحديث والرجوع، والبحث والموضع،
+// والكتاب الأم يفتح شاشته، ولا تمرير أفقي ولا هدف لمس دون 44 على الهاتف. الخلفية مُحاكاة. الخادم المحلي: http://localhost:4303
+import { test, expect } from '@playwright/test';
+
+const BASE = 'http://localhost:4303/';
+const DESKTOP = { width: 1440, height: 900 }, PHONE = { width: 390, height: 844 };
+const TITLES = ['كتاب القائد', 'دليل بناء وثيقتك', 'كيف يُقيَّم عملك', 'مبادرة محلولة، الخدمات الحكومية', 'مبادرة محلولة، الصحة', 'مبادرة محلولة، ريادة الأعمال', 'مصطلحات البرنامج',
+  'دليل الخبير', 'مهام المحكّم في العرض النهائي', 'دليل منسق الجهة', 'دليل المشغّل', 'دليل يوم الجلسة', 'دليل بناء الرحلة'];
+
+async function setup(page, hash, size = DESKTOP) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize(size);
+  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
+  await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: { success: false, message: 'غير متوقع' } }));
+  await page.goto(BASE);
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'you@example.com', role_id: 'viewer' }, ts: Date.now() }));
+  });
+  await page.goto(BASE + hash);
+  await page.reload();
+  return errors;
+}
+const list = (page) => page.getByRole('navigation', { name: 'المكتبة', exact: true });
+const text = (page, id) => page.locator(`[data-lib-text="${id}"]`);
+const noHScroll = (page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+
+test('القائمة: كل نص تحت قارئه، والأدلة بتاريخ مراجعتها، ويقرؤها من له العرض وحده', async ({ page }) => {
+  const errors = await setup(page, '#/leaders/library');
+  await expect(page.getByRole('heading', { level: 1, name: 'المكتبة' })).toBeVisible();
+  await expect(list(page).locator('.toc-ch span')).toHaveText(TITLES);
+  await expect(list(page).getByRole('heading', { level: 3 })).toHaveText(['يقرؤها المشارك', 'يقرؤها الخبير', 'يقرؤها منسق الجهة', 'تقرؤها الإدارة']);
+  for (const name of ['دليل المشغّل', 'دليل منسق الجهة']) await expect(list(page).getByRole('button', { name })).toContainText(/روجع في|يحتاج مراجعة/);
+  // الفعل الأول في مجال النظر ولو طالت القائمة
+  await expect(page.getByRole('button', { name: 'افتح الكتاب' })).toBeInViewport({ ratio: 1 });
+  await noHScroll(page);
+  expect(errors).toEqual([]);
+});
+
+test('النص في العنوان: الرجوع إلى القائمة، والتحديث يبقيه، والرابط يفتحه، والموضع يُحفظ', async ({ page }) => {
+  await setup(page, '#/leaders/library');
+  await list(page).getByRole('button', { name: 'دليل المشغّل' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/library\/operator$/);
+  await expect(text(page, 'operator')).toBeVisible();
+  await page.goBack();
+  await expect(list(page)).toBeVisible();
+  // آخر ما قُرئ يعود إلى الصفحة الأولى، وحال مراجعته تبقى في القائمة
+  await expect(page.getByRole('button', { name: 'تابع القراءة' })).toBeVisible();
+  await expect(list(page).getByRole('button', { name: 'دليل المشغّل' })).toContainText(/روجع في|يحتاج مراجعة/);
+  await page.goForward();
+  await expect(text(page, 'operator')).toBeVisible();
+  await page.reload();
+  await expect(text(page, 'operator')).toBeVisible();
+  await page.getByRole('button', { name: '→ المكتبة' }).first().click();
+  await expect(page).toHaveURL(/#\/leaders\/library$/);
+  // رابط نص لا وجود له يعرض القائمة
+  await page.evaluate(() => { location.hash = '#/leaders/library/none'; });
+  await expect(list(page)).toBeVisible();
+});
+
+test('التقليب والبحث: الأسهم تقلب، ونتيجة البحث تفتح نصها على قسمها، والأدلة قبل الأمثلة', async ({ page }) => {
+  await setup(page, '#/leaders/library/session');
+  await expect(text(page, 'session')).toContainText('1 من');
+  await page.keyboard.press('ArrowLeft');
+  await expect(text(page, 'session').locator('.br-pg')).toContainText('2 من');
+  await page.getByRole('button', { name: 'ابحث', exact: true }).click();
+  await page.getByRole('dialog').getByRole('searchbox').fill('رمز الدخول');
+  await page.getByRole('dialog').getByRole('listitem').getByRole('button').filter({ hasText: 'دليل منسق الجهة' }).first().click();
+  await expect(page).toHaveURL(/#\/leaders\/library\/oguide$/);
+  await expect(text(page, 'oguide')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('كتاب القائد يفتح شاشة مراجعته، والرجوع يعيد المكتبة', async ({ page }) => {
+  await setup(page, '#/leaders/library');
+  await page.getByRole('button', { name: 'افتح الكتاب' }).click();
+  await expect(page).toHaveURL(/#\/leaders\/book$/);
+  await page.goBack();
+  await expect(list(page)).toBeVisible();
+});
+
+test('الهاتف: القائمة والقراءة بلا تمرير أفقي، وكل هدف 44 فأكثر، ولا نص دون 14', async ({ page }) => {
+  const errors = await setup(page, '#/leaders/library', PHONE);
+  const fit = () => page.locator('.lbs').evaluate((el) => {
+    const seen = (x) => x.checkVisibility({ visibilityProperty: true }) && x.getBoundingClientRect().width > 1;
+    const own = (x) => [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    const all = [...el.querySelectorAll('*')].filter(seen);
+    return { short: all.filter((x) => x.tagName === 'BUTTON' && x.getBoundingClientRect().height < 43.5).length, small: all.filter((x) => own(x) && parseFloat(getComputedStyle(x).fontSize) < 14).length };
+  });
+  await expect(list(page)).toBeVisible();
+  await expect.poll(fit).toEqual({ short: 0, small: 0 });
+  await noHScroll(page);
+  await page.getByRole('button', { name: 'ابحث في المكتبة' }).click();
+  await page.keyboard.press('Escape');
+  await list(page).getByRole('button', { name: 'دليل يوم الجلسة' }).click();
+  await expect(text(page, 'session')).toBeVisible();
+  await expect.poll(fit).toEqual({ short: 0, small: 0 });
+  await noHScroll(page);
+  expect(errors).toEqual([]);
+});
