@@ -92,13 +92,8 @@ import { totalsReady } from '../../../supabase/functions/leaders-api/expert-coun
 // الكتاب الأم لأعضاء لجنتي المحتوى والقياس: القارئ المشترك مع اللوحة، يُحمَّل عند فتحه فقط
 // ملف الكتاب الأم بعد نشر أحدث: محاولة ثانية ثم إعادة تحميل واحدة (shared/ui/lazy-retry.js)
 const XP_MESSAGES = { list: 'xp.messages', read: 'xp.messages-read', prefs: 'xp.mail-prefs', done: 'xp.messages-done' };
-const MasterBook = lazyRetry(() => import('../../../shared/master-book/MasterBook.jsx'));
-const BOOK_API = {
-  get: () => xpCall('xp.book'),
-  add: (b) => xpCall('xp.book-comment', b),
-  del: (id) => xpCall('xp.book-comment-delete', { id }),
-  status: () => Promise.resolve({ success: false, message: 'حسم التعليقات للإدارة' }),
-};
+const XpBook = lazyRetry(() => import('./XpBook.jsx'));
+const XpLibrary = lazyRetry(() => import('./XpLibrary.jsx'));
 
 const HALL_ACTION = { state: 'xp.hall', open: 'xp.hall-open', step: 'xp.hall-step', split: 'xp.hall-split', assign: 'xp.hall-assign', close: 'xp.hall-close' };
 
@@ -1383,39 +1378,32 @@ function BookPledge({ lines, onAccept, onCancel }) {
 // لوحة عضو اللجنة بلا دور في الرحلة: الكتاب وحده، بلا مشاركين ولا دفعات ولا قاعة ولا ساعات. ومن لا خدمة له بعد يرى سطرًا يدله على الإدارة
 function ReviewerHome({ d, onOut, openBook }) {
   const e = d.expert;
+  const actions = (
+    <HeaderActions>
+      <HeaderIdentity name={e.full_name} />
+      <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
+      <button type="button" className="btn sm xpp-head-btn logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
+    </HeaderActions>
+  );
+  const sub = [e.title, committeesText(e.committees)].filter(Boolean).join('، ');
+  // صفحته مكتبته: الكتاب الأم أولها، ومعه المبادرات المحلولة
+  if (d.book_access) return <>{actions}<React.Suspense fallback={<DashboardSkeleton />}><XpLibrary who={e} service={false} book onBook={openBook} title={`أهلًا ${e.full_name}`} sub={sub} /></React.Suspense></>;
   return (
     <div className="page wide xpp">
       <section className="hero">
         <div className="stack">
           <p className="eyebrow">بوابة الخبراء</p>
           <h1>أهلًا {e.full_name}</h1>
-          <p className="muted">{[e.title, committeesText(e.committees)].filter(Boolean).join(' · ')}</p>
+          <p className="muted">{sub}</p>
         </div>
-        <HeaderActions>
-          <HeaderIdentity name={e.full_name} />
-          <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
-          <button type="button" className="btn sm xpp-head-btn logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
-        </HeaderActions>
+        {actions}
       </section>
-      {d.book_access
-        ? <BookCard label={committeesText(e.committees)} onOpen={openBook} />
-        : <section className="card stack"><p className="muted">{d.no_service
-          ? 'لم تُحدَّد خدمتك في البرنامج بعد، فلا تكليفات لك الآن ولا كتاب. تواصل مع إدارة البرنامج.'
-          : 'عضويتك في اللجنة غير فعّالة الآن، فالكتاب مغلق. تواصل مع إدارة البرنامج.'}</p></section>}
+      <section className="card stack"><p className="muted">{d.no_service
+        ? 'لم تُحدَّد خدمتك في البرنامج بعد، فلا تكليفات لك الآن ولا كتاب. تواصل مع إدارة البرنامج.'
+        : 'عضويتك في اللجنة غير فعّالة الآن، فالكتاب مغلق. تواصل مع إدارة البرنامج.'}</p></section>
     </div>
   );
 }
-// بطاقة الكتاب: لعضو اللجنة وحدها، ولمن جمع الخدمتين فوق أقسام الرحلة
-function BookCard({ label = 'للجنتي المحتوى والقياس', onOpen }) {
-  return (
-    <button type="button" className="xpp-book" onClick={onOpen}>
-      <span className="xpp-book-ic" aria-hidden="true"><i /><i /><i /></span>
-      <span><small>{label}</small><b>الكتاب الأم</b><em>اقرأ الأطر الثلاثة كاملة بمستوياتها، وعلّق على أي قسم باسمك</em></span>
-      <span className="xpp-book-go" aria-hidden="true">←</span>
-    </button>
-  );
-}
-
 // مبدّل المظهر في قائمة الحساب: «فاتح» و«داكن» و«حسب الجهاز»، مجموعة اختيار بمفاتيح الأسهم، والاختيار يُحفظ في متصفحه (xp-theme.js)
 // «حسب الجهاز» بلا رمز: لا رمز له في خط التطبيق، والنص يكفيه
 const THEME_ICON = { light: '☀', dark: '☾', system: null };
@@ -1515,12 +1503,13 @@ export function SectionSkeleton({ label = 'جارٍ التحميل', rows = 3 })
 
 // خبير جديد بلا طلبات ولا جلسات ولا مشاركين: ما يفعله الآن وما يحدث بعده، بدل لوحة فارغة (البند 6.9)
 // الملف المعتمد تعدّله الإدارة لا الخبير (portalProfileSave)، فخطوة الملف تدل على مراسلتها
-function FirstSteps({ e }) {
+function FirstSteps({ e, onGuide }) {
   const profile = [e.bio, e.weekly_hours, (e.dimensions || []).length, (e.levels || []).length].every(Boolean);
   return (
     <section className="card stack" aria-labelledby="xp-first">
       <h2 className="as-h3" id="xp-first">بداية عملك في الشبكة</h2>
       <ol className="xpp-steps">
+        <li><b>اقرأ دليل الخبير</b>: ما يصلك، وكيف تقرر، وما يراه القائد من قرارك. <button type="button" className="link" onClick={onGuide}>افتحه في المكتبة</button>.</li>
         <li className={profile ? 'done' : ''}><b>{profile ? 'ملفك مكتمل' : 'أكمل ملفك'}</b>: نبذتك، والأبعاد والمستويات التي تخدمها، وساعاتك الأسبوعية المتاحة. منها يُرشَّح لك القادة.
           {!profile && <> ملفك معتمد فتعديله من الإدارة: <a className="link" href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('استكمال ملف خبير')}`}>راسلنا بما ينقصه</a>.</>}</li>
         <li><b>انتظر أول طلب</b>: يصلك بالبريد ويظهر هنا تحت «{XP_INBOX_AR.offerTitle}»، ولك مهلة للقبول أو الاعتذار قبل أن يُعرض على خبير آخر.</li>
@@ -1531,6 +1520,7 @@ function FirstSteps({ e }) {
 }
 
 // عروض تُحمَّل أقسامها مع اللوحة في رحلة واحدة (PRELOAD_OF على الخادم)
+const tabOf = () => { try { return new URLSearchParams(location.search).get('tab'); } catch { return null; } };
 const LIST_VIEWS = ['inbox', 'people', 'sessions'];
 // theme/onTheme: تفضيل المظهر من جذر البوابة (xp-theme.js)، والمبدّل في قائمة الحساب
 function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
@@ -1544,6 +1534,8 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const [proof, setProof] = useState(() => parseXpRoute(location.pathname, location.search).proof || null);
   // سؤال من الكتاب (/x/q/<السؤال>)
   const [question, setQuestion] = useState(() => parseXpRoute(location.pathname, location.search).question || null);
+  // المكتبة (?tab=library): دليله ومهام المحكّم والمبادرات المحلولة، والكتاب الأم لأعضاء اللجان. صفحة فوق ما هو مفتوح كالرسائل
+  const [lib, setLib] = useState(() => tabOf() === 'library');
   // العرض المفتوح (?view=، XP_VIEWS) وبند «الإشراف» (?item=): من العنوان، فالتحديث والرجوع والرابط المنسوخ يعيدونه كما كان.
   // والرابط القديم (?ref= أو بحث بلا view) يُكتب بعرضه عند الفتح
   const [place, setPlace] = useState(() => {
@@ -1564,7 +1556,8 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       if (page) { try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ } } else if (spotRef.current !== (vw || 'inbox')) setScrollBack(history.state?.xpScroll ?? 0);
       setCard(cd); setView(file); setDecide(dc); setProof(pf || null); setQuestion(qn || null);
       setPlace({ view: vw, item });
-      setMsgs(new URLSearchParams(location.search).get('tab') === 'messages');
+      setMsgs(tabOf() === 'messages'); setLib(tabOf() === 'library');
+      setBook((b) => (history.state?.xpBook ? true : b && false));
       const at = parseXpRoute(location.pathname, location.search);
       setInboxK(at.k); setCohortQ(scopeOfRoute(at));
     };
@@ -1575,7 +1568,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     return () => { window.removeEventListener('popstate', on); try { if (prev) history.scrollRestoration = prev; } catch { /* لا شيء */ } };
   }, []);
   useEffect(() => {
-    if (view || decide || card || proof || scrollBack == null) return undefined;
+    if (view || decide || card || proof || lib || scrollBack == null) return undefined;
     // الأقسام تُعاد جلبًا بعد الرجوع فيقصر طول الصفحة أولًا: يُعاد الموضع حتى يبلغه الطول أو تمضي ثانيتان
     const y = scrollBack;
     const start = Date.now();
@@ -1589,11 +1582,13 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(go) : null;
     if (raf == null) t = setTimeout(go, 0);
     return () => { if (raf != null) cancelAnimationFrame(raf); clearTimeout(t); };
-  }, [view, decide, card, proof, scrollBack]);
+  }, [view, decide, card, proof, lib, scrollBack]);
+  // false: في المكتبة أو في نص منها (رابطها أو تحديث الصفحة)، فلا يحل الكتاب محلها
   // null: لم يختر بعد، فعضو اللجنة بلا دور يدخل القارئ مباشرة ومن جمع الخدمتين يرى لوحته
-  const [book, setBook] = useState(null);
+  const [book, setBook] = useState(() => (history.state?.xpBook ? true : !hashRef(window.location.hash) && (history.state?.lib || tabOf() === 'library') ? false : null));
   // رابط باب من الكتاب (‎#ch=…‎): يفتح القارئ على الباب لمن له وصول إلى الكتاب، والقارئ نفسه يتحقق أن الباب متاح له
   const [linked, setLinked] = useState(() => !!hashRef(window.location.hash));
+  const bookLen = React.useRef(0);   // طول السجل عند فتح الكتاب: إن لم يزد فالإغلاق رجوع
   useEffect(() => {
     const on = () => { if (hashRef(window.location.hash)) { setLinked(true); setBook(null); } };
     window.addEventListener('popstate', on);
@@ -1602,7 +1597,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const [d, setD] = useState(null);
   const [rating, setRating] = useState(null);
   // مركز رسائل الخبير وتفضيلات بريده (messages.ts): رابط ذيل البريد /x?tab=messages&prefs=<الفئة> يفتحه مباشرة
-  const [msgs, setMsgs] = useState(() => { try { return new URLSearchParams(location.search).get('tab') === 'messages'; } catch { return false; } });
+  const [msgs, setMsgs] = useState(() => tabOf() === 'messages');
   // شارة غير المقروء: من اللوحة أول مرة، ثم عند عودة التركيز إلى النافذة (xp.messages-unread)
   const [unread, setUnread] = useState(0);
   // عنصر «ينتظرك» يفتح قسم إنجازه في اللوحة (xp-anchors.js): يُمرَّر إليه بعد الخروج من الصندوق
@@ -1737,7 +1732,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // «الإشراف» صفته من اللوحة وحدها (d.supervisor)، والخادم يرفض أفعالها لغيره؛ ورابطها عند غيره يقع على «صندوقك»
   const at = place.view === 'supervision' && d?.success && !d.supervisor ? '' : place.view;
   // المعروض الآن: صفحة فوق القوائم، أو عرض القائمة نفسه
-  const spot = msgs ? 'msgs' : reading0 ? 'book' : view ? 'file' : decide ? 'decide' : card ? 'card' : proof ? 'proof' : question ? 'question' : at || 'inbox';
+  const spot = msgs ? 'msgs' : reading0 ? 'book' : lib ? 'library' : view ? 'file' : decide ? 'decide' : card ? 'card' : proof ? 'proof' : question ? 'question' : at || 'inbox';
   spotRef.current = spot;
   const loaded = !!d?.success;
   useEffect(() => {
@@ -1779,7 +1774,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const goView = (v, { replace = false } = {}) => {
     moved.current = true;
     pushUrl(replace ? null : { xpView: v }, listUrl(v), { replace });
-    setView(null); setDecide(null); setCard(null); setProof(null); setQuestion(null);
+    setView(null); setDecide(null); setCard(null); setProof(null); setQuestion(null); setLib(false);
     setPlace({ view: v, item: null });
     toTop();
   };
@@ -1787,7 +1782,27 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // الرجوع من صفحة: إلى العرض الذي فُتحت منه (xpFrom في مدخلها)، وnull حين فُتحت من صفحة أخرى. والرابط المباشر إلى العرض في عنوانه
   const fromHere = () => (view ? 'file' : decide || card || proof || question ? 'work' : at);
   const backFrom = () => { const f = history.state?.xpFromList ? history.state.xpFrom ?? at : at; return XP_VIEWS.includes(f) ? f : null; };
-  const openMsgs = () => { pushUrl({ xpMsgs: true }, location.pathname + mergeXpSearch(location.search, { tab: 'messages', prefs: null })); setMsgs(true); toTop(); };
+  const openMsgs = () => { pushUrl({ xpMsgs: true, xpOver: lib }, location.pathname + mergeXpSearch(location.search, { tab: 'messages', prefs: null })); setMsgs(true); setLib(false); toTop(); };
+  const openLib = () => { if (lib) { if (history.state?.lib) history.back(); return; } pushUrl({ xpLib: true, xpOver: msgs }, location.pathname + mergeXpSearch(location.search, { tab: 'library', prefs: null })); setLib(true); setMsgs(false); toTop(); };
+  const closeLib = () => { if (history.state?.xpLib) { history.back(); return; } setLib(false); replaceXpQuery({ tab: null }); };
+  // الكتاب الأم مدخل تاريخ: زر الرجوع في المتصفح يعود إلى ما فُتح منه. وما فُتح فيه من أبواب مداخل بعده، فالإغلاق منها يزيل علامته وحدها
+  // ويحل محل الرسائل إن كانت مفتوحة، والرجوع منه يعيدها. وما بقي من علامات الصفحات تحته يُزال معه، فلا يعيد زر الرجوع فيها إلى باب
+  const openBook = () => {
+    const { xpMsgs, ...rest } = history.state || {};
+    pushUrl({ ...rest, xpBook: true, xpBookFrom: msgs ? 'msgs' : null }, location.pathname + (msgs ? mergeXpSearch(location.search, { tab: null, prefs: null }) : location.search));
+    bookLen.current = history.length; setMsgs(false); setBook(true);
+  };
+  const closeBook = () => {
+    setLinked(false);
+    if (history.state?.xpBook && history.length === bookLen.current && history.length < 50) { history.back(); return; }
+    if (history.state?.xpBook) {
+      const { xpBook, xpBookFrom, xpLib, xpFromList, xpOver, lib: text, ...rest } = history.state;
+      const back = xpBookFrom === 'msgs';
+      pushUrl(rest, location.pathname + (back ? mergeXpSearch(location.search, { tab: 'messages' }) : location.search), { replace: true });
+      if (back) setMsgs(true);
+    }
+    setBook(false);
+  };
   const openSupItem = (key) => { pushUrl({ xpSupItem: true }, listUrl('supervision', key)); setPlace({ view: 'supervision', item: key }); };
   const closeSupItem = () => { setPlace({ view: 'supervision', item: null }); if (history.state?.xpSupItem) history.back(); else pushUrl(history.state, listUrl('supervision'), { replace: true }); };
   // ما جاء مجمّعًا يُستعمل مرة: فتح ملف مشارك ثم الرجوع يعيد تركيب الأقسام، فتطلب حالها الحالية لا نسخة التحميل الأول
@@ -1843,17 +1858,17 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // بعد الموافقة أو التعهد تُعاد اللوحة كاملة من xp.dashboard (التكليفات وبطاقة الكتاب والأقسام المجمّعة)، لا ردّ الفعل وحده
   if (d.consent_needed) return <PortalConsent role="expert" onAccept={async () => { const r = await xpCall('xp.consent'); if (r.success) await load(); return r; }} />;
   if (d.onboarding) return <Onboarding expert={{ ...d.expert, switch_to: d.switch_to }} reviewer={!!d.content_only} onOut={onOut} reload={() => { setD(null); load(); }} />;
-  const center = msgs && <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel={XP_VIEW_AR.backTo(view || decide || card || proof ? null : at)} onUnread={setUnread}
+  const center = msgs && <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel={XP_VIEW_AR.backTo(history.state?.xpOver || view || decide || card || proof || question ? null : at)} onUnread={setUnread}
     actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); setInboxK(''); setCohortQ(''); replaceXpQuery({ k: null, cohort: null, by_org: null }); goView(anchorView(anchor), { replace: true }); }}
     onBack={() => { if (history.state?.xpMsgs) { history.back(); return; } setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); }} />;
   const service = !(d.content_only || d.no_service);
   if (center && !service) return center;
   if (reading0 && !msgs && d.pledge_needed) {
-    return <BookPledge lines={d.pledge} onCancel={d.content_only ? null : () => setBook(false)}
+    return <BookPledge lines={d.pledge} onCancel={d.content_only ? null : closeBook}
       onAccept={async () => { const r = await xpCall('xp.pledge'); if (r.success) await load(); return r; }} />;
   }
-  if (reading0 && !msgs) return <React.Suspense fallback={<DashboardSkeleton />}><MasterBook api={BOOK_API} place="expert" onClose={() => { setLinked(false); setBook(false); }} /></React.Suspense>;
-  if (!service) return <ReviewerHome d={d} onOut={onOut} openBook={() => setBook(true)} />;
+  if (reading0 && !msgs) return <React.Suspense fallback={<DashboardSkeleton />}><XpBook onClose={closeBook} back={lib || !service ? 'المكتبة' : history.state?.xpBookFrom === 'msgs' ? 'رجوع' : 'صفحتي'} /></React.Suspense>;
+  if (!service) return <ReviewerHome d={d} onOut={onOut} openBook={openBook} />;
   const e = d.expert;
   // القسم المرجأ من الخادم (preload.deferred، مهلة القسم) يطلب نفسه كما في اللوحة الخفيفة، فلا يُفترض فارغًا. وفي المحمول بعد
   // رجوع (carried) لا يُستغنى عن الطلب إلا لما حُمل
@@ -1999,6 +2014,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       {/* العلة 4: كان النص mist فوق خلفية mist عند التمرير بالمؤشر فيختفي. زر الرسائل بنمط زر الترويسة (xpp-head-btn) */}
       <button type="button" className="btn sm xpp-head-btn xp-msgs-btn" onClick={openMsgs}
         aria-label={unread ? `${STAFF_MESSAGES_TEXT.expert.open}: ${unread} غير مقروءة` : undefined}>{STAFF_MESSAGES_TEXT.expert.open}{unread > 0 && <span className="la-chip xp-msgs-count" aria-hidden="true">{unread}</span>}</button>
+      <button type="button" className="btn sm xpp-head-btn" onClick={openLib} aria-current={lib ? 'page' : undefined}>المكتبة</button>
       <AccountMenu theme={theme} onTheme={onTheme}>
         <p className="xpp-acct-h">{XP_ACCOUNT_AR.numbers}</p>
         {kpis}
@@ -2006,7 +2022,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
         <button type="button" className="xpp-acct-item" onClick={certificate} disabled={!d.stats.hours}
           title={d.stats.hours ? undefined : XP_ACCOUNT_AR.certWhy} aria-describedby={d.stats.hours ? undefined : 'xp-cert-hint'}>{XP_ACCOUNT_AR.certificate}</button>
         {!d.stats.hours && <small id="xp-cert-hint" className="xpp-acct-why">{XP_ACCOUNT_AR.certWhy}</small>}
-        {d.book_access && <button type="button" className="xpp-acct-item xpp-book-link" onClick={() => setBook(true)}>{XP_ACCOUNT_AR.book}<span aria-hidden="true">←</span></button>}
+        {d.book_access && <button type="button" className="xpp-acct-item xpp-book-link" onClick={openBook}>{XP_ACCOUNT_AR.book}<span aria-hidden="true">←</span></button>}
       </AccountMenu>
       <HeaderIdentity name={e.full_name} />
       <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
@@ -2015,6 +2031,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   );
   const said = note && <div className="page"><Notice note={note} onClose={() => say(null)} /></div>;
   if (center) return <>{headActions}{said}<div className="xpp xp-msgs">{center}</div></>;
+  if (lib) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<XpLibrary who={e} book={!!d.book_access} onBook={openBook} onBack={closeLib} backLabel={XP_VIEW_AR.backTo(history.state?.xpOver || view || decide || card || proof || question ? null : at)} /></React.Suspense>;
   if (proof) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<LevelProofs key={proof} id={proof} onBack={() => closePage()} backLabel={XP_VIEW_AR.backTo(backFrom())} /></React.Suspense>;
   if (question) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<BookQuestions key={question} id={question} onBack={() => closePage()} backLabel={XP_VIEW_AR.backTo(backFrom())} /></React.Suspense>;
   if (view || decide || card) {
@@ -2142,7 +2159,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       <div hidden={!shows('rate')}><Guard title={XP_INBOX_AR.rubricTitle}><FileItems id="xp-rubric" title={XP_INBOX_AR.rubricTitle} items={extras.filter((x) => x.inbox === 'rate' && x.key !== 'sprint_review')} onOpen={openFile} queue={d.queue} /></Guard>
         <Guard title={XP_INBOX_AR.sprintTitle}><FileItems id="xp-sprints" title={XP_INBOX_AR.sprintTitle} items={extras.filter((x) => x.key === 'sprint_review')} onOpen={openFile} queue={d.queue} /></Guard></div>
 
-      {isNew && !judge && <FirstSteps e={e} />}
+      {isNew && !judge && <FirstSteps e={e} onGuide={openLib} />}
       {/* استبيان سهولة الاستخدام: يظهر حين يُطلب وحده، فمكانه «صندوقك» */}
       <Guard><SusCard call={xpCall} stateAction="xp.sus-state" submitAction="xp.sus-submit" initial={pre.sus} /></Guard>
 

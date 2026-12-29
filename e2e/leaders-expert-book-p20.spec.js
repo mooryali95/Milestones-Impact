@@ -1,4 +1,4 @@
-// المرحلة 20 (الكتاب الأم في القارئ المشترك): بوابة الخبير كما هي إلا بند الإصدار. البطل وأفعاله باقية، ولا «إجراءات ▾»،
+// الكتاب الأم في بوابة الخبير بالقارئ الجديد (المرحلة 4 من تصور الكتب): رأس الكتاب وطريق العودة بلا ترويسة اللوحة ولا «إجراءات ▾»،
 // والإصدار الغائب «لم يصدر بعد» لا «·»، والعلامة المائية حاضرة بشفافية 0.09 (الإطار الافتراضي). الخلفية مُحاكاة. SHOTS_DIR: لقطات.
 import { test, expect } from '@playwright/test';
 
@@ -24,15 +24,17 @@ async function mount(page, version) {
 }
 
 for (const size of [{ width: 375, height: 812 }, { width: 1280, height: 900 }]) {
-  test(`بوابة الخبير (${size.width}): البطل كما هو، و«لم يصدر بعد»، والعلامة المائية حاضرة`, async ({ page }) => {
+  test(`بوابة الخبير (${size.width}): رأس الكتاب، و«لم يصدر بعد»، والعلامة المائية حاضرة`, async ({ page }) => {
     await page.setViewportSize(size);
     await mount(page, null);
     await page.goto(PORTAL);
     await expect(page.getByText('تقرأ بصفتك:')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('.mb-hero')).toHaveCount(1);
-    await expect(page.locator('.mb-facts')).toContainText('لم يصدر بعد');
-    await expect(page.locator('.mb-facts')).not.toContainText('·');
+    await expect(page.getByRole('heading', { level: 1, name: 'الكتاب الأم' })).toBeVisible();
+    await expect(page.locator('.mb-hero, .ob-head')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'المكتبة' })).toBeVisible();
+    await expect(page.locator('.ob-facts')).toContainText('لم يصدر بعد');
+    await expect(page.locator('.ob-facts')).not.toContainText('·');
     await expect(page.getByRole('button', { name: /^إجراءات/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^أصدر الكتاب/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'نسخة PDF' })).toBeVisible();
@@ -50,5 +52,5 @@ for (const size of [{ width: 375, height: 812 }, { width: 1280, height: 900 }]) 
 test('بوابة الخبير: إصدار قائم يُعرض كما هو', async ({ page }) => {
   await mount(page, 'v3.1');
   await page.goto(PORTAL);
-  await expect(page.locator('.mb-facts')).toContainText('v3.1');
+  await expect(page.locator('.ob-facts')).toContainText('v3.1');
 });

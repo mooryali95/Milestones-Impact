@@ -13,7 +13,7 @@ import MasterBook from '../../../shared/master-book/MasterBook.jsx';
 import { L } from '../leaders.js';
 import { ScreenHead } from '../PageHeader.jsx';
 import { MENU_TEXT, MoreMenu } from './PersonShell.jsx';
-import OpenBook from './OpenBook.jsx';
+import OpenBook from '../../../shared/master-book/OpenBook.jsx';
 
 // مكونات المرحلتين 6 و18 تمر إلى القارئ المشترك: الترويسة الموحدة و«إجراءات ▾»
 // والكتاب المفتوح نفسه (المرحلة 3 من تصور الكتب): قارئ كتاب القائد بأدوات المراجعة
