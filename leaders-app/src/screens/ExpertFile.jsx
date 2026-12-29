@@ -274,6 +274,7 @@ function FinalEval({ pid, f, advisor, reload }) {
       <p className="small muted" role="note">{finalFlowAr()}</p>
       {/* C2: ثلاثة أرقام بأسمائها، وموانع القرار من computeFinal نفسها التي يرفض بها الخادم الرفع */}
       <p className="small">{live.score != null && <>الدرجة الحالية <b>{fmtPct(live.score)}</b> · </>}{live.floor_score != null && <>الحد الأدنى إن احتُسب الغائب صفرًا <b>{fmtPct(live.floor_score)}</b> · </>}تغطية الأوزان <b>{live.coverage}٪</b>{live.config?.min_coverage ? <small className="muted"> (حد الأدلة {live.config.min_coverage}٪)</small> : null}</p>
+      {f.doc_hold && <div className="banner" data-testid="final-doc-hold"><div className="grow small">{f.doc_hold}.</div></div>}
       {blockers.length > 0 && <div className="banner"><div className="grow small"><b>أدلة غير كافية لقرار نهائي.</b> {blockers.join('؛ ')}. لا يُقترح قرار ولا يُرفع التقييم حتى تكتمل.</div></div>}
       <ul className="ca-list">{live.components.map((c) => {
         const a = adj.components?.[c.key];
@@ -304,11 +305,11 @@ function FinalEval({ pid, f, advisor, reload }) {
       <div className="row">
         {(status === 'draft' || status === 'returned') && <>
           <button className="btn ghost sm" disabled={busy || rangeBad} onClick={() => run('xp.final-eval-save', { adjust: adj }, 'حُفظت المسودة')}>حفظ مسودة</button>
-          <button className="btn sm" disabled={busy || rangeBad || blockers.length > 0} title={blockers.length ? `أدلة غير كافية: ${blockers.join('؛ ')}` : ''} onClick={() => run('xp.final-eval-save', { adjust: adj, submit: true }, 'رُفع للاعتماد')}>ارفع للاعتماد</button>
+          <button className="btn sm" disabled={busy || rangeBad || blockers.length > 0 || !!f.doc_hold} title={f.doc_hold || (blockers.length ? `أدلة غير كافية: ${blockers.join('؛ ')}` : '')} onClick={() => run('xp.final-eval-save', { adjust: adj, submit: true }, 'رُفع للاعتماد')}>ارفع للاعتماد</button>
         </>}
         {status === 'pending' && f.vote_block && <small className="muted" role="note">{finalWaitingAr(live.config, f.approval)}. {f.vote_block}.</small>}
         {status === 'pending' && !f.vote_block && <>
-          <button className="btn sm" disabled={busy} onClick={async () => { if (await askConfirm(finalApproveConfirm(live, f.approval), { ok: 'اعتمد التقييم' })) run('xp.final-eval-vote', { vote: 'approve' }, 'سُجل اعتمادك'); }}>اعتمد</button>
+          <button className="btn sm" disabled={busy || !!f.doc_hold} title={f.doc_hold || ''} onClick={async () => { if (await askConfirm(finalApproveConfirm(live, f.approval), { ok: 'اعتمد التقييم' })) run('xp.final-eval-vote', { vote: 'approve' }, 'سُجل اعتمادك'); }}>اعتمد</button>
           <input className="input" aria-label="سبب الإعادة" placeholder="سبب الإعادة (يصل لمن رفعه)" value={ret} onChange={(e) => setRet(e.target.value)} />
           <DisabledWhy why={ret.trim().length < 10 ? XP_WHY_AR.returned : null} text={XP_WHY_AR.returned} id="xf-ret-why"><button className="btn ghost sm" disabled={busy || ret.trim().length < 10} onClick={() => run('xp.final-eval-vote', { vote: 'return', note: ret }, 'أُعيد للمراجعة')}>أعِد للمراجعة</button></DisabledWhy>
           <small className="muted">{FINAL_APPROVAL_AR[live.config?.approval]}: {f.approval?.yes} من {f.approval?.need}</small>

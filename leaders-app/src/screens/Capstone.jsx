@@ -41,7 +41,8 @@ import { bookRef, continueOf, Meaning, Spine } from './InitiativeMap.jsx';
 import SummaryChapter from './SummaryChapter.jsx';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
 import { beforeSubmit, completenessAr, continueAr, docCompleteness, docProgress, docRoleAr, docScoreAr, DOC_READY_AR, progressAr, READINESS_NOT_QUALITY_AR, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
-import { cardNextVisible, initiativeTracks, sponsorStepOn } from '../../../supabase/functions/leaders-api/capstone-stage.js';
+import { cardNextVisible, initiativeTracks, sponsorStepOn, workDaysAr } from '../../../supabase/functions/leaders-api/capstone-stage.js';
+import { APPEAL_REPLY_DAYS } from '../../../supabase/functions/leaders-api/grade-wait.js';
 import { afterOf, chapterCheckGroups, chapterState, checkDetailAr, LENS, readinessQuestions, recentChanges, unitsFor, whereOf } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import SharePanel, { ShareCard, Toggle, unreadNotesAr, unreadNotesOf } from './Share.jsx';
 import PlanFromInitiative from './PlanFromInitiative.jsx';
@@ -504,7 +505,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     const r = await call('capstone.appeal', { reason: appealText });
     setBusy('');
     if (!r.success) return setMsg({ err: r.message });
-    setD(r); setAskAppeal(false); setAppealText(''); setMsg({ ok: 'وصل تظلمك إلى فريق البرنامج، ويصلك قراره ببريد.' });
+    setD(r); setAskAppeal(false); setAppealText(''); setMsg({ ok: `وصل تظلمك إلى فريق البرنامج. ${APPEAL_WHEN_AR}، ببريد.` });
   };
   // سحب التقديم للتعديل قبل بدء المراجعة (can_withdraw من الخادم): لا يُحسب من جولات التحسين
   const withdraw = async () => {
@@ -1017,6 +1018,8 @@ export function PanelResult({ panel }) {
   );
 }
 
+// ما يُوعد به من تظلّم من درجة وثيقته، من مصدره الواحد (grade-wait.js)
+const APPEAL_WHEN_AR = `يصلك القرار خلال ${workDaysAr(APPEAL_REPLY_DAYS)} من إرساله`;
 function PassCard({ pass, score = null, busy, onResubmit, appealText, setAppealText, askAppeal, setAskAppeal, onAppeal }) {
   const { score_line: line, resubmit, appeal_rights: ar, appeal } = pass;
   if (!line && !resubmit?.allowed && !ar?.allowed && !appeal) return null;
@@ -1029,7 +1032,7 @@ function PassCard({ pass, score = null, busy, onResubmit, appealText, setAppealT
         <p className="small" data-testid="right-resubmit">يحق لك {DOC_TERMS_AR.resubmit} مرة واحدة حتى نهاية {dateAr(resubmit.until)}، فتعود الوثيقة إليك لتحسّنها بملاحظات المراجع.</p>
         <div><button className={`btn sm${pass.below ? '' : ' ghost'}`} disabled={!!busy} onClick={onResubmit} data-testid="resubmit">{busy === 'resubmit' ? 'لحظة…' : 'أعد تقديم الوثيقة'}</button></div>
       </>)}
-      {appeal && <p className="small" data-testid="appeal-state">{appeal.status === 'open' ? 'تظلمك عند فريق البرنامج.' : `قرار تظلمك: ${appeal.status === 'rescored' ? 'أُعيد تقييم الوثيقة' : 'بقيت الدرجة'}${appeal.note ? `. ${appeal.note}` : ''}`}</p>}
+      {appeal && <p className="small" data-testid="appeal-state">{appeal.status === 'open' ? `تظلمك عند فريق البرنامج. ${APPEAL_WHEN_AR}.` : `قرار تظلمك: ${appeal.status === 'rescored' ? 'أُعيد تقييم الوثيقة' : 'بقيت الدرجة'}${appeal.note ? `. ${appeal.note}` : ''}`}</p>}
       {!appeal && ar?.allowed && (askAppeal ? (
         <div className="stack" style={{ gap: 6 }}>
           <textarea className="input" rows={3} maxLength={1500} aria-label="سبب التظلم" aria-describedby="cp-appeal-count" placeholder="سبب التظلم: أي معيار ترى أن تقييمه لم ينصفك، ولماذا" value={appealText} onChange={(e) => setAppealText(e.target.value)} data-testid="appeal-text" />

@@ -70,7 +70,7 @@ export function cohortLine(r) {
 }
 
 /** فعل كل نوع: ما يُفعل به حين يُفتح. وما ليس له فعل خاص «راجع» */
-const VERB = { attendance_check: 'سجّل', approval: 'اقبل', payment_held: 'قرّر', sponsor: 'قرّر', coaching_confirm: 'أكّد', coaching_group_confirm: 'أكّد', rater_confirm: 'أكّد' };
+const VERB = { attendance_check: 'سجّل', approval: 'اقبل', payment_held: 'قرّر', sponsor: 'قرّر', capstone_appeal: 'قرّر', capstone_second: 'قرّر', coaching_confirm: 'أكّد', coaching_group_confirm: 'أكّد', rater_confirm: 'أكّد' };
 export const verbAr = (kind, canWrite) => (canWrite === false ? 'اعرض' : VERB[kind] || 'راجع');
 
 /** «اليوم»: ما له ساعة اليوم من جلسات admin.today، ومعها أقرب مهلة رد على طلب تواصل إن حلّت اليوم. بترتيب الوقت */

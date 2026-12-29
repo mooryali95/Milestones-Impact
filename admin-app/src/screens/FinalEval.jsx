@@ -115,6 +115,7 @@ export function FinalEvalCard({ participantId, canWrite, gold = false }) {
   const compVal = (x) => (x == null ? 'لا درجة' : `${x}%`);
   // ما يغيّر قراءة الدرجة يظهر، وكيف حُسبت يُطوى تحته
   const warns = [
+    d.doc_hold && <span data-testid="final-doc-hold">{d.doc_hold}.</span>,
     live.project_pending && <span data-testid="final-pending">معلّقة: وثيقة المبادرة {live.project_pending.state === 'review' ? 'بانتظار تقييم المستشار' : `في مهلة إعادة الإرسال${live.project_pending.until_ar ? ` حتى ${live.project_pending.until_ar}` : ''}`}. {live.project_pending.reason}</span>,
     live.partial && <span data-testid="final-partial">{METRIC_TIP_AR.partial}{live.partial_note && <>: <span data-testid="final-partial-note">{live.partial_note}</span></>}</span>,
     live.missing?.length > 0 && <>لم يكتمل: {live.missing.join('، ')}</>,
@@ -182,11 +183,11 @@ export function FinalEvalCard({ participantId, canWrite, gold = false }) {
       {restored && !older && !err && <p className="stg-m" role="status">استعدنا مسودتك. <button type="button" className="stg-act" onClick={() => clear()}>ارجع إلى المحفوظ</button></p>}
       <div className="fe-acts">
         {canWrite && !older && (status === 'draft' || status === 'returned') && <>
-          <button type="button" className={main} disabled={busy} onClick={() => run('admin.final-eval-save', { adjust: adj, submit: true }, 'رُفع للاعتماد')}>ارفع للاعتماد</button>
+          <button type="button" className={main} disabled={busy || !!d.doc_hold} title={d.doc_hold || ''} onClick={() => run('admin.final-eval-save', { adjust: adj, submit: true }, 'رُفع للاعتماد')}>ارفع للاعتماد</button>
           <button type="button" className="stg-act" disabled={busy} onClick={() => run('admin.final-eval-save', { adjust: adj }, 'حُفظت المسودة')}>حفظ مسودة</button>
         </>}
         {canWrite && status === 'pending' && <>
-          <button type="button" className={main} disabled={busy || !!d.vote_block} title={d.vote_block || ''} onClick={voteApprove}>اعتمد</button>
+          <button type="button" className={main} disabled={busy || !!d.vote_block || !!d.doc_hold} title={d.vote_block || d.doc_hold || ''} onClick={voteApprove}>اعتمد</button>
           <button type="button" className="stg-act" disabled={busy || !!d.vote_block} onClick={voteReturn}>أعِد للمراجعة</button>
           {d.can_withdraw && <button type="button" className="stg-act quiet" disabled={busy} onClick={withdraw}>اسحب للتعديل</button>}
           <span className="stg-m">{FINAL_APPROVAL_AR[live.config.approval]}{d.approval.large_adjust ? '، ومعه توقيع ثانٍ للتعديل الكبير' : ''}: {d.approval.yes} من {d.approval.need}</span>

@@ -510,6 +510,7 @@
    "appeal": null,
    "attested_at": null
   },
+  "grade_wait": null,
   "stage": {
    "key": "draft",
    "status": "draft",
@@ -1109,6 +1110,7 @@
    "appeal": null,
    "attested_at": null
   },
+  "grade_wait": null,
   "stage": {
    "key": "submitted",
    "status": "submitted",
@@ -1732,6 +1734,7 @@
    "appeal": null,
    "attested_at": null
   },
+  "grade_wait": null,
   "stage": {
    "key": "returned",
    "status": "returned",
@@ -2360,6 +2363,7 @@
    "appeal": null,
    "attested_at": null
   },
+  "grade_wait": null,
   "stage": {
    "key": "approved",
    "status": "approved",

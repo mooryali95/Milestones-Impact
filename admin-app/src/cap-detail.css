@@ -77,6 +77,22 @@
 .cdz .dz-field { display: grid; gap: var(--s1); margin-top: var(--s4); }
 .cdz > .la-warn { padding: 0 0 var(--s4); }
 
+/* ── القرار على الدرجة: التظلّم والرأي الثاني (screens/GradeDecision.jsx) ── */
+/* يصله التركيز بالانتقال إليه لا باللوحة، فلا إطار حول القسم كله (قاعدة admin.css بـ!important) */
+.cgd:is(:focus, :focus-visible) { outline: none !important; }
+.cgd.is-now { margin-bottom: var(--s8); padding-bottom: var(--s7); border-bottom: 1px solid var(--s-rule); scroll-margin-top: var(--s5); }
+.cgd fieldset { min-width: 0; margin: var(--s5) 0 0; padding: 0; border: 0; }
+.cgd .cgd-why { max-width: 68ch; margin: var(--s5) 0 0; }
+.cgd-why b { color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
+.cgd-why p { font-size: var(--f-name); line-height: 1.9; color: var(--ui-text-graphite); overflow-wrap: anywhere; }
+.cgd-line { margin-top: var(--s3); }
+.cgd .cgd-stop { margin-top: var(--s5); font-weight: 600; color: var(--ui-text-graphite); }
+.cgd .cgd-h3 { margin: var(--s6) 0 var(--s2); padding: 0; font-size: var(--f-name); font-weight: 600; color: var(--ui-text-graphite); }
+.cgd-assign { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3) var(--s6); }
+.cgd-assign label { display: grid; gap: var(--s1); color: var(--brand-muted); font-size: var(--fs-sm); }
+.cgd-assign select.la-input { width: auto; min-width: 240px; }
+.cgd td small { display: block; font-size: var(--fs-sm); }
+
 /* ── لوحة القرار في غير المقدَّمة ── */
 .cpd-dec:focus { outline: none; }
 .cpd-dec > .stg-m { margin-top: var(--s1); }
@@ -228,6 +244,7 @@
   .cdz-acts > p { flex-basis: 100%; }
   .cdz-acts :is(.stg-do, .stg-go) { flex: 1 1 100%; }
   .cdz-keys { display: none; }
+  .cgd-assign label, .cgd-assign select.la-input { width: 100%; min-width: 0; }
   .cdz-notes > li { grid-template-columns: minmax(0, 1fr); }
   .cpd-checks > li { grid-template-columns: minmax(0, 1fr); }
   .cpd-checks li > :is(span, .stg-act) { grid-column: 1; grid-row: auto; }

@@ -8,6 +8,7 @@ import { daysLeft, urgency } from './erasure.js';
 import { OPEN_UNOFFERED_HOURS } from './logic.js';
 import { pendingKindAr, QUEUE_KIND_AR } from './labels.js';
 import { workingDaysSince } from './working-days.js';
+import { GRADE_SLA_DAYS } from './grade-wait.js';
 
 export const INBOX_KINDS = {
   approval: { label: pendingKindAr('approval'), tab: 'participants', sla: 2 },
@@ -23,6 +24,11 @@ export const INBOX_KINDS = {
   final: { label: pendingKindAr('final'), tab: 'participants', sla: null },
   core_update: { label: pendingKindAr('core_update'), tab: 'capstones', sla: 7, page: true },
   card_reopen: { label: pendingKindAr('card_reopen'), tab: 'capstones', sla: 3, page: true },
+  // قرار الإدارة على درجة وثيقة قُيّمت (grade-wait.js): التظلّم المفتوح، والرأي الثاني حين يصل دوره إليها. لا يقررهما
+  // خبير فلا يدخلان السلّم. ومهلتهما قبل ما يُوعد به المشارك (APPEAL_REPLY_DAYS)، فيُنبَّه الفريق قبل أن يتأخر عليه
+  // at: ما يفتحه في صفحة المبادرة نفسها، موضع القرار على الدرجة
+  capstone_appeal: { label: pendingKindAr('capstone_appeal'), tab: 'capstones', sla: GRADE_SLA_DAYS, working: true, page: true, at: 'at=grade' },
+  capstone_second: { label: pendingKindAr('capstone_second'), tab: 'capstones', sla: GRADE_SLA_DAYS, working: true, page: true, at: 'at=grade' },
   f360: { label: pendingKindAr('f360'), tab: 'f360', sla: 2, page: true },
   expert_application: { label: pendingKindAr('expert_application'), tab: 'experts', sla: 7 },
   // query: عرض مصفّى في شاشة الوجهة. الطلب بلا خبير يُرى ويُعالج في طلبات الإسناد بعرض «يحتاج تدخلًا»، لا في ملف المشارك
@@ -89,7 +95,7 @@ export function inboxOf(src, now = Date.now()) {
         ...(r.why_ar ? { why_ar: r.why_ar } : {}),
         // الوجهة: عرض نوعها المصفّى إن كان له عرض، وإلا ملف المشارك حين يكون البند عن مشارك، وإلا تبويب نوعه بمعرّفه إن كان له صفحة
         to: r.query || def.query ? { tab: def.tab, id: null, query: r.query || def.query }
-          : r.participant_id && !def.page ? { tab: 'participants', id: r.participant_id } : { tab: def.tab, id: def.tab === 'proofs' ? r.participant_id || null : def.file || ['capstones', 'experts'].includes(def.tab) ? r.id : null },
+          : r.participant_id && !def.page ? { tab: 'participants', id: r.participant_id } : { tab: def.tab, id: def.tab === 'proofs' ? r.participant_id || null : def.file || ['capstones', 'experts'].includes(def.tab) ? r.id : null, ...(def.at ? { query: def.at } : {}) },
       });
     }
   }
