@@ -379,6 +379,10 @@ test('الخبير: الكشف وتبديل الجملة والتقسيم أثن
   await region.locator('.hall-screen g[role="button"]').first().focus();
   await expect(region.locator('.hv-tip')).toContainText('سارة');
   await expect(region.locator('.hv-tip')).not.toContainText('سارة 0');
+  // الخروج من ملء الشاشة يعيد لوحة التحكم، وعليها يقيس حارس التصميم
+  await page.evaluate(() => document.exitFullscreen());
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+  await expect(region.getByRole('button', { name: 'اعرض على الشاشة الكبيرة' })).toBeVisible();
 });
 
 test('الخبير: القاعة لا تُفتح بلا موضوع، ومن لا يملك إدارتها يرى حالها بلا أزرار', async ({ page }) => {
