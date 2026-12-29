@@ -408,7 +408,7 @@ function ImpactCard({ im, whole }) {
 }
 
 // تقييم 360 للتطوير: ما تراه الجهة مجموع لا فرد (orgTotals في feedback360.js). المتوسطات فوق حد الجهة المضبوط
-// في الإعدادات وحده، ولا صف فردي ولو وافق المشارك على اطلاع جهته على مستوياته
+// في الإعدادات وحده وبعدد الأشخاص، وتُحدَّث بتقارير جديدة من خمسة أشخاص، ولا صف فردي ولو وافق المشارك على اطلاع جهته على مستوياته
 function Feedback360Card({ f, whole }) {
   if (!f) return null;
   return (
@@ -422,8 +422,9 @@ function Feedback360Card({ f, whole }) {
           <thead><tr><th scope="col">الإطار</th><th scope="col">تقديرهم لأنفسهم</th><th scope="col">تقدير مقيّميهم</th></tr></thead>
           <tbody>{f.dims.map((d) => <tr key={d.dimension}><td><b lang="en">{DIMS.find(([k]) => k === d.dimension)?.[1]}</b><br /><small className="muted">{DIM_AR[d.dimension]}</small></td><td>{d.self ?? '·'}</td><td>{d.all ?? '·'}</td></tr>)}</tbody>
         </table></div>
-      ) : <p className="small muted">تظهر المتوسطات حين تكتمل {f.min} تقارير على الأقل، حفاظًا على خصوصية المشاركين ومقيّميهم.</p>}
-      <p className="small muted">للتطوير وحده: لا يدخل تقييم أحد ولا شهادته، ولا تظهر للجهة نتيجة فرد.</p>
+      ) : f.people >= f.min ? <p className="small muted">تظهر المتوسطات بعد تقارير جديدة كافية، حفاظًا على خصوصية المشاركين ومقيّميهم.</p>
+        : <p className="small muted">تظهر المتوسطات حين تكتمل تقارير {countAr(f.min, 'مشارك واحد', 'مشاركَين', 'مشاركين', 'مشاركًا')} على الأقل، حفاظًا على خصوصية المشاركين ومقيّميهم.</p>}
+      <p className="small muted">{f.dims && 'تُحدَّث المتوسطات بتقارير جديدة من خمسة مشاركين، فقد لا تشمل أحدثها. '}للتطوير وحده: لا يدخل تقييم أحد ولا شهادته، ولا تظهر للجهة نتيجة فرد.</p>
     </section>
   );
 }
