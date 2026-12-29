@@ -107,6 +107,11 @@ export const MAP = {
 // مكوّنات مشتركة بألوان ثابتة في مصدرها (لوحة المختبر وأرضيات ورقة الحضور): تأخذ أسطح اللوحة الداكنة نفسها.
 // وتعريفات --lb-* الاحتياطية للوحة المختبر (رمادي التلميح 3.4:1 على الداكن) تأخذ تلميح اللوحة وحالاتها
 export const COMPONENTS = [
+  // صفحة الكتاب ورق في الوضعين كما يراها قارئها، ولها ورقها الليلي من «شكل النص»: ألوانها ألوان الهوية لا المقلوبة
+  ['.page.book.br, .br-pn', { 'color-scheme': 'light', '--brand-white': 'rgb(var(--rgb-brand-white))', '--brand-paper': 'rgb(var(--rgb-brand-paper))', '--brand-mist': 'rgb(var(--rgb-brand-mist))', '--brand-cream': 'rgb(var(--rgb-brand-gold-pale))',
+    '--brand-graphite': 'rgb(var(--rgb-brand-graphite))', '--brand-ink': 'rgb(var(--rgb-brand-ink))', '--brand-ink-deep': 'rgb(var(--rgb-brand-ink))', '--brand-ink-text': 'rgb(var(--rgb-brand-graphite))',
+    '--brand-muted': 'rgba(var(--rgb-brand-slate), .88)', '--brand-gold-deep': 'color-mix(in srgb, rgb(var(--rgb-brand-gold-mid)) 86%, rgb(var(--rgb-brand-ink)))',
+    '--brand-line': 'rgba(var(--rgb-brand-graphite), .14)', '--brand-line-strong': 'rgba(var(--rgb-brand-graphite), .24)', '--brand-line-cool': 'rgba(var(--rgb-brand-graphite), .14)' }],
   ['.lb', { '--lb-muted': P('hint'), '--lb-mist': P('raised'), '--lb-ok': P('ok'), '--lb-bad': P('bad'), '--lb-warn': P('warn') }],
   ['.lb-trayzone, .lb-card, .lb-back', { background: P('surface') }],
   ['.lb-card.is-ok, .lb-cell.solved, .lb-heat td.diag', { background: P('ok-tint') }],

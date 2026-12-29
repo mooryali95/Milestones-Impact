@@ -1,13 +1,11 @@
 // لوحة الكتاب الواحدة: البحث في الكتاب كله، والعلامات، وشكل النص، وأقسام الباب المفتوح مع أدواته (here). نافذة أصلية تحبس التركيز وتعيده وتُغلق بـEsc
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { call } from '../api.js';
 import { sectionLabel } from './BookText.jsx';
 import { FONTS, normalizeAr, SIZES, SPACINGS, THEMES } from '../../../shared/master-book/reader.js';
 
 const TITLE = { marks: 'علاماتي', text: 'شكل النص' };
-// الكتاب يبحث فيه الخادم، والمكتبة (Library.jsx) تبحث في نصوصها المفتوحة أمامه
-const BOOK = { find: 'ابحث في الكتاب', hint: 'كلمة أو عبارة من الكتاب', busy: 'نبحث في كتابك…', one: 'هذا الباب', search: (q) => call('handbook.search', { q }) };
-export default function BookPanel({ kind, list, marks, prefs, onPrefs, onOpen, onClose, here = null, place = BOOK }) {
+// place: أسماء اللوحة وبحثها. الكتاب يبحث فيه الخادم (Handbook.jsx)، والمكتبة تبحث في نصوصها المفتوحة أمامه (Library.jsx)
+export default function BookPanel({ kind, list, marks, prefs, onPrefs, onOpen, onClose, here = null, place }) {
   const ref = useRef(null);
   // الإغلاق بـclose قبل أن تُزال النافذة: به وحده يعيد المتصفح التركيز إلى الزر الذي فتحها
   useLayoutEffect(() => {

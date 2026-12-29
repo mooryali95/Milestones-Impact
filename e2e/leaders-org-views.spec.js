@@ -317,3 +317,43 @@ test('المطلوب من جهتك: ما تفعله الجهة هذا الأسب
   await expect(card).toContainText('اسأل كل مشارك عن جوابه');
   await expect(card).not.toContainText('فرّغ مشاركيك');
 });
+
+test('دليل مسؤول الجهة: يفتح من الترويسة، والتحديث يبقيه، والرجوع إلى العرض نفسه، ولا طلب للخادم', async ({ page }) => {
+  const { calls } = await open(page, '/org?view=people');
+  await expect(h1(page)).toHaveText('المشاركون');
+  const n = actions(calls).length;
+  await page.locator('.topbar').getByRole('button', { name: 'الدليل', exact: true }).click();
+  await expect(page).toHaveURL(/tab=guide/);
+  const book = page.locator('[data-lib-text="oguide"]');
+  await expect(book).toContainText('دليل مسؤول الجهة');
+  await expect(book.getByRole('heading', { name: 'ادعُ من ترشحهم جهتك' })).toHaveCount(1);
+  expect(actions(calls)).toHaveLength(n);
+  // بريد الجهة يحل مكان الدليل، والرجوع يعيده
+  await page.locator('.topbar').getByRole('button', { name: 'بريد الجهة' }).click();
+  await expect(page.getByRole('heading', { name: 'بريد الجهة' })).toBeVisible();
+  await page.goBack();
+  await expect(book).toBeVisible();
+  await page.getByRole('button', { name: '→ لوحة الجهة' }).first().click();
+  await expect(h1(page)).toHaveText('المشاركون');
+  await expect(page).toHaveURL(`${APP}/org?view=people`);
+  // رابط مباشر، وتحديث
+  await page.goto(`${APP}/org?tab=guide`);
+  await expect(book).toBeVisible();
+  await page.reload();
+  await expect(book).toBeVisible();
+  await expect(page).toHaveURL(/tab=guide/);
+});
+
+test('دليل مسؤول الجهة: قلب الجهاز اللوحي يبقي القارئ على القسم الذي يقرؤه', async ({ page }) => {
+  await open(page, '/org?tab=guide');
+  const now = page.locator('.br-now span').first();
+  const go = page.getByRole('dialog').getByRole('button', { name: 'اقرأ الأثر وأخرج التقارير' });
+  await page.locator('.br-now').click();
+  await go.click();
+  await expect(now).toHaveText('اقرأ الأثر وأخرج التقارير');
+  for (const [width, height] of [[768, 1024], [1024, 768], [390, 844], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await expect(now).toHaveText('اقرأ الأثر وأخرج التقارير');
+    await expect(page.locator('.bt-x').getByRole('heading', { name: 'اقرأ الأثر وأخرج التقارير' })).toBeInViewport();
+  }
+});

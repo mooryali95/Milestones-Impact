@@ -4,7 +4,7 @@ import { ADMIN_NAV_AR, PROGRESS_TABLE_AR, QUEUE_KIND_AR, TRACK_COUNT } from '../
 
 export const TABS = [
   ['overview', 'الرئيسية'], ['insight', 'مواضع التعثر'], ['participants', 'المشاركون'], ['orgs', 'الجهات'], ['tracks', `المسارات الـ${TRACK_COUNT}`],
-  ['programs', 'البرامج والدفعات'], ['hall', 'القاعة الحية'], ['journey', 'الرحلة والمتطلبات'], ['content', 'بنك المحتوى'], ['activities', 'الحضور والجلسات'], ['assessment', 'أسئلة القياس'], ['levels', 'المستويات والتسكين'], ['proofs', QUEUE_KIND_AR.level_proof], ['book', 'مراجعة الكتاب وإصداره'], ['handbook', 'تحرير الكتاب والاختبارات'], ['katon', 'بنك كاتون'], ['capstones', 'المبادرات'], ['progress', PROGRESS_TABLE_AR.title], ['lab', 'مختبر القائد'], ['experts', 'الخبراء'], ['mailcenter', 'البريد'], ['mail', 'قوالب البريد'], ['impact', ADMIN_NAV_AR.analytics], ['f360', 'تقييم 360'], ['certs', 'الشهادات'], ['payments', 'المدفوعات'], ['settings', 'الإعدادات العامة'], ['ai', 'المساعد الذكي'], ['health', 'صحة المنصة'],
+  ['programs', 'البرامج والدفعات'], ['hall', 'القاعة الحية'], ['journey', 'الرحلة والمتطلبات'], ['content', 'بنك المحتوى'], ['activities', 'الحضور والجلسات'], ['assessment', 'أسئلة القياس'], ['levels', 'المستويات والتسكين'], ['proofs', QUEUE_KIND_AR.level_proof], ['book', 'مراجعة الكتاب وإصداره'], ['handbook', 'تحرير الكتاب والاختبارات'], ['library', 'المكتبة'], ['katon', 'بنك كاتون'], ['capstones', 'المبادرات'], ['progress', PROGRESS_TABLE_AR.title], ['lab', 'مختبر القائد'], ['experts', 'الخبراء'], ['mailcenter', 'البريد'], ['mail', 'قوالب البريد'], ['impact', ADMIN_NAV_AR.analytics], ['f360', 'تقييم 360'], ['certs', 'الشهادات'], ['payments', 'المدفوعات'], ['settings', 'الإعدادات العامة'], ['ai', 'المساعد الذكي'], ['health', 'صحة المنصة'],
 ];
 // أقسام تُفتح برابطها ومن البحث (Ctrl K) دون بند في الشريط، وبابها من الرئيسية: شاشة المراجعة وتأخذ الشاشة كلها (Review.jsx)،
 // و«القائمة الكاملة» لكل ما ينتظر بأسمائه (Inbox.jsx)، و«المتوقفون» وتذكيرهم (OverviewBoard.jsx). بندها في الشريط بند الرئيسية
@@ -29,7 +29,7 @@ export const TAB_ALIASES = { agent: ['ai', 'site'], guidance: ['ai', 'guidance']
 export const NAV_GROUPS = [
   [ADMIN_NAV_AR.now, ['overview', 'participants', 'capstones', 'programs', 'orgs', 'activities', 'experts', 'payments', 'impact', 'mailcenter']],
   [ADMIN_NAV_AR.follow, ['insight', 'progress', 'certs', 'hall', 'f360']],
-  [ADMIN_NAV_AR.content, ['journey', 'handbook', 'book', 'content', 'katon', 'lab', 'assessment', 'levels', 'proofs', 'tracks']],
+  [ADMIN_NAV_AR.content, ['journey', 'handbook', 'book', 'library', 'content', 'katon', 'lab', 'assessment', 'levels', 'proofs', 'tracks']],
   [ADMIN_NAV_AR.ops, ['mail', 'health', 'ai', 'settings']],
 ];
 // سياقات خارج تطبيق القادة، مصدرها واحد للقائمة الجانبية والبحث (Ctrl K). «طلبات التواصل» مع العمل اليومي لأنها مما ينتظر الرد
@@ -43,6 +43,7 @@ export const TAB_WAS = { overview: ['نظرة عامة'], insight: ['الرؤي�
 // (تصور تبويبات الإدارة 2026-11-24، المرحلة أ)
 export const TAB_KEYWORDS = { proofs: ['مستوى مبدئي', 'كيف تبدأ الرحلة', 'اعتراض', 'حديث قصير', 'اعتماد المستوى'], overview: ['قرارات اليوم'], review: ['ينتظرني', 'قرار', 'اعتماد'], waiting: ['ينتظرني', 'قرارات اليوم', 'صندوق', 'اعتماد'], stuck: ['قائمة التعثر', 'المتعثرون', 'تذكير'],
   insight: ['أين توقف المشاركون', 'حمل الخبراء', 'سجل التغييرات', 'ماذا تغيّر'], book: ['كتاب القائد', 'إصدار الكتاب', 'لجنة المحتوى'], handbook: ['الكتاب الأم', 'الأبواب', 'النماذج التعليمية'], mail: ['مركز البريد', 'قوالب الرسائل'],
+  library: ['أدلة', 'دليل المشغّل', 'دليل يوم الجلسة', 'دليل بناء الرحلة', 'دليل الخبير', 'دليل مسؤول الجهة', 'مصطلحات', 'تعليمات', 'مساعدة'],
   analytics: ['الرؤية الشاملة', 'التحليل العام', 'الأثر والتحليل', 'التحليل', 'القمع', 'التوزيع', 'نتائج الدفعات', 'اتجاه البرنامج', 'تعريفات الأرقام', 'تقرير'], progress: ['التقدم', 'الجاهزية', 'الاكتمال'], health: ['جاهزية الإطلاق', 'حالة النظام', 'الفحوص التشغيلية', 'الحساب التجريبي', 'بيئة التجربة', 'الحالة'],
   // ما يبحث عنه المدير بكلمته هو لا باسم القسم (تدقيق السهولة 2026-12)
   payments: ['الدفع', 'دفع', 'الأسعار', 'سعر القياس', 'إيراد', 'فاتورة', 'استرداد', 'خصم', 'رعاية الجهات'], orgs: ['رعاية', 'الرعاية', 'خصم', 'رموز الرعاية', 'مقاعد', 'مسؤول الجهة'],

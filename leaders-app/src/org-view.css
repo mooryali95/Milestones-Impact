@@ -20,6 +20,7 @@
 @media screen and (min-width: 1024px) {
   :root:has(.os-org) #root { padding-inline-start: var(--o-side); --topbar-h: 0px; }
   :root:has(.os-org) .op { --xq-top: 0px !important; }
+  .og-lib { height: 100dvh; overflow: hidden auto; background: var(--brand-night); }
   :root:has(.os-org) .topbar { position: fixed; inset-block: 0; inset-inline-start: 0; width: var(--o-side); border: 0; background: var(--brand-graphite); overflow: hidden auto; box-shadow: none; backdrop-filter: none; }
   :root:has(.os-org) .topbar-in { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; align-content: start; gap: var(--o-12); min-height: 100%; max-width: none; padding: var(--o-28) var(--o-20) var(--o-20); }
   :root:has(.os-org) .topbar .tag { padding: 0; min-height: 0; }

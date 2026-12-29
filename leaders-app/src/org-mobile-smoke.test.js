@@ -20,7 +20,7 @@ describe('لوحة الجهة على الهاتف', () => {
   });
   it('صفحة خطأ اللوحة فيها خروج', () => {
     expect(src).toMatch(/!d\.success\) return <>\{head\}/);
-    expect(src).toMatch(/const head = <>\{lead\}<OrgHead me=\{me\} onMsgs=\{openMsgs\} onLogout=\{onLogout\}>/);
+    expect(src).toMatch(/const head = <>\{lead\}<OrgHead me=\{me\} onGuide=\{openGuide\} onMsgs=\{openMsgs\} onLogout=\{onLogout\}>/);
   });
   it('الترويسة مضغوطة على الهاتف', () => {
     // الاسم والدور في قائمة الحساب، والعروض شريط أسفل الشاشة
