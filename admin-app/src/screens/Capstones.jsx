@@ -1189,10 +1189,11 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   const toGrade = useCallback(() => { setTab('decision'); requestAnimationFrame(() => { const el = document.querySelector(GRADE_SEL); if (el && el.getBoundingClientRect().top > innerHeight / 2) el.scrollIntoView?.({ block: 'start' }); el?.focus({ preventScroll: true }); }); }, [setTab]);
   useEffect(() => {
     const q = new URLSearchParams(readQuery());
-    if (!d?.success || q.get('at') !== 'grade') return;
+    // نسخة محفوظة سبقت التظلّم لا تستهلكه: ينتظر القراءة الجديدة
+    if (!d?.success || !d.grade_wait || q.get('at') !== 'grade') return;
     q.delete('at');
     writeQuery(q.toString());
-    if (d.grade_wait) toGrade();
+    toGrade();
   }, [d, toGrade]);
   // الفعل الذهبي واحد في الشاشة: القراءة حتى يكتمل التقييم، ثم القرار، وفي قسم «القرار» زر القرار نفسه
   const [ready, setReady] = useState(null);
@@ -1244,7 +1245,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   // قرار على الدرجة ينتظر الإدارة (تظلّم أو رأي ثانٍ): لوحته أول القسم، وإلا ففي موضعها تحت حال الوثيقة
   const gradeNow = d.grade_wait?.kind || null;
   const passPanel = (now) => d.pass && <PassPanel key={`pass-${id}`} d={{ ...d, participant_id: id }} canWrite={canWrite} now={now} onReady={setReady} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />;
-  const secondPanel = (now) => d.second && <SecondOpinionPanel key={`second-${id}`} d={{ ...d, participant_id: id }} canWrite={canWrite} now={now} onReady={setReady} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />;
+  const secondPanel = (now) => d.second && <SecondOpinionPanel key={`second-${id}`} d={{ ...d, participant_id: id }} canWrite={canWrite} now={now} onReload={() => load({ keep: true })} onReady={setReady} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />;
   return (<>
     <CapHead d={d} row={row} nav={nav} headRef={headRef} tab={tab} onTab={setTab} step={openStep?.key || null} onStep={(x) => (x.tab ? setTab('after') : setStep(openStep?.key === x.key ? null : x.key))}
       name={m.initiative || <Untitled name={m.participant?.name} />}

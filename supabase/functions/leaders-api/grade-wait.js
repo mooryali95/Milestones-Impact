@@ -26,10 +26,17 @@ export const SECOND_WHY_AR = Object.freeze({ arrived: 'وصل رأي الخبي�
 
 /** البريد كما يُقارن: بحروف صغيرة وبلا بادئة الصفة التي يكتبها بعض الأسطر @param {unknown} v */
 const mailKey = (v) => String(v || '').trim().toLowerCase().replace(/^[a-z]+:/, '');
-/** من أعطى الدرجة التي يُتظلَّم منها: من قيّم الوثيقة، ومن عدّل تقييمها في قرار الرأي الثاني @param {any} cap صف الوثيقة @returns {string[]} */
+/** سطر بند التظلّم في الصندوق: الصندوق واحد للفريق، فيُقال فيه من يحسم */
+export const APPEAL_WHO_AR = 'يحسمه مدير غير من أعطى الدرجة';
+
+/** من أعطى الدرجة التي يُتظلَّم منها: من قيّم الوثيقة، ومن غيّر درجتها بعده في قرار الرأي الثاني أو مع تحديث الوثيقة المعتمدة.
+ *  وما سبق آخر تقييم كان على درجة قبلها، فلا يُحسب @param {any} cap صف الوثيقة @returns {string[]} */
 export function gradeAuthors(cap) {
-  const second = cap?.doc_options?.review?.second;
-  return [...new Set([cap?.reviewed_by, second?.outcome === 'adjust' ? second.decided_by : null].map(mailKey).filter(Boolean))];
+  const { second, regraded } = cap?.doc_options?.review || {};
+  const since = Date.parse(cap?.reviewed_at || '');
+  const current = (/** @type {string} */ at) => !(Date.parse(at || '') < since);
+  return [...new Set([cap?.reviewed_by, second?.outcome === 'adjust' && current(second.decided_at) ? second.decided_by : null,
+    regraded && current(regraded.at) ? regraded.by : null].map(mailKey).filter(Boolean))];
 }
 /** أعطى هذا الشخص الدرجة، فلا يحسم التظلّم منها ما دام غيره قادرًا @param {any} cap @param {unknown} email */
 export const isGradeAuthor = (cap, email) => gradeAuthors(cap).includes(mailKey(email));

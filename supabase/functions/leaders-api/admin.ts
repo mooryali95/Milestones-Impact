@@ -51,7 +51,7 @@ import { unofferedBefore } from './inbox.js';
 import { ladderInbox } from './inbox-ladder.js';
 import { HELD_LIKE, HELD_PAY_AR, heldLive, heldReasons, SETTLEABLE } from './payments-ledger.js';
 import { INBOX_KINDS } from './inbox.js';
-import { gradeWait, SECOND_WHY_AR } from './grade-wait.js';
+import { APPEAL_WHO_AR, gradeWait, SECOND_WHY_AR } from './grade-wait.js';
 import { workingDaysSince } from './working-days.js';
 import { finalEditors } from './final.js';
 import { reviewOwners } from './review-owners.ts';
@@ -1132,7 +1132,7 @@ export async function inbox(_b: Body = {}, { max, real, attendance = true }: { m
     core_update: ladder('core_update', (r) => r.sent_at),
     card_reopen: ladder('card_reopen', (r) => r.created_at),
     f360: ladder('f360', (r) => r.submitted_at),
-    capstone_appeal: rows.capstone_appeal.map((r) => ({ id: r.participant_id, participant_id: r.participant_id, title: name(r), sub: '', at: r.at })),
+    capstone_appeal: rows.capstone_appeal.map((r) => ({ id: r.participant_id, participant_id: r.participant_id, title: name(r), sub: APPEAL_WHO_AR, at: r.at })),
     // ما عند خبيره ينتظره هو، وما فيه تظلّم مفتوح يُحسم بقراره، فلا بند ثانٍ له (gradeWait)
     capstone_second: rows.capstone_second.flatMap((r) => {
       const w = gradeWait({ status: r.status, doc_options: { review: { second: { status: 'pending', at: r.at }, appeal: { status: r.appeal } } } }, requests.get(r.participant_id));

@@ -4,7 +4,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { capTurn } from './screens/CapHead.jsx';
+import { capPath, capTurn } from './screens/CapHead.jsx';
 import { stateOf } from './screens/CapStage.jsx';
 import { CAP_FLAGS, turnOf, turnSummary } from '../../supabase/functions/leaders-api/capstone-views.js';
 import { pendingKindAr } from '../../supabase/functions/leaders-api/labels.js';
@@ -13,6 +13,7 @@ const calls = [], asked = [];
 let answer = () => ({ success: true, capstone: { status: 'approved' } });
 vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: vi.fn(async (a, b) => { calls.push([a, b]); return answer(a, b); }) }));
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: async (m) => { asked.push(m); return true; } }) }));
+const { HomeQueue } = await import('./screens/HomeStage.jsx');
 const { PassPanel, SecondOpinionPanel } = await import('./screens/GradeDecision.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -47,13 +48,34 @@ describe('التظلّم', () => {
     expect(saved).toHaveLength(1);
   });
   it('إعادة التقييم تبدأ من الدرجات القائمة، ومن رأي الخبير الثاني إن وصل، وترسل ما اختير', async () => {
-    await show(<PassPanel d={D({ second: { opinion: { scores: { a: 1 } } } })} canWrite now onSaved={() => {}} />);
+    await show(<PassPanel d={D({ second: { request: { status: 'submitted' }, opinion: { scores: { a: 1 } } } })} canWrite now onSaved={() => {}} />);
     await click([...host.querySelectorAll('[role="radio"]')].find((b) => b.textContent === 'أعد التقييم'));
     expect(host.textContent).toContain('بدأت الدرجات من رأي الخبير الثاني');
     await click(host.querySelector('[aria-label^="الخطة: "][role="radio"]:last-child'));
     await type(q('appeal-note'), 'أُعيد تقييم بُعد الخطة بأدلته');
     await click(q('appeal-decide-go'));
     expect(calls[0][1]).toMatchObject({ decision: 'rescore', scores: { a: 1, b: 4 } });
+  });
+  it('رأي طلب حُسم قبل التظلّم لا يغلب الدرجة القائمة، ورأي وصل واللوحة مفتوحة يدخل ولا يمحو ما اختير', async () => {
+    const again = () => click([...host.querySelectorAll('[role="radio"]')].find((b) => b.textContent === 'أعد التقييم'));
+    const on = (title) => host.querySelector(`[aria-label^="${title}: "][aria-checked="true"]`)?.getAttribute('aria-label');
+    await show(<PassPanel d={D({ second: { request: { status: 'decided' }, opinion: { scores: { a: 1 } } } })} canWrite now onSaved={() => {}} />);
+    await again();
+    expect(host.textContent).not.toContain('بدأت الدرجات');
+    const was = on('القيمة');
+    await click(host.querySelector('[aria-label^="الخطة: "][role="radio"]:last-child'));
+    const mine = on('الخطة');
+    await show(<PassPanel d={D({ second: { request: { status: 'submitted' }, opinion: { scores: { a: 1, b: 1 } } } })} canWrite now onSaved={() => {}} />);
+    expect(on('القيمة')).not.toBe(was);
+    expect(on('الخطة')).toBe(mine);
+  });
+  it('الأسهم تنقل بين الخيارين ولا تصل إلى التنقل بين المبادرات', async () => {
+    await show(<PassPanel d={D()} canWrite now onSaved={() => {}} />);
+    const [keep, again] = host.querySelectorAll('.dz-seg [role="radio"]');
+    keep.focus();
+    const e = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+    await act(async () => { keep.dispatchEvent(e); });
+    expect([e.defaultPrevented, again.getAttribute('aria-checked'), document.activeElement === again]).toEqual([true, 'true', true]);
   });
   it('من أعطى الدرجة: لا نموذج ولا زر، ويُقال له من يحسم', async () => {
     const ready = [];
@@ -89,6 +111,21 @@ describe('الرأي الثاني', () => {
     expect(q('second-decide')).toBeNull();
     expect(q('second-by-appeal')).not.toBeNull();
   });
+  it('الإسناد يعيد قراءة الصفحة، وإعادة ضغط «عدّل» لا تمحو ما اختير', async () => {
+    const read = [];
+    answer = () => ({ success: true, second: { ...second, request: { status: 'open', expert: { name: 'منى' } } } });
+    await show(<SecondOpinionPanel d={D({ grade_wait: wait({ kind: 'second' }), second: { ...second, can_request: true, experts: [{ id: 'e1', name: 'منى' }] } })} canWrite now onReload={async () => { read.push(1); return { success: false }; }} onSaved={() => {}} />);
+    await act(async () => { const s = q('second-expert'); s.value = 'e1'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+    await click(q('second-assign').querySelector('button'));
+    expect(read).toEqual([1]);
+    expect(q('second-request').textContent).toContain('منى');
+    await show(<SecondOpinionPanel key="b" d={D({ grade_wait: wait({ kind: 'second' }), second: { ...second, request: { status: 'submitted' }, opinion: { scores: { a: 1, b: 1 } } } })} canWrite now onSaved={() => {}} />);
+    const adjust = host.querySelectorAll('.dz-seg [role="radio"]')[1];
+    await click(adjust);
+    await click(host.querySelector('[aria-label^="الخطة: "][role="radio"]:last-child'));
+    await click(adjust);
+    expect(host.querySelector('[aria-label^="الخطة: "][role="radio"]:last-child').getAttribute('aria-checked')).toBe('true');
+  });
   it('وحده: يتصدر القسم ويقرر بسبب مكتوب', async () => {
     const ready = [];
     await show(<SecondOpinionPanel d={D({ grade_wait: wait({ kind: 'second' }), second })} canWrite now onReady={(r) => ready.push(r)} onSaved={() => {}} />);
@@ -104,6 +141,7 @@ describe('المشهد والقائمة', () => {
     const at = new Date(Date.now() - 4 * 864e5).toISOString();
     for (const stage of ['accepted', 'approved']) expect(capTurn({ decision_state: { stage, waiting_on: 'participant', since: at }, grade_wait: { kind: 'appeal', at } })).toMatchObject({ hot: true, text: 'التظلّم من درجتها ينتظر قرارك منذ أربعة أيام' });
     expect(capTurn({ grade_wait: { kind: 'appeal', at, same: 'blocked' } }).text).toBe('التظلّم من درجتها ينتظر مديرًا غيرك منذ أربعة أيام');
+    expect(capPath({ path: [{ key: 'accepted', label: 'المراجعة', state: 'current' }], grade_wait: { kind: 'appeal', at, same: 'blocked' } })[0].note).toBe('عند مدير غيرك');
     expect(capTurn({ grade_wait: { kind: 'second', at } }).text).toBe('رأيها الثاني ينتظر قرارك منذ أربعة أيام');
   });
   it('الصف: العلامة بلفظها، ولا يُذكر المراجع لأن القرار ليس قراره', () => {
@@ -117,5 +155,17 @@ describe('المشهد والقائمة', () => {
     const f = CAP_FLAGS.find((x) => x.key === 'appeal');
     expect([f.test({ grade_wait: 'appeal' }), f.test({ grade_wait: 'second' }), f.test({})]).toEqual([true, false, false]);
     expect(turnSummary([{ turn: 'mine', waited_days: 9, waiting: { over: true }, participant_id: 'p1', initiative_stage: 'approved' }])).toMatchObject({ late: 1, oldest: { id: 'p1', days: 9 } });
+  });
+});
+
+describe('الرئيسية', () => {
+  const item = (id, kind = 'capstone_appeal') => ({ id, kind, title: `قائد ${id}`, sub: '', at: '2026-12-20T00:00:00Z', days: 9, to: { tab: 'capstones', id, query: 'at=grade' } });
+  const box = (items) => ({ success: true, items, counts: Object.fromEntries([...new Set(items.map((i) => i.kind))].map((k) => [k, items.filter((i) => i.kind === k).length])), total: items.length });
+  const href = () => host.querySelector('.home-row').getAttribute('href');
+  it('تظلّم واحد يُفتح عند موضع قراره، والأكثر بشاشة المراجعة بالترتيب', async () => {
+    await show(<HomeQueue d={box([item('p1')])} canWrite onPerson={() => {}} />);
+    expect(href()).toBe('#/leaders/capstones/p1?at=grade');
+    await show(<HomeQueue d={box([item('p1'), item('p2')])} canWrite onPerson={() => {}} />);
+    expect(href()).toContain('kind=capstone_appeal');
   });
 });

@@ -3,7 +3,7 @@
 import './_test_env.ts';
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 import { installFake, withNet } from './_fake_db.ts';
-import { Fail, publicDb } from './core.ts';
+import { Fail, hash, publicDb } from './core.ts';
 const X = await import('./capstone.ts');
 const A = await import('./admin.ts');
 const IL = await import('./initiative-list.ts');
@@ -24,7 +24,7 @@ const who = (email: string) => ({ email, role: 'admin' }) as any;
 const REASON = 'معيار القيمة: المؤشرات بخط أساس ومصدر في الفصل الثالث';
 const WHY = 'راجعنا الأدلة والدرجة تعكسها بوضوح';
 
-function world(o: { review?: Row; cap?: Row; admins?: Row[] | null; second?: Row[]; final?: Row[] } = {}) {
+function world(o: { review?: Row; cap?: Row; admins?: Row[] | null; second?: Row[]; final?: Row[]; fail?: (t: string) => boolean } = {}) {
   const tables: Record<string, Row[]> = {
     participants: [{ id: P, full_name: 'قائد التجربة', email: 'p1@example.sa', is_demo: false, is_test: false, status: 'active', organization_id: null }],
     capstones: [{ id: P, participant_id: P, status: 'accepted', revisions: 0, submitted_at: iso(-20 * DAY), reviewed_at: iso(-12 * DAY), reviewed_by: SCORER, score: 75, scores: ALL(3), notes: {}, sponsor_status: null,
@@ -37,7 +37,7 @@ function world(o: { review?: Row; cap?: Row; admins?: Row[] | null; second?: Row
     participant_notifications: [], participant_mail_prefs: [], capstone_versions: [], capstone_assessments: [], capstone_change_requests: [], capstone_ai_evals: [], capstone_ai_eval_items: [], experts: [], placements: ['milestone', 'impact', 'leadership'].map((dimension) => ({ participant_id: P, dimension, level: 'intermediate', approved_at: iso(-60 * DAY) })), assessments: [],
     certificates: [], certificate_decision_log: [], consent_events: [],
   };
-  const fake = installFake(tables, { embed: (t, r, all) => (t === 'capstones' ? { participants: all.participants.find((x) => x.id === r.participant_id) || null } : null) });
+  const fake = installFake(tables, { fail: (x) => (o.fail?.(x) ? { message: 'down' } : null), embed: (t, r, all) => (t === 'capstones' ? { participants: all.participants.find((x) => x.id === r.participant_id) || null } : null) });
   const saved = (publicDb as any).from;
   const admins = o.admins === undefined ? [{ email: SCORER, role_id: 'admin', is_active: true }, { email: OTHER, role_id: 'super_admin', is_active: true }] : o.admins;
   (publicDb as any).from = (t: string) => {
@@ -175,18 +175,66 @@ Deno.test('بعد الحسم: تُعتمد الوثيقة فورًا بلا رأ
 Deno.test('التقييم الختامي: لا يُرفع ولا يُعتمد والتظلّم مفتوح، ويُعاد ويُحفظ، والخبير لا يُخبَر بالتظلّم', async () => {
   await run({}, async () => {
     const e: any = await assertRejects(() => withNet(() => F.save(who(OTHER), { participant_id: P, adjust: {}, submit: true })), Fail);
-    assertEquals([e.status, e.code], [409, 'appeal_open']);
+    assertEquals([e.status, e.code], [409, 'doc_hold']);
     assert(e.message.includes('تظلّم'));
     const x: any = await assertRejects(() => withNet(() => F.save({ email: 'x@example.sa', actor: 'system' } as any, { participant_id: P, adjust: {}, submit: true })), Fail);
-    assert(x.code === 'appeal_open' && !x.message.includes('تظلّم'));
+    assert(x.code === 'doc_hold' && !x.message.includes('تظلّم'));
     assertEquals((await withNet(() => F.save(who(OTHER), { participant_id: P, adjust: {} })) as any).status, 'draft');
     assertEquals((await withNet(() => F.get({ participant_id: P }, who(OTHER))) as any).doc_hold, G.docHoldAr({ status: 'accepted', doc_options: { review: { appeal: { status: 'open' } } } }));
   });
   const rec = { participant_id: P, program_id: PR, adjust: {}, score: 75, decision: 'pass', status: 'pending', votes: [], submitted_by: 'e1@example.sa', submitted_at: iso(-DAY), updated_at: iso(-DAY), snapshot: { decision: 'pass', score: 75, config_version: 1, large_adjust: false } };
   await run({ final: [rec] }, async (t) => {
     const e: any = await assertRejects(() => withNet(() => F.vote(who(OTHER), { participant_id: P, vote: 'approve' })), Fail);
-    assertEquals(e.code, 'appeal_open');
+    assertEquals(e.code, 'doc_hold');
     await withNet(() => F.vote(who(OTHER), { participant_id: P, vote: 'return', note: 'يُعاد حتى يُحسم التظلّم' }));
     assertEquals(t.final_evaluations[0].status, 'returned');
+  });
+});
+
+Deno.test('gradeAuthors: ما سبق آخر تقييم لا يُحسب، ومن غيّر الدرجة مع التحديث يُحسب', () => {
+  const at = '2026-12-10T00:00:00Z';
+  const cap = (review: Row) => ({ reviewed_by: SCORER, reviewed_at: at, doc_options: { review } });
+  assertEquals(G.gradeAuthors(cap({ second: { outcome: 'adjust', decided_by: OTHER, decided_at: '2026-12-01T00:00:00Z' } })), [SCORER], 'عدّل درجة نسخة سابقة');
+  assertEquals(G.gradeAuthors(cap({ second: { outcome: 'adjust', decided_by: OTHER, decided_at: '2026-12-12T00:00:00Z' } })), [SCORER, OTHER]);
+  assertEquals(G.gradeAuthors(cap({ regraded: { by: OTHER, at: '2026-12-12T00:00:00Z' } })), [SCORER, OTHER]);
+  assertEquals(G.gradeAuthors(cap({ regraded: { by: OTHER, at: '2026-12-01T00:00:00Z' } })), [SCORER]);
+});
+
+Deno.test('تحديث الوثيقة المعتمدة لا يغيّر درجة متظلَّمًا منها بيد من أعطاها ولا بيد خبير', async () => {
+  const cap = { status: 'approved', approved_at: iso(-8 * DAY), snapshot: { meta: { version: 1 } }, pending_update: { sent_at: iso(-DAY), reason: 'سبب التحديث', base: {} } };
+  const body = { participant_id: P, decision: 'accept', regrade: true, scores: ALL(4), reason: 'سبب القرار مكتوب بطوله' };
+  await run({ cap }, async (t) => {
+    const e: any = await assertRejects(() => withNet(() => X.coreUpdateDecide(who(SCORER), body)), Fail);
+    assertEquals([e.status, e.code], [409, 'same_person']);
+    const x: any = await assertRejects(() => withNet(() => X.coreUpdateDecide({ email: 'x@example.sa' }, body, 'advisor')), Fail);
+    assert(x.code === 'doc_hold' && !x.message.includes('تظلّم'));
+    assertEquals([t.capstones[0].score, !!t.capstones[0].pending_update], [75, true]);
+    // ومدير غيره يعيد تقييمها، ثم يحسم التظلّم نفسه بلا مانع
+    await withNet(() => X.coreUpdateDecide(who(OTHER), body));
+    assertEquals([t.capstones[0].score, t.capstones[0].doc_options.review.regraded], [100, undefined]);
+    await withNet(() => X.adminAppeal(who(OTHER), { participant_id: P, decision: 'uphold', note: WHY }));
+    assertEquals(t.capstones[0].doc_options.review.appeal.status, 'upheld');
+  });
+  // بلا تظلّم: صاحب الدرجة الجديدة يُعرف بها، فلا يحسم ما يأتي منها
+  await run({ cap, review: { appeal: undefined } }, async (t) => {
+    await withNet(() => X.coreUpdateDecide(who(OTHER), body));
+    assertEquals(t.capstones[0].doc_options.review.regraded.by, OTHER);
+    assertEquals(G.isGradeAuthor(t.capstones[0], OTHER), true);
+  });
+});
+
+Deno.test('تعذّر قراءة التقييم الختامي بعد الحسم: القرار محفوظ والوثيقة لا تُعتمد بالظن', async () => {
+  await run({ fail: (x) => x === 'final_evaluations' }, async (t) => {
+    await withNet(() => X.adminAppeal(who(OTHER), { participant_id: P, decision: 'uphold', note: WHY }));
+    assertEquals([t.capstones[0].status, t.capstones[0].doc_options.review.appeal.status], ['accepted', 'upheld']);
+  });
+});
+
+Deno.test('الراعي لا يعيد وثيقة درجتها متظلَّم منها، ولا يُخبَر بالسبب، ودعوته باقية', async () => {
+  const t0 = 'sponsor-token-of-the-appeal-test-01';
+  await run({ cap: { sponsor_status: 'pending', sponsor_email: 'sp@example.sa', sponsor_sent_at: iso(-DAY), sponsor_token_hash: await hash(t0) } }, async (t) => {
+    const e: any = await assertRejects(() => withNet(() => X.sponsorSubmit({ t: t0, decision: 'decline', note: 'أضف مصدر التمويل' })), Fail);
+    assert(e.code === 'held' && !/تظلّ?م/.test(e.message));
+    assertEquals([t.capstones[0].status, t.capstones[0].sponsor_status], ['accepted', 'pending']);
   });
 });

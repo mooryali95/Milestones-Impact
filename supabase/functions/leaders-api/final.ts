@@ -221,7 +221,7 @@ export async function save(a: Actor, b: Body) {
   if (submit && live.project_pending) throw new Fail(`وثيقة المبادرة معلّقة: ${live.project_pending.reason}. يُرفع التقييم بعد تقييمها أو انقضاء مهلتها`, 409, 'project_pending');
   // درجة الوثيقة متظلَّم منها: قد تتغير، فلا يُرفع تقييم عليها ثم يُعاد فتحه (قرار المالك 2026-12-29)
   const hold = submit ? docHoldAr(cap, a.actor === 'system') : null;
-  if (hold) throw new Fail(hold, 409, 'appeal_open');
+  if (hold) throw new Fail(hold, 409, 'doc_hold');
   // حد الأدلة الموحد (C2، قرار المالك 2026-11-29): لا يُرفع قرار نهائي، ولو حدده الخبير بنفسه، قبل حضور المكوّنات الإلزامية
   // وبلوغ التغطية حدها. الموانع من computeFinal نفسها التي تعرضها الواجهة
   if (submit && live.blockers?.length) throw new Fail(`لا يُرفع التقييم الختامي بأدلة غير كافية: ${live.blockers.join('؛ ')}. الدرجة الحالية ${live.score ?? '—'}٪، والحد الأدنى إن احتُسب الغائب صفرًا ${live.floor_score ?? '—'}٪`, 409, 'evidence_insufficient');
@@ -296,7 +296,7 @@ export async function vote(a: Actor, b: Body) {
   if (v === 'return' && note.length < 10) throw new Fail('اكتب سبب الإعادة');
   // ما رُفع قبل هذه القاعدة وعلى وثيقته تظلّم مفتوح: يُعاد أو ينتظر الحسم، ولا يُعتمد
   const hold = v === 'approve' ? docHoldAr(cap, a.actor === 'system') : null;
-  if (hold) throw new Fail(hold, 409, 'appeal_open');
+  if (hold) throw new Fail(hold, 409, 'doc_hold');
   // قرار 8: بسياسة الدفعة يعتمد المدير خارجها، فموافقته لا تُقبل بلا سبب مكتوب. سياسة البرنامج كما كانت
   if (v === 'approve' && isTeamPolicy(policy) && canSign(policy, role).decided_as === 'admin' && note.length < ADMIN_REASON_MIN) throw new Fail(ADMIN_REASON_AR, 400, 'admin_reason_required');
   // as: مقعد الموقّع (lead/deputy/admin/member) يُحفظ مع الصوت، فتعدّ «الجميع» المقاعد لا الموافقات
