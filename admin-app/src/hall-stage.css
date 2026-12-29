@@ -54,6 +54,8 @@
 .hl-pg .hall-screen { border-radius: 0; }
 /* على الشاشة الكبيرة يملأ المنظور ما تسعه الشاشة بنسبته، وإلا انكمش إلى عرض ضئيل في الوسط */
 .hl-pg .hall-screen:fullscreen .hv-wrap { width: min(96vw, calc(96vh * 16 / 9)); }
+.hall-need { color: var(--st-bad); }
+.hl-pg .hall-person:focus { outline: none; }
 .hl-pg .hall-controls { gap: var(--s6) var(--p40); }
 .hl-pg .hall-controls select { margin-bottom: var(--s3); }
 /* الحضور صف كامل تحت التقسيم والجملة، فلا يبقى بجواره فراغ */

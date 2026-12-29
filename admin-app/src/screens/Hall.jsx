@@ -43,7 +43,7 @@ function Pick({ cohorts, onPick }) {
 }
 
 export default function Hall({ canWrite }) {
-  const { toast, prompt, confirm } = useUI();
+  const { toast, confirm } = useUI();
   const [cohorts, setCohorts] = useState(null);
   const [failed, setFailed] = useState(null); // رسالة تعذّر القائمة: ليست «لا دفعة مفتوحة»
   const [cid, setCid] = useState(() => { try { return localStorage.getItem('hall.cohort') || ''; } catch { return ''; } });
@@ -76,7 +76,7 @@ export default function Hall({ canWrite }) {
             {cohorts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select></label>} />
       <StagePage className="hl-pg" sideLabel="للاطلاع" side={<HallPeers key={cid} cohortId={cid} />}>
-        <HallControl cohortId={cid} call={call} canWrite={canWrite} toast={toast} prompt={prompt} confirm={confirm} ui={UI} />
+        <HallControl cohortId={cid} call={call} canWrite={canWrite} toast={toast} confirm={confirm} ui={UI} />
       </StagePage>
     </>
   );

@@ -60,7 +60,7 @@ async function postgrest(input: string | URL | Request, init: RequestInit = {}) 
 }
 // قبل استيراد core.ts: عميل Supabase يلتقط fetch عند إنشائه
 globalThis.fetch = postgrest as typeof fetch;
-const { assign } = await import('./hall.ts');
+const { assign, open } = await import('./hall.ts');
 
 const C = 'c1', S = 's1', IN = '11111111-1111-4111-8111-111111111111', OUT = '22222222-2222-4222-8222-222222222222';
 const A = { actor: 'admin', email: 'admin@example.org' } as any;
@@ -101,4 +101,13 @@ Deno.test('تسكين القاعة: إلغاء الشخصية عمّن خرج م
   const err = await assertRejects(() => assign(A, { session_id: S, participant_id: OUT, persona: false, team: 'lead' }));
   assertEquals((err as any).status, 409);
   assertEquals(writes, []);
+});
+
+Deno.test('open: قاعة بلا موضوع لا تُفتح ولا يُكتب شيء', async () => {
+  writes.length = 0;
+  for (const topic_id of [undefined, '', null, 'x']) {
+    // deno-lint-ignore no-explicit-any
+    await assertRejects(() => open({ email: 'e@example.sa', actor: 'expert' } as any, { cohort_id: '00000000-0000-4000-8000-0000000000c9', mode: 'live', topic_id }), Error, 'اختر موضوع الجلسة');
+  }
+  assertEquals(writes.length, 0);
 });
