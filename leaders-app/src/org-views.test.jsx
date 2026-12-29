@@ -161,6 +161,6 @@ describe('لوحة الجهة', () => {
   it('المسودة بوسمها مرة واحدة في السجل: الحالة تقولها، ومكان الاسم يقول إنه لم يُرسل', async () => {
     await open('/org?view=initiatives');
     expect(q('org-card-draft').textContent).toBe('لم يُرسل اسمها بعد');
-    expect(q('org-card-draft').closest('tr').textContent.split('البطاقة · مسودة')).toHaveLength(2);
+    expect(q('org-card-draft').closest('tr').textContent.match(/مسودة/g)).toHaveLength(1);
   });
 });

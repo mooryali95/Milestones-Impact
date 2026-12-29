@@ -119,6 +119,25 @@ test('جلسة انتهت وتنتظر تأكيد حضورها: لا «اكتم�
   await expect(page.getByTestId('xp-point-confirm')).toBeVisible();
   await expect(page.getByTestId('xp-today-line')).toHaveText('بقي عمل ينتظرك أدناه.');
   await expect(page.getByText('اكتمل يومك')).toHaveCount(0);
+  // ومع مرشح دفعة، ومع نوع مختار أُنجز آخره: لا «أنجزت ما عليك»
+  for (const q of ['?cohort=c9', '?k=rate']) {
+    await page.goto(PORTAL + q);
+    await expect(page.getByTestId('xp-point-confirm')).toBeVisible();
+    await expect(page.getByTestId('xp-today-line')).not.toHaveText(/جارٍ|أنجزت/);
+  }
+});
+
+test('تعذّر قراءة إثباتات المستوى: لا «اكتمل يومك» فوق رسالة التعذّر', async ({ page }) => {
+  await page.route(/functions\/v1\/leaders-api/, (route) => {
+    const { action } = JSON.parse(route.request().postData() || '{}');
+    if (action === 'xp.proofs') return route.fulfill({ json: { success: false, code: 'busy', message: 'مشغول' } });
+    const reviews = { success: true, advisor: true, items: [], capstones: [], gates_counted: 0, capstones_counted: 0, read_counted: 0, gates_late_counted: 0, capstones_late_counted: 0 };
+    return route.fulfill({ json: action === 'xp.dashboard' ? { ...base, stats: { ...base.stats, participants: 1 }, preload: { ...preload, reviews, deferred: ['proofs'] } } : { 'xp.reviews': reviews, 'xp.participants': preload.participants, 'xp.peer-list': preload.peers }[action] || { success: true, items: [] } });
+  });
+  await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
+  await page.goto(PORTAL);
+  await expect(page.getByTestId('xp-proofs')).toBeVisible();
+  await expect(page.getByText('اكتمل يومك')).toHaveCount(0);
 });
 
 test('الرد على طلب يُعلَن لقارئ الشاشة، وإعادة التحميل بعده خفيفة', async ({ page }) => {

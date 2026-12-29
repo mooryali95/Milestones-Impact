@@ -15,7 +15,7 @@ import DocFrame from '../../../shared/ui/DocFrame.jsx';
 import { postDocScroll } from '../../../shared/ui/doc-scroll.js';
 import { downloadErrorAr } from '../../../src/lib/brand/download-errors.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
-import { blindKept } from '../blind-kept.js';
+import { blindKept, goneFor } from '../blind-kept.js';
 import { notDeciderReason } from '../xp-team.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
@@ -444,11 +444,12 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
     setBusy('send'); setErr('');
     const r = await xpCall('xp.second-opinion-submit', { id, scores, note }).catch((e) => ({ success: false, message: e.message }));
     setBusy('');
+    if (goneFor(r)) mine.drop();
     if (!r.success) return setErr(r.message);
     mine.drop();
     onDone?.(r.message || SECOND_AR.sent);
   };
-  if (!d) return err ? <p className="alert err small" role="alert">{err}</p> : <p className="small muted">لحظة…</p>;
+  if (!d) return err ? <div className="row"><p className="alert err small" role="alert">{err}</p><button type="button" className="link small" onClick={onClose}>إغلاق</button></div> : <p className="small muted">لحظة…</p>;
   return <BlindDocSplit doc={d.doc} label={SECOND_AR.title}>{(jump) => (
     <div className="stack" style={{ gap: 8 }} aria-label={SECOND_AR.title} data-testid="second-opinion-form">
       <p className="small muted">{SECOND_AR.inboxNote}</p>
@@ -489,6 +490,7 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
     setBusy('open'); setErr('');
     const r = await xpCall('xp.panel-open', { id: item.id, no_conflict: true }).catch((e) => ({ success: false, message: e.message }));
     setBusy('');
+    if (goneFor(r)) mine.drop();
     if (!r.success) return setErr(r.message);
     setD(r);
     if (r.mine) mine.load(r.mine);
@@ -504,6 +506,7 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
     setBusy('send'); setErr('');
     const r = await xpCall('xp.panel-submit', { id: item.id, scores, note }).catch((e) => ({ success: false, message: e.message }));
     setBusy('');
+    if (goneFor(r)) mine.drop();
     if (!r.success) return setErr(r.message);
     mine.drop();
     onDone?.(r.message || PANEL_AR.sent);
@@ -513,6 +516,7 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
     setBusy('release'); setErr('');
     const r = await xpCall('xp.panel-release', { id: item.id, reason }).catch((e) => ({ success: false, message: e.message }));
     setBusy('');
+    if (goneFor(r)) mine.drop();
     if (!r.success) return setErr(r.message);
     mine.drop();
     onDone?.('');
@@ -594,6 +598,11 @@ export function SecondOpinionInbox({ initial, rev = 0, onCount = null, onFail = 
     if (!lost) setItems(r?.success ? r.items || [] : []);
   });
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
+  // طلب سُحب وفيه تقييم لم يُرسل: القائمة الخالية قد تكون تعذّرًا عابرًا، فيُسأل الخادم عن الطلب نفسه ولا يُحذف شيء بالظن
+  useEffect(() => {
+    if (!items) return;
+    for (const id of blindKept.keys('second:').filter((x) => !items.some((y) => y.id === x))) xpCall('xp.second-opinion', { id }).then((r) => { if (goneFor(r)) blindKept.drop(`second:${id}`); }, () => {});
+  }, [items]);
   // العدد للصندوق الواحد في اللوحة (inboxTally، شريحة «رأي ثانٍ») من القائمة المعروضة نفسها
   useEffect(() => { if (items) { onCount?.(items.length, secondLate(items)); onData?.({ success: true, items }); } }, [items]);
   if (!items?.length && !msg) return null;

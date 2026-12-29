@@ -248,7 +248,7 @@ function Initiatives({ list, outcomes, perms = {} }) {
         <tbody>{rows.map((x, i) => (
           <tr key={x.archive_id || x.participant_id || x.initiative || i}>
             {/* الهدف في تلميح العنوان ولقارئ الشاشة، ومتنه في الوثيقة */}
-            <td className="op-name">{titleOf(x) ? <b title={x.objective || undefined}>{x.initiative}</b> : <b className="muted" data-testid="org-card-draft">{x.stage?.label === ORG_CARD_DRAFT_AR ? ORG_CARD_UNNAMED_AR : ORG_CARD_DRAFT_AR}</b>}{titleOf(x) && x.objective && <span className="sr-only"> {x.objective}</span>}{x.archive_id && <> <span className="chip" data-testid="org-previous">{INITIATIVE_MOVE_AR.previousTag}</span></>}
+            <td className="op-name">{titleOf(x) ? <b title={x.objective || undefined}>{x.initiative}</b> : <b className="muted" data-testid="org-card-draft">{x.stage?.key === 'card' ? ORG_CARD_UNNAMED_AR : ORG_CARD_DRAFT_AR}</b>}{titleOf(x) && x.objective && <span className="sr-only"> {x.objective}</span>}{x.archive_id && <> <span className="chip" data-testid="org-previous">{INITIATIVE_MOVE_AR.previousTag}</span></>}
               <small className="muted">{[x.full_name, SCOPE_AR[x.scope]].filter(Boolean).join(' · ') || '·'}</small></td>
             <td data-label={I.status} className="op-st"><span>{x.stage ? <span className={`chip ${x.stage.tone}`} data-testid="org-stage">{x.stage.label}</span> : x.status_title}{x.fully_complete ? <> · <span data-testid="org-complete">{FULLY_COMPLETE_AR}</span></> : null}{readinessShown(x.status) && x.readiness != null ? ` · ${fmtPct(x.readiness)}` : ''}</span>
               {x.stage?.appeal_label ? <small className="op-bad">{x.stage.appeal_label}</small> : null}

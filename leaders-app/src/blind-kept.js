@@ -6,6 +6,7 @@
 import { registerUnsaved } from '../../shared/ui/unsaved-registry.js';
 
 const kept = new Map();
+let owner = null;
 let off = null;
 const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
 const sync = () => {
@@ -16,6 +17,9 @@ const sync = () => {
   } else if (!kept.size && off) { off(); off = null; }
 };
 
+/** ردود الخادم التي تقطع أن البند لم يعد له: سُحب أو أُغلق أو أُعيد. فلا يبقى له تقييم معلّق بلا باب إليه */
+export const goneFor = (r) => !!r && !r.success && ['not_found', 'released', 'closed'].includes(r.code);
+
 /** @typedef {{ scores: Record<string, number>, note: string }} BlindScore */
 export const blindKept = {
   /** @returns {BlindScore | null} */
@@ -24,5 +28,8 @@ export const blindKept = {
   keep(key, v) { if (Object.keys(v.scores).length || v.note.trim()) kept.set(key, v); else kept.delete(key); sync(); },
   drop(key) { kept.delete(key); sync(); },
   clear() { kept.clear(); sync(); },
+  // انتهت جلسة خبير ودخل غيره في الصفحة نفسها: ما كتبه الأول ليس للثاني. وإن عاد هو وجد ما كتبه
+  forOwner(id) { if (owner !== null && owner !== id) blindKept.clear(); owner = id; },
+  keys: (prefix) => [...kept.keys()].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)),
   any: () => kept.size > 0,
 };

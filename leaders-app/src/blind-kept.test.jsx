@@ -12,7 +12,7 @@ vi.mock('./ConfirmDialog.jsx', () => ({ askConfirm: (...a) => ask(...a) }));
 vi.mock('./capstone-render.js', () => ({ capstoneEmbedHtml: async () => ({ html: '' }) }));
 const { blindKept } = await import('./blind-kept.js');
 const { hasUnsaved } = await import('../../shared/ui/unsaved-registry.js');
-const { PanelJudgeForm, SecondOpinionForm } = await import('./screens/CapstoneReview.jsx');
+const { PanelJudgeForm, SecondOpinionForm, SecondOpinionInbox } = await import('./screens/CapstoneReview.jsx');
 const { effectiveRubric } = await import('../../supabase/functions/leaders-api/capstone.js');
 const { BLIND_KEPT_AR } = await import('../../supabase/functions/leaders-api/labels.js');
 
@@ -79,6 +79,24 @@ describe('التقييم المستقل قبل إرساله', () => {
     await press(host.querySelector('[data-testid="second-send"]'));
     expect(blindKept.any()).toBe(false);
     await leave();
+  });
+  it('طلب سُحب: يُحذف تقييمه بعد أن يقطع الخادم به، ولا يُحذف بقائمة خالية من تعذّر عابر', async () => {
+    blindKept.keep('second:s1', { scores: { a: 1 }, note: '' });
+    reply['xp.second-opinion'] = { success: false, code: 'network' };
+    await show(<SecondOpinionInbox initial={{ success: true, items: [] }} />);
+    expect(blindKept.any()).toBe(true);
+    await leave();
+    reply['xp.second-opinion'] = { success: false, code: 'not_found' };
+    await show(<SecondOpinionInbox initial={{ success: true, items: [] }} />);
+    expect(blindKept.any()).toBe(false);
+    await leave();
+  });
+  it('دخول خبير آخر في الصفحة نفسها يحذف ما كتبه الأول، وعودة صاحبه تبقيه', () => {
+    blindKept.forOwner('a'); blindKept.keep('second:s1', { scores: { a: 1 }, note: '' });
+    blindKept.forOwner('a');
+    expect(blindKept.any()).toBe(true);
+    blindKept.forOwner('b');
+    expect([blindKept.any(), closing()]).toEqual([false, false]);
   });
   it('التحكيم المسلَّم: ما عدّله ولم يرسله يسبق المحفوظ، ومن فتحه للقراءة لا يُسأل', async () => {
     const item = { id: 'i1', no_conflict: true };

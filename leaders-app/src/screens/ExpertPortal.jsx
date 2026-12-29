@@ -83,6 +83,7 @@ import { createSettled, decisionQueue, filterQueue, mergeQueueMore, morePage, ne
 import { radioKeys, rovingTab } from '../radio-keys.js';
 import { initialsOf } from '../initials.js';
 import { THEME_PREFS, useThemePref } from '../xp-theme.js';
+import { blindKept } from '../blind-kept.js';
 import { hallActive, reviewTally, sessionLive, sessionsActionable, todayLine } from '../xp-today.js';
 import { INBOX_TO_QUEUE, inboxChips, inboxShows, inboxTally, judgeOnly, noDuties, panelHas, queueExtras, reviewParts, sectionCount, splitOffers } from '../xp-inbox.js';
 import { inboxCohorts, inboxScopes, narrowPanel, narrowQueue, narrowReviews, scopeFailed } from '../xp-scope.js';
@@ -1652,7 +1653,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const addReturned = useCallback((x) => setReturnedNow((m) => [x, ...m.filter((y) => !(y.kind === x.kind && y.id === x.id))]), []);
   // الصندوق الواحد (قرار المالك 2026-12-13): حمولة القرارات الحالية للعدّ الواحد، والشريحة المختارة من العنوان (?k=)
   const [reviewsD, setReviewsD] = useState(undefined);
-  const [inboxK, setInboxK] = useState(() => parseXpRoute(location.pathname, location.search).k);
+  const [kindQ, setInboxK] = useState(() => parseXpRoute(location.pathname, location.search).k);
   const pickInbox = (k) => { setInboxK(k); replaceXpQuery({ k }); };
   // الدفعة المختارة (?cohort=): تقصر كل نوع في الصندوق وعدده، وتبقى عند فتح ملف أو قرار والرجوع منه. أسماؤها تُحفظ فلا يضيع اسم
   // المختارة حين يفرغ عملها
@@ -1870,6 +1871,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   if (reading0 && !msgs) return <React.Suspense fallback={<DashboardSkeleton />}><XpBook onClose={closeBook} back={lib || !service ? 'المكتبة' : history.state?.xpBookFrom === 'msgs' ? 'رجوع' : 'صفحتي'} /></React.Suspense>;
   if (!service) return <ReviewerHome d={d} onOut={onOut} openBook={openBook} />;
   const e = d.expert;
+  blindKept.forOwner(e.id || e.email || e.full_name);
   // القسم المرجأ من الخادم (preload.deferred، مهلة القسم) يطلب نفسه كما في اللوحة الخفيفة، فلا يُفترض فارغًا. وفي المحمول بعد
   // رجوع (carried) لا يُستغنى عن الطلب إلا لما حُمل
   const bundled = (k) => (pre.carried ? k in pre : !!d.preload && pre === d.preload && !(pre.deferred || []).includes(k));
@@ -1950,6 +1952,8 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const revIn = narrowReviews(revNow, cohort);
   const tIn = cohort && t ? reviewTally(revIn, { finals: true }) : t;
   const inbox = cohort ? inboxTally({ reviews: revIn, queue: boxQ, peers: peerQueueView(peerItems.filter((x) => inCohort(x, cohort))).pending, books: bookItems.filter((x) => inCohort(x, cohort)).length, rate: toRate.length, panel: panelIn.n, late: tIn?.late || 0, extraLate: panelIn.late, now }) : whole;
+  // نوع مختار أُنجز آخره: لا يبقى مرشحه يخفي ما بقي، ولا شرائح تزيله
+  const inboxK = counted && !inbox.total && !inbox.by.reading ? '' : kindQ;
   const outside = cohort ? offered.length + secondN.n + proofN + (orgOn ? panelN.n + (d.queue?.raters || 0) : 0) : 0;
   // صف الجهات: توزيع إجمالي الصندوق كله على الجهات (inboxScopes)، ويظهر حين تزيد على واحدة. والمستقل يفتح نوعه في الصندوق
   const scoped = stageOrgs(inboxScopes({ reviews: revNow, queue: d.queue, peers: peerQueueView(peerItems).shown, books: bookItems, rate: toRateAll, offers: offered.length, second: secondN.n, panel: panelN.n }));
@@ -1965,12 +1969,13 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const extras = queueExtras(boxQ);
   const changes = extras.filter((x) => x.inbox === 'change');
   // ما ينتظره خارج أعداد الصندوق (تأكيد حضور جلسة انتهت، وقوائم المقيّمين، وإثباتات المستوى): لا يُقال معه «اكتمل يومك»
+  const asideAll = judge ? 0 : toConfirm + proofN + (d.queue?.raters || 0);
   const aside = judge ? 0 : (cohort ? 0 : toConfirm + proofN) + (boxQ?.raters || 0);
   // أول خطواته تُعرض ما دام بلا عمل: من بلا مشاركين قد يُسند إليه رأي ثانٍ أو تحكيم
-  const fresh = isNew && !whole.total && !whole.by.reading && !toConfirm && !proofN && !d.queue?.raters;
-  const line = todayLine({ aside, late: inbox.late, oldest: tIn && inbox.late === tIn.late ? tIn.oldest : null, decisions: t ? inbox.total : null, reading: inbox.by.reading, decisionsOnly: inbox.decisionsOnly, lateMixed: inbox.lateMixed, failed });
+  const fresh = isNew && !whole.total && !whole.by.reading && !asideAll;
+  const line = todayLine({ aside, replies: fails.proofs ? 1 : 0, late: inbox.late, oldest: tIn && inbox.late === tIn.late ? tIn.oldest : null, decisions: t ? inbox.total : null, reading: inbox.by.reading, decisionsOnly: inbox.decisionsOnly, lateMixed: inbox.lateMixed, failed });
   // خبير جديد لا يُقال له «أنجزت»، ودفعة لا عمل فيها لا يُقال عنها إن الصندوق فرغ
-  const lineText = judge ? (panelN.n ? PANEL_AR.leftAll(panelN.parts || { open: panelN.n }, panelN.due ? dateAr(panelN.due) : '') : PANEL_AR.allDone) : line.done && cohort && whole.total ? (orgOn ? XP_SCOPE_AR.emptyOrg : XP_SCOPE_AR.empty) : line.done && fresh ? XP_TODAY_AR.newLine : line.text;
+  const lineText = judge ? (panelN.n ? PANEL_AR.leftAll(panelN.parts || { open: panelN.n }, panelN.due ? dateAr(panelN.due) : '') : PANEL_AR.allDone) : line.done && cohort && (whole.total || asideAll) ? (orgOn ? XP_SCOPE_AR.emptyOrg : XP_SCOPE_AR.empty) : line.done && fresh ? XP_TODAY_AR.newLine : line.text;
   const chips = inboxChips(inbox, XP_INBOX_AR, inboxK);
   // أول بند: أول صف في الطابور أيًا كان نوعه يُفتح بزره (البطاقة بلوحتها والوثيقة بصفحتها)، وإلا يُقفز إلى أول بند ظاهر في الصندوق
   const openFirst = () => {
@@ -2142,7 +2147,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       <div hidden={!shows('peer')}><Guard key={`peers${mounts.peers || 0}`} title={XP_INBOX_AR.kind.peer} onFail={crash('peers', ['peers'])}><PeerQueue initial={pre.peers} rev={revs.peers} onChanged={settled} cohort={cohort} onCount={setPeerItems} onFail={(v) => mark('peers', v)} /></Guard></div>
       <div hidden={!shows('book')}><Guard key={`bookq${mounts.bookq || 0}`} title={ITEM_KIND_AR.book_question.many} onFail={crash('bookq', ['bookq'])}><BookInbox initial={pre.bookq} rev={revs.bookq} cohort={cohort} onOpen={openQuestion} onCount={setBookItems} onFail={(v) => mark('bookq', v)} /></Guard></div>
       {/* إثبات المستوى: لا يحبس مشاركًا فلا يدخل أعداد الصندوق، ويُعرض مع «الكل». بلا دفعة في حمولته، فتحت مرشحها يُقال عدده مع ما هو خارجها */}
-      <div hidden={!!inboxK || !!cohort}><Guard title={ITEM_KIND_AR.level_proof.name}><ProofInbox initial={pre.proofs || (bundled('proofs') ? { success: true, items: [] } : undefined)} onOpen={openProof} onCount={setProofN} /></Guard></div>
+      <div hidden={!!inboxK || !!cohort}><Guard title={ITEM_KIND_AR.level_proof.name}><ProofInbox initial={pre.proofs || (bundled('proofs') ? { success: true, items: [] } : undefined)} onOpen={openProof} onCount={setProofN} onFail={(v) => mark('proofs', v)} /></Guard></div>
       {/* «أعدتُها وتنتظر المشارك»: للاطلاع وحده، خارج أعداد الصندوق (xp.returned-mine من الحالات القائمة) */}
       <div hidden={!shows('reviews')}><Guard title={XP_RETURNED_AR.title}><ReturnedMine initial={pre.returned || (bundled('returned') ? { success: true, items: [], total: 0 } : undefined)} added={returnedNow} onFile={openFile} cohort={cohort} /></Guard></div>
 

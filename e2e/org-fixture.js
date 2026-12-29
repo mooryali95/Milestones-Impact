@@ -31,7 +31,7 @@ export function orgMe({ now = Date.now(), perms = {}, empty = false, cohorts = t
     ini(2, { initiative: 'تقليص زمن معالجة الطلبات', objective: 'خفض المتوسط من 12 يومًا إلى 5', status: 'approved', stage: { key: 'approved', label: 'الوثيقة · معتمدة', tone: 'ok', download: 'تحميل النسخة المعتمدة' }, cost: 120000, fully_complete: true,
       tracking: { health: 'green', health_title: 'في المسار', benefits: { realization: 40 }, timeline: {} } }),
     ini(3, { initiative: 'منصة موحدة لبلاغات الصيانة', objective: 'قناة واحدة لكل الفروع', status: 'submitted', stage: { key: 'submitted', label: 'الوثيقة · مقدَّمة', tone: 'warn', download: 'تحميل نسخة المتابعة' }, waiting: { party: 'reviewer', days: 6, due: 5, over: true } }),
-    ini(4, { initiative: '', objective: null, draft_hidden: true, status: 'draft', stage: { key: 'card', label: 'البطاقة · مسودة', tone: '', download: 'تحميل نسخة المتابعة' } }),
+    ini(4, { initiative: '', objective: null, draft_hidden: true, status: 'draft', stage: { key: 'card', label: 'البطاقة: مسودة', tone: '', download: 'تحميل نسخة المتابعة' } }),
     ini(10, { initiative: 'برنامج إرشاد للموظفين الجدد', objective: 'رفع الاستبقاء في السنة الأولى', status: 'approved', stage: { key: 'approved', label: 'الوثيقة · معتمدة', tone: 'ok', download: 'تحميل النسخة المعتمدة' }, cost: 45000 }),
   ];
   const outcomes = (n) => (n ? { approved: n, reporting: 1, on_time: 80, realization: 40, verified: 0, success_cases: [] } : null);

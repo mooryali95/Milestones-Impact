@@ -33,7 +33,7 @@ export const metaLine = (parts) => parts.filter(Boolean).join(' · ');
 
 /** ما يصل بالبريد لكل فئة. aria-disabled لا disabled: المفتاح لا يفقد التركيز وهو يُحفظ (onToggle يتجاهل النقر الثاني) */
 /** نتيجة الحفظ بجانب ما تغيّر نفسه، لا في رأس صفحة قد يكون فوق الشاشة. at: مفتاح موضعها */
-export const Near = ({ note, at }) => <span className={`small msgs-near${note?.bad ? ' bad' : ''}`} role="status">{note?.at === at ? note.text : ''}</span>;
+export const Near = ({ note, at }) => <><span className="small msgs-near" role="status">{note?.at === at && !note.bad ? note.text : ''}</span><span className="small msgs-near bad" role="alert">{note?.at === at && note.bad ? note.text : ''}</span></>;
 
 export function PrefList({ d, T, focus, busy, onToggle, near = undefined }) {
   return (
