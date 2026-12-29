@@ -7,11 +7,13 @@ import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
 import { linkToken } from '../link-token.js';
 import { xpPath } from '../xp-route.js';
-import { LEVEL_HIDDEN_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { transientFail } from '../xp-triage.js';
+import { ErrorBox } from '../ui.jsx';
+import { countAr, LEVEL_HIDDEN_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 const left = (iso) => {
   const h = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 36e5));
-  return h >= 1 ? `${h} ساعة` : 'أقل من ساعة';
+  return h >= 1 ? countAr(h, 'ساعة واحدة', 'ساعتان', 'ساعات', 'ساعة') : 'أقل من ساعة';
 };
 
 export default function ExpertOffer() {
@@ -22,7 +24,8 @@ export default function ExpertOffer() {
   // بعد القبول من رابط البريد (H11): المشارك الذي قُبل طلبه، ليُفتح ملفه وفيه «اقترح جلسة»
   const [nextPid, setNextPid] = useState(null);
   const [error, setError] = useState('');
-  useEffect(() => { call('offer.get', { t }).then(setD); }, [t]);
+  const load = () => { setD(null); call('offer.get', { t }).then(setD); };
+  useEffect(load, [t]);
 
   // gone: رد الخادم بأن العرض لم يعد قائمًا (انتهت مهلته أو أُغلق)، فلا تبقى الأزرار تَعِد بما لا يقع
   const [gone, setGone] = useState(false);
@@ -34,6 +37,8 @@ export default function ExpertOffer() {
   };
 
   if (!d) return <div className="center-load"><div className="spinner" /></div>;
+  // انقطاع الشبكة ليس رابطًا منتهيًا: يُعاد من مكانه
+  if (transientFail(d)) return <div className="page narrow"><div className="card stack"><h1 className="as-h2">تعذّر فتح العرض</h1><ErrorBox message={d.message} onRetry={load} /></div></div>;
   if (!d.success) return <div className="page narrow"><div className="card stack"><h1 className="as-h2">العرض غير متاح</h1><p className="muted">{d.message}</p></div></div>;
   const o = d.offer;
   // كل حالة غير «معروض» منتهية بنصها (links-expert-6): المقبول من الرابط أو من اللوحة، والمكتمل، وما أُغلق؛ وبعد القبول طريق إلى اللوحة

@@ -9,7 +9,8 @@ import React, { useState } from 'react';
 import { askConfirm, ConfirmSheet, openSheet } from './ConfirmDialog.jsx';
 import { otherRoleSessions, roleLabel, signOut } from './api.js';
 import { flushPending } from '../../shared/ui/undo-send.js';
-import { DECISION_SAVE_AR as D } from '../../supabase/functions/leaders-api/labels.js';
+import { blindKept } from './blind-kept.js';
+import { BLIND_KEPT_AR as K, DECISION_SAVE_AR as D } from '../../supabase/functions/leaders-api/labels.js';
 
 export function SignOutDialog({ here, others, onChoose }) {
   const [busy, setBusy] = useState(false);
@@ -27,6 +28,7 @@ async function leave(here, all = false) {
   const sent = await flushPending();
   if (sent === false) return false;
   if (sent !== true && !(await askConfirm(D.leaveMsg, { title: D.leaveTitle, ok: D.leaveGo, cancel: D.leaveStay, danger: true }))) return false;
+  if ((here === 'expert' || all) && blindKept.any() && !(await askConfirm(K.outMsg, { title: K.closeTitle, ok: K.outGo, cancel: K.closeStay, danger: true }))) return false;
   await signOut(here, all);
   return true;
 }

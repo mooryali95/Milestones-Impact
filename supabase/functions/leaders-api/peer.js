@@ -11,6 +11,7 @@ import { HALL_TEAMS, HALL_TEAM_AR } from './hall.js';
 import { finalEditors } from './final.js';
 import { delayOf } from './milestones.js';
 import { isGateModel } from './model-review.js';
+import { countAr } from './labels.js';
 
 export const SUPERVISION_AR = {
   peers_expert: 'الأقران يجيبون ويؤكّد الخبير',
@@ -140,17 +141,17 @@ export function queueItemsFor({ submissions = [], milestones = [], final = null,
   const cards = pending.filter(isCard);
   if (cards.length) add({ type: 'card', key: 'card', n: cards.length, gate: true, text: 'بطاقة المبادرة بانتظار اعتمادك' }, cards.map((s) => s.submitted_at));
   const subs = pending.filter((s) => !isCard(s));
-  if (subs.length) add({ type: 'model', key: 'submissions', n: subs.length, text: `${subs.length} تسليم بانتظار تقييمك` }, subs.map((s) => s.submitted_at));
+  if (subs.length) add({ type: 'model', key: 'submissions', n: subs.length, text: `${countAr(subs.length, 'تسليم واحد', 'تسليمان', 'تسليمات', 'تسليمًا')} بانتظار تقييمك` }, subs.map((s) => s.submitted_at));
   const unrated = milestones.filter((m) => m.done && !Object.keys(m.scores || {}).length);
-  if (unrated.length) add({ type: 'gate', key: 'rubric', n: unrated.length, text: `${unrated.length} مَعلم منجز بلا تقييم بالمعيار` }, unrated.map((m) => m.done_at));
+  if (unrated.length) add({ type: 'gate', key: 'rubric', n: unrated.length, text: `${countAr(unrated.length, 'مَعلم منجز', 'مَعلمان منجزان', 'معالم منجزة', 'مَعلمًا منجزًا')} بلا تقييم بالمعيار` }, unrated.map((m) => m.done_at));
   if (final?.status === 'pending' && finalAwaitsViewer(final, viewer)) add({ type: 'final_vote', key: 'final', n: 1, text: 'تقييم ختامي بانتظار اعتمادك' }, [final.submitted_at || final.updated_at]);
   if (final?.status === 'returned' && !final.locked) add({ type: 'final_vote', key: 'final_returned', n: 1, text: 'تقييم ختامي أُعيد للمراجعة' }, [final.updated_at]);
   // مراجعة عدد السبرنتات بموعدها (sprintReviewNeed في sprint.js): لمستشار دفعته، حتى يراجعها
   if (sprintReview) add({ type: 'gate', key: 'sprint_review', n: 1, text: sprintReview.text }, []);
   const pa = peerAnswers.filter((a) => a.status === 'pending');
-  if (pa.length) add({ type: 'peer', key: 'peer', n: pa.length, text: `${pa.length} إجابة من زملائه بانتظار تأكيدك` }, pa.map((a) => a.updated_at || a.created_at));
+  if (pa.length) add({ type: 'peer', key: 'peer', n: pa.length, text: `${countAr(pa.length, 'إجابة واحدة', 'إجابتان', 'إجابات', 'إجابة')} من زملائه بانتظار تأكيدك` }, pa.map((a) => a.updated_at || a.created_at));
   const toRate = sessions.filter((s) => s.to_rate);
-  if (toRate.length) add({ type: 'gate', key: 'rate', n: toRate.length, text: `${toRate.length} جلسة بانتظار تقديرك` }, toRate.map((s) => s.ends_at || s.starts_at));
+  if (toRate.length) add({ type: 'gate', key: 'rate', n: toRate.length, text: `${countAr(toRate.length, 'جلسة واحدة', 'جلستان', 'جلسات', 'جلسة')} بانتظار تقديرك` }, toRate.map((s) => s.ends_at || s.starts_at));
   return out;
 }
 const oldestAt = (dates) => (dates || []).filter((d) => d && !Number.isNaN(Date.parse(d))).sort((a, b) => Date.parse(a) - Date.parse(b))[0] || null;

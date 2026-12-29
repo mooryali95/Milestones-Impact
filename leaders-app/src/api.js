@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // نفس منهجية تطبيق المصفوفة: المفتاح العام في الترويسة لبوابة Supabase،
 // وتوكن الجلسة داخل الجسم يُتحقق منه على الخادم.
+import { blindKept } from './blind-kept.js';
 import { netMessage, postAction } from '../../src/lib/api.js';
 import { lastJourney } from './last-journey.js';
 import { afterSuccess, failureOf, report } from './telemetry.js';
@@ -172,5 +173,6 @@ export async function signOut(here, all = false) {
   for (const r of ROLES.filter((x) => x.key === here || (all && x.store.get()))) {
     if (r.store.get()) await r.send(r.action).catch(() => {});
     r.store.clear();
+    if (r.key === 'expert') blindKept.clear();
   }
 }

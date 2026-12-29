@@ -98,7 +98,7 @@ describe('criterionStatus: قواعد الأدوار', () => {
 });
 
 describe('criterionStatus: المسودة غير المعروضة', () => {
-  it('فصول الإطار كلها محجوبة: «مسودة – غير معروضة» لا فجوة', () => {
+  it('فصول الإطار كلها محجوبة: «مسودة غير معروضة» لا فجوة', () => {
     const r = by(criterionStatus(crit, { sections: secs({ schedule: { draft_hidden: true, gap: { complete: null, missing: [] } } }) }, 'blind'));
     expect(r.planning.status).toBe('draft_hidden');
     expect(r.planning.label).toBe(CRITERION_STATUS_AR.draft_hidden);
@@ -116,7 +116,7 @@ describe('criterionStatus: المسودة غير المعروضة', () => {
     expect(r.planning.status).toBe('draft_hidden');
     expect(JSON.stringify(r)).not.toContain('التواريخ سرية');
   });
-  it('فحص فاشل وكل فصول الإطار محجوبة: «مسودة – غير معروضة» لا فجوة', () => {
+  it('فحص فاشل وكل فصول الإطار محجوبة: «مسودة غير معروضة» لا فجوة', () => {
     const all = [{ key: 'schedule', title: 'الجدول', dimension: 'milestone', draft_hidden: true }];
     const r = by(criterionStatus(crit, { sections: all, checks: [{ key: 'dates', ok: false, title: 'التواريخ' }] }, 'second'));
     expect(r.planning.status).toBe('draft_hidden');

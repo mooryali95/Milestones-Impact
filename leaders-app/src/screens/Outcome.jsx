@@ -8,6 +8,8 @@ import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { linkToken } from '../link-token.js';
+import { transientFail } from '../xp-triage.js';
+import { ErrorBox } from '../ui.jsx';
 import { fmtPct, LEGAL_PATH, SPONSOR_PRIVACY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 const pct = (r) => (r == null ? '·' : fmtPct(r * 100));
@@ -20,9 +22,12 @@ export default function Outcome() {
   const [error, setError] = useState('');
   const [done, setDone] = useState(null);
 
-  useEffect(() => { call('outcome.get', { t }).then(setData); }, [t]);
+  const load = () => { setData(null); call('outcome.get', { t }).then(setData); };
+  useEffect(load, [t]);
 
   if (!data) return <div className="center-load"><div className="spinner" /></div>;
+  // انقطاع الشبكة ليس رابطًا منتهيًا: يُعاد من مكانه
+  if (transientFail(data)) return <div className="page narrow"><div className="card stack"><h1 className="as-h2">تعذّر فتح الصفحة</h1><ErrorBox message={data.message} onRetry={load} /></div></div>;
   if (!data.success) return <div className="page narrow"><div className="card stack"><h1 className="as-h2">الرابط غير متاح</h1><div className="alert err" role="alert">{data.message}</div></div></div>;
   const decision = done || (data.done ? data.decision : null);
   if (decision) {

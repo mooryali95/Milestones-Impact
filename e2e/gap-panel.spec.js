@@ -71,7 +71,7 @@ test('الخبير على الحاسوب: الشارات والخلاصة و«ا
   await expect(panel).toBeVisible();
   await expect(panel.getByTestId('gap-tally')).toHaveText(GAP_PANEL_AR.tally({ complete: 1, gap: 1, draft_hidden: 1 }));
   await expect(panel.locator('[data-testid="criterion-status"][data-status="gap"]')).toContainText(`${GAP_PANEL_AR.icon.gap} فجوة`);
-  await expect(panel.locator('[data-testid="criterion-status"][data-status="draft_hidden"]')).toContainText('مسودة – غير معروضة');
+  await expect(panel.locator('[data-testid="criterion-status"][data-status="draft_hidden"]')).toContainText('مسودة غير معروضة');
   await expect(panel.locator('li[data-key="plan"]')).toContainText('تقدير آلي');
   await expect(page.locator('iframe[data-testid="doc-frame"]')).toBeVisible();
   await page.waitForFunction(() => !!document.querySelector('iframe[data-testid="doc-frame"]')?.contentDocument?.querySelector('[data-sec="options-analysis"][data-field]'));
