@@ -63,7 +63,7 @@ describe('«المطلوب منك الآن» في ملف المشارك (الم�
     });
     // H2: المعلم المتأخر دين على المشارك، يخرج من «بانتظارك» إلى مؤشر «عالق» (delayOf)
     expect(n.map((x) => x.key)).toEqual(['submissions', 'rubric', 'final', 'peer', 'rate']);
-    expect(n.find((x) => x.key === 'peer').text).toContain('إجابة من زملائه');
+    expect(n.find((x) => x.key === 'peer').text).toBe('إجابة واحدة من زملائه بانتظار تأكيدك');
     expect(needsFor({ final: { status: 'returned' } })[0].key).toBe('final_returned');
   });
   it('وثيقة المبادرة المسلّمة بوابة تتقدم السطور، ولا سطر لغير المسلّمة (R2، القسم 11)', () => {

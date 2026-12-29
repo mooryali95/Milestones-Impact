@@ -76,7 +76,7 @@ describe('GapPanel', () => {
     expect(chips[0].textContent).toContain(GAP_PANEL_AR.icon.gap);
     expect(chips[0].textContent).toContain('فجوة');
     expect(host.querySelector('[data-testid="gap-tally"]').textContent).toMatch(/مكتمل · .* جزئي · .* فجوة · .* لم يُقيَّم/);
-    expect(host.textContent).toContain('مسودة – غير معروضة');
+    expect(host.textContent).toContain('مسودة غير معروضة');
     await act(async () => { host.querySelector('[data-testid="gap-only"]').click(); });
     expect(host.querySelector('[data-testid="gap-only"]').getAttribute('aria-pressed')).toBe('true');
     expect([...host.querySelectorAll('[data-testid="criterion-status"]')].every((c) => c.dataset.status === 'gap')).toBe(true);

@@ -8,7 +8,7 @@ import { xpCall } from '../api.js';
 import { CYCLE_STATUS_AR } from '../../../supabase/functions/leaders-api/feedback360.js';
 import Scope from '../Scope.jsx';
 import { DisabledWhy } from '../ui.jsx';
-import { FEEDBACK_GROUP_AR, XP_WHY_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, FEEDBACK_GROUP_AR, XP_WHY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { Report360Panel } from '../../../src/lib/Report360.jsx';
 import { useDialog } from '../../../src/lib/a11y.js';
 
@@ -68,7 +68,7 @@ export default function Advisor360({ initial }) {
     setBusy(true); setMsg('');
     const r = await xpCall('xp.f360-decide', { cycle_id: c.id, decision, note });
     setBusy(false);
-    setMsg(r.success ? (decision === 'approve' ? `اعتُمدت قائمة ${c.participant} وأُرسلت ${r.invited} دعوات.` : `أُعيدت القائمة إلى ${c.participant} بملاحظتك.`) : r.message);
+    setMsg(r.success ? (decision === 'approve' ? `اعتُمدت قائمة ${c.participant} وأُرسلت ${countAr(r.invited, 'دعوة واحدة', 'دعوتان', 'دعوات', 'دعوة')}.` : `أُعيدت القائمة إلى ${c.participant} بملاحظتك.`) : r.message);
     if (r.success) { setOpen(null); setNote(''); load(); }
   };
   return (
@@ -78,7 +78,7 @@ export default function Advisor360({ initial }) {
       {approvals.length > 0 && <p className="small muted">قوائم بانتظار اعتمادك: تأكد من تنوعها ومن أن فيها من يختلف مع المشارك، لا المادحين وحدهم. اعتمادك يؤكد كل بريد فيها ويرسل الدعوات.</p>}
       {approvals.map((c) => (
         <div key={c.id} className="xpp-person">
-          <div className="row between"><b>{c.participant}</b><small className="muted">{c.nominees.length} مرشحين</small></div>
+          <div className="row between"><b>{c.participant}</b><small className="muted">{countAr(c.nominees.length, 'مرشح واحد', 'مرشحان', 'مرشحين', 'مرشحًا')}</small></div>
           <Scope x={c} />
           <ul className="small">
             {c.nominees.map((n) => <li key={n.id}>{n.relation_ar}: {n.full_name ? `${n.full_name} · ` : ''}<span className="ltr">{n.email}</span>{n.flags_ar.length ? <span className="muted"> · {n.flags_ar.join('، ')}</span> : null}</li>)}

@@ -24,7 +24,7 @@ import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 
-import { countAr, ORG_CARD_DRAFT_AR, ORG_LATE_AR, ORG_STUCK_NEXT_AR, ORG_STUCK_REASON_AR, ORG_VIEW_AR as V, CONTACT_EMAIL, fmtNum, fmtPct, FULLY_COMPLETE_AR, FUNNEL, DIM_AR, expertRoleAr, INITIATIVE_MOVE_AR, INITIATIVE_STATS_AR, STAFF_MESSAGES_TEXT, DOC_OPEN_FAILED_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, ORG_CARD_DRAFT_AR, ORG_CARD_UNNAMED_AR, ORG_LATE_AR, ORG_STUCK_NEXT_AR, ORG_STUCK_REASON_AR, ORG_VIEW_AR as V, CONTACT_EMAIL, fmtNum, fmtPct, FULLY_COMPLETE_AR, FUNNEL, DIM_AR, expertRoleAr, INITIATIVE_MOVE_AR, INITIATIVE_STATS_AR, STAFF_MESSAGES_TEXT, DOC_OPEN_FAILED_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { stageCountRows } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { READY_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
@@ -133,8 +133,9 @@ export function barPct(n, total, values = []) {
 
 const peopleUnit = (n) => countAr(n, 'مشارك', 'مشاركان', 'مشاركين', 'مشاركًا').replace(/^\d+ /, '');
 
-function Bars({ obj, label = (k) => k, total }) {
-  const list = Object.entries(obj || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
+// steps: خطوات متتابعة تُعرض بترتيبها لا بأكبرها
+function Bars({ obj, label = (k) => k, total, steps = false }) {
+  const list = Object.entries(obj || {}).sort((a, b) => (steps ? 0 : b[1] - a[1])).slice(0, 8);
   if (!list.length) return <p className="small muted">لا بيانات بعد.</p>;
   return <div className="op-bars">{list.map(([k, n]) => (
     <div key={k} className="op-bar"><span>{label(k)}</span><i><b style={{ width: `${barPct(n, total, list.map((x) => x[1]))}%` }} /></i><em>{n}</em></div>
@@ -247,7 +248,7 @@ function Initiatives({ list, outcomes, perms = {} }) {
         <tbody>{rows.map((x, i) => (
           <tr key={x.archive_id || x.participant_id || x.initiative || i}>
             {/* الهدف في تلميح العنوان ولقارئ الشاشة، ومتنه في الوثيقة */}
-            <td className="op-name">{titleOf(x) ? <b title={x.objective || undefined}>{x.initiative}</b> : <b className="muted" data-testid="org-card-draft">{ORG_CARD_DRAFT_AR}</b>}{titleOf(x) && x.objective && <span className="sr-only"> {x.objective}</span>}{x.archive_id && <> <span className="chip" data-testid="org-previous">{INITIATIVE_MOVE_AR.previousTag}</span></>}
+            <td className="op-name">{titleOf(x) ? <b title={x.objective || undefined}>{x.initiative}</b> : <b className="muted" data-testid="org-card-draft">{x.stage?.key === 'card' ? ORG_CARD_UNNAMED_AR : ORG_CARD_DRAFT_AR}</b>}{titleOf(x) && x.objective && <span className="sr-only"> {x.objective}</span>}{x.archive_id && <> <span className="chip" data-testid="org-previous">{INITIATIVE_MOVE_AR.previousTag}</span></>}
               <small className="muted">{[x.full_name, SCOPE_AR[x.scope]].filter(Boolean).join(' · ') || '·'}</small></td>
             <td data-label={I.status} className="op-st"><span>{x.stage ? <span className={`chip ${x.stage.tone}`} data-testid="org-stage">{x.stage.label}</span> : x.status_title}{x.fully_complete ? <> · <span data-testid="org-complete">{FULLY_COMPLETE_AR}</span></> : null}{readinessShown(x.status) && x.readiness != null ? ` · ${fmtPct(x.readiness)}` : ''}</span>
               {x.stage?.appeal_label ? <small className="op-bad">{x.stage.appeal_label}</small> : null}
@@ -415,7 +416,7 @@ function Feedback360Card({ f, whole }) {
     <section className="card op-impact" aria-labelledby="op-f360">
       <h2 id="op-f360" className="op-h" tabIndex={-1}>تقييم 360 للتطوير</h2>
       <Whole on={whole} />
-      <p className="small muted">تقارير مكتملة: {f.reports} · استجابة المقيّمين: {f.response_pct == null ? '—' : fmtPct(f.response_pct)} ({f.submitted} من {f.invited})</p>
+      <p className="small muted">تقارير مكتملة: {f.reports}{f.response_pct != null && ` · استجابة المقيّمين: ${fmtPct(f.response_pct)} (${f.submitted} من ${f.invited})`}</p>
       {f.dims ? (
         <div className="op-scroll" role="region" tabIndex={0} aria-label={V.f360Table}><table>
           <caption className="sr-only">متوسط تقييم 360 في الجهة لكل إطار: تقدير المشاركين لأنفسهم وتقدير مقيّميهم</caption>
@@ -695,7 +696,7 @@ function Today({ d, all, me, perms, scope, sc, sees, onDecide, onReminded, onRet
       {/* موقع كل دفعة على مراحلها (اعتماد المالك 2026-12-22)، وتحته خريطة الرحلة كاملة بمواعيدها وأسبابها وخدماتها */}
       <StageBoard d={d} stuck={stuck} cohort={cohort} onPerson={known}><CohortMaps key={cohort || ''} d={d} cohort={cohort} /></StageBoard>
       {/* ودفعة بلا خريطة (أبعد من الثماني التي يرسلها الخادم) تُعرض مراحلها، فلا يختفي القسم بلا قول */}
-      {!mapFor(d, cohort) && <section className="card op-ind"><h2 className="op-h">مراحل الرحلة</h2><Bars obj={Object.fromEntries(FUNNEL.map(([k, l]) => [l, d.funnel?.[k] || 0]))} total={d.funnel?.registered} /></section>}
+      {!mapFor(d, cohort) && <section className="card op-ind"><h2 className="op-h">مراحل الرحلة</h2><Bars steps obj={Object.fromEntries(FUNNEL.map(([k, l]) => [l, d.funnel?.[k] || 0]))} total={d.funnel?.registered} /></section>}
       <div className="ov-lo">
         <ImpactBrief im={all.impact} {...linkTo('impact')} />
         <InitiativesBrief list={d.initiatives} outcomes={d.outcomes} {...linkTo('initiatives')} />
@@ -906,7 +907,7 @@ export function PersonDetail({ p, onClose, why = null, remind = null, onReminded
           <p className="small">الإنجاز {fmtPct(x.progress)}{x.stage ? ` · المرحلة الحالية: ${x.stage}` : stageOf(p) ? ` · ${stageOf(p)}` : ''}{x.milestones?.total ? ` · المعالم ${x.milestones.done} من ${x.milestones.total}${x.milestones.late ? ` (متأخر ${x.milestones.late})` : ''}` : ''}{x.last_login_at ? ` · آخر دخول ${fmt(x.last_login_at)}` : ''}</p>
           <ol className="op-person-stages">{x.stages.map((s) => (s.state ? (
             <li key={s.key} data-state={s.state} aria-current={['current', 'late', 'waiting'].includes(s.state) ? 'step' : undefined}>
-              <b>{s.title}</b> <span className={`chip ${STEP_TONE[s.state] || ''}`}>{STEP_AR[s.state] || '·'}</span>{s.window?.from ? <small className="muted"> · من {fmt(s.window.from)} إلى {fmt(s.window.to)}</small> : null}
+              <b>{s.title}</b> <span className={`chip ${STEP_TONE[s.state] || ''}`}>{STEP_AR[s.state] || '·'}</span>{s.window?.from ? <small className="muted"> · {!s.window.to || fmt(s.window.from) === fmt(s.window.to) ? fmt(s.window.from) : `من ${fmt(s.window.from)} إلى ${fmt(s.window.to)}`}</small> : null}
             </li>
           ) : (
             <li key={s.key}>

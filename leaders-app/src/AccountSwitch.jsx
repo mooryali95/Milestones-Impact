@@ -90,7 +90,7 @@ export default function AccountSwitch({ here, doors, doSwitch, light = false }) 
   const go = async (to) => {
     setBusy(to); setErr('');
     const r = await doSwitch(to);
-    if (r?.success && r.token) { DOOR[to].store.set(r.token); location.href = DOOR[to].path; return; }
+    if (r?.success && r.token) { DOOR[to].store.set(r.token); location.href = DOOR[to].path; setTimeout(() => setBusy(''), 1500); return; }   // بقي في الصفحة (تحذير ما لم يُرسل): الزر يعود
     setBusy(''); setErr(r?.message || 'تعذّر التبديل');
   };
   const keys = (e) => {

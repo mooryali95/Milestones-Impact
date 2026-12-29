@@ -158,8 +158,9 @@ describe('لوحة الجهة', () => {
     expect(rows).toHaveLength(2);
     expect(rows.map((r) => [!!r.querySelector('[data-testid="org-previous"]'), r.querySelectorAll('button').length > 0])).toEqual([[false, true], [true, false]]);
   });
-  it('المسودة بوسمها وحده في السجل', async () => {
+  it('المسودة بوسمها مرة واحدة في السجل: الحالة تقولها، ومكان الاسم يقول إنه لم يُرسل', async () => {
     await open('/org?view=initiatives');
-    expect(q('org-card-draft').textContent).toBe('البطاقة · مسودة');
+    expect(q('org-card-draft').textContent).toBe('لم يُرسل اسمها بعد');
+    expect(q('org-card-draft').closest('tr').textContent.match(/مسودة/g)).toHaveLength(1);
   });
 });

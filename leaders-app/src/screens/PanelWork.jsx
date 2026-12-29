@@ -5,6 +5,7 @@
 // (panel-judge.ts)، والترشيح والترتيب والصفحات في الخادم. تقييم البند بنمط اللجنة في CapstoneReview (PanelJudgeForm):
 // إقرار عدم التضارب أولًا، ولا يرى المحكّم شيئًا من زملائه. النصوص من PANEL_AR في labels.js.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { blindKept } from '../blind-kept.js';
 import { xpCall } from '../api.js';
 import { BLIND_AR, PANEL_AR, XP_INBOX_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -78,6 +79,8 @@ export default function PanelWork({ focused = false, cohort = '', rev = 0, initi
     // الاعتذار يعيد بنوده المفتوحة في الدفعة إلى المجمع (setMemberStatus)، والقبول يغيّر الرئاسة والملخصات: فتُقرأ البنود معها
     if (k === 'decline' || k === 'accept_invite') loadItems(f);
   };
+  // بند أُعيد أو أُغلق وفيه تقييم لم يُرسل: لا باب إليه، فلا يبقى معلّقًا
+  useEffect(() => { for (const x of d?.items || []) if (x.state !== 'open' && x.state !== 'submitted') blindKept.drop(`panel:${x.id}`); }, [d]);
   // العدد للصندوق الواحد في اللوحة (شريحة «تحكيم»): الدعوات والملخصات والبنود المفتوحة (panelCount)
   useEffect(() => { if (calls || d) onCount?.(panelCount(calls, d), panelLate(d), { has: panelHas(calls, d), parts: panelParts(calls, d), cohorts: panelCohorts(calls, d), due: (d?.items || []).filter((x) => x.state === 'open' && x.due_date).map((x) => x.due_date).sort()[0] || null }); }, [calls, d]);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v, page: k === 'page' ? v : 1 }));

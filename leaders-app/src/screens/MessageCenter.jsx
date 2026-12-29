@@ -9,7 +9,7 @@ import { MAIL_CATEGORIES, MESSAGES_TEXT } from '../../../supabase/functions/lead
 import { DQ_UI } from '../../../supabase/functions/leaders-api/decision-queue.js';
 import { groupMessages } from '../../../supabase/functions/_shared/message-brief.js';
 import { Empty, ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
-import { Count, MessageBody, metaLine, PrefList, when } from './message-parts.jsx';
+import { Count, MessageBody, metaLine, Near, PrefList, when } from './message-parts.jsx';
 import MessageRows from './MessageRows.jsx';
 
 export { metaLine };
@@ -23,13 +23,13 @@ const hourAr = (h) => `${String(h).padStart(2, '0')}:00`;
 
 // كيف يصل بريد ما ينتظر القرار (طابور القرار، المرحلة ب): للخبير الذي فُعّل له الطابور وحده (delivery.active من الخادم).
 // الخيارات وأسماؤها من الخادم (deliveryView)، والحفظ بالإجراء نفسه (xp.mail-prefs بالحقل delivery)
-function Delivery({ v, busy, onSave }) {
+function Delivery({ v, busy, onSave, note }) {
   return (
     <section id="delivery" className="card stack msgs-delivery" aria-labelledby="dq-h" data-testid="decision-delivery">
       <h2 id="dq-h">{DQ_UI.title}</h2>
       <p className="small muted">{DQ_UI.lead}</p>
       <fieldset className="stack" disabled={busy}>
-        <legend><b>{DQ_UI.mode}</b></legend>
+        <legend><b>{DQ_UI.mode}</b> <Near note={note} at="mode" /></legend>
         {v.modes.map((m) => (
           <label key={m.key} className="row msgs-pref">
             <input type="radio" name="dq-mode" value={m.key} checked={v.mode === m.key} onChange={() => onSave({ mode: m.key })} />
@@ -38,7 +38,7 @@ function Delivery({ v, busy, onSave }) {
         ))}
       </fieldset>
       <fieldset className="stack" disabled={busy}>
-        <legend><b>{DQ_UI.quiet}</b></legend>
+        <legend><b>{DQ_UI.quiet}</b> <Near note={note} at="quiet" /></legend>
         <p className="small muted">{DQ_UI.quietLead}</p>
         <div className="row wrap">
           <label className="row">{DQ_UI.from}
@@ -53,7 +53,7 @@ function Delivery({ v, busy, onSave }) {
         </div>
       </fieldset>
       <fieldset className="stack" disabled={busy}>
-        <legend><b>{DQ_UI.digest}</b></legend>
+        <legend><b>{DQ_UI.digest}</b> <Near note={note} at="digest" /></legend>
         <p className="small muted">{DQ_UI.digestLead}</p>
         <div className="row wrap">
           {v.digests.map((x) => (
@@ -117,8 +117,8 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
     setBusy(true); setPrefNote(null);
     const r = await call(actions.prefs, { muted });
     setBusy(false);
-    // رسائل المشارك: النتيجة بجانب المفتاح نفسه لا في رأس الصفحة
-    const tell = rows ? (text, bad) => setPrefNote({ text, bad }) : say;
+    // النتيجة بجانب المفتاح نفسه لا في رأس الصفحة
+    const tell = (text, bad) => setPrefNote({ text, bad, at: key });
     if (!r.success) { tell(r.message, true); return; }
     setD((x) => ({ ...x, muted: r.muted }));
     tell(T.saved);
@@ -128,12 +128,13 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
   const saveDelivery = async (patch) => {
     const before = d.delivery;
     setD((x) => ({ ...x, delivery: { ...x.delivery, ...patch } }));
-    setBusy(true);
+    const at = 'mode' in patch ? 'mode' : 'digest' in patch ? 'digest' : 'quiet';
+    setBusy(true); setPrefNote(null);
     const r = await call(actions.prefs, { delivery: patch });
     setBusy(false);
-    if (!r.success) { setD((x) => ({ ...x, delivery: before })); say(r.message, true); return; }
+    if (!r.success) { setD((x) => ({ ...x, delivery: before })); setPrefNote({ text: r.message, bad: true, at }); return; }
     if (r.delivery) setD((x) => ({ ...x, delivery: r.delivery }));
-    say(DQ_UI.saved);
+    setPrefNote({ text: DQ_UI.saved, at });
   };
 
   // «ينتظرك»: ما له مهلة ولم يُغلق بعد، الأقرب مهلةً أولًا (المرحلة 2ج)
@@ -210,11 +211,11 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
           )}
         </section>
       )}
-      {d.delivery?.active && <Delivery v={d.delivery} busy={busy} onSave={saveDelivery} />}
+      {d.delivery?.active && <Delivery v={d.delivery} busy={busy} onSave={saveDelivery} note={prefNote} />}
       <section ref={prefsRef} id="prefs" className="card stack" aria-labelledby="prefs-h">
         <h2 id="prefs-h">{T.prefs}</h2>
         <p className="small muted">{T.prefsLead}</p>
-        <PrefList d={d} T={T} focus={focus} busy={busy} onToggle={toggle} />
+        <PrefList d={d} T={T} focus={focus} busy={busy} onToggle={toggle} near={prefNote} />
       </section>
       {onBack && <button type="button" className="link small" onClick={onBack}>{backLabel}</button>}
     </div>

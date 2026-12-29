@@ -74,7 +74,7 @@
 .xpp[data-view] .xpp-group > summary { grid-template-columns: minmax(0, 1fr) auto auto; }
 .xpp[data-view] .xpp-group-body { padding-inline-start: 0; }
 :root .page.xpp[data-view] :is(.xpp-qrow, .xpp-group, .xpp-person, .xpp-torate) .chip.chip { padding: 0; border: 0; background: none; box-shadow: none; font-weight: 400; }
-:root .page.xpp[data-view] :is(.xpp-qact, .xpp-torate) .btn.btn:not(.ghost) { background: none; color: var(--fg); box-shadow: inset 0 -1px 0 var(--gold); padding-inline: var(--xq-2); font-weight: 600; }
+:root .page.xpp[data-view] :is(.xpp-qact, .xpp-torate) .btn.btn:not(.ghost, .so-form *) { background: none; color: var(--fg); box-shadow: inset 0 -1px 0 var(--gold); padding-inline: var(--xq-2); font-weight: 600; }
 .xpp[data-view] .xpp-qact .btn:not(.ghost):hover { color: var(--gold-text); box-shadow: inset 0 -2px 0 var(--gold); }
 .xpp[data-view] :is(.xpp-pointer, .xpp-fields) { border: 0; background: none; padding-inline: 0; }
 .xpp[data-view] .xpp-seg { box-shadow: none; }
@@ -152,7 +152,7 @@
 :is(.page.xd .xd-rail, .xpp .so-form) .btn:not(.ghost):disabled { opacity: 1; background: rgba(var(--rgb-brand-gold-light), .18); color: rgba(var(--rgb-brand-mist), .72); }
 :is(.page.xd .xd-rail, .xpp .so-form) .btn.ghost { color: var(--brand-mist); }
 :is(.page.xd .xd-rail, .xpp .so-form) :focus-visible { outline: 2px solid var(--brand-copper); outline-offset: 2px; }
-.xd .xd-tabs { background: var(--bg); } .xd .xd-tabs button { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+:is(.xd, .xpp) .xd-tabs { background: var(--bg); } :is(.xd, .xpp) .xd-tabs button { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
 @media (max-width: 900px) { .page.xd .xd-rail, .xpp .so-form { margin-inline: calc(-1 * var(--xq-4)); padding: var(--xq-4); } :is(.page.xd .xd-rail, .xpp .so-form) .dz-actions { background: var(--brand-ink); border-top: 0; } }
 @media (min-width: 901px) { :is(.page.xd .xd-rail, .xpp .so-form) { min-height: calc(100vh - var(--topbar-h, 64px) - 24px); align-content: start; } }
 /* ما داخل اللوح الداكن من شارات وأزرار صغيرة: نص بلونه بلا لوح فاتح */
@@ -189,7 +189,7 @@
 
 /* ── ملف المشارك: الاسم كبيرًا في لوح داكن بعرض النافذة، وما تحته أقسام يفصلها الفراغ ── */
 :root:has(.xf) { overflow-x: clip; }
-.xf { --xq-3: 12px; --xq-4: 16px; --xq-5: 24px; --xq-6: 40px; gap: var(--xq-6); }
+.xf { --xq-1: 4px; --xq-2: 8px; --xq-3: 12px; --xq-4: 16px; --xq-5: 24px; --xq-6: 40px; gap: var(--xq-6); }
 .page.xf .card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .page.xf .card > h3, .page.xf .card > .row > h3 { font-size: var(--xh-2); font-weight: 300; line-height: 1.6; }
 /* الداكن للاسم والمطلوب وحدهما. ما بعدهما (الوثيقة ومراجعتها ومسيرتها) على لون الصفحة بألوانها، فنماذجه المشتركة تُقرأ كما في غيره */
