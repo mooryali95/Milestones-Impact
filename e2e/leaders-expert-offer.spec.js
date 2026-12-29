@@ -65,3 +65,13 @@ test('رد الخادم «لم يعد قائمًا» يُعلن ويخفي ال�
   await expect(page.getByRole('alert')).toContainText('لم يعد هذا العرض قائمًا');
   await expect(page.getByRole('button', { name: 'أقبل الطلب' })).toHaveCount(0);
 });
+
+test('انقطاع الاتصال ليس رابطًا منتهيًا: يُقال ويُعاد من مكانه', async ({ page }) => {
+  await page.route(/functions\/v1\/leaders-api/, (route) => route.abort());
+  await page.goto(OFFER);
+  await expect(page.getByRole('heading', { level: 1, name: 'تعذّر فتح العرض' })).toBeVisible({ timeout: 30000 });
+  await page.unrouteAll();
+  await serve(page, {});
+  await page.getByRole('button', { name: 'حاول مرة أخرى' }).click();
+  await expect(page.getByRole('button', { name: 'أقبل الطلب' })).toBeVisible();
+});

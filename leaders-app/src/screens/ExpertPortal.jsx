@@ -1964,9 +1964,13 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   };
   const extras = queueExtras(boxQ);
   const changes = extras.filter((x) => x.inbox === 'change');
-  const line = todayLine({ late: inbox.late, oldest: tIn && inbox.late === tIn.late ? tIn.oldest : null, decisions: t ? inbox.total : null, reading: inbox.by.reading, decisionsOnly: inbox.decisionsOnly, lateMixed: inbox.lateMixed, failed });
+  // ما ينتظره خارج أعداد الصندوق (تأكيد حضور جلسة انتهت، وقوائم المقيّمين، وإثباتات المستوى): لا يُقال معه «اكتمل يومك»
+  const aside = judge ? 0 : (cohort ? 0 : toConfirm + proofN) + (boxQ?.raters || 0);
+  // أول خطواته تُعرض ما دام بلا عمل: من بلا مشاركين قد يُسند إليه رأي ثانٍ أو تحكيم
+  const fresh = isNew && !whole.total && !whole.by.reading && !toConfirm && !proofN && !d.queue?.raters;
+  const line = todayLine({ aside, late: inbox.late, oldest: tIn && inbox.late === tIn.late ? tIn.oldest : null, decisions: t ? inbox.total : null, reading: inbox.by.reading, decisionsOnly: inbox.decisionsOnly, lateMixed: inbox.lateMixed, failed });
   // خبير جديد لا يُقال له «أنجزت»، ودفعة لا عمل فيها لا يُقال عنها إن الصندوق فرغ
-  const lineText = judge ? (panelN.n ? PANEL_AR.leftAll(panelN.parts || { open: panelN.n }, panelN.due ? dateAr(panelN.due) : '') : PANEL_AR.allDone) : line.done && cohort && whole.total ? (orgOn ? XP_SCOPE_AR.emptyOrg : XP_SCOPE_AR.empty) : line.done && isNew ? XP_TODAY_AR.newLine : line.text;
+  const lineText = judge ? (panelN.n ? PANEL_AR.leftAll(panelN.parts || { open: panelN.n }, panelN.due ? dateAr(panelN.due) : '') : PANEL_AR.allDone) : line.done && cohort && whole.total ? (orgOn ? XP_SCOPE_AR.emptyOrg : XP_SCOPE_AR.empty) : line.done && fresh ? XP_TODAY_AR.newLine : line.text;
   const chips = inboxChips(inbox, XP_INBOX_AR, inboxK);
   // أول بند: أول صف في الطابور أيًا كان نوعه يُفتح بزره (البطاقة بلوحتها والوثيقة بصفحتها)، وإلا يُقفز إلى أول بند ظاهر في الصندوق
   const openFirst = () => {
@@ -2095,7 +2099,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       {/* شاشة البداية: العدد كبيرًا وزر يفتح أول بند، وصف الجهات من توزيع العدد نفسه (xp-stage.js). والجملة تحته: المتأخر وحاله.
           المحكّم بلا صف جهات: عمله كله بلا جهة */}
       <XpStage name={e.full_name} sub={[e.title, roles.join('، ')].filter(Boolean).join(' · ')} role={judge ? '' : d.supervisor ? PORTAL_ROLE_AR.supervisor : PORTAL_ROLE_AR.expert}
-        title={stageTitle({ total: inbox.total, decisionsOnly: inbox.decisionsOnly, done: line.done && !cohort, isNew, failed: !!line.failed, counted: !!t, org: orgOn ? orgs.find((x) => x.sel === cohort)?.name || orgNames.current.get(cohort) || '' : '' })}
+        title={stageTitle({ total: inbox.total, decisionsOnly: inbox.decisionsOnly, done: line.done && !cohort, isNew: fresh, failed: !!line.failed, counted: !!t, org: orgOn ? orgs.find((x) => x.sel === cohort)?.name || orgNames.current.get(cohort) || '' : '' })}
         total={whole.total} orgs={judge || !counted || noScope ? [] : orgs} sel={orgOn ? cohort : ''} onOrg={pickOrg} onAll={() => pickCohort('')}
         line={<p className={`xpp-today-line${line.tone && !judge ? ` ${line.tone}` : ''}${line.done ? ' is-done' : ''}`} role={line.failed ? 'alert' : undefined} data-testid="xp-today-line">{lineText}{line.failed && <> · <button type="button" className="link" data-testid="xp-count-retry" onClick={retryCount}>{XP_FAIL_AR.retry}</button></>}</p>}
         action={!line.failed && !line.done && !!t && inbox.total > 0 && <button type="button" className="xg-go" data-testid="xp-open-first" onClick={openFirst}>{XP_STAGE_AR.start}</button>} />
@@ -2159,7 +2163,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
       <div hidden={!shows('rate')}><Guard title={XP_INBOX_AR.rubricTitle}><FileItems id="xp-rubric" title={XP_INBOX_AR.rubricTitle} items={extras.filter((x) => x.inbox === 'rate' && x.key !== 'sprint_review')} onOpen={openFile} queue={d.queue} /></Guard>
         <Guard title={XP_INBOX_AR.sprintTitle}><FileItems id="xp-sprints" title={XP_INBOX_AR.sprintTitle} items={extras.filter((x) => x.key === 'sprint_review')} onOpen={openFile} queue={d.queue} /></Guard></div>
 
-      {isNew && !judge && <FirstSteps e={e} onGuide={openLib} />}
+      {fresh && !judge && counted && <FirstSteps e={e} onGuide={openLib} />}
       {/* استبيان سهولة الاستخدام: يظهر حين يُطلب وحده، فمكانه «صندوقك» */}
       <Guard><SusCard call={xpCall} stateAction="xp.sus-state" submitAction="xp.sus-submit" initial={pre.sus} /></Guard>
 

@@ -42,7 +42,9 @@ test('المفعّل له: الطرق الثلاث بشرحها بلا «مطف�
   await expect(s.getByRole('radio', { name: /مجمّع/ })).toBeChecked();
   await expect(s.getByRole('radio')).toHaveCount(6);
   await s.getByRole('radio', { name: /فوري لكل عنصر/ }).check();
-  await expect(page.getByText('حُفظ اختيارك')).toBeVisible();
+  // النتيجة بجانب ما تغيّر، لا في رأس الصفحة
+  await expect(s.locator('fieldset').first().getByText('حُفظ اختيارك')).toBeVisible();
+  await expect(page.getByText('حُفظ اختيارك')).toHaveCount(1);
   await s.getByLabel('ساعات الهدوء: من').selectOption('21');
   await s.getByRole('radio', { name: 'أسبوعي' }).check();
   await expect(s.getByRole('radio', { name: 'أسبوعي' })).toBeChecked();

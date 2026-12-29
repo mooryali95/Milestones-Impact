@@ -27,16 +27,16 @@ const preload = {
   bookq: { success: true, ready: true, waiting: [], answered: [] },
 };
 
-async function mount(page, dashboard, { delay = 0 } = {}) {
+async function mount(page, dashboard, { delay = 0, reviews = preload.reviews } = {}) {
   const calls = [];
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b);
     if (b.action === 'xp.dashboard') {
       if (delay) await new Promise((r) => setTimeout(r, delay));
-      return route.fulfill({ json: b.lite ? dashboard : { ...dashboard, preload } });
+      return route.fulfill({ json: b.lite ? dashboard : { ...dashboard, preload: { ...preload, reviews } } });
     }
-    const alone = { 'xp.reviews': preload.reviews, 'xp.participants': preload.participants, 'xp.peer-list': preload.peers, 'xp.sus-state': preload.sus }[b.action];
+    const alone = { 'xp.reviews': reviews, 'xp.participants': preload.participants, 'xp.peer-list': preload.peers, 'xp.sus-state': preload.sus }[b.action];
     if (alone) return route.fulfill({ json: alone });
     if (b.action === 'xp.participant') return route.fulfill({ json: { success: false, message: 'غير متاح في هذا الاختبار' } });
     return route.fulfill({ json: { success: true } });
@@ -89,7 +89,7 @@ test('شهادة الساعات تُتاح بعد أول جلسة منعقدة',
 });
 
 test('الخبير الجديد يرى خطوات البداية، ومن له عمل لا يراها', async ({ page }) => {
-  await mount(page, { ...base, expert: { ...base.expert, bio: null } });
+  await mount(page, { ...base, expert: { ...base.expert, bio: null } }, { reviews: { ...preload.reviews, items: [] } });
   await page.goto(PORTAL);
   await expect(page.getByRole('heading', { name: 'بداية عملك في الشبكة' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'راسلنا بما ينقصه' })).toHaveAttribute('href', /^mailto:/);
@@ -98,6 +98,27 @@ test('الخبير الجديد يرى خطوات البداية، ومن له �
   await page.reload();
   await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'بداية عملك في الشبكة' })).toHaveCount(0);
+  // بلا مشاركين وينتظره تسليم: عمله أولًا لا خطوات البداية
+  await page.unrouteAll();
+  await mount(page, base);
+  await page.reload();
+  await expect(page.getByText('خالد العتيبي').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'بداية عملك في الشبكة' })).toHaveCount(0);
+});
+
+test('جلسة انتهت وتنتظر تأكيد حضورها: لا «اكتمل يومك»', async ({ page }) => {
+  const at = (h) => new Date(Date.now() + h * 36e5).toISOString();
+  const quiet = { ...preload, reviews: { success: true, advisor: true, items: [], capstones: [], gates_counted: 0, capstones_counted: 0, read_counted: 0, gates_late_counted: 0, capstones_late_counted: 0 } };
+  const d = { ...base, preload: quiet, stats: { ...base.stats, participants: 1 }, sessions: [{ id: 's1', status: 'booked', mark: 'confirm', participant: 'خالد العتيبي', participant_id: 'p1', starts_at: at(-3), ends_at: at(-2) }] };
+  await page.route(/functions\/v1\/leaders-api/, (route) => {
+    const { action } = JSON.parse(route.request().postData() || '{}');
+    return route.fulfill({ json: action === 'xp.dashboard' ? d : { 'xp.reviews': quiet.reviews, 'xp.participants': quiet.participants, 'xp.peer-list': quiet.peers, 'xp.sus-state': quiet.sus }[action] || { success: true, items: [] } });
+  });
+  await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
+  await page.goto(PORTAL);
+  await expect(page.getByTestId('xp-point-confirm')).toBeVisible();
+  await expect(page.getByTestId('xp-today-line')).toHaveText('بقي عمل ينتظرك أدناه.');
+  await expect(page.getByText('اكتمل يومك')).toHaveCount(0);
 });
 
 test('الرد على طلب يُعلَن لقارئ الشاشة، وإعادة التحميل بعده خفيفة', async ({ page }) => {

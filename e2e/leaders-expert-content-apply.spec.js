@@ -28,7 +28,7 @@ test('البطاقتان، ثم نموذج المحتوى بلا حقول الر
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('انضم إلى خبراء برنامج القادة');
   const journey = page.getByRole('button', { name: /خبير رحلة/ });
   const content = page.getByRole('button', { name: /خبير محتوى/ });
-  await expect(journey).toContainText('يرافق القادة كوتشًا ومستشارًا ومقيّمًا.');
+  await expect(journey).toContainText('يرافق القادة موجّهًا ومستشارًا ومقيّمًا.');
   await expect(content).toContainText('يراجع الكتاب الأم ومحتوى البرنامج ضمن لجنة المحتوى أو لجنة القياس.');
   if (SHOT) await page.screenshot({ path: `${SHOT}/apply-tracks-desktop.png`, fullPage: true });
 
