@@ -27,12 +27,18 @@ const TABLE = Object.freeze({
   approved: { label: DOC_STATE_AR.approved, tone: 'ok', step: 2, stamp: null, download: 'تحميل الوثيقة المعتمدة', file: 'معتمدة' },
 });
 
+// ما بعد الدرجة: إعادة التقديم لمن يحق له وحده، وغيره يعرف ما ينتظره الاعتماد (نص المالك 2026-12-29)
+const ratedNextAr = (ctx) => ctx.hold === 'resubmit' && ctx.resubmitUntil ? ` لك إعادة التقديم حتى نهاية ${dateAr(ctx.resubmitUntil)}، ثم تُعتمد بدرجتها.`
+  : ctx.hold === 'appeal_open' ? ' تُعتمد بعد قرار التظلّم.'
+  : ctx.hold === 'appeal_window' ? ' تُعتمد بعد انتهاء مهلة التظلّم.'
+  : ' تُعتمد بدرجتها.';
+
 /**
  * حالة الوثيقة كما تُعرض وتُطبع.
  * @param {{ status?: string|null, score?: number|null, sponsor_status?: string|null }|null|undefined} doc صف الوثيقة أو capstone في رد الخادم
- * @param {{ resubmission?: { used?: boolean, until?: string|null, submitted_at?: string|null }|null, appealOpen?: boolean, held?: boolean,
+ * @param {{ resubmission?: { used?: boolean, until?: string|null, submitted_at?: string|null }|null, appealOpen?: boolean, hold?: string|null,
  *   resubmitUntil?: string|null, finalUntil?: string|null, canWithdraw?: boolean, reviewer?: string, sponsorPending?: boolean, secondPending?: boolean, reviewDays?: number|null, submittedAt?: string|null }} [ctx]
- *   resubmission: doc_options.review.resubmission. held: دون العتبة ونافذة إعادة التقديم مفتوحة (holdBeforeApproval). resubmitUntil: آخر يوم لإعادة
+ *   resubmission: doc_options.review.resubmission. hold: سبب بقائها «مقيَّمة» (holdReason في pass.js). resubmitUntil: آخر يوم لإعادة
  *   التقديم (reviewRights). finalUntil: مهلة التقييم الختامي للمعادة بعد انتهاء الدفعة. reviewer: «المستشار» أو «الخبير» في السطر
  */
 export function capstoneStage(doc, ctx = {}) {
@@ -46,7 +52,7 @@ export function capstoneStage(doc, ctx = {}) {
     : Object.hasOwn(TABLE, status) ? status : 'draft';
   const t = TABLE[key];
   // المهلة المعروضة واحدة دائمًا: مهلة إعادة التقديم إن وُجدت، وإلا مهلة التقييم الختامي
-  const deadline = (self ? rs?.until : key === 'rated' ? ctx.resubmitUntil : null) || (key === 'returned' || key === 'resubmitting' ? ctx.finalUntil || null : null);
+  const deadline = (self ? rs?.until : key === 'rated' && ctx.hold === 'resubmit' ? ctx.resubmitUntil : null) || (key === 'returned' || key === 'resubmitting' ? ctx.finalUntil || null : null);
   const by = deadline ? ` قبل نهاية ${dateAr(deadline)}` : '';
   const score = doc?.score != null ? Math.round(Number(doc.score)) : null;
   const line = key === 'draft' ? 'تكتب وتحفظ، ولم تُقدَّم بعد.'
@@ -56,7 +62,7 @@ export function capstoneStage(doc, ctx = {}) {
     // الرأي الثاني المعلق (المرحلة الرابعة): لا تُذكر الدرجة ولا الرأي الثاني، فقد يتغير التقييم قبل الاعتماد
     : key === 'rated' && ctx.secondPending ? `قيّم ${reviewer} وثيقتك، ويستكمل فريق البرنامج اعتمادها.`
     : key === 'rated' ? (ctx.sponsorPending ? `قيّم ${reviewer} وثيقتك${score != null ? ` بدرجة ${score} من 100` : ''}، وتنتظر تأييد راعيها.`
-      : `قيّم ${reviewer} وثيقتك${score != null ? ` بدرجة ${score} من 100` : ''}.${ctx.held && ctx.resubmitUntil ? ` لك إعادة التقديم حتى نهاية ${dateAr(ctx.resubmitUntil)}، ثم تُعتمد بدرجتها.` : ' تُعتمد بدرجتها.'}`)
+      : `قيّم ${reviewer} وثيقتك${score != null ? ` بدرجة ${score} من 100` : ''}.${ratedNextAr(ctx)}`)
     : 'اعتُمدت وثيقة مبادرتك.';
   return {
     key, status, label: t.label, tone: t.tone, step: t.step, steps: STAGE_STEPS.map(([k, title]) => ({ key: k, title })),

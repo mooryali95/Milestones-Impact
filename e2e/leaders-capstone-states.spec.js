@@ -18,9 +18,9 @@ const STATES = {
   submitted: [{ status: 'submitted' }, { canWithdraw: true }],
   returned: [{ status: 'returned' }, { finalUntil: '2027-01-30' }],
   resubmitting: [{ status: 'returned' }, { resubmission: { used: true, until: '2026-12-20' }, finalUntil: '2027-01-30' }],
-  rated: [{ status: 'accepted', score: 52 }, { held: true, resubmitUntil: '2026-12-15' }],
+  rated: [{ status: 'accepted', score: 52 }, { hold: 'resubmit', resubmitUntil: '2026-12-15' }],
   approved: [{ status: 'approved' }, {}],
-  appeal: [{ status: 'accepted', score: 52 }, { held: true, resubmitUntil: '2026-12-15', appealOpen: true }],
+  appeal: [{ status: 'accepted', score: 52 }, { hold: 'appeal_open', resubmitUntil: '2026-12-15', appealOpen: true }],
 };
 const docFor = ([row, ctx]) => ({
   success: true, initiative: 'رقمنة خدمات المستفيدين', scope: 'project', scope_title: 'مشروع', track: { title: 'مسار التنفيذ المؤثر', priority: 'milestone' },
@@ -61,6 +61,7 @@ for (const [name, st] of Object.entries(STATES)) {
       await expect(page.getByText('أعاد المستشار الوثيقة إليك')).toHaveCount(0);
     }
     if (name === 'rated') await expect(page.getByTestId('accepted-held')).toContainText('لك إعادة التقديم');
+    if (name === 'appeal') await expect(page.getByTestId('accepted-held')).toHaveText(/ تُعتمد بعد قرار التظلّم\.$/);
     if (name === 'returned') await expect(page.getByTestId('resubmit-until')).toHaveCount(1);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
