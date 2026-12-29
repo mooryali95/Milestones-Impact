@@ -1,0 +1,39 @@
+// ════════════════════════════════════════════════════════════════
+// ما ينتظر قرار الإدارة على درجة وثيقة قُيّمت: التظلّم والرأي الثاني (قرار المالك 2026-12-29). منطق خالص بلا قاعدة ولا استيراد
+// ════════════════════════════════════════════════════════════════
+/** ما يُوعد به المشارك حين يتظلّم من درجة وثيقته، بأيام العمل. مصدره هنا وحده */
+export const APPEAL_REPLY_DAYS = 5;
+/** مهلة الإدارة بأيام العمل قبل أن يُعد القرار متأخرًا. دون APPEAL_REPLY_DAYS */
+export const GRADE_SLA_DAYS = 3;
+/** الطلب عند خبيره: مفتوح ولم ينقض موعده @param {any} request صف capstone_second_opinions أو null @param {string} today */
+export const withSecondExpert = (request, today) => request?.status === 'open' && (!request.due_date || today <= String(request.due_date));
+/**
+ * القاعدة الواحدة لصندوق الإدارة وقائمة المبادرات وصفحة المبادرة: التظلّم المفتوح أولًا، فقراره يحسم الرأي الثاني المعلّق معه.
+ * والرأي الثاني المعلّق للإدارة ما لم يكن عند خبيره. at: منذ متى ينتظر الإدارة (قُدّم، أو وصل رأي الخبير، أو انقضى موعده).
+ * @param {any} cap صف الوثيقة (status وdoc_options) @param {any} [request] طلب الرأي الثاني القائم @param {string} [today]
+ * @returns {{ kind: 'appeal'|'second', at: string|null, why?: 'arrived'|'overdue'|'new' } | null}
+ */
+export function gradeWait(cap, request = null, today = new Date().toISOString().slice(0, 10)) {
+  const r = cap?.doc_options?.review;
+  if (r?.appeal?.status === 'open' && ['accepted', 'approved'].includes(cap.status)) return { kind: 'appeal', at: r.appeal.at || null };
+  if (r?.second?.status !== 'pending' || cap.status !== 'accepted' || withSecondExpert(request, today)) return null;
+  if (request?.status === 'submitted') return { kind: 'second', at: request.submitted_at || r.second.at || null, why: 'arrived' };
+  if (request?.status === 'open') return { kind: 'second', at: `${String(request.due_date).slice(0, 10)}T00:00:00Z`, why: 'overdue' };
+  return { kind: 'second', at: r.second.at || null, why: 'new' };
+}
+/** سطر البند في الصندوق: أين وصل الرأي الثاني */
+export const SECOND_WHY_AR = Object.freeze({ arrived: 'وصل رأي الخبير الثاني', overdue: 'انقضى موعد الخبير الثاني', new: 'لم يُسند إلى خبير' });
+
+/** البريد كما يُقارن: بحروف صغيرة وبلا بادئة الصفة التي يكتبها بعض الأسطر @param {unknown} v */
+const mailKey = (v) => String(v || '').trim().toLowerCase().replace(/^[a-z]+:/, '');
+/** من أعطى الدرجة التي يُتظلَّم منها: من قيّم الوثيقة، ومن عدّل تقييمها في قرار الرأي الثاني @param {any} cap صف الوثيقة @returns {string[]} */
+export function gradeAuthors(cap) {
+  const second = cap?.doc_options?.review?.second;
+  return [...new Set([cap?.reviewed_by, second?.outcome === 'adjust' ? second.decided_by : null].map(mailKey).filter(Boolean))];
+}
+/** أعطى هذا الشخص الدرجة، فلا يحسم التظلّم منها ما دام غيره قادرًا @param {any} cap @param {unknown} email */
+export const isGradeAuthor = (cap, email) => gradeAuthors(cap).includes(mailKey(email));
+/** لماذا لا يُرفع التقييم الختامي ولا يُعتمد: درجة الوثيقة أحد مكوّناته. والخبير لا يُخبَر أن سببه تظلّم @param {any} cap @param {boolean} [expert] */
+export const docHoldAr = (cap, expert = false) => (gradeWait(cap)?.kind !== 'appeal' ? null
+  : expert ? 'درجة وثيقة المبادرة قيد المراجعة عند الإدارة. يُرفع التقييم الختامي ويُعتمد بعد حسمها'
+    : 'على درجة وثيقة المبادرة تظلّم مفتوح. يُرفع التقييم الختامي ويُعتمد بعد حسمه');

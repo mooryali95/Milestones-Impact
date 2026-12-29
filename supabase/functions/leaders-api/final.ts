@@ -17,6 +17,7 @@ import type { Actor } from './admin.ts';
 import { simulated } from './counting.ts';
 import { missingColumn } from './missing-column.ts';
 import { STALE_DECISION_AR } from './capstone.ts';
+import { docHoldAr } from './grade-wait.js';
 import { missingTable } from './missing-column.ts';
 
 // حساب العرض لا يُرفع له تقييم ختامي ولا يُصوَّت عليه ولا يُعاد فتحه (تصور الحساب التجريبي 2026-11-19، المرحلة 0): القرار
@@ -123,7 +124,7 @@ async function sources(p: any, forceFormula: 1 | 2 | null = null) {
   const [prog, rules, cap, post, rec, cmp] = await Promise.all([
     db.from('programs').select('id, name').eq('id', programId).single(),
     finalEvalOf(p, programId),
-    db.from('capstones').select('score, scores, status, reviewed_by').eq('participant_id', p.id).maybeSingle(),
+    db.from('capstones').select('score, scores, status, reviewed_by, doc_options').eq('participant_id', p.id).maybeSingle(),
     db.from('assessments').select('id, submitted_at, instruments!inner(kind), assessment_results(composite_pct, knowledge_pct, skill_pct)')
       .eq('participant_id', p.id).eq('status', 'submitted').eq('instruments.kind', 'post').order('submitted_at', { ascending: false }).limit(1),
     db.from('final_evaluations').select('*').eq('participant_id', p.id).eq('program_id', programId).maybeSingle(),
@@ -171,19 +172,21 @@ async function sources(p: any, forceFormula: 1 | 2 | null = null) {
     };
   }
   return { program: { ...(must(prog) as any), final_eval: rules }, components, record: rec.data || null, // مقيّم الوثيقة من قيّمها فعلًا (reviewed_by، PRD-N18)، لا من اعتمدها: approved_by يكون «sponsor:…» أو «system» أو مديرًا لم يقيّم
-    docDecider: (cap.data as any)?.reviewed_by || null, ctx: { ended, ends: ends || null, today, config: rules || null, ...(pass ? { pass } : {}) } };
+    docDecider: (cap.data as any)?.reviewed_by || null, cap: cap.data || null, ctx: { ended, ends: ends || null, today, config: rules || null, ...(pass ? { pass } : {}) } };
 }
 
 // بعد الرفع تُعرض لقطة الحساب كما رُفعت (بإصدار معادلتها)، لا حسابًا حيًا بإعداد قد تغيّر
-export async function get(b: Body, a?: { email: string }) {
+export async function get(b: Body, a?: { email: string; actor?: string }) {
   const p = must(await db.from('participants').select('*').eq('id', String(b.participant_id || '')).maybeSingle());
   if (!p) throw new Fail('المشارك غير موجود', 404);
-  const { program, components, record, ctx } = await sources(p);
+  const { program, components, record, ctx, cap } = await sources(p);
   const frozen = !!record && ['pending', 'approved'].includes(record.status) && !!record.snapshot;
   const live = frozen ? record.snapshot : computeFinal(components, program.final_eval, record?.adjust || {}, ctx);
   return {
     success: true, program: { id: program.id, name: program.name }, live, record, frozen,
     current_version: finalConfig(program.final_eval).version,
+    // تظلّم مفتوح على درجة الوثيقة: لا يُرفع ولا يُعتمد قبل حسمه، فتقوله الشاشة قبل الضغط
+    doc_hold: record?.status === 'approved' ? null : docHoldAr(cap, a?.actor === 'system'),
     // الحال بالسياسة المثبّتة في اللقطة (2ج)؛ بلا لقطة سياسة فهي approvalState بإعداد البرنامج كما كانت
     approval: canSign(policyOf(record, program), 'lead', { votes: record?.votes || [], largeAdjust: !!live.large_adjust, timing: seatTiming(record?.snapshot) }).state,
     // قرار 8: بسياسة الدفعة يعتمد المدير خارجها بسبب مكتوب، فتطلبه شاشته
@@ -200,7 +203,7 @@ export async function save(a: Actor, b: Body) {
   const p = must(await db.from('participants').select('*').eq('id', String(b.participant_id || '')).maybeSingle());
   if (!p) throw new Fail('المشارك غير موجود', 404);
   noDemo(p);
-  const { program, components, record, ctx, docDecider } = await sources(p);
+  const { program, components, record, ctx, docDecider, cap } = await sources(p);
   if (record?.status === 'approved') throw new Fail('التقييم معتمد؛ أعد فتحه أولًا لتعديله', 409);
   let adjust: any;
   try { adjust = cleanAdjust(b.adjust || {}, components, ctx); } catch (err) { throw new Fail((err as Error).message); }
@@ -216,6 +219,9 @@ export async function save(a: Actor, b: Body) {
   if (cp?.pending) throw new Fail(POLICY_REQUIRED_AR, 409, 'policy_required');
   // وثيقة مبادرة معلّقة بعد انتهاء الدفعة (مرسلة لم تُقيَّم، أو معادة داخل مهلتها): لا يُرفع تقييم على رقم ناقص
   if (submit && live.project_pending) throw new Fail(`وثيقة المبادرة معلّقة: ${live.project_pending.reason}. يُرفع التقييم بعد تقييمها أو انقضاء مهلتها`, 409, 'project_pending');
+  // درجة الوثيقة متظلَّم منها: قد تتغير، فلا يُرفع تقييم عليها ثم يُعاد فتحه (قرار المالك 2026-12-29)
+  const hold = submit ? docHoldAr(cap, a.actor === 'system') : null;
+  if (hold) throw new Fail(hold, 409, 'appeal_open');
   // حد الأدلة الموحد (C2، قرار المالك 2026-11-29): لا يُرفع قرار نهائي، ولو حدده الخبير بنفسه، قبل حضور المكوّنات الإلزامية
   // وبلوغ التغطية حدها. الموانع من computeFinal نفسها التي تعرضها الواجهة
   if (submit && live.blockers?.length) throw new Fail(`لا يُرفع التقييم الختامي بأدلة غير كافية: ${live.blockers.join('؛ ')}. الدرجة الحالية ${live.score ?? '—'}٪، والحد الأدنى إن احتُسب الغائب صفرًا ${live.floor_score ?? '—'}٪`, 409, 'evidence_insufficient');
@@ -268,7 +274,7 @@ export async function vote(a: Actor, b: Body) {
   if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
   const p = must(await db.from('participants').select('*').eq('id', pid).maybeSingle());
   noDemo(p);
-  const { program, record, docDecider } = await sources(p);
+  const { program, record, docDecider, cap } = await sources(p);
   if (!record || record.status !== 'pending') throw new Fail('لا تقييم بانتظار الاعتماد', 409);
   // المحلل الواحد: السياسة من مصدرها والدور من البوابة (role)؛ من لا يوقّع 403 not_decider (المرحلة 2ب).
   // الدور من signer_role الذي تضعه البوابة وحدها (finalVoteActor)؛ role في كائن المدير دور حسابه (super_admin) لا دور توقيع،
@@ -288,6 +294,9 @@ export async function vote(a: Actor, b: Body) {
   if (!v) throw new Fail('اختر: اعتماد أو إعادة');
   const note = String(b.note || '').trim().slice(0, 1000);
   if (v === 'return' && note.length < 10) throw new Fail('اكتب سبب الإعادة');
+  // ما رُفع قبل هذه القاعدة وعلى وثيقته تظلّم مفتوح: يُعاد أو ينتظر الحسم، ولا يُعتمد
+  const hold = v === 'approve' ? docHoldAr(cap, a.actor === 'system') : null;
+  if (hold) throw new Fail(hold, 409, 'appeal_open');
   // قرار 8: بسياسة الدفعة يعتمد المدير خارجها، فموافقته لا تُقبل بلا سبب مكتوب. سياسة البرنامج كما كانت
   if (v === 'approve' && isTeamPolicy(policy) && canSign(policy, role).decided_as === 'admin' && note.length < ADMIN_REASON_MIN) throw new Fail(ADMIN_REASON_AR, 400, 'admin_reason_required');
   // as: مقعد الموقّع (lead/deputy/admin/member) يُحفظ مع الصوت، فتعدّ «الجميع» المقاعد لا الموافقات

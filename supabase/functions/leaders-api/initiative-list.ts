@@ -11,7 +11,7 @@ import { isCounted, listed } from './counting.ts';
 import { capstoneState, CHARTER_KEY, LIVE_READINESS, norm, sponsorState } from './capstone.js';
 import { cardStateKey, initiativeStageKey } from './capstone-stage.js';
 import { fullyComplete } from './doc-summary.js';
-import { defaultSort, facetCounts, GROUP_KEYS, groupKeyOf, groupsOf, LIST_KEYS, orderByGroup, predicates, SLA_PARTY, sortInitiatives, turnOf, turnSummary, viewQuery, waitedDays, waitingFor, waitingSince, cardWaitingFor } from './capstone-views.js';
+import { defaultSort, facetCounts, GROUP_KEYS, groupKeyOf, groupsOf, LIST_KEYS, orderByGroup, predicates, SLA_PARTY, sortInitiatives, turnOf, turnSummary, viewQuery, waitedDays, waitingFor, waitingSince, cardWaitingFor, gradeWaitingFor } from './capstone-views.js';
 import { adminStagesOf, CAPSTONE_LIST_CAP, CAPSTONE_MAIL_SKIPPED, DECISION_ACTIONS, docFactsFor, readinessBackfilled, refreshReadinessForLater, sponsorCfgFor } from './capstone.ts';
 import { blindStatus, blindSubmission, judgeStatus } from './blind-doc.js';
 import { blindKeysFor, blindNamesFor } from './blind-name.ts';
@@ -19,6 +19,8 @@ import { BLIND_AR } from './labels.js';
 import { trackingFor } from './tracking.ts';
 import { cachedScope } from './list-cache.ts';
 import { canWrite, contactFor, type Admin } from './admin.ts';
+
+import { gradeWait } from './grade-wait.js';
 
 type Body = Record<string, any>;
 type Row = Record<string, any>;
@@ -118,6 +120,9 @@ async function computed(scope: ListScope, legacy: boolean) {
   // «عند من الآن» لنطاق الإدارة وحده، وبقراءة المشرف نفسها في صندوقها (review-owners.ts)
   const forAdmin = scope.kind === 'admin';
   const sup = forAdmin ? await import('./fallback-advisor.ts').then((m) => m.fallbackExpert()).catch(() => null) : null;
+  // التظلّم المفتوح والرأي الثاني المعلّق (grade-wait.js): للإدارة وحدها، فلا يصل خبيرًا أن على الوثيقة تظلّمًا. والطلبات تُقرأ حين تلزم
+  const pend = forAdmin ? base.filter((p) => gradeWait(cap.get(p.id))?.kind === 'second').map((p) => p.id) : [];
+  const requests = pend.length ? await import('./capstone-second.ts').then((m) => m.liveRequestsOf(pend)).catch(() => new Map<string, any>()) : new Map<string, any>();
   const rows = base.map((p) => {
     const c = cap.get(p.id) || null;
     const cfg = sponsorCfg.get(p.id) || null;
@@ -128,7 +133,8 @@ async function computed(scope: ListScope, legacy: boolean) {
     const raw = adv ? reviewerState(expert) : null;
     const state = raw === 'none' && p.is_test ? null : raw;
     const cardOf = stage === 'card' ? cardRow.get(p.id) || null : null;
-    const wait = waitOf(stage, c, cardOf, cfg, now);
+    const grade = forAdmin ? gradeWait(c, requests.get(p.id)) : null;
+    const wait = grade ? gradeWaitOf(grade, now) : waitOf(stage, c, cardOf, cfg, now);
     return {
       participant_id: p.id, participants: p, cap: c, has_card: card.has(p.id),
       full_name: p.full_name || null, organization: p.organization_name || null, org_id: p.organization_id || null, scope: p.work_scope || null,
@@ -142,7 +148,7 @@ async function computed(scope: ListScope, legacy: boolean) {
       decided: !!c?.reviewed_by, decided_by: null as string | null,
       ...wait,
       ...(forAdmin ? { turn: turnOf({ stage, card_state: cardOf ? cardStateKey(cardOf.status ?? null) : null, at: (stage === 'card' ? cardOf : c)?.submitted_at || null,
-        reviewer_id: raw === 'assigned' ? expert?.id || null : null, review_owner: stage === 'card' ? cardOf?.review_owner || null : null, supervisor: !!adv && !!sup && isCounted(p) }, now) } : {}),
+        reviewer_id: raw === 'assigned' ? expert?.id || null : null, review_owner: stage === 'card' ? cardOf?.review_owner || null : null, supervisor: !!adv && !!sup && isCounted(p), grade: grade?.kind || null }, now), grade_wait: grade?.kind || null } : {}),
       // ما تُعاد منه قراءة الصف للمستقل (blindRow). enrichPage تسمي حقول الرد، فلا يخرجان
       ...(scope.kind === 'xp' ? { cfg, card_row: cardRow.get(p.id) || null } : {}),
       ...(roles ? { my_role: roles.get(p.id)?.role ?? null, can_decide: canDecide(roles.get(p.id)?.role ?? null),
@@ -161,6 +167,11 @@ function waitOf(stage: string, c: Row | null, card: Row | null, cfg: unknown, no
   const since = waitingSince(stage, c, card);
   const waited = waitedDays(since, now);
   return { waiting_since: since, waited_days: waited, waiting: stage === 'card' ? cardWaitingFor(card, waited, cfg, now) : SLA_PARTY[stage] ? waitingFor(stage, waited, cfg) : null };
+}
+
+function gradeWaitOf(grade: { at: string | null }, now: number) {
+  const waited = waitedDays(grade.at, now);
+  return { waiting_since: grade.at, waited_days: waited, waiting: gradeWaitingFor(grade, waited, now) };
 }
 
 /** صف المبادرة كما يقرؤه المحكّم المستقل: الوثيقة المقيَّمة أو المعادة تُقرأ «قُدّمت» كما في الوثيقة نفسها (blind-doc.js)، وما يُشتق
@@ -317,7 +328,7 @@ export async function enrichPage(page: Row[], { titles = null, adminStage = true
       initiative_stage: r.initiative_stage, stage_label: stages[pid] || null, org_id: r.org_id, cohort_id: r.cohort_id,
       // المحاور الثلاثة منفصلة (قرار المالك 2026-12-09): حالة البطاقة في «البطاقة»، والاكتمال، و«مكتملة» بعد «معتمدة»
       card_state: r.card_state ?? null, completeness: facts.complete[pid] ?? null, fully_complete: fullyComplete(r.status, facts.complete[pid] ?? null),
-      decided: r.decided, ...(r.turn ? { turn: r.turn } : {}), waiting_since: r.waiting_since, waited_days: r.waited_days, waiting: r.waiting ?? null,
+      decided: r.decided, ...(r.turn ? { turn: r.turn } : {}), ...(r.grade_wait ? { grade_wait: r.grade_wait } : {}), waiting_since: r.waiting_since, waited_days: r.waited_days, waiting: r.waiting ?? null,
       ...('my_role' in r ? { my_role: r.my_role, can_decide: r.can_decide, ...('deputy_waits' in r ? { deputy_waits: r.deputy_waits } : {}) } : {}),
       ...('deputy_waits' in r ? { deputy_waits: r.deputy_waits } : {}),
     };

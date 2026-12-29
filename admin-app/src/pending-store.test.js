@@ -102,6 +102,8 @@ describe('أوامر القرار تحدّث العدّادات: لكل نوع �
     model: ['admin.review-submission', 'admin.review-bulk'],
     model_gate: ['admin.review-submission'],
     capstone: ['admin.capstone-review'],
+    capstone_appeal: ['admin.capstone-appeal', 'admin.capstone-second-decide'],
+    capstone_second: ['admin.capstone-second-decide', 'admin.capstone-second-request', 'admin.capstone-second-cancel'],
     final: ['admin.final-eval-vote', 'admin.final-eval-save'],
     core_update: ['admin.capstone-update'],
     card_reopen: ['admin.card-reopen'],

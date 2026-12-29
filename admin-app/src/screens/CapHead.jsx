@@ -25,6 +25,8 @@ const forDays = (at) => { const n = waitedDays(at); return n > 0 ? ` منذ ${n 
 /** عند من المبادرة الآن، بكلمات قليلة. hot: تنتظر قرارًا من الفريق. row: صف القائمة، ومنه هل لها خبير يقرر */
 export function capTurn(d, row = null) {
   const s = d?.decision_state;
+  // قرار على الدرجة (تظلّم أو رأي ثانٍ) يسبق ما بعده، فلا يُقال «عند المشارك» وهي عند الإدارة
+  if (d?.grade_wait) return { hot: true, grade: true, text: `${d.grade_wait.kind === 'appeal' ? 'التظلّم من درجتها' : 'رأيها الثاني'} ينتظر قرارك${forDays(d.grade_wait.at)}` };
   if (!s) return null;
   if (s.waiting_on === 'reviewer' || s.waiting_on === 'admin') {
     const what = s.stage === 'draft' ? 'بطاقتها تنتظر' : s.stage === 'approved' ? 'تحديثها ينتظر' : 'تنتظر';

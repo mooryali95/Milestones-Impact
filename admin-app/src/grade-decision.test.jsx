@@ -1,0 +1,120 @@
+// @vitest-environment jsdom
+// قرار الإدارة على درجة وثيقة (screens/GradeDecision.jsx، تصور 2026-12-29): يتصدر القسم حين ينتظر، ومن أعطى الدرجة لا يحسم
+// التظلّم، والقرار واحد حين يجتمع التظلّم والرأي الثاني، والزر الذهبي للقرار وحده
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { capTurn } from './screens/CapHead.jsx';
+import { stateOf } from './screens/CapStage.jsx';
+import { CAP_FLAGS, turnOf, turnSummary } from '../../supabase/functions/leaders-api/capstone-views.js';
+import { pendingKindAr } from '../../supabase/functions/leaders-api/labels.js';
+
+const calls = [], asked = [];
+let answer = () => ({ success: true, capstone: { status: 'approved' } });
+vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: vi.fn(async (a, b) => { calls.push([a, b]); return answer(a, b); }) }));
+vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: async (m) => { asked.push(m); return true; } }) }));
+const { PassPanel, SecondOpinionPanel } = await import('./screens/GradeDecision.jsx');
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+let host, root;
+beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); calls.length = 0; asked.length = 0; answer = () => ({ success: true, capstone: { status: 'approved' } }); });
+afterEach(() => { act(() => root.unmount()); host.remove(); });
+const q = (id) => host.querySelector(`[data-testid="${id}"]`);
+const type = (el, v) => act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); });
+const click = (el) => act(async () => { el.click(); });
+
+const RUBRIC = [{ key: 'a', title: 'القيمة', anchors: ['و1', 'و2', 'و3', 'و4'] }, { key: 'b', title: 'الخطة', anchors: ['خ1', 'خ2', 'خ3', 'خ4'] }];
+const wait = (o = {}) => ({ kind: 'appeal', at: '2026-12-20T00:00:00Z', waited_days: 9, waiting: { over: true, limit: 3 }, same: null, ...o });
+const D = (o = {}) => ({ participant_id: 'p1', rubric: RUBRIC, capstone: { status: 'accepted', score: 55, scores: { a: 2, b: 3 } }, grade_wait: wait(),
+  pass: { score_line: 'درجة الوثيقة: 55 من 100', threshold: 60, below: true, resubmit: {}, appeal: { status: 'open', reason: 'لم تُحتسب مؤشرات الفصل الثالث' } }, ...o });
+const show = (el) => act(async () => { root.render(el); });
+
+describe('التظلّم', () => {
+  it('السبب والدرجة والعتبة أولًا، والقرار بتعليل، والذهبي حين يصير ممكنًا', async () => {
+    const ready = [], saved = [];
+    await show(<PassPanel d={D()} canWrite now onReady={(r) => ready.push(r)} onSaved={(r) => saved.push(r)} />);
+    expect(q('pass-panel').dataset.grade).toBe('now');
+    expect(host.textContent).toContain('لم تُحتسب مؤشرات الفصل الثالث');
+    expect(host.textContent).toContain('والعتبة 60، وهي دونها');
+    expect(q('grade-waited').className).toContain('stg-late');
+    expect(q('appeal-decide-go').disabled).toBe(true);
+    expect(ready.at(-1)).toEqual({ label: 'احسم التظلّم', send: false });
+    await type(q('appeal-note'), 'راجعنا الأدلة والدرجة تعكسها');
+    expect(q('appeal-decide-go').className).toBe('stg-go');
+    expect(ready.at(-1).send).toBe(true);
+    await click(q('appeal-decide-go'));
+    expect(calls).toEqual([['admin.capstone-appeal', { participant_id: 'p1', decision: 'uphold', note: 'راجعنا الأدلة والدرجة تعكسها' }]]);
+    expect(saved).toHaveLength(1);
+  });
+  it('إعادة التقييم تبدأ من الدرجات القائمة، ومن رأي الخبير الثاني إن وصل، وترسل ما اختير', async () => {
+    await show(<PassPanel d={D({ second: { opinion: { scores: { a: 1 } } } })} canWrite now onSaved={() => {}} />);
+    await click([...host.querySelectorAll('[role="radio"]')].find((b) => b.textContent === 'أعد التقييم'));
+    expect(host.textContent).toContain('بدأت الدرجات من رأي الخبير الثاني');
+    await click(host.querySelector('[aria-label^="الخطة: "][role="radio"]:last-child'));
+    await type(q('appeal-note'), 'أُعيد تقييم بُعد الخطة بأدلته');
+    await click(q('appeal-decide-go'));
+    expect(calls[0][1]).toMatchObject({ decision: 'rescore', scores: { a: 1, b: 4 } });
+  });
+  it('من أعطى الدرجة: لا نموذج ولا زر، ويُقال له من يحسم', async () => {
+    const ready = [];
+    await show(<PassPanel d={D({ grade_wait: wait({ same: 'blocked' }) })} canWrite now onReady={(r) => ready.push(r)} onSaved={() => {}} />);
+    expect(q('appeal-same').textContent).toContain('يحسم التظلّم مدير غيرك');
+    expect(q('appeal-decide')).toBeNull();
+    expect(ready.at(-1)).toEqual({ label: null, send: false });
+  });
+  it('لا مدير غيره: يُسأل ثم يُعاد الطلب نفسه بتأكيده', async () => {
+    answer = (a, b) => (b.confirm_same ? { success: true } : { success: false, code: 'same_person_confirm', message: 'أنت من أعطى هذه الدرجة' });
+    const saved = [];
+    await show(<PassPanel d={D({ grade_wait: wait({ same: 'alone' }) })} canWrite now onSaved={(r) => saved.push(r)} />);
+    expect(q('appeal-alone')).not.toBeNull();
+    await type(q('appeal-note'), 'راجعت الأدلة مرة ثانية');
+    await click(q('appeal-decide-go'));
+    expect(asked).toEqual(['أنت من أعطى هذه الدرجة']);
+    expect(calls.map((c) => c[1].confirm_same)).toEqual([undefined, true]);
+    expect(saved).toHaveLength(1);
+  });
+  it('ما حُسم يبقى سطرًا، والعرض وحده لا يقرر', async () => {
+    await show(<PassPanel d={D({ grade_wait: null, pass: { score_line: 'x', resubmit: {}, appeal: { status: 'rescored', previous_score: 55 } } })} canWrite onSaved={() => {}} />);
+    expect(host.textContent).toContain('أُعيد التقييم، وكانت 55');
+    expect(q('appeal-decide')).toBeNull();
+    await show(<PassPanel d={D()} canWrite={false} now onSaved={() => {}} />);
+    expect(q('appeal-decide').disabled).toBe(true);
+  });
+});
+
+describe('الرأي الثاني', () => {
+  const second = { eligible: true, pending: true, triggers: [], can_decide: true, compare: [], experts: [] };
+  it('مع تظلّم مفتوح لا يُعرض قرار ثانٍ: قرار التظلّم يحسمه', async () => {
+    await show(<SecondOpinionPanel d={D({ second: { ...second, appeal_open: true } })} canWrite onSaved={() => {}} />);
+    expect(q('second-decide')).toBeNull();
+    expect(q('second-by-appeal')).not.toBeNull();
+  });
+  it('وحده: يتصدر القسم ويقرر بسبب مكتوب', async () => {
+    const ready = [];
+    await show(<SecondOpinionPanel d={D({ grade_wait: wait({ kind: 'second' }), second })} canWrite now onReady={(r) => ready.push(r)} onSaved={() => {}} />);
+    expect(ready.at(-1)).toEqual({ label: 'احسم الرأي الثاني', send: false });
+    await type(q('second-note'), 'الدرجة تعكس الوثيقة');
+    await click(q('second-decide-go'));
+    expect(calls[0]).toEqual(['admin.capstone-second-decide', { participant_id: 'p1', decision: 'keep', note: 'الدرجة تعكس الوثيقة' }]);
+  });
+});
+
+describe('المشهد والقائمة', () => {
+  it('المشهد يقول إنها عندك ولو كانت مقيَّمة أو معتمدة', () => {
+    const at = new Date(Date.now() - 4 * 864e5).toISOString();
+    for (const stage of ['accepted', 'approved']) expect(capTurn({ decision_state: { stage, waiting_on: 'participant', since: at }, grade_wait: { kind: 'appeal', at } })).toMatchObject({ hot: true, text: 'التظلّم من درجتها ينتظر قرارك منذ أربعة أيام' });
+    expect(capTurn({ grade_wait: { kind: 'second', at } }).text).toBe('رأيها الثاني ينتظر قرارك منذ أربعة أيام');
+  });
+  it('الصف: العلامة بلفظها، ولا يُذكر المراجع لأن القرار ليس قراره', () => {
+    const t = (o) => stateOf({ status: 'approved', initiative_stage: 'approved', turn: 'mine', reviewer: { state: 'assigned', name: 'خبير' }, ...o }).notes.map((n) => n.t);
+    expect(t({ grade_wait: 'appeal' })).toEqual(['تظلّم مفتوح']);
+    expect(t({ grade_wait: 'second' })).toEqual([pendingKindAr('capstone_second')]);
+  });
+  it('الدور والفلتر والملخص من حقل واحد', () => {
+    expect(turnOf({ stage: 'approved', status: 'approved', grade: 'appeal' })).toBe('mine');
+    expect(turnOf({ stage: 'approved', status: 'approved', grade: null })).not.toBe('mine');
+    const f = CAP_FLAGS.find((x) => x.key === 'appeal');
+    expect([f.test({ grade_wait: 'appeal' }), f.test({ grade_wait: 'second' }), f.test({})]).toEqual([true, false, false]);
+    expect(turnSummary([{ turn: 'mine', waited_days: 9, waiting: { over: true }, participant_id: 'p1', initiative_stage: 'approved' }])).toMatchObject({ late: 1, oldest: { id: 'p1', days: 9 } });
+  });
+});

@@ -59,7 +59,7 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
         return { data: single ? added[0] : added, error: null };
       }
       // اسم بديل لحقل نصي من jsonb في الأعمدة (sent_at:pending_update->>sent_at)
-      const alias = [...cols.matchAll(/(\w+):(\w+->>\w+)/g)].map((m) => [m[1], m[2]]);
+      const alias = [...cols.matchAll(/(\w+):(\w+(?:->\w+)*->>\w+)/g)].map((m) => [m[1], m[2]]);
       const view = (r: Row) => { const extra = opts.embed?.(table, r, tables); return extra || alias.length ? { ...r, ...extra, ...Object.fromEntries(alias.map(([k, c]) => [k, json(r, c)])) } : r; };
       const hit = rows.filter((r) => { const v = view(r); return filters.every((f) => f(v)); });
       if (op.kind === 'update') { writes.push({ table, kind: 'update', value: op.value, ids: hit.map((r) => r.id) }); hit.forEach((r) => Object.assign(r, structuredClone(op.value))); }
@@ -83,7 +83,7 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
     const likeRe = (pattern: string, flags: string) => new RegExp(`^${pattern.split('%').map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/_/g, '.')).join('.*')}$`, flags);
     // عمود مضمَّن (participants.is_demo) يُقرأ من الصف المضمَّن نفسه، والعمود المسطح كما كان
     // after->>day: حقل نصي من عمود jsonb كما يقرؤه PostgREST (نص أو null)
-    const json = (r: Row, c: string) => { const [a, k] = c.split('->>'); const x = r[a]?.[k]; return x == null ? null : typeof x === 'object' ? JSON.stringify(x) : String(x); };
+    const json = (r: Row, c: string) => { const x = c.split(/->>?/).reduce((v: any, k) => v?.[k], r); return x == null ? null : typeof x === 'object' ? JSON.stringify(x) : String(x); };
     const get = (r: Row, c: string) => (c in r ? r[c] : c.includes('->>') ? json(r, c) : c.split('.').reduce((x: any, k) => x?.[k], r));
     // or بصيغة PostgREST: شروط بفاصلة على المستوى الأعلى، وand(...) متداخلة، وعواملها eq وis وgte وlte وlt وin
     const split = (t: string) => { const out: string[] = []; let d = 0, cur = ''; for (const ch of t) { if (ch === '(') d++; if (ch === ')') d--; if (ch === ',' && !d) { out.push(cur); cur = ''; } else cur += ch; } if (cur) out.push(cur); return out; };

@@ -51,6 +51,7 @@ import { unofferedBefore } from './inbox.js';
 import { ladderInbox } from './inbox-ladder.js';
 import { HELD_LIKE, HELD_PAY_AR, heldLive, heldReasons, SETTLEABLE } from './payments-ledger.js';
 import { INBOX_KINDS } from './inbox.js';
+import { gradeWait, SECOND_WHY_AR } from './grade-wait.js';
 import { workingDaysSince } from './working-days.js';
 import { finalEditors } from './final.js';
 import { reviewOwners } from './review-owners.ts';
@@ -1067,7 +1068,7 @@ async function panelInboxOf(members: any[], overdue: any[], closes: any[], name:
 export async function inbox(_b: Body = {}, { max, real, attendance = true }: { max?: number; real?: boolean; attendance?: boolean } = {}) {
   const P = 'participants!inner(full_name, is_demo, organization_name)';
   // حد القراءة لكل نوع: النوع الذي يبلغه عدده «على الأقل» (capped)
-  const LIMIT = { approval: 200, requirement: 200, model: 1000, model_gate: 1000, capstone: 200, final: 200, core_update: 200, card_reopen: 200, f360: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, payment_held: 100, erasure: 100, level_proof: 1000, attendance_check: 200, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 1000, panel_stuck: 200 };
+  const LIMIT = { approval: 200, requirement: 200, model: 1000, model_gate: 1000, capstone: 200, final: 200, core_update: 200, card_reopen: 200, capstone_appeal: 200, capstone_second: 200, f360: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, payment_held: 100, erasure: 100, level_proof: 1000, attendance_check: 200, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 1000, panel_stuck: 200 };
   const q = {
     approval: listed(db.from('participants').select('id, full_name, organization_name, updated_at').eq('status', 'pending_approval')).order('updated_at', { ascending: true }).limit(LIMIT.approval),
     requirement: listed(db.from('participant_requirements').select(`participant_id, requirement_id, completed_at, ${P}, stage_requirements(title_ar, program_id)`).eq('status', 'submitted'), 'participants').limit(LIMIT.requirement),
@@ -1081,6 +1082,9 @@ export async function inbox(_b: Body = {}, { max, real, attendance = true }: { m
     // المرسل للقرار وحده وبوقته لا بمحتواه: قبل الإرسال يحرّره المشارك فلا ينتظر أحدًا
     core_update: db.from('capstones').select('participant_id, sent_at:pending_update->>sent_at').eq('status', 'approved').not('pending_update->>sent_at', 'is', null).order('pending_update->>sent_at').limit(LIMIT.core_update).then(panelTolerant),
     card_reopen: db.from('card_reopen_requests').select('participant_id, created_at').eq('status', 'pending').order('created_at').limit(LIMIT.card_reopen).then(panelTolerant),
+    // قرار الإدارة على درجة وثيقة قُيّمت: الأوقات والحال وحدها، ولا يُقرأ سبب التظلّم هنا
+    capstone_appeal: listed(db.from('capstones').select(`participant_id, status, at:doc_options->review->appeal->>at, ${P}`).in('status', ['accepted', 'approved']).eq('doc_options->review->appeal->>status', 'open'), 'participants').limit(LIMIT.capstone_appeal),
+    capstone_second: listed(db.from('capstones').select(`participant_id, status, at:doc_options->review->second->>at, appeal:doc_options->review->appeal->>status, ${P}`).eq('status', 'accepted').eq('doc_options->review->second->>status', 'pending'), 'participants').limit(LIMIT.capstone_second),
     f360: db.from('feedback_cycles').select('id, participant_id, submitted_at').eq('status', 'approval').order('submitted_at').limit(LIMIT.f360).then(panelTolerant),
     // journey-guard: صندوق الإدارة يعدّ طلبات الانضمام بانتظار المراجعة، لا ترشيح فيه
     expert_application: db.from('experts').select('id, full_name, title, created_at').eq('status', 'applied').limit(LIMIT.expert_application),
@@ -1122,11 +1126,18 @@ export async function inbox(_b: Body = {}, { max, real, attendance = true }: { m
     if (!names && rows[k].length && !skipped.includes(k)) skipped.push(k);
     return rows[k].filter((r) => names?.has(r.participant_id)).map((r) => ({ id: r.id || r.participant_id, participant_id: r.participant_id, person: r.participant_id, title: names!.get(r.participant_id) || '', sub: '', at: at(r), ...(k === 'final' ? { editors: finalEditors(r) } : {}) }));
   };
+  const requests = rows.capstone_second.length ? await import('./capstone-second.ts').then((S) => S.liveRequestsOf(rows.capstone_second.map((r) => r.participant_id))).catch(() => new Map<string, any>()) : new Map<string, any>();
   const src = {
     final: ladder('final', (r) => r.submitted_at),
     core_update: ladder('core_update', (r) => r.sent_at),
     card_reopen: ladder('card_reopen', (r) => r.created_at),
     f360: ladder('f360', (r) => r.submitted_at),
+    capstone_appeal: rows.capstone_appeal.map((r) => ({ id: r.participant_id, participant_id: r.participant_id, title: name(r), sub: '', at: r.at })),
+    // ما عند خبيره ينتظره هو، وما فيه تظلّم مفتوح يُحسم بقراره، فلا بند ثانٍ له (gradeWait)
+    capstone_second: rows.capstone_second.flatMap((r) => {
+      const w = gradeWait({ status: r.status, doc_options: { review: { second: { status: 'pending', at: r.at }, appeal: { status: r.appeal } } } }, requests.get(r.participant_id));
+      return w?.kind === 'second' ? [{ id: r.participant_id, participant_id: r.participant_id, title: name(r), sub: SECOND_WHY_AR[w.why!], at: w.at }] : [];
+    }),
     approval: rows.approval.map((r) => ({ id: r.id, participant_id: r.id, title: r.full_name, sub: r.organization_name || '', at: r.updated_at })),
     requirement: rows.requirement.map((r) => ({ id: `${r.participant_id}:${r.requirement_id}`, participant_id: r.participant_id, title: name(r), sub: r.stage_requirements?.title_ar || '', at: r.completed_at })),
     model: rows.model.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: r.learning_models?.title_ar || '', at: r.submitted_at, person: r.participant_id, review_owner: r.review_owner })),

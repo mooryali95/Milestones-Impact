@@ -18,7 +18,7 @@ import { CRIT_NOTE_MAX, DECISION_FORM_AR as T, DECISION_KEYS_AR, EXCEPTIONAL_MIN
 export const leftAr = (n) => `قيّم ${n === 1 ? 'بُعدًا واحدًا' : n === 2 ? 'بُعدين' : countAr(n, 'بُعد', 'بُعدان', 'أبعاد', 'بُعدًا')} لتعتمد`;
 
 // الشريط: أربع درجات باتجاه القراءة. المختارة داكنة، وما دونها أفتح، واسمها وحده تحتها. وقبل الاختيار أسماء الأربع
-function Levels({ r, value, disabled, onPick }) {
+export function Levels({ r, value, disabled, onPick, nameOf = null }) {
   const anchors = r.anchors || [];
   const keys = useRadioKeys(anchors.length, value ? value - 1 : -1, (i) => onPick(i + 1));
   return (
@@ -27,7 +27,7 @@ function Levels({ r, value, disabled, onPick }) {
         const n = i + 1;
         return (
           <button key={n} type="button" role="radio" aria-checked={value === n} disabled={disabled} tabIndex={value === n || (!value && i === 0) ? 0 : -1} title={a}
-            aria-label={`${n}. ${RUBRIC_LEVEL_AR[n] || ''}: ${a}`} className={value === n ? 'is-on' : value > n ? 'is-under' : undefined} onClick={() => onPick(n)}>
+            aria-label={nameOf ? nameOf(n) : `${n}. ${RUBRIC_LEVEL_AR[n] || ''}: ${a}`} className={value === n ? 'is-on' : value > n ? 'is-under' : undefined} onClick={() => onPick(n)}>
             <i /><span>{RUBRIC_LEVEL_AR[n]}</span>
           </button>
         );

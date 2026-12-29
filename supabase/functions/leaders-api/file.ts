@@ -68,7 +68,7 @@ async function around(p: any, cohortId: string | null, viewer: { email: string }
     db.from('coaching_sessions').select('id, status, starts_at, ends_at, expert_id, experts(full_name)').eq('participant_id', p.id).order('starts_at', { ascending: false }).limit(50),
     db.from('expert_requests').select('id, role, dimension, status, accepted_at, created_at, experts(full_name)').eq('participant_id', p.id).order('created_at', { ascending: false }).limit(50),
     peerFor(p.id, audience === 'admin' ? true : undefined),
-    F.get({ participant_id: p.id }, viewer || undefined).catch(() => null),
+    F.get({ participant_id: p.id }, viewer ? { ...viewer, ...(audience === 'expert' ? { actor: 'system' } : {}) } : undefined).catch(() => null),
     audience === 'admin' ? true : hallTeams(),
   ]);
   const t = teams ? team.data?.team || null : null;
@@ -852,7 +852,7 @@ export async function finalGet(e: any, b: Body) {
   const pid = String(b.participant_id || '');
   // من يصوّت يقرأ (2ب: النائب المعتمد)؛ ومن لا يقرّر يبقى على نطاق المستشار القائم كما كان
   await finalDeciderOf(e, pid).catch(async (err) => { if ((err as any)?.code === 'not_decider') return await requireAdvisorOf(e, pid); throw err; });
-  const r0: any = await F.get(b, { email: e.email });
+  const r0: any = await F.get(b, actorOf(e));
   const gated: any = await finalGatedFor(r0, pid);
   const r: any = gated?.success && await isLevelHidden(pid) ? hideFinalExam(gated) : gated;
   if ((await visibilityOfParticipant(pid)).adv_final_edit !== false) return r;

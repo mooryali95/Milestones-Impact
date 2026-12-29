@@ -11,7 +11,7 @@ import { CHECK_CHAPTERS } from './stuck.js';
 import { draftHidden } from './chapter-phase.js';
 import { cardPendingRef, docResubmitUntil, docReturnRef } from './participant-waiting.js';
 import { withSharedReads } from './batch-reads.ts';
-import { allFor, actionDeadline, audit, closeParticipantWaiting, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, mailLater, sendMail } from './core.ts';
+import { allFor, actionDeadline, audit, closeParticipantWaiting, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, publicDb, randomToken, reviewMail, mailLater, sendMail } from './core.ts';
 import { bdi, mailHello, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, openChangeRequestOf, participantPriority } from './participant.ts';
 import { CHANGE_REQUEST_AR, changeRequestView, chapterOpen, cleanChangeRequest, dueLineAr, SUMMARY_CHAPTER } from './capstone-change-request.js';
@@ -21,6 +21,7 @@ import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.j
 import { emailsOf } from './account-emails.ts';
 import { answeredModels, approvalOf, PLACEMENT_COLS, cardGateOf, viewTable, workMinutes, coordPermissions, coordSeesAllStates, isEmail, MIN_COHORT, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
 import { summaryFromCard } from './business-case.js';
+import { gradeAuthors, gradeWait, isGradeAuthor } from './grade-wait.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
@@ -39,7 +40,7 @@ import { panelCurrent, participantPanelView, participantSafe, staffSafe } from '
 import { chapterTally, docCompleteness, fullyComplete } from './doc-summary.js';
 import { cohortIdentity } from './cohort-identity.js';
 import { capstoneStage, CARD_STATE_KEYS, cardStateKey, initiativeStageKey, initiativeStageLabel, INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL, stageCtxOf } from './capstone-stage.js';
-import { cardWaitingFor, inReadyBand, READY_BANDS, SLA_PARTY, waitedDays, waitingFor, waitingSince } from './capstone-views.js';
+import { cardWaitingFor, gradeWaitingFor, inReadyBand, READY_BANDS, SLA_PARTY, waitedDays, waitingFor, waitingSince } from './capstone-views.js';
 import { APPEAL_REASON_MIN, docScoreLineAr, holdBeforeApproval, holdReason, passFormulaOf, reviewRights } from './pass.js';
 import { employerOf } from './countries.js';
 import { docTicket, pdfTicket } from './pdf-ticket.ts';
@@ -2088,6 +2089,7 @@ export async function adminGet(b: Body, a: Admin | null = null) {
   const crP = later(changeRequestPanel(p.id, c?.status || null, state));
   const aiP = later(import('./capstone-ai.ts').then((A) => A.aiPanelFor(p.id, c?.status || null)).catch(() => null));
   const secondP = later(import('./capstone-second.ts').then((S) => S.secondPanelFor(p, c, state.cfg)).catch(() => null));
+  const sameP = later(gradeWait(c)?.kind === 'appeal' ? sameGrader(a as Admin | null, c).catch(() => null) : Promise.resolve(null));
   // ترتيب الانتظار هو ترتيب التنفيذ المتتابع السابق
   await adminReqP;
   const doc = await docP;
@@ -2106,6 +2108,7 @@ export async function adminGet(b: Body, a: Admin | null = null) {
   const changeRequest = await crP;
   const ai = await aiP;
   const second = await secondP;
+  const gw = gradeWait(c, second?.request || null);
   return {
     success: true, doc, pdf,
     // من اعتمدها وبأي صفة ومتى وكيف (المرحلة 5): سطر «اعتمدها … في … · فردي|ضمن دفعة» من عمودي الاعتماد، والسجل احتياطًا
@@ -2126,6 +2129,8 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     returns_left: returnsLeft(c, state.cfg || { max_revisions: MAX_REVISIONS }),
     // إعادة التقديم والتظلم (المرحلة هـ): الحال والمهل، والتظلم المفتوح بسببه ليقرر فيه المدير
     pass: passView(c, state.cfg, null, true),
+    // قرار على الدرجة ينتظر الإدارة (grade-wait.js)، بالقاعدة نفسها في صندوق الإدارة والقائمة. same: هل الناظر من أعطى الدرجة
+    grade_wait: gw && { ...gw, waited_days: waitedDays(gw.at), waiting: gradeWaitingFor(gw, waitedDays(gw.at)), ...(gw.kind === 'appeal' ? { same: await sameP } : {}) },
     // حالة الوثيقة من المصدر الواحد، ومنها ختم التحميل (المرحلة 3)
     stage,
     // ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (المرحلة 2): خارج الوثيقة، فلا تمسه الطباعة
@@ -3139,6 +3144,18 @@ export async function appeal(p: any, b: Body) {
   return await get(p);
 }
 
+// من أعطى الدرجة لا يحسم التظلّم منها (قرار المالك 2026-12-29). وإن لم يوجد مدير غيره يملك الكتابة فله أن يحسم بعد تأكيد
+// صريح يُسجَّل، فلا يعلق المشارك. null: ليس من أعطاها. blocked: غيره يحسم. alone: لا غيره. وتعذّر قراءة الحسابات يوقف القرار ولا يجيزه
+async function sameGrader(a: Admin | null, cap: any): Promise<null | 'blocked' | 'alone'> {
+  if (!a?.email || !isGradeAuthor(cap, a.email)) return null;
+  const { data, error } = await publicDb.from('admin_users').select('email').eq('is_active', true).in('role_id', ['admin', 'super_admin']);
+  if (error) throw new Fail('تعذّر التحقق ممن يملك حسم التظلّم. أعد المحاولة بعد قليل', 503, 'same_person_check');
+  const authors = gradeAuthors(cap);
+  return ((data || []) as any[]).some((x) => x.email && !authors.includes(String(x.email).toLowerCase())) ? 'blocked' : 'alone';
+}
+const SAME_GRADER_AR = 'أنت من أعطى هذه الدرجة، فيحسم التظلّم مدير غيرك';
+const SAME_GRADER_ASK_AR = 'أنت من أعطى هذه الدرجة، ولا مدير غيرك يحسم التظلّم. إن حسمته سُجّل أنك أنت من قيّم وحسم. متابعة؟';
+
 // قرار التظلم (المدير، صلاحية كاملة بنسبة): يُبقي الدرجة، أو يعيد التقييم بالمعيار نفسه. يُسجَّل من قرر ولماذا والدرجة قبله
 export async function adminAppeal(a: Admin, b: Body) {
   const p = await participantRow(b.participant_id);
@@ -3149,6 +3166,9 @@ export async function adminAppeal(a: Admin, b: Body) {
   if (note.length < 10) throw new Fail('اكتب للمشارك تعليل القرار (عشرة أحرف على الأقل)');
   const decision = b.decision === 'rescore' ? 'rescored' : b.decision === 'uphold' ? 'upheld' : null;
   if (!decision) throw new Fail('اختر: إبقاء الدرجة أو إعادة التقييم');
+  const same = await sameGrader(a, c);
+  if (same === 'blocked') throw new Fail(SAME_GRADER_AR, 409, 'same_person');
+  if (same === 'alone' && b.confirm_same !== true) throw new Fail(SAME_GRADER_ASK_AR, 409, 'same_person_confirm');
   const now = new Date().toISOString();
   let patch: any = null;
   if (decision === 'rescored') {
@@ -3165,33 +3185,32 @@ export async function adminAppeal(a: Admin, b: Body) {
     patch = { scores: rubric.scores, notes: rubric.notes, score: rubricScore(rubric.scores, rubricPriority(levels, priority), cfg), updated_at: now };
   }
   // القرار والدرجة الجديدة في كتابة واحدة مشروطة بقيمة doc_options المقروءة وبحال الوثيقة، فلا يُسجَّل «أُعيد التقييم» بدرجة قديمة
-  const decided = { status: decision, note, decided_by: a.email, decided_at: now, previous_score: (c as any).score ?? null, ...(patch ? { score: patch.score } : {}) };
+  const decided = { status: decision, note, decided_by: a.email, decided_at: now, previous_score: (c as any).score ?? null, ...(patch ? { score: patch.score } : {}), ...(same ? { same_person: true } : {}) };
   // قرار التظلم يحسم الرأي الثاني المعلق معه (المرحلة الرابعة): العلامة تُكتب «مقرَّرة» بنتيجته في الكتابة نفسها، فلا تُبقي الوثيقة
   const outcome = decision === 'rescored' ? 'adjust' : 'keep';
-  let secondDecided = false;
   let written = false;
   for (let i = 0; i < 3 && !written; i++) {
     const { data: cur } = await db.from('capstones').select('doc_options').eq('participant_id', p.id).maybeSingle();
     const before = ((cur as any)?.doc_options as any) || {};
     if (before.review?.appeal?.status !== 'open') throw new Fail('لا تظلم مفتوح لهذه الوثيقة', 409);
     const r0 = before.review || {};
-    secondDecided = r0.second?.status === 'pending';
-    const second = secondDecided ? { second: { ...r0.second, status: 'decided', outcome, note, decided_by: a.email, decided_at: now, via: 'appeal' } } : {};
+    const second = r0.second?.status === 'pending' ? { second: { ...r0.second, status: 'decided', outcome, note, decided_by: a.email, decided_at: now, via: 'appeal' } } : {};
     const next = { ...before, review: { ...r0, appeal: { ...r0.appeal, ...decided }, ...second } };
     const res = await db.from('capstones').update({ ...(patch || {}), doc_options: next }).eq('participant_id', p.id).eq('doc_options', JSON.stringify(before)).in('status', ['accepted', 'approved']).select('participant_id');
     must(res);
     written = !!(res as any).data?.length;
   }
   if (!written) throw new Fail('تغيّر حال الوثيقة للتو، حدّث الصفحة وأعد المحاولة', 409, 'conflict');
-  await audit('admin', a.email, 'capstone.appeal-decide', 'capstones', p.id, { score: (c as any).score }, { decision, score: patch?.score ?? (c as any).score });
+  await audit('admin', a.email, 'capstone.appeal-decide', 'capstones', p.id, { score: (c as any).score }, { decision, score: patch?.score ?? (c as any).score, ...(same ? { same_person: true } : {}) });
   // الإبقاء يسجل الدرجات القائمة التي أُبقيت، وإعادة التقييم درجاتها الجديدة
   await recordAssessment(p, { kind: 'appeal', decision: decision === 'rescored' ? 'rescore' : 'uphold', scores: patch ? patch.scores : (c as any).scores, notes: patch ? patch.notes : (c as any).notes,
     note, score: patch?.score ?? (c as any).score ?? null, by: a.email, as: 'admin' });
   mailLater(sendMail(p.email, 'قرار تظلمك على درجة وثيقة المبادرة', appealDecisionMail(p.full_name, decision === 'rescored', note), [], { category: 'journey' }), 'capstone mail');
   // طلب رأي ثانٍ قائم على التظلم (المرحلة الرابعة) يُغلق بقرار التظلم نفسه: ما وصل رأيه يُقرر بنتيجته، والمفتوح يُلغى
   await import('./capstone-second.ts').then((S) => S.settleSecondRows(p.id, outcome, a.email)).catch(() => null);
-  // وما أبقاه الرأي الثاني يُعتمد الآن ما لم يبقَ سبب إبقاء آخر
-  if (secondDecided) await releaseIfClear(p, await capstoneSettingsOf(p), a.email);
+  // وتُعتمد الوثيقة الآن ما لم يبقَ سبب إبقاء آخر (قرار المالك 2026-12-29): كانت تنتظر المجدول الأسبوعي بلا سبب.
+  // القرار كُتب وأُبلغ به المشارك، فتعذّر الاعتماد بعده لا يُظهره كأنه لم يُسجَّل: يكمله المجدول
+  await capstoneSettingsOf(p).then((cfg) => releaseIfClear(p, cfg, a.email)).catch((e) => console.error('capstone appeal release:', p.id, (e as Error)?.message || e));
   return adminGet({ participant_id: p.id }, a);
 }
 
@@ -3216,7 +3235,7 @@ export async function adminSecondDecide(a: Admin, b: Body) {
     return r.second?.status === 'pending' ? { ...o, review: { ...r, second: { ...r.second, status: 'decided', outcome, note, decided_by: a.email, decided_at: now } } } : o;
   };
   // في التظلم المفتوح القرار هو قرار التظلم، وهو يحسم العلامة المعلقة ويعتمد ما خلا من أسباب الإبقاء (adminAppeal)
-  if (review0.appeal?.status === 'open') return await adminAppeal(a, { participant_id: p.id, decision: outcome === 'adjust' ? 'rescore' : 'uphold', scores: b.scores, notes: b.notes, note });
+  if (review0.appeal?.status === 'open') return await adminAppeal(a, { participant_id: p.id, decision: outcome === 'adjust' ? 'rescore' : 'uphold', scores: b.scores, notes: b.notes, note, confirm_same: b.confirm_same });
   if (review0.second?.status !== 'pending' || (c0 as any)?.status !== 'accepted') throw new Fail(SECOND_AR.nothingToDecide, 409, 'second');
   if (await finalFrozenOf(p.id)) throw new Fail('التقييم الختامي لهذا المشارك مرفوع أو معتمد. أعد فتحه أولًا ثم قرر', 409, 'final_frozen');
   let patch: any = null;

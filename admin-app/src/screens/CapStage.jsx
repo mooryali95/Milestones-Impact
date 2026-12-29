@@ -5,9 +5,9 @@
 // والأسطر من الصفوف نفسها التي يقرؤها الجدول، والرقم الكبير جواب السؤال في كل خانة: كم انتظرت، أو كم كُتب، أو كم درجتها.
 import React from 'react';
 import { Stage } from '../Stage.jsx';
-import { CAP_FLAGS, OVER_SLA_AR, TURN_AR, TURN_KEYS } from '../../../supabase/functions/leaders-api/capstone-views.js';
+import { APPEAL_OPEN_AR, CAP_FLAGS, OVER_SLA_AR, TURN_AR, TURN_KEYS } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import { INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL, initiativeStageLabel } from '../../../supabase/functions/leaders-api/capstone-stage.js';
-import { countAr, domainBadgeAr, primaryStateAr, REVIEWER_STATE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, domainBadgeAr, pendingKindAr, primaryStateAr, REVIEWER_STATE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { SPONSOR_STATE_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 import '../caps.css';
 
@@ -84,8 +84,10 @@ export function stateOf(x) {
   const early = ['not_started', 'card'].includes(x.initiative_stage);
   const main = early ? initiativeStageLabel(x.initiative_stage, x.card_state) : primaryStateAr(x);
   const notes = [];
+  if (x.grade_wait === 'appeal') notes.push({ t: APPEAL_OPEN_AR, bad: true });
+  if (x.grade_wait === 'second') notes.push({ t: pendingKindAr('capstone_second') });
   if (x.waiting?.over) notes.push({ t: OVER_SLA_AR, bad: true });
-  if (['mine', 'experts'].includes(x.turn) && x.reviewer) notes.push({ t: REVIEWER_LINE(x.reviewer), bad: x.reviewer.state === 'none' });
+  if (['mine', 'experts'].includes(x.turn) && !x.grade_wait && x.reviewer) notes.push({ t: REVIEWER_LINE(x.reviewer), bad: x.reviewer.state === 'none' });
   if (x.turn === 'owners' && x.waiting) notes.push({ t: sinceAr(x.waiting.days) });
   if (x.turn === 'rated' && x.sponsor_state && x.initiative_stage === 'sponsor') notes.push({ t: domainBadgeAr('sponsor', SPONSOR_STATE_AR[x.sponsor_state]), bad: x.sponsor_state === 'expired' });
   if (x.sponsor_state === 'expired' && x.initiative_stage !== 'sponsor') notes.push({ t: domainBadgeAr('sponsor', SPONSOR_STATE_AR.expired), bad: true });

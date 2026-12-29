@@ -98,6 +98,17 @@ export async function candidatesFor(p: any, firstEmail: string | null): Promise<
   return { list: ((data || []) as Row[]).filter((e) => journeyApproved(e) && !out.has(e.id) && String(e.email || '').toLowerCase() !== first), team_unreadable: false };
 }
 
+/** الطلب القائم لكل مشارك (مفتوح أو وصل رأيه). تعذّر القراءة: خريطة فارغة، فيظهر البند للإدارة ولا يختفي */
+export async function liveRequestsOf(ids: string[]): Promise<Map<string, Row>> {
+  const out = new Map<string, Row>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const r: any = await db.from('capstone_second_opinions').select('participant_id, status, due_date, submitted_at').in('participant_id', ids.slice(i, i + 200)).in('status', LIVE_STATUSES);
+    if (r.error) { if (!missingTable(r.error)) console.error('capstone second live:', r.error.message || r.error); return out; }
+    for (const x of (r.data || []) as Row[]) out.set(x.participant_id, x);
+  }
+  return out;
+}
+
 const requestView = (r: Row, experts: Map<string, Row>) => ({
   id: r.id, status: r.status, triggers: (r.triggers || []).map((k: string) => ({ key: k, label: (TRIGGER_AR as Record<string, string>)[k] || k })),
   expert: r.expert_id ? { id: r.expert_id, name: experts.get(r.expert_id)?.full_name || null } : null,
