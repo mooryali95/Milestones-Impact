@@ -59,6 +59,6 @@ describe('4.4 صلاحيات الأدوار على الخادم', () => {
     expect(gaps).toEqual([]);
   });
   it('كل جلسة تُستخرج من جدولها: المشارك والخبير والمنسق والإدارة', () => {
-    for (const s of ['P.participantFromToken(b.token)', 'E.expertFromToken(b.token)', 'C.fromToken(b.token)', 'A.adminFromToken(b.token)']) expect(index, s).toContain(s);
+    for (const s of ['P.participantFromToken(b.token)', 'E.expertFromToken(b.token)', 'C.fromToken(b.token)', 'A.adminFromToken(b.token, b.quiet === true)']) expect(index, s).toContain(s);
   });
 });
