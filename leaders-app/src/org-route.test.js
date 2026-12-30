@@ -1,7 +1,7 @@
 // روابط لوحة الجهة: كل عرض بعنوانه، والروابط القديمة وروابط الرسائل تصل إلى مكانها
 import { describe, expect, it } from 'vitest';
 import { ORG_VIEWS, orgHref, orgUrl, orgViewPatch, mergeSearch, parseOrgRoute, sameSearch } from './org-route.js';
-import { ORG_VIEW_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { ORG_VIEW_AR } from '../../supabase/functions/leaders-api/org-view-text.js';
 
 describe('عنوان العرض', () => {
   it('لكل عرض اسم، ورابطه يُقرأ إليه بدفعته', () => {

@@ -1,6 +1,6 @@
 // لوحة «أين وصلت كل دفعة» بلا واجهة: من خرائط الرحلة التي يرسلها الخادم (journey_maps) كما هي، بلا حساب ثانٍ.
 // عمود لكل مرحلة من مراحل الرحلة، والتي «تسير معًا» عمود واحد يُعدّ فيه الشخص مرة، والمسار المستمر والخدمة والموقوفة ليست مواضع
-import { ORG_VIEW_AR as V } from '../../supabase/functions/leaders-api/labels.js';
+import { ORG_VIEW_AR as V } from '../../supabase/functions/leaders-api/org-view-text.js';
 
 export const DONE = '@done';
 const uniq = (list) => [...new Map(list.map((x) => [x.id, x])).values()];

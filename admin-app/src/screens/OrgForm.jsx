@@ -11,7 +11,7 @@ import { useEscape, useUI, useUnsavedGuard } from '../ui.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
 import { CertOverride, Field } from '../cert.jsx';
 import { orgProgram, orgProgramLine } from '../../../supabase/functions/leaders-api/logic.js';
-import { ORG_VIEW_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { ORG_VIEW_AR } from '../../../supabase/functions/leaders-api/org-view-text.js';
 import '../cohort-editor.css';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { advisorChoices, ORG_DEFAULT_ADVISOR_AR, ORG_DEFAULT_ADVISOR_HELP_AR, ORG_DEFAULT_ADVISOR_NONE_AR, orgDefaultGains, orgDefaultResultAr } from '../team.js';
