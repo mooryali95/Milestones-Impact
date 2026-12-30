@@ -1329,9 +1329,9 @@ const DEVICE_DOOR = {
 export function newDeviceMail(name: string, device: string, when: string, door: keyof typeof DEVICE_DOOR = 'participant') {
   const d = DEVICE_DOOR[door];
   return shell('access', 'دخول جديد إلى حسابك',
-    mailText(`${hello(name)} سُجّل دخول إلى ${d.what} من جهاز لم تستعمله من قبل.`)
+    mailText(`${hello(name)} سُجّل دخول إلى ${esc(d.what)} من جهاز لم تستعمله من قبل.`)
     + mailRows([['الجهاز', device], ['الوقت', when]])
-    + mailNote(`إن كان أنت فلا شيء عليك. وإن لم يكن: ${d.where} وأنهِ الجلسات الأخرى.`)
+    + mailNote(`إن كان أنت فلا شيء عليك. وإن لم يكن: ${esc(d.where)} وأنهِ الجلسات الأخرى.`)
     + mailButton(`${CONFIG.appUrl}${d.path}`, 'أجهزتك'),
     `${device} · ${when}`, '');
 }
