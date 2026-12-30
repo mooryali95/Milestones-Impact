@@ -6,6 +6,7 @@ import { act } from 'react-dom/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PANEL_AR, XP_VIEW_AR } from '../../supabase/functions/leaders-api/labels.js';
 import PortalTabs from './screens/PortalTabs.jsx';
+import { Moved, PhoneRow } from './screens/PhoneRow.jsx';
 import { WorkBar, WorkList } from './screens/WorkQueue.jsx';
 import { inboxTally, judgeOnly, noDuties, panelCount, panelHas, panelParts } from './xp-inbox.js';
 import { decisionQueue, queueTotalFor, workPos, workRows } from './xp-queue.js';
@@ -38,6 +39,49 @@ describe('شريط العروض', () => {
     expect(go).toHaveBeenLastCalledWith('people');
     expect(click('xs-tab-mine')).toBe(true);
     expect(go).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('الهاتف: ما يُطوى في «صندوقك»', () => {
+  const media = window.matchMedia;
+  let phone, subs;
+  const turn = (v) => act(() => { phone = v; subs.forEach((f) => f()); });
+  beforeEach(() => { phone = true; subs = new Set(); window.matchMedia = () => ({ get matches() { return phone; }, addEventListener: (_, f) => subs.add(f), removeEventListener: (_, f) => subs.delete(f) }); });
+  afterEach(() => { window.matchMedia = media; });
+
+  it('عدد «صندوقك» في العروض الأخرى حين يُعرف وحده، وعدد العرض نفسه لا يتغيّر', () => {
+    show(<PortalTabs view="people" onGo={() => {}} away={5} />);
+    expect(el.querySelector('[data-testid="xp-inbox-total"]').textContent).toBe('5');
+    show(<PortalTabs view="people" onGo={() => {}} away={0} />);
+    expect(el.querySelector('[data-testid="xp-inbox-total"]')).toBeNull();
+    show(<PortalTabs view="" onGo={() => {}} total={3} away={5} />);
+    expect(el.querySelector('[data-testid="xp-inbox-total"]').textContent).toBe('3');
+  });
+  it('السطر مطوي بقيمته ومحتواه مركّب، ويُفتح إن طُلب، وعلى الحاسوب القسم مفتوح دائمًا', () => {
+    show(<PhoneRow id="r" title="للقراءة" titleId="t" value="3"><input /></PhoneRow>);
+    const row = el.querySelector('details');
+    expect(row.open).toBe(false);
+    expect(row.querySelector('#t').textContent).toBe('للقراءة');
+    expect(row.querySelector('summary small').textContent).toBe('3');
+    row.querySelector('input').value = 'نص كُتب';
+    turn(false);
+    expect(row.open).toBe(true);
+    turn(true);
+    expect(row.open).toBe(false);
+    expect(el.querySelector('input').value).toBe('نص كُتب');
+    show(<PhoneRow id="r" title="للقراءة" titleId="t" open><input /></PhoneRow>);
+    expect(el.querySelector('details').open).toBe(true);
+  });
+  it('القسم المنقول يبقى مركّبًا بما كُتب فيه', () => {
+    const Host = ({ away }) => { const [slot, setSlot] = React.useState(null); return <><div id="home"><Moved to={away ? slot : null}><input /></Moved></div><div id="slot" ref={setSlot} /></>; };
+    show(<Host away={false} />);
+    const input = el.querySelector('#home input');
+    input.value = 'مسودة';
+    show(<Host away />);
+    expect(el.querySelector('#slot input')).toBe(input);
+    show(<Host away={false} />);
+    expect(el.querySelector('#home input')).toBe(input);
+    expect(input.value).toBe('مسودة');
   });
 });
 

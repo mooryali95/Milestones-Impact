@@ -112,6 +112,8 @@ export function inboxChips(t, labels, selected = '') {
   const kinds = INBOX_KINDS.filter((k) => !INBOX_NO_CHIP.includes(k) && (t.by[k] > 0 || k === selected));
   return [['', `${labels.all} ${t.total}`], ...kinds.map((k) => [k, `${labels.kind[k]} ${t.by[k]}`])];
 }
+/** الشرائح و«الكل» بلا عدد: على الهاتف قاله عنوان الشاشة */
+export const bareAll = (chips, labels) => [['', labels.all], ...chips.slice(1)];
 
 /** هل يُعرض قسم من أقسام الصندوق تحت الشريحة المختارة؟ */
 export function inboxShows(kind, part) {

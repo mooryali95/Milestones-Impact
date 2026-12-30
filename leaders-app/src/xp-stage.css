@@ -60,6 +60,37 @@
   .xg-orgs { grid-area: 3 / 1; align-self: end; justify-content: start; }
   .xg-orgs li { flex-basis: 33vw; } .xg-orgs button { grid-template-rows: 92px auto; } .xg-mini { width: calc(var(--g) * .62); height: calc(var(--g) * .62); } .xg-orgs::before { inset-block-start: 46px; width: 200%; }
 }
+/* الهاتف وعمل ينتظر: شريط مضغوط، ماسة صغيرة بجانب التحية والعدد، وزر واحد، وصف الجهات سطر يمرر داخله، فيبدأ العمل في الشاشة الأولى.
+   والشاشة الكاملة بماستها الكبيرة لليوم المكتمل واليوم الأول وحدهما (stageFull) */
+@media (max-width: 820px) {
+  .xg.is-strip { --strip-gem: 96px; grid-template: auto auto auto auto / minmax(0, 1fr) auto; column-gap: var(--xq-4); min-height: 0; margin-bottom: var(--xq-3); padding-block: var(--xq-4); text-align: start; }
+  .xg.is-strip:has(.xg-orgs) { padding-bottom: var(--xq-2); }
+  .xg.is-strip .xg-say { display: contents; }
+  .xg.is-strip .xg-words { grid-area: 1 / 1; align-self: end; min-width: 0; overflow-wrap: anywhere; }
+  .xg.is-strip .xpp-today-line { grid-area: 2 / 1; align-self: start; font-size: var(--fs-body); font-weight: 400; }
+  .xg.is-strip .xg-gem { grid-area: 1 / 2 / 3 / 3; width: var(--strip-gem); }
+  .xg.is-strip .xg-big, .xg.is-strip.is-org .xg-big { font-size: var(--fs-h2); font-weight: 600; line-height: 1.5; }
+  .xg.is-strip .xg-big :is(b, span) { display: inline; font-weight: inherit; color: inherit; }
+  .xg.is-strip .xg-acts { grid-area: 3 / 1 / 4 / 3; flex-wrap: nowrap; margin-top: var(--xq-3); }
+  .xg.is-strip .xg-go { flex: 1; min-height: 52px; }
+  .xg.is-strip .xg-link { flex: none; }
+  .xg.is-strip .xg-say > .skel { grid-area: 3 / 1 / 4 / 3; margin-top: var(--xq-3); }
+  .xg.is-strip .xg-orgs { grid-area: 4 / 1 / 5 / 3; margin-top: var(--xq-2); padding-bottom: 0; gap: var(--xq-5); }
+  .xg.is-strip .xg-orgs::before, .xg.is-strip .xg-mini { display: none; }
+  .xg.is-strip .xg-orgs li { flex: none; max-width: none; }
+  .xg.is-strip .xg-orgs button { display: flex; align-items: center; min-height: 44px; padding: 0; white-space: nowrap; }
+  .xg.is-strip .xg-orgs .on { box-shadow: inset 0 -2px 0 var(--brand-copper); }
+  /* العدد قاله العنوان الكبير */
+  .xpp[data-view="inbox"] > .xs-tabs .xpp-count { display: none; }
+}
+@media (max-width: 359px) {
+  .xg.is-strip { --strip-gem: 64px; }
+  .xg.is-strip .xg-gem { grid-area: 1 / 2 / 2 / 3; }
+  .xg.is-strip .xpp-today-line { grid-area: 2 / 1 / 3 / 3; }
+  /* أضيق الهواتف: العدد سطر واحد، والتنبيه وزره في صف، فيبقى أول اسم في الشاشة الأولى ومعه عرض عاجل ودفعتان */
+  .xg.is-strip .xg-big, .xg.is-strip.is-org .xg-big { font-size: var(--fs-title); }
+  .xpp[data-view="inbox"] > .xpp-pointer.wrap { flex-wrap: nowrap; } .xpp-pointer.wrap > .btn { flex: none; white-space: nowrap; }
+}
 @media (prefers-reduced-motion: reduce) { .xg *, .xg *::after { transition-duration: 1ms; } }
 
 /* ── ما تحت شاشة البداية وبقية العروض: بلا بطاقات ولا إطارات. الفصل بالفراغ والحجم وخط رفيع بين الصفوف ── */
@@ -290,3 +321,41 @@
 @media (hover: hover) { :root .btn.btn.xpp-head-btn:hover, .xpp-acct > summary.xpp-acct-btn:hover { background: none; color: var(--brand-gold-light); } }
 .xp-msgs .btn.sm[aria-pressed], .xp-msgs [role="tablist"] button, .xp-msgs [role="radiogroup"] button { border: 0; border-radius: 0; background: none; color: var(--muted); box-shadow: none; }
 .xp-msgs :is(.btn.sm[aria-pressed="true"], [role="tablist"] [aria-selected="true"], [role="radiogroup"] [aria-checked="true"]) { color: var(--fg); box-shadow: inset 0 -2px 0 var(--gold); }
+
+/* ── الأسطر المطوية في «صندوقك» على الهاتف (PhoneRow.jsx): سطر على خط رفيع وقيمته آخره. وعلى الحاسوب القسم كما هو بلا سطر ── */
+.xi-moved { display: contents; }
+.xi-row > .stp-body { display: block; padding: 0; }
+@media (min-width: 621px) {
+  .xi-row:not(.is-own) > summary { display: none; }
+  /* في مكانه يأخذ مسافة القسم كما كان */
+  .stack > .xi-moved:not(:has(> .xi-moved > [hidden]:only-child)) { display: block; }
+  .xi-row > .stp-body .xpp-group:last-child { border-bottom: 1px solid var(--line); }
+  .xpp[data-view] > div:not([hidden]) + div:not([hidden]) > .xi-row > .stp-body > .card { margin-top: var(--xq-6); } .xpp[data-view] > div > .xi-row > .stp-body > .card { margin-bottom: var(--xq-6); }
+}
+@media (max-width: 620px) {
+  .xpp[data-view="inbox"] .card > :is(h2, summary h2), .xpp[data-view="inbox"] .xpp-sub-head h2 { font-size: var(--fs-lead); font-weight: 600; }
+  /* عدد كل نوع في سطر الأنواع أو في العنوان الكبير، فلا يُعاد بجانب عنوان القسم */
+  .xpp[data-view="inbox"] .card > h2 > small, .xpp[data-view="inbox"] .xpp-sub-head h2 > .xpp-count { display: none; }
+  .xpp[data-view="inbox"] .xpp-offer { padding-inline: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+  :root[data-theme="dark"] .page.xpp[data-view] .xpp-bar > button.link { color: var(--fg); }
+  /* المظهر الداكن يملأ الأزرار ذهبًا، والذهبي الواحد في الشاشة الأولى «ابدأ» */
+  :root[data-theme="dark"] .page.xpp[data-view="inbox"] :is(.xpp-offer, .xpp-pointer) .btn.btn:not(.ghost) { background: none; color: var(--fg); box-shadow: inset 0 -1px 0 var(--gold); }
+  .xpp[data-view="inbox"] .xpp-inbox { padding-block: 0 var(--xq-3); }
+  .xpp-cohorts .xpp-seg { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .xpp-cohorts .xpp-seg [role="radio"] { flex: none; white-space: nowrap; }
+  .xpp[data-view="inbox"] > .xpp-rv.is-bare:not(:has(> .xpp-seg)), .xpp[data-view="inbox"] > div > .xpp-rv.is-bare:not(:has(> .xpp-seg)) { margin-block: 0; }
+  .xpp .xi-row { border-bottom: 1px solid var(--line); }
+  .xpp .xi-row > summary, .xpp .xpp-bar > .link { display: flex; align-items: center; justify-content: space-between; gap: var(--xq-3); width: 100%; min-height: 52px; list-style: none; cursor: pointer; color: var(--fg); font-size: var(--fs-body); font-weight: 400; text-align: start; text-decoration: none; }
+  .xpp .xi-row > summary::-webkit-details-marker { display: none; }
+  .xpp .xi-row > summary > :first-child { flex: 1; min-width: 0; font: inherit; }
+  .xpp .xi-row > summary > small { flex: 0 1 auto; max-width: 60%; color: var(--muted); font-size: var(--fs-md); text-align: end; }
+  .xpp .xi-row > summary::after, .xpp .xpp-bar > .link::after { content: '+'; flex: none; color: var(--gold-text); font-size: var(--fs-title); }
+  .xpp .xi-row[open] > summary::after { content: '−'; }
+  .xpp .xi-row > summary:focus-visible { outline: 2px solid var(--gold-text); outline-offset: -2px; }
+  .xpp .xi-row > .stp-body, .xpp .xi-row.is-own[open] { padding-bottom: var(--xq-4); }
+  .xpp[data-view] .xi-row .card, .xpp[data-view] .xi-row .xpp-sub { margin: 0; padding: 0; border: 0; }
+  .xpp[data-view] > div:not([hidden]) > .card:has(> .xi-row), .xpp[data-view] > div:not([hidden]) + div:not([hidden]) > .card:has(> .xi-row) { margin: 0; }
+  .xpp-bar > .link { border-bottom: 1px solid var(--line); }
+  .xi-slot + div, .xi-slot { margin: 0; }
+  .xi-defs { display: grid; gap: var(--xq-3); margin: 0; font-size: var(--fs-md); } .xi-defs dt { font-weight: 600; } .xi-defs dd { margin: 0; color: var(--muted); line-height: 1.8; }
+}

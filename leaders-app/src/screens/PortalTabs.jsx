@@ -29,10 +29,11 @@ export function ViewTabs({ view, label, tabs, onGo, testId = 'xs-tabs' }) {
 }
 
 /** عروض بوابة الخبير: «صندوقك» و«مشاركوك» و«الجلسات والحضور»، و«الإشراف» للمشرف العام وحده
- *  @param {{ view: string, supervisor?: boolean, onGo: (view: string) => void, total?: number|null, live?: boolean }} p
- *  total: عدد «صندوقك» وهو معروض (null: لم يُعرف بعد أو تعذّر)، وlive: في «الجلسات والحضور» عمل اليوم */
-export default function PortalTabs({ view, supervisor = false, onGo, total = undefined, live = false }) {
-  const extra = (v) => (v === '' && total !== undefined ? <span className={`xpp-count${total ? '' : ' quiet'}`} data-testid="xp-inbox-total" title={total == null ? undefined : T.waiting(total)}><bdi>{total ?? '·'}</bdi></span>
+ *  @param {{ view: string, supervisor?: boolean, onGo: (view: string) => void, total?: number|null, away?: number, live?: boolean }} p
+ *  total: عدد «صندوقك» (null: لم يُعرف بعد أو تعذّر، وundefined: لا يُعرض)، وaway: آخر عدد معروف له يُقال على الهاتف في العروض الأخرى (0: لا يُقال)، وlive: في «الجلسات والحضور» عمل اليوم */
+export default function PortalTabs({ view, supervisor = false, onGo, total = undefined, away = 0, live = false }) {
+  const n = view && away ? away : total;
+  const extra = (v) => (v === '' && n !== undefined ? <span className={`xpp-count${n ? '' : ' quiet'}`} data-testid="xp-inbox-total" title={n == null ? undefined : T.waiting(n)}><bdi>{n ?? '·'}</bdi></span>
     : v === 'sessions' && live ? <span className="xs-live"><span className="sr-only">{T.live}</span></span> : null);
   return <ViewTabs view={view} label={T.nav} onGo={onGo} tabs={XP_VIEWS.filter((v) => v !== 'supervision' || supervisor)
     .map((v) => ({ view: v, href: v ? `${XP_BASE}?view=${v}` : XP_BASE, label: T.tab[v], testId: TESTID[v], extra: extra(v) }))} />;

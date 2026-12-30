@@ -255,6 +255,18 @@ button.ob-p { cursor: pointer; } button.ob-p:hover .od { transform: rotate(45deg
   .op .op-people:not(.op-inits) [data-k]:not([data-k="last"])::before { content: none; }
   .op .op-acts .btn { min-height: 44px; }
   .op .op-panel { padding: var(--o-12) var(--o-20) var(--o-36); }
+  /* «نظرة عامة»: شريط أرقام قصير، ومن توقف سطران لكل اسم وتذكيره الواحد، ثم أسطر تُفتح (step.jsx) في قائمة واحدة */
+  .op .op-kpis.is-strip { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--o-16) var(--o-12); margin: 0; padding-bottom: var(--o-20); border-bottom: 1px solid var(--o-hair); }
+  .op[data-view="today"] > .ov-co { padding-top: var(--o-28); } .ov-lines .cc-people li:last-child { border-bottom: 0; }
+  .ov-co > .is-strip { grid-area: auto; } .ov-main > * + .op-ind { margin-top: var(--o-36); } .op > [data-testid="org-aggregate"] { margin: var(--o-24) 0 0; }
+  .op-kpis.is-strip > li { padding: 0; border: 0; } .op-kpis.is-strip > li[hidden] { display: none; }
+  .is-strip .op-kpi { min-height: 44px; } .is-strip .op-kpi-n { flex-wrap: wrap; gap: 0 var(--o-6); } .is-strip .op-kpi-l { line-height: 1.5; }
+  .op .is-strip .op-kpi b { font-size: var(--fs-h2); font-weight: 400; } .is-strip .op-kpi-n small { font-size: var(--fs-md); }
+  .ov-side .cc-group[data-owner="participant"] > h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ov-side .cc-group { margin-top: 0; } .ov-side .cc-remind { margin-block: var(--o-20) var(--o-12); }
+  .ov-side .cc-remind > .btn, .op .btn.gold { width: 100%; min-height: 52px; font-size: var(--fs-body); } .op .btn.gold { background: var(--copper); color: var(--brand-ink); text-decoration: none; }
+  .op .ov-lines > details > summary::before { content: none; } .ov-main > .ob > .ov-lines { margin-top: var(--o-12); } .op .op-h.op-calm { font-size: var(--fs-h2); line-height: 1.5; margin: 0; }
+  .op .op-privacy { margin-top: var(--o-24); }
 }
 @media (prefers-reduced-motion: reduce) { .op .op-panel { animation: none; } .ob-p .od { transition: none; } }
 @media print { .op .op-panel { position: static; box-shadow: none; } }

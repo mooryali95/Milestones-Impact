@@ -52,7 +52,7 @@ function ReportDialog({ c, onClose, onReleased }) {
 const countsAr = (c) => Object.entries(c || {}).filter(([, x]) => x.invited).map(([g, x]) => `${FEEDBACK_GROUP_AR[g]} ${x.submitted}/${x.invited}`).join(' · ');
 
 // initial: من الطلب المجمّع للوحة (xp.dashboard)، فلا رحلة ثانية عند الفتح؛ والتحميل بعد كل قرار
-export default function Advisor360({ initial }) {
+export default function Advisor360({ initial, onDecided = null }) {
   const [d, setD] = useState(initial?.success ? initial : null);
   const [open, setOpen] = useState(null);
   const [note, setNote] = useState('');
@@ -69,7 +69,7 @@ export default function Advisor360({ initial }) {
     const r = await xpCall('xp.f360-decide', { cycle_id: c.id, decision, note });
     setBusy(false);
     setMsg(r.success ? (decision === 'approve' ? `اعتُمدت قائمة ${c.participant} وأُرسلت ${countAr(r.invited, 'دعوة واحدة', 'دعوتان', 'دعوات', 'دعوة')}.` : `أُعيدت القائمة إلى ${c.participant} بملاحظتك.`) : r.message);
-    if (r.success) { setOpen(null); setNote(''); load(); }
+    if (r.success) { setOpen(null); setNote(''); load(); onDecided?.(); }
   };
   return (
     <section className="card stack" aria-labelledby="a360-h">
