@@ -422,7 +422,7 @@ test('الإدارة: الرأي الثاني يُسند إلى خبير آخر�
 // قرار الإدارة على درجة وثيقة (2026-12-29): بند «الرئيسية» يفتح موضع القرار، ومن أعطى الدرجة لا يحسم، والقرار بتعليل يصل المشارك
 for (const same of [null, 'blocked']) test(`الإدارة: التظلّم من الدرجة ${same ? 'لا يحسمه من أعطاها' : 'يُفتح على موضع القرار ويُحسم بتعليل'}`, async ({ page }) => {
   const srv = reviewServer({ sponsorEmail: null, endorse: false, review: () => ({ success: true }), extend: (c) => ({ ...c, capstone: { status: 'accepted', revisions: 0, score: 55, scores: Object.fromEntries(RUBRIC.map((_, i) => [`k${i}`, 2])) },
-    grade_wait: { kind: 'appeal', at: '2026-12-01T00:00:00Z', waited_days: 9, waiting: { over: true, limit: 3 }, same },
+    grade_wait: { kind: 'appeal', at: '2026-12-01T00:00:00Z', waited_days: 9, waiting: { over: true, limit: 3 } }, grade_same: same ? { state: same, part: 'grade' } : null,
     pass: { threshold: 60, below: true, score_line: 'درجة الوثيقة: 55 من 100', resubmit: {}, appeal: { status: 'open', reason: 'لم تُحتسب مؤشرات الفصل الثالث', at: '2026-12-01T00:00:00Z' } } }) });
   const route = srv.route;
   srv.route = async (r) => {

@@ -511,6 +511,7 @@
    "attested_at": null
   },
   "grade_wait": null,
+  "grade_same": null,
   "stage": {
    "key": "draft",
    "status": "draft",
@@ -1111,6 +1112,7 @@
    "attested_at": null
   },
   "grade_wait": null,
+  "grade_same": null,
   "stage": {
    "key": "submitted",
    "status": "submitted",
@@ -1735,6 +1737,7 @@
    "attested_at": null
   },
   "grade_wait": null,
+  "grade_same": null,
   "stage": {
    "key": "returned",
    "status": "returned",
@@ -2364,6 +2367,7 @@
    "attested_at": null
   },
   "grade_wait": null,
+  "grade_same": null,
   "stage": {
    "key": "approved",
    "status": "approved",
