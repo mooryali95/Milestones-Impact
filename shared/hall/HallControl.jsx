@@ -154,9 +154,16 @@ export default function HallControl({ cohortId, call, canWrite = true, toast = N
     const auto = k === 'mixed' || k === 'level';
     // كل طرق التقسيم تنقل القاعة إلى مرحلته، ولو كانت جولة جارية
     const stop = running && v.session.mode !== 'self' ? 'الجولة جارية، والتقسيم يوقف إجابتها عند الجميع. ' : STEPS.indexOf(v.session.stage) > STEPS.indexOf('split') ? 'ترجع القاعة إلى «التقسيم» عند كل المشاركين. ' : '';
-    if (seated && auto) { if (!(await sure(`${stop}${seated} مشاركًا في فرقهم وطاولاتهم الآن. التوزيع الآلي يعيد توزيعهم جميعًا ويغيّر طاولاتهم. متابعة؟`, 'أعد التوزيع'))) return; }
+    if (auto && !seated && v.previous) { if (!(await sure(`${stop}للدفعة فرق من جلسة سابقة، والتوزيع الآلي يستبدلها بفرق وطاولات جديدة. لإبقائها تراجع واختر «أبقِ الفرق السابقة». متابعة؟`, 'أعد التوزيع'))) return; }
+    else if (seated && auto) { if (!(await sure(`${stop}${seated} مشاركًا في فرقهم وطاولاتهم الآن. التوزيع الآلي يعيد توزيعهم جميعًا ويغيّر طاولاتهم. متابعة؟`, 'أعد التوزيع'))) return; }
     else if (stop && !(await sure(`${stop}متابعة؟`, 'انتقل إلى التقسيم'))) return;
     act('split', { session_id: v.session.id, method: k }, k === 'choose' ? 'يختار المشاركون فرقهم الآن من جوالاتهم' : 'وُزّعت الفرق والطاولات');
+  };
+
+  // فرق الجلسة السابقة تُعرض على الخبير ما لم يوزّع في هذه الجلسة ولم تبدأ جولاتها، والمشارك لا يراها حتى تُبقى
+  const keep = async () => {
+    if (STEPS.indexOf(v.session.stage) > STEPS.indexOf('split') && !(await sure(`${running ? 'الجولة جارية، والتقسيم يوقف إجابتها عند الجميع. ' : 'ترجع القاعة إلى «التقسيم» عند كل المشاركين. '}متابعة؟`, 'انتقل إلى التقسيم'))) return;
+    act('split', { session_id: v.session.id, method: 'keep' }, 'بقيت الفرق السابقة، ويراها المشاركون الآن');
   };
 
   if (!cohortId) return null;
@@ -237,6 +244,12 @@ export default function HallControl({ cohortId, call, canWrite = true, toast = N
                 <div className={`${u.row} wrap`}>{Object.entries(HALL_SPLIT_AR).map(([k, l]) => (
                   <button key={k} className={sess.split_method === k ? u.btn : u.ghost} disabled={busy} onClick={() => doSplit(k)}>{l}</button>
                 ))}</div>
+                {v.previous > 0 && !['mixed', 'level'].includes(sess.split_method) && (
+                  <div className="hall-before">
+                    <p>فرق الجلسة السابقة: {Object.keys(v.teams).map((t) => [TEAM_AR[t], v.people.filter((p) => p.was === t).length]).filter(([, n]) => n).map(([l, n]) => `${l} ${n}`).join(' · ')}. لا يراها المشاركون حتى تبقيها أو تبدأ الجولة بلا توزيع.</p>
+                    <button className={u.ghost} disabled={busy} onClick={keep}>أبقِ الفرق السابقة</button>
+                  </div>
+                )}
                 <small className={u.muted}>التوزيع الآلي على الحاضرين: أربعة فرق، وكل فريق طاولات من خمسة إلى سبعة. القيادة أصغر الفرق، وقائد الجولة يتبدّل مع كل جولة، والمتأخر يُلحق بأصغر طاولة.</small>
               </section>
               <section className={u.card}>
@@ -306,7 +319,7 @@ export default function HallControl({ cohortId, call, canWrite = true, toast = N
             <aside ref={panel} tabIndex={-1} className={`${u.card} hall-person`} aria-label={person.name}>
               <div className={`${u.row} between`}><h3>{person.name}</h3><button className={u.link} onClick={() => setSel(null)}>إغلاق</button></div>
               <p className={u.muted}>{[person.title, person.org].filter(Boolean).join(' · ')}</p>
-              <p>{person.team ? TEAM_AR[person.team] : 'بلا فريق'}{person.table ? ` · طاولة ${person.table}` : ''}{person.leader ? ' · قائد الجولة ♔' : ''}{person.persona ? ` · يتقمّص: ${sess.persona_ar || ''}` : ''}</p>
+              <p>{person.team ? TEAM_AR[person.team] : person.was ? `بلا فريق · كان في ${TEAM_AR[person.was]}` : 'بلا فريق'}{person.table ? ` · طاولة ${person.table}` : ''}{person.leader ? ' · قائد الجولة ♔' : ''}{person.persona ? ` · يتقمّص: ${sess.persona_ar || ''}` : ''}</p>
               {(person.choice || person.stances?.length > 0) && <p>
                 {person.choice ? `حكمه: ${person.choice === 'true' ? 'صحيحة' : 'خاطئة'}${person.confidence ? ` (${CONF_AR[person.confidence]})` : ''}` : 'بلا حكم'}
                 {person.stances?.length ? ` · موقفه: ${person.stances.map((k) => OPT_AR[k]).join('، ')}` : ''}{person.note ? ` · «${person.note}»` : ''}</p>}
