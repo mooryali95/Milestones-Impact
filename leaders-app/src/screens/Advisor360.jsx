@@ -7,6 +7,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { xpCall } from '../api.js';
 import { CYCLE_STATUS_AR } from '../../../supabase/functions/leaders-api/feedback360.js';
 import Scope from '../Scope.jsx';
+import { PhoneRow } from './PhoneRow.jsx';
+import { usePhone } from '../xp-sheet.js';
+import { XP_PEOPLE_AR } from '../xp-people-text.js';
 import { DisabledWhy } from '../ui.jsx';
 import { countAr, FEEDBACK_GROUP_AR, XP_WHY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { Report360Panel } from '../../../src/lib/Report360.jsx';
@@ -49,6 +52,7 @@ function ReportDialog({ c, onClose, onReleased }) {
   );
 }
 
+const ADVICE = 'تأكد من تنوعها ومن أن فيها من يختلف مع المشارك، لا المادحين وحدهم. اعتمادك يؤكد كل بريد فيها ويرسل الدعوات.';
 const countsAr = (c) => Object.entries(c || {}).filter(([, x]) => x.invited).map(([g, x]) => `${FEEDBACK_GROUP_AR[g]} ${x.submitted}/${x.invited}`).join(' · ');
 
 // initial: من الطلب المجمّع للوحة (xp.dashboard)، فلا رحلة ثانية عند الفتح؛ والتحميل بعد كل قرار
@@ -59,6 +63,8 @@ export default function Advisor360({ initial, onDecided = null }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [view, setView] = useState(null);
+  // على الهاتف كل قائمة وتقرير سطر باسم صاحبه يُفتح في مكانه، والنصيحة كاملة داخل القائمة
+  const phone = usePhone();
   const load = useCallback(() => xpCall('xp.f360').then((r) => setD(r?.success ? r : null)), []);
   useEffect(() => { if (initial === undefined) load(); }, [initial, load]);
   const approvals = d?.approvals || [];
@@ -73,12 +79,14 @@ export default function Advisor360({ initial, onDecided = null }) {
   };
   return (
     <section className="card stack" aria-labelledby="a360-h">
-      <h2 className="as-h3" id="a360-h">تقييم 360 لمشاركيك</h2>
+      <h2 className={phone ? 'sr-only' : 'as-h3'} id="a360-h">تقييم 360 لمشاركيك</h2>
       {msg && <div className="alert" role="status">{msg}</div>}
-      {approvals.length > 0 && <p className="small muted">قوائم بانتظار اعتمادك: تأكد من تنوعها ومن أن فيها من يختلف مع المشارك، لا المادحين وحدهم. اعتمادك يؤكد كل بريد فيها ويرسل الدعوات.</p>}
+      {approvals.length > 0 && !phone && <p className="small muted">قوائم بانتظار اعتمادك: {ADVICE}</p>}
       {approvals.map((c) => (
-        <div key={c.id} className="xpp-person">
-          <div className="row between"><b>{c.participant}</b><small className="muted">{countAr(c.nominees.length, 'مرشح واحد', 'مرشحان', 'مرشحين', 'مرشحًا')}</small></div>
+        <PhoneRow key={c.id} title={c.participant} value={XP_PEOPLE_AR.list360(c.nominees.length)} open={open === c.id} data-wait="">
+        <div className="xpp-person">
+          {phone && <p className="small muted">{ADVICE}</p>}
+          <div className="row between xi-dup"><b>{c.participant}</b><small className="muted">{countAr(c.nominees.length, 'مرشح واحد', 'مرشحان', 'مرشحين', 'مرشحًا')}</small></div>
           <Scope x={c} />
           <ul className="small">
             {c.nominees.map((n) => <li key={n.id}>{n.relation_ar}: {n.full_name ? `${n.full_name} · ` : ''}<span className="ltr">{n.email}</span>{n.flags_ar.length ? <span className="muted"> · {n.flags_ar.join('، ')}</span> : null}</li>)}
@@ -89,19 +97,21 @@ export default function Advisor360({ initial, onDecided = null }) {
               <div className="row"><DisabledWhy why={note.trim().length < 5 ? XP_WHY_AR.back : null} text={XP_WHY_AR.back} id={`a360why-${c.id}`}><button className="btn sm" disabled={busy || note.trim().length < 5} onClick={() => decide(c, 'return')}>أعدها بملاحظة</button></DisabledWhy><button className="link small" onClick={() => setOpen(null)}>إلغاء</button></div>
             </div>
           ) : (
-            <div className="row"><button className="btn sm gold" disabled={busy} onClick={() => decide(c, 'approve')}>اعتمد القائمة وأرسل الدعوات</button><button className="link small" disabled={busy} onClick={() => { setOpen(c.id); setNote(''); }}>أعدها بملاحظة</button></div>
+            <div className="row"><button className={phone && approvals.length > 1 ? 'btn sm' : 'btn sm gold'} disabled={busy} onClick={() => decide(c, 'approve')}>اعتمد القائمة وأرسل الدعوات</button><button className="link small" disabled={busy} onClick={() => { setOpen(c.id); setNote(''); }}>أعدها بملاحظة</button></div>
           )}
         </div>
+        </PhoneRow>
       ))}
+      {phone && reports.length > 0 && <h3 className="xp-sub">{XP_PEOPLE_AR.reports}</h3>}
       {reports.length > 0 && (
         <ul className="stack small">
           {reports.map((c) => (
-            <li key={c.id} className="xpp-person">
-              <div className="row between"><b>{c.participant}</b><span className="chip">{CYCLE_STATUS_AR[c.status]}</span></div>
+            <li key={c.id}><PhoneRow title={c.participant} value={CYCLE_STATUS_AR[c.status]} h={4}><div className="xpp-person">
+              <div className="row between xi-dup"><b>{c.participant}</b><span className="chip">{CYCLE_STATUS_AR[c.status]}</span></div>
               <Scope x={c} />
               <small className="muted">{countsAr(c.counts)}</small>
               {['closed', 'released'].includes(c.status) && <div className="row"><button className="btn sm" onClick={() => setView(c)}>{c.status === 'closed' ? 'اقرأ التقرير قبل الجلسة' : 'اقرأ التقرير'}</button></div>}
-            </li>
+            </div></PhoneRow></li>
           ))}
         </ul>
       )}

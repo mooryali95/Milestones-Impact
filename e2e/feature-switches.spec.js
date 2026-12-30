@@ -103,7 +103,7 @@ for (const [label, size] of SIZES) {
       await page.goto(`${APP}x`);
       await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();
       await page.getByTestId('xs-tab-sessions').click();
-      await expect(page.getByRole('heading', { name: 'جلساتك القادمة' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: size.width > 620 ? 'جلساتك القادمة' : 'القادمة', exact: true })).toBeVisible();
       await expect(page.getByRole('region', { name: 'القاعة الحية' })).toHaveCount(0);
       await page.getByTestId('xs-tab-people').click();
       await expect(page.getByRole('region', { name: /كل المشاركين/ })).toBeVisible();

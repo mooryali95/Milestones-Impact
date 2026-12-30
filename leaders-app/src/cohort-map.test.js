@@ -58,6 +58,6 @@ describe('خريطة الدفعة (H14)', () => {
   });
   it('مركّب في «مشاركوك» بسطر إضافي', () => {
     const src = readFileSync('leaders-app/src/screens/ExpertPortal.jsx', 'utf8');
-    expect(src).toContain('<CohortMap items={d.items} onOpen={onOpen} />');
+    expect(src).toContain('<CohortMap items={d.items} onOpen={onOpen} head={!phone} />');
   });
 });

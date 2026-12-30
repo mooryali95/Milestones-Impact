@@ -166,7 +166,9 @@ test('ما كُتب في طلب الزميل والسطر المفتوح يبق�
   await page.goto(PORTAL);
   await row(page, 'reading').locator('summary').first().click();
   await expect(body(page, 'reading')).toBeVisible();
-  const note = page.locator('[aria-labelledby="xp-peer"] textarea').first();
+  const peer = page.locator('[aria-labelledby="xp-peer"]');
+  await peer.getByRole('button', { name: /^أجب/ }).first().click();
+  const note = peer.locator('textarea').first();
   await note.fill('إجابة لم تُرسل بعد');
   await phone(page, 1280, 900);
   await expect(row(page, 'reading').locator('> summary')).toBeHidden();

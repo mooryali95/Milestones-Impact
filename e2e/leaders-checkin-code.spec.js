@@ -4,6 +4,7 @@
 // وشاشة الرمز بأرقامها في الإدارة وفي بوابة الخبير المكلف، والخبير غير المكلف يُرد. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 import QRCode from 'qrcode';
+import { attendCard, sessionRow } from './support/xp-rows.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -161,10 +162,10 @@ test('بوابة الخبير: شاشة جلسة لم يُفتح رمزها تن
     return route.fulfill({ json: { ...QR, open, refresh_in: 5, session: { ...QR.session, id: 'w4', title: 'اليوم الرابع' } } });
   });
   await page.goto(`${APP}x?view=sessions`);
-  const card = page.getByRole('region', { name: 'رمز الحضور' });
+  const card = attendCard(page);
   await expect(card.getByText('اليوم الرابع')).toBeVisible();
   if (SHOTS) await card.screenshot({ path: `${SHOTS}/w2-expert-list-390.png` });
-  await card.locator('.xpp-attend').filter({ hasText: 'اليوم الرابع' }).getByRole('button', { name: 'اعرض رمز الحضور' }).click();
+  await (await sessionRow(page, 'اليوم الرابع')).getByRole('button', { name: 'اعرض رمز الحضور' }).click();
   const screen = page.getByRole('dialog', { name: 'رمز الحضور' });
   await expect(screen.getByText('ويظهر الرمز هنا وحده حين يُفتح', { exact: false })).toBeVisible();
   await expect(screen.getByRole('img', { name: 'رمز الحضور' })).toHaveCount(0);
@@ -263,12 +264,14 @@ test('بوابة الخبير: المكلف يعرض الرمز والأرقام
   await page.setViewportSize({ width: 390, height: 844 });
   const calls = await expert(page, QR);
   await page.goto(`${APP}x?view=sessions`);
-  const card = page.getByRole('region', { name: 'رمز الحضور' });
+  const card = attendCard(page);
   await expect(card.getByText('اليوم الثالث')).toBeVisible();
   // الزر للجلستين: الجلسة التي لم يُفتح رمزها بعد تُفتح شاشتها الآن وتنتقل إلى الرمز وحدها
+  await sessionRow(page, 'اليوم الرابع');
+  await sessionRow(page, 'اليوم الثالث');
   await expect(card.getByRole('button', { name: 'اعرض رمز الحضور' })).toHaveCount(2);
   await expect(card.getByText('يظهر الرمز قبل البدء بساعة، ويمكنك فتح الشاشة الآن')).toBeVisible();
-  await card.getByRole('button', { name: 'اعرض رمز الحضور' }).first().click();
+  await (await sessionRow(page, 'اليوم الثالث')).getByRole('button', { name: 'اعرض رمز الحضور' }).click();
   const screen = page.getByRole('dialog', { name: 'رمز الحضور' });
   await expect(screen.getByRole('img', { name: 'رمز الحضور' })).toBeVisible();
   const digits = screen.locator('bdi.pq-digits');
@@ -288,7 +291,7 @@ test('بوابة الخبير: غير المكلف بدفعة الجلسة يُ�
   await page.setViewportSize({ width: 390, height: 844 });
   await expert(page, { success: false, code: 'not_assigned', message: 'هذه الجلسة ليست من دفعاتك' });
   await page.goto(`${APP}x?view=sessions`);
-  await page.getByRole('region', { name: 'رمز الحضور' }).getByRole('button', { name: 'اعرض رمز الحضور' }).first().click();
+  await (await sessionRow(page, 'اليوم الثالث')).getByRole('button', { name: 'اعرض رمز الحضور' }).click();
   const screen = page.getByRole('dialog', { name: 'رمز الحضور' });
   await expect(screen.getByRole('alert')).toHaveText('هذه الجلسة ليست من دفعاتك');
   await expect(screen.getByRole('img', { name: 'رمز الحضور' })).toHaveCount(0);

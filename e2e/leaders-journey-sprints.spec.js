@@ -6,6 +6,7 @@ import { moments, program, scene, TRACKS } from './support/sprint-scene.js';
 import { applyWindow } from '../leaders-app/src/sprint-view.js';
 import { subscribeLinks } from '../supabase/functions/leaders-api/calendar-feed.js';
 import { openRow } from './doc-rows.js';
+import { openFileBtn } from './support/xp-rows.js';
 
 const AXE = require.resolve('axe-core/axe.min.js');
 const URL = 'http://localhost:4304/';
@@ -284,7 +285,7 @@ async function expertFile(page, { review = null, width = 1200 } = {}) {
   await page.setViewportSize({ width, height: 1000 });
   await page.goto(`${URL}x`);
   await page.getByTestId('xs-tab-people').click();
-  await page.getByRole('button', { name: 'افتح الملف' }).first().click();
+  await openFileBtn(page, person.full_name).click();
   return calls;
 }
 test('ملف المشارك عند مستشاره: الموضع بالرقم الذي يراه المشارك، ورقم كل سبرنت بدأه بجانب اسمه', async ({ page }) => {

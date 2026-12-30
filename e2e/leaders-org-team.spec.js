@@ -40,9 +40,12 @@ for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 90
     await portal(page, dashboard);
     // التكليفات في عرض «الجلسات والحضور»
     await page.getByTestId('xs-tab-sessions').click();
-    const sec = page.getByRole('region', { name: /تكليفاتك/ });
+    const phone = vp.size.width < 620;
+    if (phone) await openRow(page, 'assign');
+    const sec = page.locator('section[aria-labelledby="xp-assign"]');
     await expect(sec).toBeVisible();
-    await expect(sec.getByRole('heading')).toContainText('· 3');
+    if (phone) await expect(page.locator('details[data-row="assign"] > summary')).toContainText('3 دفعات');
+    else await expect(sec.getByRole('heading')).toContainText('· 3');
     const cards = sec.locator('.xpp-assign');
     await expect(cards).toHaveCount(3);
     await expect(cards.nth(0)).toContainText('هيئة المثال');

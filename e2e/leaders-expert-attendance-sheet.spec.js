@@ -2,6 +2,7 @@
 // بسبب مكتوب، بالورقة نفسها التي في لوحة الإدارة، بلا بريد ولا جهة ولا من سجّل. لا يلغي حضورًا سجّله المشارك بنفسه ولا ما
 // سجّله غيره، ويلغي ما سجّله هو. الخلفية مُحاكاة بقواعد الخادم. SHOTS_DIR: مجلد اللقطات (1440 و390).
 import { test, expect } from '@playwright/test';
+import { attendCard, sessionRow } from './support/xp-rows.js';
 
 const APP = 'http://localhost:4304/';
 const SHOTS = process.env.SHOTS_DIR;
@@ -58,18 +59,19 @@ for (const width of [1440, 390]) {
     // سارة سجّلت نفسها بالرمز، وخالد سجّلته الإدارة يدويًا
     const attendance = { a0: { method: 'qr' }, a1: { method: 'manual', by: 'admin' } };
     const calls = await expert(page, width, { attendance });
-    const card = page.getByRole('region', { name: 'الحضور', exact: true });
+    const card = attendCard(page);
+    await expect(page.getByRole('region', { name: width > 620 ? 'الحضور' : 'اليوم', exact: true })).toHaveCount(1);
     await expect(card.locator('.xpp-attend')).toHaveCount(3);
     // لكل جلسة ما لها: رمز وورقة، ورقة وحدها، رمز وحده
-    const day = (t) => card.locator('.xpp-attend', { hasText: t });
-    await expect(day('اليوم الثالث').getByRole('button')).toHaveText(['اعرض رمز الحضور', 'ورقة الحضور']);
-    await expect(day('اليوم الثاني').getByRole('button')).toHaveText(['ورقة الحضور']);
-    await expect(day('اليوم الرابع').getByRole('button')).toHaveText(['اعرض رمز الحضور']);
+    const day = (t) => sessionRow(page, t);
+    await expect((await day('اليوم الثالث')).getByRole('button')).toHaveText(['اعرض رمز الحضور', 'ورقة الحضور']);
+    await expect((await day('اليوم الثاني')).getByRole('button')).toHaveText(['ورقة الحضور']);
+    await expect((await day('اليوم الرابع')).getByRole('button')).toHaveText(['اعرض رمز الحضور']);
     expect(await noOverflow(page)).toBe(true);
     await card.scrollIntoViewIfNeeded();
     await shot(page, 'trainer-sessions');
 
-    await day('اليوم الثالث').getByRole('button', { name: 'ورقة الحضور' }).click();
+    await (await day('اليوم الثالث')).getByRole('button', { name: 'ورقة الحضور' }).click();
     const sheet = page.getByRole('dialog', { name: 'ورقة الحضور' });
     await expect(sheet.getByRole('heading', { name: 'اليوم الثالث' })).toBeVisible();
     await expect(sheet.locator('.ats-count')).toContainText('2 من 6 حضروا');
@@ -120,8 +122,7 @@ for (const width of [1440, 390]) {
 
 test('من شاشة الرمز: «تعذّر الرمز؟ سجّل الحضور يدويًا» يفتح ورقة الجلسة نفسها', async ({ page }) => {
   const calls = await expert(page, 390);
-  const card = page.getByRole('region', { name: 'الحضور', exact: true });
-  await card.locator('.xpp-attend', { hasText: 'اليوم الثالث' }).getByRole('button', { name: 'اعرض رمز الحضور' }).click();
+  await (await sessionRow(page, 'اليوم الثالث')).getByRole('button', { name: 'اعرض رمز الحضور' }).click();
   const screen = page.getByRole('dialog', { name: 'رمز الحضور' });
   await screen.getByRole('button', { name: 'تعذّر الرمز؟ سجّل الحضور يدويًا' }).click();
   await expect(screen).toHaveCount(0);
@@ -130,14 +131,17 @@ test('من شاشة الرمز: «تعذّر الرمز؟ سجّل الحضور 
   expect(calls.filter((c) => c.action === 'xp.workshop-attendance').at(-1).id).toBe('w3');
   // جلسة لم تُفتح ورقتها بعد: لا زر يدوي في شاشة رمزها
   await page.keyboard.press('Escape');
-  await card.locator('.xpp-attend', { hasText: 'اليوم الرابع' }).getByRole('button', { name: 'اعرض رمز الحضور' }).click();
+  await (await sessionRow(page, 'اليوم الرابع')).getByRole('button', { name: 'اعرض رمز الحضور' }).click();
   await expect(page.getByRole('dialog', { name: 'رمز الحضور' }).getByRole('button', { name: /سجّل الحضور يدويًا/ })).toHaveCount(0);
 });
 
 test('خادم أقدم بلا علامتي الرمز والورقة: البوابة كما كانت، رمز بلا ورقة', async ({ page }) => {
   await expert(page, 390, { sessions: SESSIONS.slice(0, 1).map(({ qr: _q, sheet: _s, ...s }) => s) });
-  const card = page.getByRole('region', { name: 'رمز الحضور' });
-  await expect(card.getByRole('button')).toHaveText(['اعرض رمز الحضور']);
+  await expect(page.getByRole('region', { name: 'اليوم', exact: true })).toBeVisible();
+  await expect(attendCard(page).getByRole('button')).toHaveText(['اعرض رمز الحضور']);
+  // وعلى الحاسوب عنوانه «رمز الحضور»: لا ورقة يعد بها
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole('region', { name: 'رمز الحضور', exact: true })).toBeVisible();
 });
 
 test('رفض الخادم (ليست من دفعاتك، أو أُغلقت نافذة الورقة) يظهر برسالته ولا يتغير شيء', async ({ page }) => {
@@ -148,7 +152,7 @@ test('رفض الخادم (ليست من دفعاتك، أو أُغلقت ناف
     calls.push(b);
     return route.fulfill({ json: { success: false, code: 'not_assigned', message: 'هذه الجلسة ليست من دفعاتك' } });
   });
-  await page.getByRole('region', { name: 'الحضور', exact: true }).locator('.xpp-attend', { hasText: 'اليوم الثاني' }).getByRole('button', { name: 'ورقة الحضور' }).click();
+  await (await sessionRow(page, 'اليوم الثاني')).getByRole('button', { name: 'ورقة الحضور' }).click();
   const sheet = page.getByRole('dialog', { name: 'ورقة الحضور' });
   await sheet.locator('.ats-row', { hasText: 'فهد الشمري' }).getByRole('checkbox').check();
   await sheet.getByLabel('سبب التسجيل اليدوي').selectOption('بلا هاتف');

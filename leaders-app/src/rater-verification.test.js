@@ -117,7 +117,7 @@ describe('الواجهة', () => {
     const h = renderToStaticMarkup(React.createElement(RatersAwaiting, { items: [{ id: 'r1', participant: 'سارة', email: 'b@gmail.com', full_name: 'خالد', relation_ar: 'المدير المباشر', phase: 'pre', flags_ar: ['بريد عام'] }], onDecide: async () => ({ success: true }) }));
     for (const s of ['مقيّمون بانتظار تأكيدك', 'سارة', 'b@gmail.com', 'بريد عام', 'قبل البرنامج', 'أكّد وأرسل الدعوة', 'لا أعتمده']) expect(h).toContain(s);
     expect(renderToStaticMarkup(React.createElement(RatersAwaiting, { items: [], onDecide: async () => ({}) }))).toBe('');
-    expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toMatch(/<RatersAwaiting items=\{d\?\.raters_pending\} onDecide=\{decide\} \/>/);
+    expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toMatch(/<RatersAwaiting items=\{d\?\.raters_pending\} onDecide=\{decide\} row=\{PhoneRow\} phone=\{phone\} \/>/);
     expect(read('leaders-app/src/screens/OrgPortal.jsx')).toMatch(/<RatersAwaiting items=\{d\.raters_pending\}/);
   });
   it('المشارك يرى الانتظار وسببه في الدعوتين', () => {

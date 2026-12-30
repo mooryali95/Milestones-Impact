@@ -118,7 +118,7 @@ describe('عروض البوابة', () => {
     expect(src.match(/<PortalTabs /g)).toHaveLength(1);
     expect(read('./screens/SupervisorOverview.jsx')).not.toContain('role="tablist"');
     const people = src.slice(src.indexOf("if (at === 'people')"), src.indexOf("if (at === 'sessions')"));
-    expect(people).toContain('<FollowUp queue={d.queue} onOpen={openFile} />');
+    expect(people).toContain('<FollowUp queue={d.queue} onOpen={openFile} said={reminded} same={same} />');
     expect(people).toContain('<MyParticipants');
   });
   it('أزرار الترويسة في كل صفحة: الرسائل والملف والقرار وكل عرض', () => {

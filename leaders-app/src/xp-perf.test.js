@@ -14,7 +14,7 @@ describe('هياكل التحميل في بوابة الخبير', () => {
   it('الدعوة قيد التحقق تعرض هيكل اللوحة، والملف هيكله، و«مشاركوك» هيكل قسمها', () => {
     expect(portal).toMatch(/if \(pending && !inside && !err\) return <DashboardSkeleton \/>;/);
     expect(file).toMatch(/if \(!d\) return <FileSkeleton \/>;/);
-    expect(portal).toMatch(/if \(!d\) return <SectionSkeleton label="جارٍ تحميل مشاركيك"/);
+    expect(portal).toMatch(/if \(!d\) return <><SectionSkeleton label="جارٍ تحميل مشاركيك"/);
   });
   it('كل هيكل يعلن aria-busy واسمًا يُقرأ', () => {
     for (const src of [portal, file]) expect(src.match(/aria-busy="true" aria-label=/g)?.length).toBeGreaterThan(0);

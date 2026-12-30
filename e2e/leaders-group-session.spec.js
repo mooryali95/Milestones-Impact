@@ -61,7 +61,9 @@ for (const width of [1440, 390]) {
   test(`المستشار يرى جلسته الجماعية صفًّا واحدًا ويسجّل حضورها من ورقتها بالأسماء وحدها (${width})`, async ({ page }) => {
     const calls = await expert(page, width);
     const card = page.getByTestId('xp-groups');
-    await expect(card.getByRole('heading', { name: 'جلساتك الجماعية' })).toBeVisible();
+    // على الهاتف سطر مفتوح ابتداءً، ففيه حضور لم يُسجَّل
+    if (width === 390) await expect(page.locator('details[data-row="groups"]')).toHaveAttribute('open', '');
+    await expect(page.getByRole('heading', { name: 'جلساتك الجماعية' }).last()).toBeVisible();
     await expect(card.locator('.xpp-attend')).toHaveCount(2);
     const g = (t) => card.locator('.xpp-attend', { hasText: t });
     // صف واحد لكل جلسة بعدد مدعويها، لا صف لكل مدعو، ولا اسم مشارك في القائمة
