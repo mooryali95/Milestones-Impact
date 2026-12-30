@@ -9,7 +9,7 @@ export const deviceName = (ua = globalThis.navigator?.userAgent || '') => NAMES.
 export async function addPasskey(label = deviceName(), opts = {}) {
   try {
     const o = await call('passkey-register-options', {}, opts);
-    if (!o.success) return { ok: false, message: o.message };
+    if (!o.success) return { ok: false, message: o.message, code: o.code };
     const response = await passkeyCreate(o.options);
     const d = await call('passkey-register-verify', { response, label }, opts);
     return { ok: !!d.success, message: d.message };

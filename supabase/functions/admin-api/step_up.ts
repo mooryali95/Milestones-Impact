@@ -87,7 +87,7 @@ export async function stepUp(action: string, body: Record<string, unknown>, sess
     if (readErr || !rows?.length) return out({ success: false, message: 'انتهت الجلسة، سجّل دخولك مجددًا' }, 401);
     const was = rows[0].meta || {}, mark = { elevated_from: String(was.method || session.method || ''), elevated_at: now };
     const start = remember && !was.remember;
-    const meta = was.remember || remember ? { ...was, ...mark, remember: true, ...(start ? { abs_exp: now + REMEMBER_MS } : {}), ...openWrite(method, now) } : { ...was, ...mark, method, auth_at: now };
+    const meta = was.remember || remember ? { ...was, ...mark, remember: true, ...(method === 'passkey' ? { method } : {}), ...(start ? { abs_exp: now + REMEMBER_MS } : {}), ...openWrite(method, now) } : { ...was, ...mark, method, auth_at: now };
     const { error } = await sb.from('api_sessions').update({ meta, ...(start ? { expires_at: new Date(now + REMEMBER_IDLE_MS).toISOString() } : {}) }).eq('token_hash', d.sessionHash).eq('kind', 'admin');
     if (error) throw new Error(`api_sessions: ${error.code}`);
     await log(true, method, { ...(totpStep === null ? {} : { totp_step: Number(totpStep) }), ...(start ? { remember: true } : {}) });

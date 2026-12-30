@@ -10,7 +10,8 @@ export const ABS_MS = 12 * 60 * 60 * 1000;
 // 5) جلسة الاطلاع (قرار المالك 2026-12-30): من اختار «ابقني داخلًا للاطلاع» على جهازه تبقى جلسته للقراءة وحدها REMEMBER_MS
 //    من الدخول، وتسقط بعد REMEMBER_IDLE_MS بلا استعمال. والتعديل والتنزيل والتواصل فيها نافذة وحدها (write_exp وwrite_abs في
 //    meta): تُفتح بالبصمة أو رمز التطبيق، بمدتَي الجلسة العادية نفسيهما (IDLE_MS وABS_MS)، ثم تعود الجلسة للاطلاع ولا تخرج.
-//    طريقة الدخول (meta.method) لا تتغير بها، فيبقى حساب «مفتاح المرور وحده» محروسًا كما كان.
+//    طريقة الدخول (meta.method) لا تتغير بها إلا إلى مفتاح المرور إن أُكّد به، فيبقى حساب «مفتاح المرور وحده» محروسًا
+//    ولا تسقط جلسة من فعّله للتو.
 export const REMEMBER_MS = 30 * 24 * 60 * 60 * 1000;
 export const REMEMBER_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
 // الخمول الطويل يُجدَّد بعد ساعة من آخر تجديد لا بعد نصف مدته: سبعة أيام بلا استعمال تعني سبعة أيام
@@ -68,11 +69,12 @@ export function slideWrite(meta, now = Date.now()) {
 }
 
 /** يكتب التمديدين المستحقين. والنافذة لا تُكتب إلا فوق قيمتها التي قُرئت: تأكيد حديث في اللحظة نفسها لا يُمحى
- * @param {any} sb @param {string} tokenHash @param {{ expires_at: string, meta?: any }} row @param {number} [now] */
-export async function slideSession(sb, tokenHash, row, now = Date.now()) {
+ * quiet: تحديث دوري للأعداد لا فعل من صاحبها، فلا يمد نافذة التعديل على شاشة تُركت مفتوحة
+ * @param {any} sb @param {string} tokenHash @param {{ expires_at: string, meta?: any }} row @param {number} [now] @param {boolean} [quiet] */
+export async function slideSession(sb, tokenHash, row, now = Date.now(), quiet = false) {
   const mine = (/** @type {Record<string, unknown>} */ patch) => sb.from('api_sessions').update(patch).eq('token_hash', tokenHash).eq('kind', 'admin');
   const slid = slideExpiry({ expiresAt: row.expires_at, meta: row.meta, now });
   if (slid) await mine({ expires_at: slid });
-  const meta = slideWrite(row.meta, now);
+  const meta = quiet ? null : slideWrite(row.meta, now);
   if (meta) await mine({ meta }).eq('meta->>write_exp', String(row.meta.write_exp));
 }

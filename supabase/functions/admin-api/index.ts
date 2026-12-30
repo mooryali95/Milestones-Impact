@@ -10,7 +10,7 @@ import { knownDevice, METHOD_LABELS, ownerLoginNotice } from "./login_notice.ts"
 import { bdi, MAIL_FROM_DEFAULT, mailButton, mailCode, type MailKind, mailNote, mailRows, mailShell, mailText, plain, sendCounted } from "../_shared/mail.ts";
 import { SITES } from "../_shared/sites.js";
 import { hasSecondFactor } from "../_shared/second_factor.js";
-import { contactForRole } from "../_shared/contact-mask.js";
+import { contactForRole, maskContact } from "../_shared/contact-mask.js";
 import { REPLY_MAX, REPLY_SUBJECT, replyFail, replyHtml, replyText, replyTo } from "./contact_reply.ts";
 import { IDLE_MS, issueTimes, openWrite, sessionAccess, slideSession } from "../_shared/admin-session.js";
 import { STEP_UP_ACTIONS, stepUp, writeAccess } from "./step_up.ts";
@@ -148,7 +148,7 @@ const OTP_PER_EMAIL_DAY = 12;
 
 // الجلسة صالحة فقط إن كان صاحبها ما زال نشطًا؛ والدور يُقرأ من admin_users
 // لا من meta، فيسري سحب الصلاحية فورًا دون انتظار انتهاء الجلسة.
-async function getAdminSession(sb: SB, token: string) {
+async function getAdminSession(sb: SB, token: string, quiet = false) {
   if (!token || token.length < 32) return null;
   const { data } = await sb.from("api_sessions").select("subject, meta, expires_at")
     .eq("token_hash", await sha256hex(token)).eq("kind", "admin").limit(1);
@@ -162,7 +162,7 @@ async function getAdminSession(sb: SB, token: string) {
   // وضع المفتاح وحده يُسقط الجلسات التي فُتحت برمز قبل تفعيله.
   if (us[0].passkey_only && meta.method !== "passkey") return null;
   // الانزلاق: من يعمل لا تسقط جلسته عند 4 ساعات من الدخول، والسقف المطلق في meta.abs_exp لا يتجاوزه التمديد
-  await slideSession(sb, await sha256hex(token), data[0] as any);
+  await slideSession(sb, await sha256hex(token), data[0] as any, Date.now(), quiet);
   // جلسة الاطلاع: طريقتها الآن «read» حتى تأكيد الهوية، فتردها حراس الكتابة والحداثة كلها (_shared/admin-session.js)
   const now = sessionAccess(meta);
   return {
@@ -496,12 +496,15 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
     // ══ everything below requires a valid admin session ══
     const bearer = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const tok = String(body.token || bearer || "");
-    const session = await getAdminSession(sb, tok);
+    const session = await getAdminSession(sb, tok, body.quiet === true);
     if (!session) return json({ success: false, message: "انتهت الجلسة، سجّل دخولك مجددًا" }, 401);
     const role = session.role;
     const adminEmail = session.email;
     // ما يُعرض من بيانات التواصل: جلسة الاطلاع كالإدارة للقراءة فقط حتى تأكيد الهوية
     const seen = session.reading ? "viewer" : role;
+    // شاشات المنظومة بصلاحيتها ECO لا بالدور، فتُحجب في جلسة الاطلاع وحدها. وreadMark كما في leaders-api (identity.js)
+    const noContact = <T>(rows: T): T => (session.reading ? maskContact(rows) as T : rows);
+    const readMark = session.reading ? { reading: true } : {};
 
     const audit = async (act: string, meta: Record<string, unknown> = {}) => {
       try { await sb.from("admin_audit_log").insert({ user_id: session.userId, user_email: adminEmail, action: act, meta }); } catch { /* best-effort */ }
@@ -784,7 +787,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       const { data, error } = await sb.from("api_sessions").delete().eq("kind", "admin").eq("subject", String(session.userId))
         .like("token_hash", `${id}%`).neq("token_hash", await sha256hex(tok)).select("token_hash");
       if (error) throw error;
-      if (!data?.length) return json({ success: false, message: "انتهت هذه الجلسة من قبل" }, 404);
+      if (!data?.length) return json({ success: false, message: "أُنهي هذا الدخول من قبل" }, 404);
       await audit("session-end");
       return json({ success: true, message: "أُنهيت الجلسة" });
     }
@@ -937,7 +940,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
           if (h.action === "eco.ticket") c.issued += 1; else c.done += 1;
         }
       }
-      return json({ success: true, ready: true, people: data?.people || [], sspdf: data?.sspdf || null, crossings });
+      return json({ success: true, ready: true, people: noContact(data?.people || []), sspdf: data?.sspdf || null, crossings, ...readMark });
     }
     // سجل منتجات المنظومة ووصل كل منها أو فصله (ترحيل 20261201520000). القراءة بـECO:read، والتغيير بـECO:manage (المدير العام يملكهما).
     // الفصل يوقف ظهور المنتج وعبوره ولا يحذف حسابًا ولا رابطًا، ومصدر الهوية لا يُفصل. كل تغيير في سجل التدقيق
@@ -978,7 +981,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       if (action === "eco-upgrades") {
         const { data, error } = await sb.rpc("eco_upgrades_admin");
         if (error) return json({ success: true, ready: false, requests: [] });
-        return json({ success: true, ready: true, requests: data || [] });
+        return json({ success: true, ready: true, requests: noContact(data || []), ...readMark });
       }
       const id = String(body.id || "");
       const grant = body.limit === null || body.limit === undefined ? null : Number(body.limit);
@@ -1006,7 +1009,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
           const { data: m } = await sb.from("admin_role_permissions").select("id").eq("role_id", role).in("system", ["ECO", "*"]).eq("permission", "manage").limit(1);
           canManage = !!m?.length;
         }
-        return json({ success: true, ready: true, grants: data || [], can_manage: canManage });
+        return json({ success: true, ready: true, grants: noContact(data || []), can_manage: canManage && !session.reading, ...readMark });
       }
       const email = String(body.email || "").trim().toLowerCase();
       const app = String(body.app || "");
@@ -1036,7 +1039,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       const { data, error } = await sb.rpc("eco_admin_tool", { p_app: app });
       if (error) return json({ success: true, ready: false, people: [], projects: [], totals: null });
       await audit("eco-tool", { app });
-      return json({ success: true, ready: true, people: data?.people || [], projects: data?.projects || [], totals: data?.totals || null });
+      return json({ success: true, ready: true, people: noContact(data?.people || []), projects: noContact(data?.projects || []), totals: data?.totals || null, ...readMark });
     }
 
     // ══ user management: super_admin only ══

@@ -2082,7 +2082,11 @@ export async function adminGet(b: Body, a: Admin | null = null) {
   const notesP = later(adminReqP.then((adminReq) => withNoteBy(state.sections, state.sections.map(sectionView).map((x: any) => ({ ...x, ...outsideOf(adminReq, x.key) })), a?.email || null))
     .then((v) => withThreads(v, state.sections.map((x: any) => x.sub), { viewer: 'staff', me: a?.email || null })));
   const pathP = later(pathFor(p, c, (state as any).charterSub || null, state.readiness, state.cfg));
-  const ticketP = later(docP.then((doc) => docTicket(`admin-${a?.id || 'owner'}`, doc)));
+  const ticketP = later(docP.then(async (doc) => {
+    // القراءة لكل جلسة، والملف لمن أكّد هويته وحده
+    if (a && !(await import('./admin.ts')).mayDownload(a)) return null;
+    return docTicket(`admin-${a?.id || 'owner'}`, doc);
+  }));
   const approvalP = later(pathP.then((path) => approvalFor(c, path)));
   // نوع الإعادة المتاحة الآن (returnKind): counted أو sponsor_round، وexhausted تعرض الإعادة الاستثنائية بسبب مكتوب
   // تعذّر قراءة السجل لا يُفترض معه الاستنفاد: return_kind فارغ ومعه return_kind_unknown، والخادم يحسم عند الإعادة

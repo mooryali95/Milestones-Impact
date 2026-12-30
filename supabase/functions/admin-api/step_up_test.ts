@@ -271,3 +271,13 @@ Deno.test('المراقب يؤكد في جلسة الاطلاع أو ليبدأ�
   assertEquals([again.status, again.body.already, again.body.elevated], [200, undefined, true]);
   assert((f.tables.api_sessions[0].meta as Row).auth_at > 1);
 });
+
+Deno.test('جلسة الاطلاع: التأكيد بمفتاح المرور يجعلها جلسة مفتاح، فلا تسقط بتفعيل «مفتاح المرور وحده»', async () => {
+  const row = sessRow('totp'); Object.assign(row.meta, { remember: true, abs_exp: Date.now() + 20 * 864e5 });
+  const { tables, d } = setup({ tables: { api_sessions: [row] } });
+  const who = { ...EMAIL, method: 'read', remembered: true };
+  await stepUp('step-up-options', { purpose: 'write' }, who, d);
+  assertEquals((await stepUp('step-up-verify', { purpose: 'write', response: { id: 'cred-mine', challenge: 'chal-1' } }, who, d)).status, 200);
+  const m = tables.api_sessions[0].meta as Row;
+  assertEquals([m.method, m.write_method, m.remember], ['passkey', 'passkey', true]);
+});

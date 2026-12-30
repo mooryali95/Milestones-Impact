@@ -5,7 +5,7 @@
 // نسخة. لا يُخزَّن الرابط، والمخزَّن رقم النسخة وحده (OWNER.table)؛ وزيادته تُبطل كل رابط قبلها فورًا.
 // يخدمه leaders-hooks لأنها المنشورة بلا تحقق JWT. وحساب أُوقف أو صار للعرض فقط، ورابط أُوقف أو بُدّل: 404 بلا تمييز بينها.
 // تعذّر أي قراءة 503 لا ملف ناقص: التقويم يُبقي ما عنده عند الخطأ، ويحذف ما غاب من ملف ناجح.
-import { canWrite, needsSecondFactor, requireWrite, type Admin } from './admin.ts';
+import { canWrite, writerRole, needsSecondFactor, requireWrite, type Admin } from './admin.ts';
 import { all, audit, CONFIG, db, Fail, must, publicDb } from './core.ts';
 import { FEED_PAST_DAYS, feedEvents, feedText, myEvents, subscribeLinks } from './calendar-feed.js';
 import { riyadhDay } from './labels.js';
@@ -52,10 +52,11 @@ async function linkOf(id: string, kind: Kind = 'admin'): Promise<Link | null | u
 const urlOf = async (kind: Kind, id: string, link: Link) => `${CONFIG.url}/functions/v1/leaders-hooks/calendar/${await calendarToken(id, link.version, kind)}.ics`;
 // الرابط مفتاح دائم، فلا يخرج إلا لمن يملك الكتابة بعاملها الثاني: جلسة رمز البريد ترى الحالة وحدها
 async function view(a: Admin, link: Link | null | undefined) {
-  const can_write = canWrite(a);
+  // الدور لا حال الجلسة: جلسة الاطلاع لمن يكتب تطلب التأكيد، ولا تقول له إن دوره للعرض
+  const can_write = writerRole(a);
   if (link === undefined) return { success: true, ready: false, active: false, can_write };
   const active = !!link?.active;
-  const open = can_write && !needsSecondFactor(a);
+  const open = canWrite(a) && !needsSecondFactor(a);
   const url = active && open && link ? await urlOf('admin', String(a.id), link) : null;
   return { success: true, ready: true, active, can_write, last_read_at: active ? link?.last_read_at ?? null : null, url, links: url ? subscribeLinks(url) : null };
 }

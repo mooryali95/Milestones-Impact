@@ -370,6 +370,9 @@ export function barPct(value, max) {
 
 // مقياس بمقام صريح (المرحلة 6): شريط ونص «القيمة من المقام» ظاهر، وrole=meter لقارئ الشاشة.
 // label يسمي ما يُقاس. tone اختيارية (ok/warn/bad).
+// بريد حساب، أو بيانه حين يحجبه الخادم في جلسة الاطلاع (contact-mask.js)
+export const Mail = ({ v }) => (v ? <bdi dir="ltr">{v}</bdi> : <span className="la-muted">بريد محجوب</span>);
+
 export function Meter({ value, max, label, tone = '', unit = '' }) {
   // role=meter لا progressbar: القيمة مقدار ضمن مدى معلوم (3 من 10) لا تقدم مهمة جارية. aria-valuetext يعلن المقام صريحًا.
   const v = Math.max(0, Number(value) || 0); const m = Math.max(0, Number(max) || 0);

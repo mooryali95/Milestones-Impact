@@ -1,6 +1,6 @@
 // تأكيد الهوية على الفعل المرفوض (identity.js): يُسأل مرة، ثم يُعاد الطلب نفسه، ولا يصل نموذجًا رد حُجب منه التواصل
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { askIdentity, confirmFirst, setIdentityAsker, setIdentityState, withIdentity } from './identity.js';
+import { askIdentity, confirmFirst, setIdentityAsker, setIdentityState, viewOnly, withIdentity } from './identity.js';
 import { maskEmail } from './who.js';
 
 const refuse = (code) => ({ success: false, code, message: 'x' });
@@ -65,9 +65,9 @@ describe('withIdentity', () => {
   it('confirmFirst: التنزيل يمضي في الجلسة المؤكدة، ويقف بعد السؤال في غيرها', async () => {
     const ask = vi.fn(async () => true);
     setIdentityAsker(ask);
-    expect(await confirmFirst()).toBe(false);
+    expect([await confirmFirst(), viewOnly()]).toEqual([false, false]);
     setIdentityState({ locked: true });
-    expect(await confirmFirst()).toBe(true);
+    expect([await confirmFirst(), viewOnly()]).toEqual([true, true]);
     expect(ask).toHaveBeenCalledWith({ again: true });
   });
 });

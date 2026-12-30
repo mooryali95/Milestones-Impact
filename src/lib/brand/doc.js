@@ -537,6 +537,8 @@ export const openDocument = (meta, body) => writeDocument(window.open('', '_blan
 // يكتب الوثيقة في نافذة مفتوحة سلفًا: تُفتح النافذة عند النقر مباشرة ثم تُملأ
 // بعد تحميل المحرك، وإلا عدّها المتصفح نافذة منبثقة غير مطلوبة وحجبها.
 // opts.pdf: مصدر تذكرة لهذه الوثيقة وحدها بدل مصدر التطبيق
+// view: للقراءة وحدها، بلا أزرار ما يخرج من النافذة (جلسة الاطلاع في الإدارة). ومنه certificate.js
+export const readingOnly = (d) => d.querySelectorAll('[data-act="pdf"],[data-act="print"],[data-act="linkedin"]').forEach((b) => b.remove());
 export function writeDocument(win, meta, body, opts = {}) {
   if (!win) return false;
   // الشعار يُقاس من الصورة نفسها مرة ثم تُكتب الوثيقة بفئته ولوحته (ينتظر أول مرة فقط)
@@ -550,6 +552,7 @@ function fill(win, meta, body, opts, html) {
   win.document.open();
   win.document.write(html);
   win.document.close();
+  if (opts.view) readingOnly(win.document);
   win.document.querySelector('[data-act="print"]')?.addEventListener('click', () => win.print());
   // «تحميل PDF»: من الخادم حين تتاح تذكرة، وإلا يُبنى في نافذة المنصة (pdf.js downloadBest)، ويُحفظ من النافذة نفسها، والزر يعرض تقدمه
   const pdfBtn = win.document.querySelector('[data-act="pdf"]');
