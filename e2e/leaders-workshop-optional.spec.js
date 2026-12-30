@@ -8,6 +8,7 @@ import { createMockServer } from '../shared/video/mock-server.js';
 import { resolveStages } from '../supabase/functions/leaders-api/journey.js';
 import { buildJourney, coachingStatus, journeyProgress, workshopStatus } from '../supabase/functions/leaders-api/logic.js';
 import { openRow } from './doc-rows.js';
+import { sessionRow } from './support/xp-rows.js';
 
 const APP = 'http://localhost:4304/';
 const SHOTS = process.env.SHOTS_DIR || '';
@@ -167,11 +168,11 @@ for (const width of [1440, 390]) {
     });
     await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
     await page.goto(`${APP}x?view=sessions`);
-    const row = (t) => page.locator('.xpp-attend', { hasText: t });
-    await expect(row('لقاء مع خبير زائر').getByTestId('session-optional')).toHaveText('اختيارية');
-    await expect(row('اليوم الثالث').getByTestId('session-optional')).toHaveCount(0);
+    const guest = await sessionRow(page, 'لقاء مع خبير زائر');
+    await expect(guest.getByTestId('session-optional')).toHaveText('اختيارية');
+    await expect((await sessionRow(page, 'اليوم الثالث')).getByTestId('session-optional')).toHaveCount(0);
     expect(await noOverflow(page)).toBe(true);
-    await row('لقاء مع خبير زائر').scrollIntoViewIfNeeded();
+    await guest.scrollIntoViewIfNeeded();
     await shot(page, 'trainer-chip');
   });
 }

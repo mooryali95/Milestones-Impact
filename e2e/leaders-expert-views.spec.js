@@ -114,7 +114,7 @@ for (const [w, hgt] of [[1440, 900], [390, 844]]) {
     }
     await page.reload();
     await onView(page, 'sessions');
-    await expect(page.getByRole('region', { name: T.upcoming })).toContainText('سالم الحربي');
+    await expect(page.getByRole('region', { name: w > 620 ? T.upcoming : 'القادمة', exact: true })).toContainText('سالم الحربي');
     await page.goBack();
     await onView(page, 'people');
     await expect(page.getByRole('region', { name: new RegExp(T.roster) })).toContainText('ريم الشهري');

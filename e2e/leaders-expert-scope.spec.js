@@ -6,6 +6,7 @@ import { blindJudgeDoc } from '../supabase/functions/leaders-api/blind-doc.js';
 import { BLIND_AR, PANEL_AR, STAFF_MESSAGES_TEXT, XP_QUEUE_AR, XP_SCOPE_AR } from '../supabase/functions/leaders-api/labels.js';
 import { stageTitle } from '../leaders-app/src/xp-stage.js';
 import { SECOND_AR } from '../supabase/functions/leaders-api/capstone-second.js';
+import { openFilter } from './support/xp-rows.js';
 
 const PORTAL = 'http://localhost:4304/x';
 const SHOTS = process.env.EA_SHOTS;
@@ -86,6 +87,8 @@ async function mount(page, over = {}, dash = {}) {
   return calls;
 }
 const chip = (page, name) => page.getByTestId('xp-cohort-filter').getByRole('radio', { name, exact: true });
+// الجهات: صف الماسات على الحاسوب، وتحت «تصفية» على الهاتف
+const orgPicks = (page) => page.getByTestId(page.viewportSize().width > 620 ? 'xp-stage-orgs' : 'xp-filter-orgs').getByRole('button');
 const all = (page) => page.getByRole('radiogroup', { name: 'نوع العمل' }).getByRole('radio').first();
 // العدد مرة واحدة: مع «الكل» على الحاسوب، وفي العنوان الكبير على الهاتف
 const total = async (page, n) => {
@@ -122,9 +125,10 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.goto(PORTAL);
       const title = page.getByTestId('xp-stage-title');
       await expect(title).toHaveText('عشرة بنود تنتظرك اليوم');
-      const orgs = page.getByTestId('xp-stage-orgs').getByRole('button');
+      const orgs = orgPicks(page);
+      await openFilter(page);
       await expect(orgs).toHaveCount(4);
-      const sum = await orgs.evaluateAll((l) => l.map((b) => { const s = b.querySelector('.sr-only').textContent; return /واحد/.test(s) ? 1 : /بندان/.test(s) ? 2 : Number(s.match(/\d+/)[0]); }).reduce((a, b) => a + b, 0));
+      const sum = await orgs.evaluateAll((l) => l.map((b) => { const s = b.querySelector('.sr-only, small').textContent; if (/^\d+$/.test(s)) return Number(s); return /واحد/.test(s) ? 1 : /بندان/.test(s) ? 2 : Number(s.match(/\d+/)[0]); }).reduce((a, b) => a + b, 0));
       expect(sum).toBe(10);
       await orgs.first().click();
       await expect(page).toHaveURL(/[?&]by_org=/);
@@ -144,7 +148,8 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     test('اختيار جهة وشريحة نوع قائمة: يعود إلى «الكل» فتظهر بنودها، ولا يبقى الصندوق فارغًا', async ({ page }) => {
       await mount(page);
       await page.goto(PORTAL);
-      const orgs = page.getByTestId('xp-stage-orgs').getByRole('button');
+      const orgs = orgPicks(page);
+      await openFilter(page);
       await orgs.filter({ hasText: 'بنود مستقلة' }).click();
       await expect(page).toHaveURL(/[?&]k=/);
       await orgs.first().click();
@@ -157,6 +162,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.goto(PORTAL);
       // بطاقتان ووثيقة وختامي وطلب تعديل، ورأي ثانٍ، وتحكيمان، وقرين، وعرض، وتقديران بالمعيار وتقدير جلسة
       await total(page, 13);
+      await openFilter(page);
       await chip(page, 'دفعة الرياض').click();
       await total(page, 6);
       await expect(page).toHaveURL(/cohort=cA/);
@@ -174,6 +180,9 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.locator('[data-xp-row="change:card_reopen:p6"]').getByTestId('xp-q-review').click();
       await expect(page).toHaveURL(/\/x\/p\/p6\?.*cohort=cB/);
       await page.goBack();
+      // الاختيار على زر «تصفية» وهي مطوية
+      if (vp.width < 620) await expect(page.getByTestId('xp-filter-open')).toHaveText('تصفية: دفعة جدة');
+      await openFilter(page);
       await expect(chip(page, 'دفعة جدة')).toHaveAttribute('aria-checked', 'true');
       await total(page, 5);
       await page.reload();
@@ -189,6 +198,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await mount(page);
       await page.goto(`${PORTAL}?cohort=gone`);
       await expect(page.getByTestId('xp-today-line')).toHaveText(XP_SCOPE_AR.empty);
+      await openFilter(page);
       await chip(page, XP_SCOPE_AR.all).click();
       await expect(page.locator('[data-xp-row="gate:g1"]')).toBeVisible();
     });
@@ -236,6 +246,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await expect(partial).toHaveCount(0);
       expect(asks.length).toBe(failedAsks + 1);
       // ترتيب آخر يعيد الصفحة الأولى وحدها، فيُطلب ما بعدها للدفعة المختارة من جديد
+      await openFilter(page);
       await chip(page, XP_SCOPE_AR.all).click();
       await page.getByTestId('xp-queue-order').getByRole('radio').nth(1).click();
       await chip(page, 'دفعة جدة').click();
@@ -279,6 +290,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.getByTestId('notify-item').getByRole('link', { name: STAFF_MESSAGES_TEXT.expert.waitingGo }).click();
       await expect(page.locator('[data-xp-row="gate:g2"]')).toBeVisible();
       await expect(page).not.toHaveURL(/cohort=/);
+      await openFilter(page);
       await expect(chip(page, 'دفعة الرياض')).toHaveAttribute('aria-checked', 'false');
     });
 

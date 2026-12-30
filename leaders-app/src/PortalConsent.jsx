@@ -36,7 +36,10 @@ export default function PortalConsent({ role, onAccept }) {
   );
 }
 
-export function RatersAwaiting({ items, onDecide }) {
+const RATERS_NOTE = 'بريد المقيّم عام أو من غير نطاق الجهة، أو المشارك فردي. تأكد أنه يعمل معه فعلًا: تقديره يدخل حكم «تغير مؤكد» وتقرير الأثر للجهة.';
+const Bare = ({ children }) => children;
+// row وphone: من بوابة الخبير وحدها. على الهاتف كل مقيّم سطر باسم مشاركه يُفتح ببريده وتنبيهه كاملًا وقراره، وبلاهما القسم كما هو
+export function RatersAwaiting({ items, onDecide, row: Wrap = Bare, phone = false }) {
   const [open, setOpen] = useState(null);
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState('');
@@ -54,15 +57,17 @@ export function RatersAwaiting({ items, onDecide }) {
   };
   return (
     <section className="card stack raters-awaiting" aria-labelledby="ra-h">
-      <h2 className="as-h3" id="ra-h" tabIndex={-1}>مقيّمون بانتظار تأكيدك <small className="muted">· {items.length}</small></h2>
-      <p className="small muted">بريد المقيّم عام أو من غير نطاق الجهة، أو المشارك فردي. تأكد أنه يعمل معه فعلًا: تقديره يدخل حكم «تغير مؤكد» وتقرير الأثر للجهة.</p>
+      <h2 className={phone ? 'sr-only' : 'as-h3'} id="ra-h" tabIndex={-1}>مقيّمون بانتظار تأكيدك <small className="muted">· {items.length}</small></h2>
+      {!phone && <p className="small muted">{RATERS_NOTE}</p>}
       {msg && <div className="alert" role="status" ref={box} tabIndex={-1}>{msg}</div>}
       {items.map((x) => (
-        <div key={x.id} className="xpp-person">
-          <div className="row between"><b>{x.participant}</b><small className="muted">{x.relation_ar}{x.phase === 'pre' ? ' · قبل البرنامج' : ''}</small></div>
+        <Wrap key={x.id} title={x.participant} value={`مقيّم: ${x.relation_ar}`} open={open === x.id} data-wait="">
+        <div className="xpp-person">
+          {(!phone || x.phase === 'pre') && <div className="row between">{!phone && <b>{x.participant}</b>}<small className="muted">{phone ? 'قبل البرنامج' : `${x.relation_ar}${x.phase === 'pre' ? ' · قبل البرنامج' : ''}`}</small></div>}
           {/* لبوابة الخبير وحدها: حقول الموضع لا تُرسل لمسؤول الجهة، فلا سطر عنده */}
           <Scope x={x} />
           <small><span className="ltr">{x.email}</span>{x.full_name ? ` · ${x.full_name}` : ''} · {x.flags_ar.join('، ')}</small>
+          {phone && <p className="small muted">{RATERS_NOTE}</p>}
           {open === x.id ? (
             <div className="stack" style={{ gap: 6 }}>
               <label className="field"><span>سبب عدم الاعتماد (يصل المشارك)</span><textarea className="input" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
@@ -72,6 +77,7 @@ export function RatersAwaiting({ items, onDecide }) {
             <div className="row"><button className="btn sm" disabled={busy} onClick={() => decide(x, 'confirm')}>أكّد وأرسل الدعوة</button><button className="link small" disabled={busy} onClick={() => { setOpen(x.id); setReason(''); }}>لا أعتمده</button></div>
           )}
         </div>
+        </Wrap>
       ))}
     </section>
   );

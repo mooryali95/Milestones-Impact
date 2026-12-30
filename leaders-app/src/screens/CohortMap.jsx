@@ -18,7 +18,8 @@ export function downloadRosterCsv(items, name = '') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function CohortMap({ items = [], onOpen }) {
+// head: عنوانها هنا، وعلى الهاتف في السطر الذي يفتحها
+export default function CohortMap({ items = [], onOpen, head = true }) {
   const cohorts = cohortsOf(countedIn(items));
   const [cid, setCid] = useState('');
   const [by, setBy] = useState('country');
@@ -31,7 +32,7 @@ export default function CohortMap({ items = [], onOpen }) {
   return (
     <section className="card stack" aria-labelledby="xp-map">
       <div className="row between wrap">
-        <h2 className="as-h3" id="xp-map">خريطة الدفعة <small className="muted">· <bdi>{m.total}</bdi></small></h2>
+        {head && <h2 className="as-h3" id="xp-map">خريطة الدفعة <small className="muted">· <bdi>{m.total}</bdi></small></h2>}
         <button className="btn ghost sm" onClick={() => downloadRosterCsv(pool, cohorts.find((c) => c.id === cid)?.name || '')}>صدّر CSV</button>
       </div>
       <div className="row wrap xpp-find">

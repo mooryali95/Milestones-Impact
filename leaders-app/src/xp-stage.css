@@ -359,3 +359,64 @@
   .xi-slot + div, .xi-slot { margin: 0; }
   .xi-defs { display: grid; gap: var(--xq-3); margin: 0; font-size: var(--fs-md); } .xi-defs dt { font-weight: 600; } .xi-defs dd { margin: 0; color: var(--muted); line-height: 1.8; }
 }
+
+/* ── «مشاركوك» و«الجلسات» وسطر التصفية على الهاتف: سطر لكل شخص وجلسة، والشرح والقليل الحاجة مطوي. والحاسوب كما هو ── */
+.xpp-fline { display: contents; }
+.xi-n { display: none; }
+.xpp-attend .xpp-attend-mine { justify-self: start; }
+.xpp[data-view] .xpp-assign { padding: var(--xq-3) 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.xpp [aria-labelledby="a360-h"] > ul { list-style: none; }
+@media (min-width: 621px) { .xpp:is([data-view="people"], [data-view="sessions"]) > .xi-row > .stp-body > .card { margin-block: var(--xq-6); } }
+@media (max-width: 620px) {
+  .xpp:is([data-view="people"], [data-view="sessions"]) .xpp-view-h { font-size: var(--fs-h1); margin-block: var(--xq-4) var(--xq-2); }
+  .xpp:is([data-view="people"], [data-view="sessions"]) .card.stack > h2, .xpp .xp-wait-h { font-size: var(--fs-lead); font-weight: 600; margin: 0; }
+  .xpp:is([data-view="people"], [data-view="sessions"]) .xp-sub { font-size: var(--fs-body); font-weight: 600; margin: var(--xq-5) 0 0; }
+  .xp-same { margin: 0 0 var(--xq-4); }
+  .xpp .xp-wait-h { display: none; margin-top: var(--xq-5); }
+  .xpp .xp-wait-h:has(~ .card [data-wait]) { display: block; }
+  .xpp[data-view] .xp-wait-h ~ .card:has([data-wait]) { margin-block: 0; gap: 0; }
+  .xpp[data-view] .xp-wait-h ~ .card:has([data-wait]) + .card:not(:has([data-wait])) { margin-top: var(--xq-6); }
+  .xi-row .xi-dup > b, .xi-row .xi-dup > small, .xi-row .xi-dup > .chip { display: none; }
+  .xpp .xi-row .xpp-person { padding: 0; border: 0; }
+  .xpp .xi-row ul { margin: 0; padding: 0; list-style: none; }
+  .xpp .card > ul.stack { margin: 0; padding: 0; list-style: none; gap: 0; }
+  .xi-n { display: inline; }
+
+  /* الاسم زر الصف، وهدف لمسه الصف كله */
+  .xp-pname { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: var(--fs-lead); text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+  .xp-pname::after { content: ''; position: absolute; inset: 0; }
+  .xp-pname:focus-visible { outline: none; } .xp-pname:focus-visible::after { outline: 2px solid var(--gold-text); outline-offset: 2px; }
+  .xpp[data-view] .xpp-wall .xpp-person { padding-block: var(--xq-3); }
+  .xp-pline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--xq-3); }
+  .xp-pline > .xp-pname { flex: 1 1 auto; }
+  .xpp[data-view] .xp-prow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--xq-4); padding-block: var(--xq-3); }
+  .xp-prow-in { position: relative; flex: 1 1 0; min-width: 0; display: grid; gap: var(--xq-1); }
+  .xp-prow > .btn, .xp-prow > .chip { flex: none; }
+  .xp-prow > .xpp-rowmsg { flex: 1 1 100%; }
+  .xp-more { min-height: 44px; }
+
+  .xpp[data-view="people"] .xpp-find { gap: 0 var(--xq-5); }
+  .xpp[data-view="people"] .xpp-find .input { flex: 1 1 100%; }
+  .xpp-fbtn { flex: none; max-width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--gold-text); font: inherit; font-weight: 600; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .xpp-fline { display: flex; align-items: center; justify-content: flex-end; gap: var(--xq-3); }
+  .xpp-fline:empty { display: none; }
+  .xpp-fline > .xpp-inbox-kinds { flex: 1 1 0; min-width: 0; }
+  .xpp-fline > .xpp-fbtn { max-width: 46%; }
+  .xpp-fgroup { display: flex; flex-wrap: wrap; gap: 0 var(--xq-5); }
+  .xpp-fgroup button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; cursor: pointer; text-align: start; }
+  .xpp-fgroup button small { color: var(--muted); font-size: var(--fs-md); }
+  .xpp-fgroup .on { box-shadow: inset 0 -2px 0 var(--gold); }
+
+  .xpp .xpp-torate .xf-answer { margin-top: var(--xq-3); padding: 0; background: none; }
+  .xp-pact { flex-wrap: wrap; align-items: center; }
+  .xp-pact .link { min-height: 44px; }
+
+  .xpp[data-view="sessions"] .xpp-attend { padding-block: var(--xq-3); }
+  .xpp .xi-row .xpp-attend { padding: 0; border: 0; }
+  .xpp-attend-go .btn.gold { flex: 1 1 100%; min-height: 52px; }
+  .xpp[data-view="sessions"] .xpp-sess { gap: 0 var(--xq-4); padding-block: var(--xq-3); }
+  .xpp[data-view="sessions"] :is(.xpp-sess, .xpp-confirm) .xpp-who { font-size: var(--fs-lead); font-weight: 400; }
+  .xpp-sess > small, .xpp-sess .xpp-scope { font-size: var(--fs-md); font-weight: 400; }
+  .xpp-sess > .xpp-qmain { flex: 1 1 60%; } .xpp-sess > small { flex: 1 1 100%; order: 1; } .xpp-sess > .xpp-brief { order: 2; }
+  .xpp .xi-row .xpp-assign-list { gap: 0; }
+}

@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { readable } from './readable.js';
 import { guardDesign } from './support/design-guard.js';
+import { openFileBtn } from './support/xp-rows.js';
 
 guardDesign(test);
 
@@ -94,7 +95,7 @@ test('ملف المشارك: ما كتبه المدير يصل المستشار 
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
   await page.goto(PORTAL);
   await page.getByTestId('xs-tab-people').click();
-  await page.getByRole('region', { name: /كل المشاركين/ }).getByRole('button', { name: 'افتح الملف' }).click();
+  await openFileBtn(page, 'سارة الأحمد').click();
   const card = page.getByRole('region', { name: 'تقدير المدير' });
   await expect(card).toContainText('بعد البرنامج · يرى عمله أسبوعيًا');
   await expect(card.getByTestId('manager-idea')).toHaveCount(1);
@@ -217,7 +218,7 @@ test('رفض الخادم في ملف المشارك يُعرض خطأً في ق
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(PORTAL);
   await page.getByTestId('xs-tab-people').click();
-  await page.getByRole('region', { name: /كل المشاركين/ }).getByRole('button', { name: 'افتح الملف' }).click();
+  await openFileBtn(page, 'سارة الأحمد').click();
   await expect(page.getByRole('heading', { name: 'سارة الأحمد' })).toBeVisible();
 
   const fin = page.getByRole('region', { name: 'التقييم الختامي' });
@@ -305,7 +306,7 @@ test('ملف المشارك: حذف ملاحظة الخبير بلوح تأكي�
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
   await page.goto(PORTAL);
   await page.getByTestId('xs-tab-people').click();
-  await page.getByRole('region', { name: /كل المشاركين/ }).getByRole('button', { name: 'افتح الملف' }).click();
+  await openFileBtn(page, 'سارة الأحمد').click();
   const notes = page.getByRole('region', { name: 'ملاحظات الملف' });
   await expect(notes).toContainText('يحتاج دعمًا في هيكلة المشروع.');
   const rm = await confirmSheet(page, { calls: s.calls, action: 'xp.observation-remove', verb: 'احذف الملاحظة', text: 'تُحذف الملاحظة من ملفه',
@@ -322,7 +323,7 @@ test('إجابة حُسمت في ملف المشارك تخرج من طلبات 
   await expect(queue.getByRole('button', { name: 'أكّد' })).toHaveCount(2);
   await expect(page.getByTestId('xp-inbox-total')).toHaveText('2');
   await page.getByTestId('xs-tab-people').click();
-  await page.getByRole('region', { name: /كل المشاركين/ }).getByRole('button', { name: 'افتح الملف' }).click();
+  await openFileBtn(page, 'سارة الأحمد').click();
   const peer = page.getByRole('region', { name: 'طلبات التوجيه' });
   for (const n of [1, 0]) {
     await peer.locator('.xf-answer').getByRole('button', { name: 'أكّد' }).first().click();

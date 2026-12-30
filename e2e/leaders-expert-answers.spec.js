@@ -2,6 +2,7 @@
 // الخلفية مُحاكاة، ورد الإجابات من reviewAnswers نفسها.
 import { test, expect } from '@playwright/test';
 import { answersReply } from './answers-fixture.js';
+import { openFileBtn } from './support/xp-rows.js';
 
 const PORTAL = 'http://localhost:4304/x';
 const XP_TOKEN = 'x'.repeat(40);
@@ -34,7 +35,7 @@ async function openFile(page, scope) {
   await page.route(/functions\/v1\/leaders-api/, s.route);
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
   await page.goto(`${PORTAL}?view=people`);
-  await page.getByRole('region', { name: /كل المشاركين/ }).getByRole('button', { name: 'افتح الملف' }).click();
+  await openFileBtn(page, 'سارة الأحمد').click();
   await expect(page.getByRole('heading', { name: 'سارة الأحمد' })).toBeVisible();
   return s;
 }
