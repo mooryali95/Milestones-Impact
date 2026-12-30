@@ -56,6 +56,7 @@ jobs:
       matrix: ${{ steps.decide.outputs.matrix }}
       leaders: ${{ steps.decide.outputs.leaders }}
       admin: ${{ steps.decide.outputs.admin }}
+      backend: ${{ steps.decide.outputs.backend }}
       e2e_site: ${{ steps.decide.outputs.e2e_site }}
       e2e_groups: ${{ steps.decide.outputs.e2e_groups }}
       web: ${{ steps.decide.outputs.web }}
@@ -284,9 +285,16 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # المسارات على قاعدة ودوال حقيقية لكل طلب يمس الخادم مهما كبر (قرار المالك 2026-12-31). الدفع إلى main يشغّله integration.yml نفسه،
+  # فلا تنتظره بوابة النشر
+  integration:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' && github.ref != 'refs/heads/main'
+    uses: ./.github/workflows/integration.yml
+
   # حالة واحدة للطلب، وبصمة الشجرة المفحوصة ليتخطى الدفع إلى main الفحص نفسه
   ci-ok:
-    needs: [changes, checks, web]
+    needs: [changes, checks, web, integration]
     # workflow_dispatch: طلب الإصدار الذي يفتحه سير handbook-release بـ GITHUB_TOKEN لا يشغّل pull_request، فيُشغَّل CI عليه يدويًا
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && needs.changes.result != 'skipped'
     runs-on: ubuntu-24.04
@@ -294,7 +302,7 @@ jobs:
     steps:
       - name: All required jobs passed or were not needed
         run: |
-          for r in "${{ needs.changes.result }}" "${{ needs.checks.result }}" "${{ needs.web.result }}"; do
+          for r in "${{ needs.changes.result }}" "${{ needs.checks.result }}" "${{ needs.web.result }}" "${{ needs.integration.result }}"; do
             case "$r" in success|skipped) ;; *) echo "::error::وظيفة انتهت بـ $r"; exit 1;; esac
           done
       - run: echo "${{ needs.changes.outputs.tree }}" > tree.txt
