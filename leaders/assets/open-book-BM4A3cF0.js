@@ -1,1 +1,0 @@
-import{r as s}from"./index-BFL_e4XA.js";function f(n){const[i,c]=s.useState({w:0,h:0});return s.useLayoutEffect(()=>{const e=n.current;if(!e)return;const r=()=>c(t=>t.w===e.clientWidth&&t.h===e.clientHeight?t:{w:e.clientWidth,h:e.clientHeight});r();const o=typeof ResizeObserver=="function"?new ResizeObserver(r):null;return o?.observe(e),()=>o?.disconnect()},[n]),i}export{f as u};

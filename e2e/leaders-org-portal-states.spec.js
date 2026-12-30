@@ -164,12 +164,15 @@ test('org-10:الرمز بالأرقام العربية يُقبل، والتر�
 });
 
 // ما ينتظر المنسق فوق الطية، وما كان في «المزيد» في قائمة الحساب والتبويبات
-test('الجوال: الأرقام الثلاثة وعنوان ما ينتظر فوق الطية، وبريد الجهة في قائمة الحساب', async ({ page }) => {
+test('الجوال: عنوان ما ينتظر فوق الطية وقبل الأرقام، وبريد الجهة في قائمة الحساب', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await mock(page, { 'coord.me': ME, 'coord.dashboard': dashboard() });
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
   await page.goto(APP + 'org');
-  for (const el of [page.getByTestId('org-kpis'), page.locator('#ra-h')]) { const box = await el.boundingBox(); expect(box.y + box.height).toBeLessThanOrEqual(740); }
+  // الترتيب المعتمد للهاتف: ما ينتظر المسؤول أولًا، ثم الأرقام
+  await expect(page.locator('#ra-h')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('org-kpis')).toBeVisible();
+  await expect.poll(() => page.locator('#ra-h').evaluate((e) => e.getBoundingClientRect().bottom <= document.querySelector('[data-testid="org-kpis"]').getBoundingClientRect().top)).toBe(true);
   await expect(page.getByRole('button', { name: 'أكّد وأرسل الدعوة' }).first()).toBeVisible();
   await page.getByRole('button', { name: 'قائمة الحساب' }).click();
   await expect(page.getByRole('button', { name: 'بريد الجهة' })).toBeVisible();

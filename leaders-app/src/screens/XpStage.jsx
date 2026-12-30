@@ -3,7 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import '../xp-stage.css';
 import glass from '../assets/gem-glass.webp';
 import gold from '../assets/gem-gold.webp';
-import { gemSize, goldPart } from '../xp-stage.js';
+import { gemSize, goldPart, STRIP_Q } from '../xp-stage.js';
+import { usePhone } from '../xp-sheet.js';
 import { XP_STAGE_AR as T } from '../../../supabase/functions/leaders-api/labels.js';
 
 const still = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return true; } };
@@ -55,17 +56,23 @@ export function BigGem({ part }) {
   return <div className={`xg-gem${on ? ' is-on' : ''}`} aria-hidden="true"><Still part={part} /><canvas ref={cv} width="640" height="640" /></div>;
 }
 
-/** @param {{ name: string, sub?: string, role?: string, title: string[], line?: any, tone?: string, action?: any, total?: number, orgs?: any[], sel?: string, onOrg?: (x: any) => void, onAll?: () => void }} p
+/** @param {{ name: string, sub?: string, role?: string, title: string[], line?: any, tone?: string, action?: any, total?: number, full?: boolean, ready?: boolean, orgs?: any[], sel?: string, onOrg?: (x: any) => void, onAll?: () => void }} p
+ *  full: الشاشة الكاملة بماستها الكبيرة، وبلاها شريط مضغوط على الهاتف (stageFull)، والحاسوب واحد في الحالين. ready: قُرئ العدد، فلا ذهب في الشريط قبله
  *  title: من stageTitle، وline: جملة المتأخر والحال، وaction: زر البداية، وorgs: من stageOrgs، وsel: الجهة المختارة */
-export default function XpStage({ name, sub = '', role = '', title, line = null, action = null, total = 0, orgs = [], sel = '', onOrg = undefined, onAll = undefined }) {
+export default function XpStage({ name, sub = '', role = '', title, line = null, action = null, total = 0, full = true, ready = true, orgs = [], sel = '', onOrg = undefined, onAll = undefined }) {
+  const small = usePhone(STRIP_Q);
+  const strip = small && !full;
   const [peak, setPeak] = useState(total);
   useEffect(() => { if (total > peak) setPeak(total); }, [total]);
   return (
-    <section className={`xg${sel ? ' is-org' : ''}`} aria-labelledby="xp-hello" data-testid="xp-stage">
-      <BigGem part={goldPart(total, peak)} />
+    <section className={`xg${sel ? ' is-org' : ''}${full ? '' : ' is-strip'}`} aria-labelledby="xp-hello" data-testid="xp-stage">
+      {/* المقاس يتبدل بين الشريط والشاشة الكاملة، ودقة الرسم تُحسب عند التركيب */}
+      <BigGem key={strip ? 'strip' : 'full'} part={strip && !ready ? 0 : goldPart(total, peak, !strip)} />
       <div className="xg-say">
-        <h1 id="xp-hello" tabIndex={-1}>{T.greet(name)}</h1>
-        <p className="xg-big" data-testid="xp-stage-title"><b>{title[0]}</b>{title[1] && <> <span>{title[1]}</span></>}</p>
+        <div className="xg-words">
+          <h1 id="xp-hello" tabIndex={-1}>{T.greet(name)}</h1>
+          <p className="xg-big" data-testid="xp-stage-title"><b>{title[0]}</b>{title[1] && <> <span>{title[1]}</span></>}</p>
+        </div>
         {line}
         {action || sel ? <div className="xg-acts">{action}{sel && <button type="button" className="xg-link" onClick={onAll} data-testid="xp-stage-all">{T.allOrgs}</button>}</div> : null}
         {(sub || role) && <div className="xg-role">{sub && <p>{sub}</p>}{role && <p data-testid="xp-role-line">{role}</p>}</div>}

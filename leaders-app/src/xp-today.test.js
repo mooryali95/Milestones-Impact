@@ -55,6 +55,20 @@ describe('جملة اليوم و«أنجزت ✓»', () => {
   });
 });
 
+describe('الهاتف: الجملة تحت العدد لما يغيّر العمل وحده (brief)', () => {
+  it('لا «ولا شيء متأخر» ولا جملة قراءة، ويبقى المتأخر والتعذّر وما هو خارج العدد', () => {
+    expect(todayLine({ decisions: 4, brief: true })).toMatchObject({ text: '', done: false });
+    expect(todayLine({ decisions: 0, reading: 3, brief: true })).toMatchObject({ text: '', done: false });
+    expect(todayLine({ decisions: 5, late: 3, oldest: 6, brief: true })).toEqual(todayLine({ decisions: 5, late: 3, oldest: 6 }));
+    expect(todayLine({ decisions: 0, aside: 1, brief: true }).text).toBe(XP_TODAY_AR.asideLine);
+    expect(todayLine({ decisions: 2, failed: true, brief: true })).toEqual(todayLine({ decisions: 2, failed: true }));
+    expect(todayLine({ decisions: null, brief: true }).text).toBe(XP_TODAY_AR.unknown);
+  });
+  it('اكتمل: العنوان قالها، والجملة ما يأتي بعدها', () => {
+    expect(todayLine({ decisions: 0, brief: true })).toMatchObject({ text: XP_QUEUE_AR.allDoneHint, done: true });
+  });
+});
+
 describe('الرأس: جملة واحدة وزر، وشريط العروض وحده لاصق', () => {
   it('لا مربعات: العدد في التبويب والشريحة، وتعريف الرقمين مطوي', () => {
     expect(Object.keys(XP_TODAY_AR.tiles)).toEqual(['inbox', 'reading']);

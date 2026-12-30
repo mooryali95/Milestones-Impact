@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { expertQueue } from '../../supabase/functions/leaders-api/peer.js';
 import { XP_INBOX_AR, XP_TODAY_AR } from '../../supabase/functions/leaders-api/labels.js';
-import { DECISION_KINDS, INBOX_FROM_QUEUE, INBOX_KINDS, INBOX_NO_CHIP, inboxChips, inboxKeys, inboxShows, inboxTally, panelCount, queueExtras, reviewKinds, reviewParts } from './xp-inbox.js';
+import { DECISION_KINDS, INBOX_FROM_QUEUE, INBOX_KINDS, INBOX_NO_CHIP, bareAll, inboxChips, inboxKeys, inboxShows, inboxTally, panelCount, queueExtras, reviewKinds, reviewParts } from './xp-inbox.js';
 import { reviewTally, todayLine } from './xp-today.js';
 
 const NOW = Date.parse('2026-12-13T09:00:00Z');
@@ -101,6 +101,8 @@ describe('الرأي الثاني والتحكيم في الصندوق', () => {
     const t = inboxTally({ second: 1, panel: 2 });
     expect(inboxChips(t, XP_INBOX_AR).map(([k]) => k)).toEqual(['', 'second', 'panel']);
     expect(inboxChips(t, XP_INBOX_AR)[1]).toEqual(['second', 'آراء ثانية 1']);
+    // الهاتف: الإجمالي في عنوان الشاشة، فلا يُعاد في «الكل»، وعدد كل نوع باقٍ
+    expect(bareAll(inboxChips(t, XP_INBOX_AR), XP_INBOX_AR).slice(0, 2)).toEqual([['', 'الكل'], ['second', 'آراء ثانية 1']]);
     expect(inboxShows('second', 'second')).toBe(true);
     expect(inboxShows('second', 'reviews')).toBe(false);
     expect(inboxShows('panel', 'second')).toBe(false);

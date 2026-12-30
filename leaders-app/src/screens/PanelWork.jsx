@@ -49,7 +49,7 @@ function CallCard({ c, brief, onOp, busy }) {
 // فشل. onCount(العدد، المتأخر). onCalls وonItems: القراءة الكاملة للحمل بعد الرجوع، وnull حين لا تصلح (تعذّر أو قائمة مصفّاة)
 // focused: لا عمل له غير التحكيم، فالتصفية لا تظهر حتى تطول القائمة
 // cohort: مرشح الدفعة الواحد في «صندوقك»؛ يقصر الدعوات والملخصات والبنود، ومرشح الدفعة هنا يغيب ما دام مختارًا
-export default function PanelWork({ focused = false, cohort = '', rev = 0, initialCalls, initialItems, onCount = null, onFail = null, onCalls = null, onItems = null }) {
+export default function PanelWork({ focused = false, cohort = '', rev = 0, initialCalls, initialItems, onCount = null, onFail = null, onCalls = null, onItems = null, onRead = null }) {
   const preCalls = initialCalls?.success ? initialCalls : null;
   const preItems = initialItems?.success ? initialItems : null;
   const [calls, setCalls] = useState(preCalls ? preCalls.calls || [] : null);
@@ -62,7 +62,11 @@ export default function PanelWork({ focused = false, cohort = '', rev = 0, initi
   const [msg, setMsg] = useState(null);
   // تعذّر عابر: يبقى المعروض كما هو ويُبلَّغ الرأس (onFail)، فلا يصير العدد صفرًا
   const lost = useRef({ calls: false, items: false });
-  const report = (k, v) => { lost.current[k] = v; onFail?.(lost.current.calls || lost.current.items); };
+  // onRead: وصل رد القراءتين معًا، فالعدد صفرًا كان أو غيره عددٌ مقروء
+  const [got, setGot] = useState({ calls: !!preCalls, items: !!preItems });
+  const bothRead = got.calls && got.items;
+  useEffect(() => { if (bothRead) onRead?.(); }, [bothRead]);
+  const report = (k, v) => { setGot((x) => (x[k] ? x : { ...x, [k]: true })); lost.current[k] = v; onFail?.(lost.current.calls || lost.current.items); };
   const net = (e) => ({ success: false, code: 'network', message: e?.message });
   const loadCalls = useCallback(() => xpCall('xp.panel-calls').catch(net).then((r) => { const bad = transientFail(r); report('calls', bad); onCalls?.(!bad && r?.success ? r : null, true); if (bad) return; setCalls(r?.success ? r.calls || [] : []); if (r?.brief) setBrief(r.brief); }), []);
   const loadItems = useCallback((q) => xpCall('xp.panel-items', q).catch(net).then((r) => { const bad = transientFail(r); report('items', bad); onItems?.(!bad && r?.success && !q.cohort && !q.status && !q.due && q.page === 1 ? r : null, true); if (bad) return; setD(r?.success ? r : null); }), []);

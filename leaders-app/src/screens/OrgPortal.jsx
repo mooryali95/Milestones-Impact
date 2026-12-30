@@ -32,7 +32,8 @@ import { READY_AR, waitingAr } from '../../../supabase/functions/leaders-api/cap
 import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import { lazyView } from '../reload-view.js';
 import CohortResults, { OrgStuck, RemindOne } from './CoordCohorts.jsx';
-import { BeforeAfter, BeforeAfterKey, Dm, ImpactBrief, InitiativesBrief, OrgAsks, StageBoard } from './OrgBoard.jsx';
+import { BeforeAfter, BeforeAfterKey, BriefLines, Dm, ImpactBrief, InitiativesBrief, OrgAsks, StageBoard, useNarrow } from './OrgBoard.jsx';
+import { Row, RowLink } from '../step.jsx';
 import '../org-view.css';
 import JourneyLedgerList from '../../../shared/ui/JourneyLedgerList.jsx';
 import { JOURNEY_SCOPE_AR as JS_AR, PROVISIONAL_MARK_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -435,7 +436,7 @@ function Feedback360Card({ f, whole }) {
 }
 
 // رابط تسجيل موظفي الجهة كما في رسالة دعوة المنسق (org-6)، بنسخ بنقرة. لا يظهر لجهة موقوفة (الخادم لا يرسله)
-function JoinLink({ url, big = false }) {
+function JoinLink({ url, big = false, gold = false }) {
   const [state, setState] = useState('');
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); setState('copied'); setTimeout(() => setState(''), 2500); } catch { setState('copyFailed'); }
@@ -444,7 +445,7 @@ function JoinLink({ url, big = false }) {
     <div className={`op-join${big ? ' is-big' : ''}`}>
       <span className="small">{V.linkLabel}</span>
       <a className="ltr" href={url} target="_blank" rel="noopener noreferrer">{url}</a>
-      <button type="button" className={big ? 'btn' : 'btn sm xpp-head-btn'} onClick={copy}>{state === 'copied' ? V.copied : V.copy}</button>
+      <button type="button" className={big ? `btn${gold ? ' gold' : ''}` : 'btn sm xpp-head-btn'} onClick={copy}>{state === 'copied' ? V.copied : V.copy}</button>
       <span className={state === 'copyFailed' ? 'small' : 'sr-only'} role="status">{state ? V[state] : ''}</span>
     </div>
   );
@@ -480,7 +481,7 @@ function OrgHead({ me = null, onGuide = null, onMsgs = null, onLogout, children 
   );
 }
 
-const Mail = () => <a className="btn ghost sm" href={`mailto:${CONTACT_EMAIL}`}>{V.mail}</a>;
+const Mail = ({ gold = false }) => <a className={gold ? 'btn gold' : 'btn ghost sm'} href={`mailto:${CONTACT_EMAIL}`}>{V.mail}</a>;
 const Privacy = () => <p className="small muted op-privacy">بيانات المشاركين سرية، ومخصصة لمتابعة برنامج جهتك فقط. للتواصل مع إدارة البرنامج: <a className="link ltr" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>;
 const Seats = ({ org, kpis }) => (
   // D20: الاستهلاك من الرعاية المثبتة لا من عدد المسجلين، ومعه من ينتظر قرار الرعاية
@@ -493,23 +494,26 @@ const Seats = ({ org, kpis }) => (
 const jump = (id) => { const el = document.getElementById(id); el?.scrollIntoView({ behavior: 'smooth', block: 'start' }); el?.focus({ preventScroll: true }); };
 const exportable = (d, perms) => perms.export && perms.list !== false && (d.initiatives || []).length > 0;
 
-// أهم الأرقام مفتوحة بلا بطاقات، وتحت كل رقم نسبته من مجموعه (اعتماد المالك 2026-12-22). كل رقم يفتح ما وراءه
-function Kpis({ kpis, stuck, initiatives, onOpen }) {
+// أهم الأرقام مفتوحة بلا بطاقات، وتحت كل رقم نسبته من مجموعه (اعتماد المالك 2026-12-22). كل رقم يفتح ما وراءه.
+// strip: شريط الهاتف، الرقم ثم اسمه. ومن يرى قائمة المتوقفين قاله له عنوانها، فلا يُعاد أمامه؛ ومن يرى الأرقام وحدها لا يجده إلا هنا
+function Kpis({ kpis, stuck, initiatives, onOpen, strip = false, listed = false }) {
   const t = V.kpi;
   const all = kpis.total || 0;
   const cards = [
     { k: 'active', n: kpis.active_week ?? 0, label: t.active, of: all },
-    { k: 'stuck', n: stuck, label: t.stuck, of: all, tone: stuck ? ' op-bad' : '' },
+    { k: 'stuck', n: stuck, label: t.stuck, of: all, tone: stuck && !strip ? ' op-bad' : '', hide: strip && listed },
     { k: 'progress', n: fmtPct(kpis.avg_progress ?? 0), label: t.progress, pct: kpis.avg_progress ?? 0 },
     // null: مفتاح الرؤية يحجب المبادرات عن الجهة، فلا بطاقة. وخادم أقدم بلا الحقل: من السجل
     ...(kpis.initiatives_approved === null ? [] : [{ k: 'approved', n: kpis.initiatives_approved ?? initiatives.filter((x) => x.status === 'approved').length, label: t.approved, of: initiatives.length }]),
   ];
+  if (strip) cards.push(...cards.splice(1, 1));
   return (
-    <ul className="op-kpis" aria-label={V.aria} data-testid="org-kpis">{cards.map((c) => {
+    <ul className={`op-kpis${strip ? ' is-strip' : ''}`} style={strip ? { '--n': listed ? cards.length - 1 : 2 } : undefined} aria-label={V.aria} data-testid="org-kpis">{cards.map((c) => {
       const go = onOpen[c.k];
-      const inner = <><span className="op-kpi-l">{c.label}</span><span className="op-kpi-n"><b data-testid={`org-kpi-${c.k}`}>{c.n ?? '·'}</b>{c.of > 0 && <small className="muted">{t.of(c.of)}</small>}</span>
+      const num = <span className="op-kpi-n"><b data-testid={`org-kpi-${c.k}`}>{c.n ?? '·'}</b>{c.of > 0 && <small className="muted">{t.of(c.of)}</small>}</span>;
+      const inner = strip ? <>{num}<span className="op-kpi-l">{c.label}</span></> : <><span className="op-kpi-l">{c.label}</span>{num}
         <span className="op-kpi-bar" aria-hidden="true"><i style={{ width: `${c.pct ?? barPct(c.n, c.of)}%` }} /></span></>;
-      return <li key={c.k} className={`op-kpi-li${c.tone || ''}`}>{go ? <button type="button" className="op-kpi" onClick={go}>{inner}</button> : <div className="op-kpi">{inner}</div>}</li>;
+      return <li key={c.k} hidden={c.hide || undefined} className={`op-kpi-li${c.tone || ''}`}>{go ? <button type="button" className="op-kpi" onClick={go}>{inner}</button> : <div className="op-kpi">{inner}</div>}</li>;
     })}</ul>
   );
 }
@@ -540,17 +544,18 @@ const TAB_ICON = {
 };
 const TabIcon = ({ v }) => <svg className="xs-ico" viewBox="0 0 20 20" aria-hidden="true"><path d={TAB_ICON[v]} /></svg>;
 
-// جهة لم ينضم منها أحد: بطاقة بداية واحدة بدل لوحة أصفار
+// جهة لم ينضم منها أحد: بطاقة بداية واحدة بدل لوحة أصفار. وعلى الهاتف فعل ذهبي واحد: نسخ الرابط، أو المراسلة حين لا رابط
 function StartCard({ org, kpis }) {
+  const narrow = useNarrow();
   return (
     <section className="card op-start" aria-labelledby="op-view-h" data-testid="org-start">
       <h1 id="op-view-h" tabIndex={-1}>{V.startTitle}</h1>
       <p>{org.join_url ? V.startLead : V.startLeadNoLink}</p>
-      {org.join_url && <JoinLink url={org.join_url} big />}
-      {org.seats > 0 && <p className="small muted">{V.seatsOf(kpis.seats_used ?? 0, org.seats)}</p>}
+      {org.join_url && <JoinLink url={org.join_url} big gold={narrow} />}
+      {org.seats > 0 && <p className="small muted">{narrow && !kpis.seats_used ? V.seatsFree(org.seats) : V.seatsOf(kpis.seats_used ?? 0, org.seats)}</p>}
       <h3>{V.startNext}</h3>
       <ol>{V.startSteps.map((x) => <li key={x}>{x}</li>)}</ol>
-      <Mail />
+      <Mail gold={narrow && !org.join_url} />
     </section>
   );
 }
@@ -563,6 +568,7 @@ function Dashboard({ me, onLogout }) {
   const [msg, setMsg] = useState('');
   const { route, go, set, close } = useOrgRoute();
   const topH = useTopbarHeight();
+  const narrow = useNarrow();
   // لوحة «كل الوثائق»: تُفتح من زرها أو من رابطها القديم (‎#op-xp-h‎)، وتُغلق مع تبديل العرض
   const [docs, setDocs] = useState(() => typeof window !== 'undefined' && window.location.hash === '#op-xp-h');
   const load = () => { setAll(null); coordCall('coord.dashboard').then(setAll); };
@@ -648,6 +654,16 @@ function Dashboard({ me, onLogout }) {
   const stuck = stuckTotal(sc, { cohort: known });
   const shared = { d, all, me, perms, scope: d.scope, sc, sees };
   const linkTo = (v) => ({ href: orgHref(v, known), onOpen: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return; e.preventDefault(); goView(v); } });
+  // «نظرة عامة» على الهاتف: الأرقام والتقرير ورسالته وجملة الصلاحية داخل «اليوم» بترتيبه، وعلى الحاسوب فوقه كما هي
+  const small = narrow && view === '';
+  const alert = msg && <div className="alert err small" role="alert">{msg}</div>;
+  const figures = view === '' && <Kpis kpis={kpis} stuck={stuck} initiatives={d.initiatives || []} strip={small} listed={sees} onOpen={{
+    active: sees ? () => goView('people', perms.activity ? { sort: 'recent' } : {}) : null,
+    stuck: sees && stuck ? () => jump('op-stuck-h') : null,
+    progress: sees ? () => goView('people', { sort: 'progress' }) : null,
+    approved: () => goView('initiatives'),
+  }} />;
+  const note = !sees && <p className="small muted" data-testid="org-aggregate">{V.aggregateNote}</p>;
   return (
     <>
       {head}
@@ -655,20 +671,17 @@ function Dashboard({ me, onLogout }) {
         <div className="op-top">
           <h1 id="op-view-h" tabIndex={-1}>{V.tab[view]}</h1>
           <CohortPick cohorts={cohorts} total={all.kpis.total} value={known} onPick={(c) => set({ cohort: c, stage: null, track: null, person: null })} />
-          {view === '' && sees && perms.export && <button type="button" className="btn op-report" onClick={printReport}>{d.scope ? V.reportCohort : V.report}</button>}
+          {view === '' && !small && sees && perms.export && <button type="button" className="btn op-report" onClick={printReport}>{d.scope ? V.reportCohort : V.report}</button>}
           {view === 'initiatives' && exportable(d, perms) && <button type="button" className="btn op-report" aria-expanded={docs} onClick={() => setDocs(!docs)} data-testid="org-docs">{V.allDocs}</button>}
         </div>
-        {msg && <div className="alert err small" role="alert">{msg}</div>}
+        {!small && alert}
         {view === '' && <>
-          <Kpis kpis={kpis} stuck={stuck} initiatives={d.initiatives || []} onOpen={{
-            active: sees ? () => goView('people', perms.activity ? { sort: 'recent' } : {}) : null,
-            stuck: sees && stuck ? () => jump('op-stuck-h') : null,
-            progress: sees ? () => goView('people', { sort: 'progress' }) : null,
-            approved: () => goView('initiatives'),
-          }} />
-          {!sees && <p className="small muted" data-testid="org-aggregate">{V.aggregateNote}</p>}
-          <Today {...shared} onDecide={decideRater} onReminded={loadStuck} onRetry={loadStuck} linkTo={linkTo}
-            onPerson={perms.activity ? (id) => goView('people', { person: id }) : null} onImpact={() => goView('impact')} />
+          {!small && figures}
+          {!small && note}
+          <Today {...shared} narrow={small} figures={figures} onDecide={decideRater} onReminded={loadStuck} onRetry={loadStuck} linkTo={linkTo}
+            onPerson={perms.activity ? (id) => goView('people', { person: id }) : null} onImpact={() => goView('impact')}
+            report={sees && perms.export && <><RowLink title={d.scope ? V.reportCohort : V.report} onClick={printReport} data-testid="org-line-report" />{alert}</>} />
+          {small && note}
         </>}
         {view === 'people' && <People {...shared} route={route} set={set} go={go} close={close} onReminded={loadStuck} />}
         {view === 'initiatives' && <InitiativesView {...shared} docs={docs} onDocs={setDocs} />}
@@ -680,39 +693,59 @@ function Dashboard({ me, onLogout }) {
 }
 
 // ── «اليوم»: ما ينتظر مسؤول الجهة أولًا، ثم أين يقف مشاركوه ──
-function Today({ d, all, me, perms, scope, sc, sees, onDecide, onReminded, onRetry, onPerson, onImpact, linkTo }) {
+// والهاتف (narrow): المطلوب من الجهة، فمن توقف، فالأرقام، فموقع كل دفعة، فأسطر تفتح عروضها، فالاستبيان. ومن يرى الأرقام وحدها يبدأ بالأثر.
+// المفاتيح ثابتة بين الترتيبين، فتدوير الهاتف لا يضيع سببًا كُتب ولا إجابة استبيان
+/** عدد الدفعات التي يقرأ الخادم طلباتها */
+const ASKS_READ = 8;
+const SusRow = (p) => <div className="stp ov-lines"><Row {...p} /></div>;
+function Today({ d, all, me, scope, sc, sees, narrow, figures, report, onDecide, onReminded, onRetry, onPerson, onImpact, linkTo }) {
   const stuck = useMemo(() => stuckById(sc), [sc]);
   const cohort = scope?.id || null;
   const known = onPerson ? (id) => d.participants.some((p) => p.id === id) && onPerson(id) : null;
   const waiting = all.kpis.seats_waiting || 0;
   const value = orgValueLineAr(d.outcomes);
-  return (
-    <>
-      <OrgAsks asks={(all.asks || []).filter((a) => !cohort || a.cohort_id === cohort)} />
-      <RatersAwaiting items={d.raters_pending} onDecide={onDecide} />
+  const sponsor = narrow && !sees;
+  const asks = <OrgAsks key="asks" asks={(all.asks || []).filter((a) => !cohort || a.cohort_id === cohort)} />;
+  const sus = <SusCard key="sus" call={coordCall} stateAction="coord.sus-state" submitAction="coord.sus-submit" initial={me.preload?.sus} row={narrow ? SusRow : null} />;
+  const impact = <ImpactBrief im={all.impact} {...linkTo('impact')} />, initiatives = <InitiativesBrief list={d.initiatives} outcomes={d.outcomes} {...linkTo('initiatives')} />;
+  // جملة الأسبوع الهادئ حكم على الجهة كلها، ولا تُقال إلا وقد وصلت القائمة والطلبات فعلًا: قائمة تعذرت تبقى بخطئها وزر إعادتها
+  const calm = narrow && stuckTotal(sc) === 0 && Array.isArray(all.asks) && !all.asks.length && !all.raters_pending?.length && !waiting && all.own_cohorts !== 0
+    // الخادم يقرأ طلبات أول ثماني دفعات (coordinator.ts)، فمع أكثر منها لا يُقال «لا شيء مطلوب»
+    && (all.by_cohort || []).length <= ASKS_READ;
+  const notes = <React.Fragment key="notes">
       {waiting > 0 && <section className="card op-note" data-testid="org-seats-waiting"><p><b>{V.seats(waiting)}.</b> <span className="muted">{V.seatsHint}</span></p><Mail /></section>}
       {/* المفتوحة العامة ليست دفعة للجهة، فالحكم لعدد دفعاتها وحده. وخادم أقدم بلا own_cohorts لا يُقال له «لا دفعة» */}
       {all.own_cohorts === 0 && <section className="card op-note" data-testid="org-no-cohort"><p><b>{V.noCohortTitle}.</b> <span className="muted">{V.noCohort}</span></p><Mail /></section>}
-      <SusCard call={coordCall} stateAction="coord.sus-state" submitAction="coord.sus-submit" initial={me.preload?.sus} />
-      <div className="ov-co">
+    </React.Fragment>;
+  return (
+    <>
+      {!sponsor && asks}
+      <RatersAwaiting items={d.raters_pending} onDecide={onDecide} key="raters" />
+      {!sponsor && notes}
+      {!narrow && sus}
+      <div key="co" className="ov-co">
       {/* ما ينتظر الجهة أولًا في القراءة ولوحة المفاتيح وعلى الهاتف، وعلى الحاسوب بجانب اللوحة (org-view.css) */}
-      <aside className="ov-side">
+      <aside key="side" className="ov-side">
       {sees
-        ? <OrgStuck sc={sc} cohort={scope?.id || null} cohortName={scope?.name || ''} showCohort={(all.by_cohort || []).length > 1} onPerson={onPerson} onReminded={onReminded} onRetry={onRetry} />
+        ? <OrgStuck sc={sc} narrow={narrow} calm={calm} cohort={scope?.id || null} cohortName={scope?.name || ''} showCohort={(all.by_cohort || []).length > 1} onPerson={onPerson} onReminded={onReminded} onRetry={onRetry} />
         : <section className="card op-note" data-testid="org-sponsor"><div><h2 className="op-h">{V.sponsorTitle}</h2><p className="small">{value ? <>{value} <span className="muted">{ORG_VALUE_AR.note}</span></> : V.sponsorNone}</p></div>
           <button type="button" className="btn ghost sm" onClick={onImpact}>{V.sponsorOpen}</button></section>}
+      {sponsor && impact}
+      {sponsor && asks}
+      {sponsor && notes}
       </aside>
-      <div className="ov-main">
+      {narrow && figures}
+      <div key="main" className="ov-main">
+      {sponsor && initiatives}
       {/* موقع كل دفعة على مراحلها (اعتماد المالك 2026-12-22)، وتحته خريطة الرحلة كاملة بمواعيدها وأسبابها وخدماتها */}
       <StageBoard d={d} stuck={stuck} cohort={cohort} onPerson={known}><CohortMaps key={cohort || ''} d={d} cohort={cohort} /></StageBoard>
       {/* ودفعة بلا خريطة (أبعد من الثماني التي يرسلها الخادم) تُعرض مراحلها، فلا يختفي القسم بلا قول */}
       {!mapFor(d, cohort) && <section className="card op-ind"><h2 className="op-h">مراحل الرحلة</h2><Bars steps obj={Object.fromEntries(FUNNEL.map(([k, l]) => [l, d.funnel?.[k] || 0]))} total={d.funnel?.registered} /></section>}
-      <div className="ov-lo">
-        <ImpactBrief im={all.impact} {...linkTo('impact')} />
-        <InitiativesBrief list={d.initiatives} outcomes={d.outcomes} {...linkTo('initiatives')} />
+      {!narrow ? <div className="ov-lo">{impact}{initiatives}</div>
+        : !sponsor && <BriefLines im={all.impact} scoped={!!cohort} list={d.initiatives} impact={linkTo('impact')} initiatives={linkTo('initiatives')}>{report}</BriefLines>}
       </div>
       </div>
-      </div>
+      {narrow && sus}
     </>
   );
 }

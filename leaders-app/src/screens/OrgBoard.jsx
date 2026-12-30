@@ -5,6 +5,7 @@
 import { askDay, askLine, ORG_ASK_AR } from '../../../supabase/functions/leaders-api/org-ask.js';
 import React, { useEffect, useState } from 'react';
 import { at, boardOf, DONE, spanOf } from '../org-board.js';
+import { RowLink } from '../step.jsx';
 import { DIM_AR, fmtNum, fmtPct, ORG_STUCK_REASON_AR, ORG_VIEW_AR as V } from '../../../supabase/functions/leaders-api/labels.js';
 
 const B = V.board, F = V.brief;
@@ -12,7 +13,8 @@ const SHOWN = 24;
 const NARROW = '(max-width: 760px)';
 export const Dm = ({ tone = '' }) => <i className={`od${tone ? ` is-${tone}` : ''}`} aria-hidden="true" />;
 
-function useNarrow() {
+/** عرض الهاتف في لوحة الجهة: به وحده يتبدل ترتيب «نظرة عامة» وشكل لوحة المراحل */
+export function useNarrow() {
   const get = () => typeof matchMedia === 'function' && matchMedia(NARROW).matches;
   const [on, setOn] = useState(get);
   useEffect(() => {
@@ -60,18 +62,24 @@ export function OrgAsks({ asks }) {
   );
 }
 
+const filled = (t) => {
+  const on = t.cols.map((c) => c.n > 0);
+  return on.includes(true) ? { ...t, cols: t.cols.filter((_, i) => on[i]), rows: t.rows.map((r) => ({ ...r, cells: r.cells.filter((_, i) => on[i]) })) } : t;
+};
 /** لوحة المراحل. حتى أربع مراحل: دفعة في كل سطر. وأكثر منها (أو على الهاتف): مرحلة في كل سطر لكل دفعة، فلا تضيق الأعمدة
  *  @param {{ d: any, stuck: Map<string, any>, cohort?: string|null, onPerson?: ((id: string) => void)|null, children?: any }} p */
 export function StageBoard({ d, stuck, cohort = null, onPerson = null, children = null }) {
   const narrow = useNarrow();
-  const tables = boardOf(d, stuck, cohort);
-  if (!tables.length) return children;
+  const all = boardOf(d, stuck, cohort);
+  if (!all.length) return children;
+  // الهاتف: مرحلة لا أحد فيها من أي دفعة لا تُرسم، وتبقى بموعدها في «تفاصيل المراحل ومواعيدها»
+  const tables = narrow ? all.map(filled) : all;
   const any = tables.some((t) => t.rows.some((r) => r.cells.some((c) => c.people.some((p) => p.stuck))));
   const open = narrow ? null : onPerson;
   return (
     <section className="ob" aria-labelledby="ob-h" data-testid="org-board">
       <header className="ov-hd"><h2 id="ob-h" className="op-h" tabIndex={-1}>{B.title}</h2>
-        <p className="ob-key" aria-hidden="true"><span><Dm />{B.moving}</span>{any && <span><Dm tone="bad" />{B.stuck}</span>}<span><Dm tone="done" />{B.done}</span></p></header>
+        <p className="ob-key" aria-hidden="true"><span><Dm />{B.moving}</span>{any && <span><Dm tone="bad" />{B.stuck}</span>}{(!narrow || tables.some((t) => t.cols.some((c) => c.key === DONE))) && <span><Dm tone="done" />{B.done}</span>}</p></header>
       {tables.map((t) => (t.cols.length <= (narrow ? 4 : 5) ? (
         <table key={t.key} className="ob-t" style={{ '--cols': t.cols.length }}>
           <caption className="sr-only">{B.title}</caption>
@@ -89,7 +97,9 @@ export function StageBoard({ d, stuck, cohort = null, onPerson = null, children 
           ))}</tbody>
         </table>
       ))))}
-      {children && <details className="ob-full" data-testid="org-board-full"><summary>{B.full}</summary>{children}</details>}
+      {/* شجرة واحدة للعرضين، فتدوير الجهاز لا يغلق ما فُتح ولا يعيد الدفعة المختارة */}
+      {children && <div className={narrow ? 'stp ov-lines' : undefined}><details className={narrow ? 'stp-row' : 'ob-full'} data-row="maps" data-testid="org-board-full">
+        <summary>{narrow ? <h2 className="stp-rt">{B.full}</h2> : B.full}</summary><div className={narrow ? 'stp-body' : undefined}>{children}</div></details></div>}
     </section>
   );
 }
@@ -119,8 +129,9 @@ export function BeforeAfter({ cohort, full = false, label = undefined }) {
 export const BeforeAfterKey = () => <p className="ob-key" aria-hidden="true"><span><Dm tone="open" />{F.before}</span><span><Dm />{F.after}</span></p>;
 
 /** موجز الأثر في «نظرة عامة»: يظهر حين يُعرض الأثر كاملًا في عرضه، بلا كتم */
+const impactShown = (im) => !!im?.cohort && !im.suppressed && im.counts?.paired > 0;
 export function ImpactBrief({ im, href, onOpen }) {
-  if (!im?.cohort || im.suppressed || !(im.counts?.paired > 0)) return null;
+  if (!impactShown(im)) return null;
   return (
     <section aria-labelledby="ov-im-h" data-testid="org-brief-impact">
       <header className="ov-hd"><h2 id="ov-im-h" className="op-h">{F.impact}</h2><a className="link" href={href} onClick={onOpen}>{F.impactMore}</a></header>
@@ -144,5 +155,19 @@ export function InitiativesBrief({ list, outcomes, href, onOpen }) {
         <div><dt>{F.benefits}</dt><dd>{outcomes?.realization != null ? fmtPct(outcomes.realization) : <small className="muted">{F.none}</small>}</dd></div>
       </dl>
     </section>
+  );
+}
+
+/** الهاتف: الأثر والمبادرات سطران يفتحان عرضيهما، ولكل منهما قيمته بالكلام. وما لا يُعرض أثره لا سطر له.
+ *  scoped: دفعة مختارة، والأثر محسوب للجهة كلها، فلا قيمة تُقرأ كأنها للدفعة */
+export function BriefLines({ im, scoped = false, list, impact, initiatives, children = null }) {
+  const rows = impactShown(im) ? DIMS.filter(([k]) => im.cohort[k]?.diff != null).map(([k]) => ({ name: DIM_AR[k], diff: im.cohort[k].diff })) : [];
+  const review = (list || []).filter((x) => x.waiting), late = review.filter((x) => x.waiting.over).length;
+  return (
+    <div className="stp ov-lines" data-testid="org-lines">
+      {impactShown(im) && <RowLink title={F.impact} value={scoped ? null : F.impactSay(rows)} onClick={impact.onOpen} data-testid="org-line-impact" />}
+      {list?.length > 0 && <RowLink title={F.initiatives} value={late ? F.lateSay(late) : review.length ? F.reviewSay(review.length) : F.totalSay(list.length)} onClick={initiatives.onOpen} data-testid="org-line-initiatives" />}
+      {children}
+    </div>
   );
 }
