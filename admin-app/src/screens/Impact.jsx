@@ -8,6 +8,7 @@
 import { countAr, DOC_EXPORT_FAILED_AR, REPORT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { L } from '../leaders.js';
+import { confirmFirst } from '../identity.js';
 import { ActionError, Empty, useUI } from '../ui.jsx';
 import { dash } from '../display.js';
 import { navigate, parseRoute, readQuery, writeQuery } from '../route.js';
@@ -185,6 +186,7 @@ export default function Impact({ section = 'impact', orgs, onPerson, onCapstone,
 
   // تقرير الأثر النهائي بالهوية، يُحفظ PDF من نافذة الطباعة
   const printReport = async () => {
+    if (await confirmFirst()) return;
     const win = window.open('', '_blank');
     if (!win) { toast(REPORT_AR.popupBlocked); return; }
     try {

@@ -48,7 +48,7 @@ export default function CalendarLink() {
             {APPS.map(([k, name]) => <a key={k} className="btn-sm ghost" href={d.links[k]} {...(k === 'webcal' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>{name}</a>)}
             <button type="button" className="btn-sm ghost" onClick={() => copy(d.url, 'نُسخ رابط التقويم')}>انسخ الرابط</button>
           </div>
-        ) : <div className="pk-sub">{d.can_write ? 'الرابط مفعّل. لعرضه اضغط «فعّل الكتابة» أعلى اللوحة.' : 'توقف تحديث تقويمك لأن صلاحيتك صارت للعرض فقط.'}</div>}
+        ) : <div className="pk-sub">{d.can_write ? 'الرابط مفعّل. لعرضه اضغط «أكّد هويتك» أعلى اللوحة.' : 'توقف تحديث تقويمك لأن صلاحيتك صارت للعرض فقط.'}</div>}
         <div className="pk-sub" style={{ marginTop: 10 }}>{d.last_read_at ? `آخر قراءة من تقويمك: ${weekTime(d.last_read_at)}` : 'لم يقرأه تقويم بعد.'}</div>
         <div className="pk-sub">سرعة التحديث يحددها تطبيق التقويم، وقد تبلغ يومًا في Google. ومن يملك الرابط يرى المواعيد، فاستبدله إن وصل إلى غيرك.</div>
         <div className="la-row" style={{ marginTop: 10 }}>

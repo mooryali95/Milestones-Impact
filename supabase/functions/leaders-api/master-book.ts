@@ -5,6 +5,7 @@
 // والمدير بأي دور (المراقب يقرأ ولا يكتب). يكتب التعليق الخبير والمدير الكاتب، ويحذفه كاتبه، ويحسمه المدير الكاتب.
 // المتن والاختبار يُرسلان كما هما: هذا كتاب المراجعين، والإجابة الصحيحة جزء مما يراجعونه.
 import { all, audit, CONFIG, db, Fail, must, sha256Hex } from './core.ts';
+import { hasSecondFactor } from '../_shared/second_factor.js';
 import { canDelete, canResolve, cleanComment, commentTarget, draftChapters, openCounts, orderChapters, rowChapterId, threads, versionFromMigration, authorRole, bookAccess, outOfSeat, seatOf, shareRoster, toggleCommittee } from './master-book.js';
 import { DRAFTS } from './master-book-drafts.js';
 import { hasCommittee, hasJourneyRole } from './committees.js';
@@ -23,8 +24,8 @@ export const expertViewer = (e: any): Viewer => {
 // يكتب المدير بصلاحية الكتابة وعامل ثانٍ (كما في writer)، ويقرأ الباقون
 export const adminViewer = (a: { email: string; role: string; method?: string }): Viewer => ({
   kind: 'admin', ref: a.email, name: a.email.split('@')[0], role: authorRole('admin', { role: a.role }), email: a.email,
-  write: (a.role === 'admin' || a.role === 'super_admin') && a.method !== 'email',
-  superAdmin: a.role === 'super_admin' && a.method !== 'email',
+  write: (a.role === 'admin' || a.role === 'super_admin') && hasSecondFactor(a.method),
+  superAdmin: a.role === 'super_admin' && hasSecondFactor(a.method),
 });
 
 // بصمة الباب: يُعرف بها أن تعليقًا كُتب على نص تغيّر بعده

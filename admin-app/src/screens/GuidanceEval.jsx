@@ -107,7 +107,7 @@ export default function EvalSide({ ev, canWrite, goldRun }) {
         <section className="stg-sec" aria-labelledby="gd-prop-h">
           <h2 id="gd-prop-h">أسئلة مقترحة</h2>
           <p>{questionsAr(ev.c.proposed)} لتوسيع المجموعة: كل أبواب الكتاب ومستوياته، وأسئلة صعبة ومحاولات تلاعب</p>
-          {canWrite ? <button type="button" className="stg-act" onClick={ev.importProposed}>أضفها إلى المسودة</button> : <p className="stg-m">فعّل الكتابة لإضافتها.</p>}
+          {canWrite ? <button type="button" className="stg-act" onClick={ev.importProposed}>أضفها إلى المسودة</button> : <p className="stg-m">أكّد هويتك لإضافتها.</p>}
         </section>
       )}
     </>

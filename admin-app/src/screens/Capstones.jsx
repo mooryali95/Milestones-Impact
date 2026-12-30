@@ -32,6 +32,7 @@ import { exportProgress, fallbackNote } from '../../../src/lib/brand/export-prog
 import ExportProgress from '../ExportProgress.jsx';
 import { menuShift } from '../menu-place.js';
 import UnifiedExport from '../UnifiedExport.jsx';
+import { confirmFirst } from '../identity.js';
 import { DocsBundleButton } from '../DocsBundle.jsx';
 import DecisionPanel from './DecisionPanel.jsx';
 import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
@@ -616,7 +617,7 @@ export function FinalDocExport({ participantId, approved = false, qr = null, can
   const options = base ? { ...base, ...(opts || {}), ...(canQr ? {} : { qr: false }) } : null;
   const pick = (p) => { setPreset(p); setOpts(null); };
   const download = async () => {
-    if (!options) return;
+    if (!options || await confirmFirst()) return;
     const ios = isIOS();
     const win = ios ? window.open('', '_blank') : null;
     setBusy('لحظة…');
@@ -863,6 +864,7 @@ export function DocJourney({ id, canWrite, hidden = [] }) {
   const rubric = d?.rubric || [];
   // ملف النسخة المحفوظة من لقطتها (المرحلة الرابعة): مسار الطباعة نفسه، بلا ملحق المراجع ولا ملحق ما ينقص
   const versionDoc = async (vid) => {
+    if (await confirmFirst()) return undefined;
     const win = window.open('', '_blank');
     if (!win) return toast('اسمح بالنوافذ المنبثقة لعرض الوثيقة');
     setBusy(`doc:${vid}`);
@@ -1527,6 +1529,7 @@ function RowDocActions({ id, name, status }) {
   };
   const get = async (k, clean) => {
     setOpen(false);
+    if (await confirmFirst()) return;
     const ios = isIOS();
     const win = ios ? window.open('', '_blank') : null;
     setBusy('pdf');

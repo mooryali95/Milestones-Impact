@@ -16,6 +16,7 @@ import { keepSpot, takeSpot } from '../review-queue.js';
 import { OrgSelect } from './Participants.jsx';
 import OrgForm from './OrgForm.jsx';
 import UnifiedExport from '../UnifiedExport.jsx';
+import { confirmFirst } from '../identity.js';
 import { CARD_FILTER_AR, CARD_STATE_AR, countAr, DOC_SUBMITTED_AR, markProvisional, participantsAr, participantStatusAr, PROVISIONAL_MARK_AR, PROVISIONAL_STATUS_AR, trackName } from '../../../supabase/functions/leaders-api/labels.js';
 import CoordinatorPanel from './CoordinatorPanel.jsx';
 import OrgTeam from './OrgTeam.jsx';
@@ -297,6 +298,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
     { key: 'referrer', label: 'الموقع المُحيل', width: 22, get: (p) => p.referrer_host },
   ];
   const printReport = async () => {
+    if (await confirmFirst()) return;
     const win = window.open('', '_blank');
     const [{ writeDocument }, { orgReport }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/reports.js')]);
     const { meta, body } = orgReport(d, 'admin');

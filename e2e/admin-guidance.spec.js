@@ -616,7 +616,7 @@ test('للقراءة فقط: لا تشغيل ولا اعتماد، وسطر يد
   await expect(ev.getByRole('button', { name: 'شغّل التقييم' })).toHaveCount(0);
   await expect(ev.getByRole('button', { name: 'أعد الراسبة وحدها' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'اعتمد الأسئلة باسمك' })).toHaveCount(0);
-  await expect(ev).toContainText('فعّل الكتابة لتعتمد المجموعة.');
+  await expect(ev).toContainText('أكّد هويتك لتعتمد المجموعة.');
   // النتائج تُعرض، والسؤال «يُعرض» لا «يُعدَّل»
   await ev.getByRole('button', { name: 'النتائج، آخر تقييم كامل' }).click();
   const res = ev.getByRole('region', { name: /^نتائج تقييم/ });

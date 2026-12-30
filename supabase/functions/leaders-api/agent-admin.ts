@@ -7,6 +7,7 @@
 // التقييم حلقة من المتصفح بدفعات (agent-eval-step): كل طلب 6 حالات بتوازٍ 3 تحت عقد إيجار ذري، فلا يتجاوز حد الطلب
 // الواحد في Supabase Edge، ويُستأنف ويُوقف ويُرى تقدمه. الإنفاق في السجل الحقيقي ضمن سقف اليوم (ledgerStore).
 import { agentKeyMail, AGENT_KEY_MAIL_SUBJECT, audit, db, Fail, publicDb, raiseAlert, sendMail } from './core.ts';
+import { hasSecondFactor } from '../_shared/second_factor.js';
 import type { Admin } from './admin.ts';
 import { maskEmail } from '../_shared/slack.ts';
 import { type Env, riyadhDay } from '../agent-chat/handler.ts';
@@ -315,7 +316,7 @@ export async function state(a: Admin) {
     versions: v, total_cases: CASES.length, thresholds: THRESHOLDS,
     latest_run: publicRun(runs[0]) || null, gate: { ok: gate.ok, run_id: gate.run_id, reason: gate.reason, run: publicRun(gate.run) || null },
     companion_off: await AG.repo.companionOff(),
-    can_write: a.role === 'super_admin' && a.method !== 'email',
+    can_write: a.role === 'super_admin' && hasSecondFactor(a.method),
   };
 }
 

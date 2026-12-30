@@ -38,12 +38,19 @@ describe('writeState: حكم الخادم أولًا، ولا حجب خاطئ ل
     expect(writeState({ role: 'admin' }, { success: true, contacts: [] })).toMatchObject({ canWrite: true, source: 'role' });
     expect(writeState({ role_id: 'viewer' }, null).canWrite).toBe(false);
   });
+  it('جلسة الاطلاع قبل رد «me»: مفتوحة حتى write_until وحده، ثم للاطلاع، والمراقب بلا شريط', () => {
+    const u = { ...su, method: 'passkey', remembered: true, write_until: 1000 };
+    expect(writeState(u, null, 500)).toMatchObject({ canWrite: true, readOnly: false });
+    expect(writeState(u, null, 1500)).toMatchObject({ canWrite: false, readOnly: true });
+    expect(writeState({ ...u, role_id: 'viewer' }, null, 1500)).toMatchObject({ canWrite: false, readOnly: false });
+    expect(writeState({ ...u, method: 'read' }, { success: true, method: 'read', reading: true, can_write: false, can_elevate: true }, 500)).toMatchObject({ canWrite: false, readOnly: true, source: 'server' });
+  });
   it('App.jsx يأخذ canWrite من writeState لا من الدور، وشريط «للقراءة فقط» يفتح StepUp بغرض write', () => {
     const a = read('App.jsx');
     expect(a).toMatch(/const \{ canWrite, readOnly \} = writeState\(user, me\)/);
     expect(a).not.toMatch(/const canWrite = \(user\.role_id \|\| user\.role\) !== 'viewer'/);
     expect(a).toMatch(/<StepUp purpose="write"/);
-    expect(a).toMatch(/أكّد الآن<\/button>/);
+    expect(a).toMatch(/أكّد هويتك<\/button>/);
     // مصدر واحد للنافذة: Agent.jsx يستوردها ولا يعرّف نسخته
     expect(read('screens/Agent.jsx')).not.toMatch(/function StepUp/);
     expect(read('screens/Agent.jsx')).toMatch(/import StepUp from '\.\.\/StepUp\.jsx'/);

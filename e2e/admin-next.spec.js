@@ -149,7 +149,7 @@ test('الإعدادات: الملف والجلسات والمستخدمون، �
   await page.getByRole('button', { name: 'الإعدادات', exact: true }).click();
   const dlg = page.getByRole('dialog', { name: 'الإعدادات' });
   await expect(dlg.getByText('a@mi.test')).toBeVisible();
-  await expect(dlg.getByText('● هذه الجلسة')).toBeVisible();
+  await expect(dlg.getByText('هذا الجهاز:')).toBeVisible();
   await expect(dlg.getByText('o@mi.test')).toBeVisible();
   await dlg.getByRole('button', { name: 'إنهاء الجلسات الأخرى' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'إلغاء' }).click();

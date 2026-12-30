@@ -1241,16 +1241,21 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .ft-show:hover { text-decoration: underline; text-underline-offset: 6px; }
 
 /* التحقق الإضافي (StepUp.jsx): نافذة مفتاح المساعد و«فعّل الكتابة»، في الحزمة الأولى لأن الشريط في الإطار */
-.ag-stepup h3 { margin: 0 0 6px; }
-.ag-su-opts { display: grid; gap: 14px; margin: 12px 0; }
-.ag-su-code { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
-.ag-su-code label { display: grid; gap: 4px; font-size: .84rem; }
-.ag-su-code input { inline-size: 9em; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; letter-spacing: .2em; text-align: center; }
+.ag-stepup h3 { margin: 0 0 8px; font-size: 1.5rem; font-weight: 400; line-height: 1.5; }
+.ag-stepup .la-muted { margin: 0; font-size: var(--fs-md); line-height: 1.8; }
+.ag-su-opts { display: grid; gap: 20px; margin: 24px 0 0; }
+.ag-su-opts > .btn-sm.primary { min-height: 48px; border: 0; border-radius: 0; background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); }
+.ag-su-code { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
+.ag-su-code label { display: grid; gap: 4px; flex: 1 1 180px; font-size: var(--fs-md); }
+.ag-su-code input { inline-size: 100%; box-sizing: border-box; min-height: 44px; padding: 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; font: inherit; font-size: 1.25rem; letter-spacing: .2em; text-align: center; }
+.ag-su-code .btn-sm { min-height: 44px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--gold-text); font-size: var(--fs-md); font-weight: 600; }
+.ag-su-code .btn-sm:disabled { color: var(--brand-muted); opacity: 1; }
 /* شريط «للقراءة فقط» لجلسة رمز البريد (App.jsx): كهرماني لا أحمر، فهو حال الجلسة لا عطل */
-.ro-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 16px; background: var(--st-warn-bg); color: var(--st-warn-text); border-block-end: 2px solid var(--st-warn-text); font-size: .86rem; }
+.ro-banner { display: flex; align-items: center; gap: 4px 20px; flex-wrap: wrap; padding: 4px 20px; background: var(--brand-cream-faint); color: var(--brand-ink-text); border-block-end: 1px solid var(--brand-line-strong); font-size: var(--fs-md); line-height: 1.7; }
 .ro-banner-text { flex: 1 1 260px; }
 /* المخرج الوحيد من وضع القراءة: هدف لمس 44 بكسل على الأقل (WCAG 2.5.5) كأزرار القارئ */
-.ro-banner .btn-sm { min-block-size: 44px; min-inline-size: 44px; }
+.ro-banner .btn-sm { min-block-size: 44px; min-inline-size: 44px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--gold-text); font-size: var(--fs-md); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+.pk-offer-no { min-block-size: 44px; padding: 0 6px; border: 0; background: none; color: var(--brand-muted); font: inherit; cursor: pointer; }
 
 /* إعادة إسناد طلب خبير */
 .xm-reassign { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

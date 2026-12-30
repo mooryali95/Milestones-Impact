@@ -6,6 +6,7 @@
 // والإيقاف، والبذر من حالات «يجيب» في التقييم مسودات لا تُنشر آليًا. تغير القسم بعد النشر يُخفي الخلاصة ويعلّم البطاقة
 // «تحتاج مراجعة» وتعمل بالفقرة، وغيابه يوقفها عن المشارك ويعلّمها «مرجع مفقود». لا عمود يربط بطاقة بمشارك.
 import { audit, db, Fail } from './core.ts';
+import { hasSecondFactor } from '../_shared/second_factor.js';
 import type { Admin } from './admin.ts';
 import { requireAgentRead } from './agent-admin.ts';
 import { filterHandbookMd, handbookModulesFor, quizFor } from './logic.js';
@@ -99,7 +100,7 @@ export async function list(a: Admin) {
       dirty: !!live && (live.title_ar !== c.title_ar || (live.summary_ar || null) !== (c.summary_ar || null) || live.module_id !== c.module_id || live.section !== c.section || new Date(c.updated_at) > new Date(live.approved_at)) };
   }));
   return {
-    success: true, ready: true, cards, can_write: a.role === 'super_admin' && a.method !== 'email',
+    success: true, ready: true, cards, can_write: a.role === 'super_admin' && hasSecondFactor(a.method),
     modules: mods.map((m) => ({ id: m.id, dimension: m.dimension, chapter_key: m.chapter_key, title_ar: m.title_ar, sections: sectionKeys(m.body_md) })),
     seedable: seedDrafts((CASES as any).cases, (data || []).map((c: any) => c.seed).filter(Boolean)).length,
   };

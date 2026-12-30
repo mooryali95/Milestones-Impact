@@ -6,6 +6,7 @@
 // والدفعات التجريبية. كله للمدير الأعلى والمالك، والكتابة بغلاف superWriter، وكل تغيير يُسجَّل.
 // لا نص محادثة في شيء من هذا: الأعداد والكلفة وحدها (سجل المحادثات في المرحلة H3 بصلاحية من المالك).
 import { audit, db, Fail } from './core.ts';
+import { hasSecondFactor } from '../_shared/second_factor.js';
 import type { Admin } from './admin.ts';
 import { requireAgentRead } from './agent-admin.ts';
 import { appSettings, adminSave } from './settings.ts';
@@ -42,7 +43,7 @@ export async function dashboard(a: Admin) {
     success: true, model: GUIDE_MODEL, policy_version: GUIDE_POLICY_VERSION,
     settings: { enabled: !!s.enabled, cap_usd: Number(s.daily_spend_usd), daily: s.daily_questions, monthly: s.monthly_questions, retention_days: s.retention_days, extra_rules: String(s.extra_rules || ''), model_mode: modelOn(s) ? 'on' : 'off' },
     gate: { eval_ok: gate.ok, eval_reason: gate.reason, pilots: pilotCount, has_key: !!key },
-    can_write: a.role === 'super_admin' && a.method !== 'email',
+    can_write: a.role === 'super_admin' && hasSecondFactor(a.method),
     blockers: blockers({ policy: GUIDE_POLICY_VERSION, enabled: !!s.enabled, evalOk: gate.ok, evalReason: gate.reason, hasKey: !!key, pilots: pilotCount }),
     today: { day: today, usd: spentToday },
     model_health,

@@ -15,6 +15,7 @@ import { docTitle } from '../PageHeader.jsx';
 import { openInboxItem } from '../inbox-open.js';
 import { session } from '../api.js';
 import { L } from '../leaders.js';
+import { confirmFirst } from '../identity.js';
 import { loadInbox, refreshPending, useInbox } from '../pending.js';
 import { around, draftsOf, fieldBlock, formTouched, keyOf, mergeQueue, nextOpen, OPEN_ONLY, readReview, reopened, reviewQuery, saveDraft, valuesOf } from '../review-flow.js';
 import { REVIEW_KINDS } from '../review-kinds.jsx';
@@ -227,6 +228,7 @@ function Item({ i, canWrite, form, setForm, status, onDecide, onLater, onOwnTab,
         opened={opened} err={err} setErr={setErr}
         onGate={async (gate) => {
           // النافذة تُفتح مع النقرة نفسها ثم توجَّه، وإلا حجبها المتصفح بعد انتظار الرابط
+          if (await confirmFirst()) return;
           onOwnTab();
           const w = window.open('', '_blank');
           const r = await gate.run();
