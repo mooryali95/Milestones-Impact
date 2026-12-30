@@ -100,6 +100,11 @@ export function publicView(view) {
   };
 }
 
+// ما يخص هذه الجلسة: ما كُتب بعد فتحها. الإجابة صفها واحد لكل جملة (كاتون) والفريق صفه واحد لكل دفعة، فما قبل الفتح
+// ليس مشاركة في القاعة ولا فريقًا فيها. المسار الذاتي بلا اجتماع ولا تقسيم ولا حضور، فيبقى فيه ما سبق
+/** @param {{mode?:string, created_at?:string|null}|null|undefined} session @param {string|null|undefined} at */
+export const inSession = (session, at) => session?.mode === 'self' || !session?.created_at || (!!at && new Date(at).getTime() >= new Date(session.created_at).getTime());
+
 // الحضور بالمشاركة لا بالدخول: يحضر من أجاب عن HALL_ATTEND_SHARE من الجولات المكشوفة على الأقل.
 // بلا جولة مكشوفة لا يُكتب حضور من القاعة (يسجّله المشرف بطريقته)، فلا يصير الدخول وحده حضورًا.
 export const HALL_ATTEND_SHARE = 0.6;
@@ -132,7 +137,7 @@ export const firstName = (n) => String(n || '').trim().split(/\s+/).find((w) => 
 
 // حالة القاعة كما يراها طرف: viewer = { kind: 'participant'|'admin', id }
 /** @param {any} args */
-export function hallView({ session, sentence, members, roles, tables = {}, presence, answers, points, viewer, now = Date.now() }) {
+export function hallView({ session, sentence, members, roles, tables = {}, previous = {}, presence, answers, points, viewer, now = Date.now() }) {
   const seat = assignTables(roles || {}, tables);
   const revealed = !!(sentence && (session.revealed || []).includes(sentence.id));
   const isAdmin = viewer?.kind === 'admin';
@@ -140,7 +145,10 @@ export function hallView({ session, sentence, members, roles, tables = {}, prese
   // إجابات أعضاء القاعة وحدهم: كاتون مشترك بين الدفعات، فمن أجاب الجملة نفسها خارجها (دفعة أخرى، أو حساب العرض)
   // لا يدخل توزيع جولتها المعروض على الشاشة (server-sec-5)
   const memberIds = new Set((members || []).map((m) => m.id));
-  const ansBy = new Map((answers || []).filter((a) => sentence && a.sentence_id === sentence.id && memberIds.has(a.participant_id)).map((a) => [a.participant_id, a]));
+  const onIt = (answers || []).filter((a) => sentence && a.sentence_id === sentence.id && memberIds.has(a.participant_id));
+  // ما أُجيب قبل فتح القاعة لا يُعد في الجولة حتى يؤكده صاحبه، ويصله وحده ليؤكده بنقرة
+  const ansBy = new Map(onIt.filter((a) => inSession(session, a.updated_at)).map((a) => [a.participant_id, a]));
+  const old = isAdmin ? null : onIt.find((a) => a.participant_id === viewer?.id && !ansBy.has(a.participant_id));
   const people = (members || []).map((m) => {
     const pr = present.get(m.id);
     const a = ansBy.get(m.id);
@@ -157,6 +165,9 @@ export function hallView({ session, sentence, members, roles, tables = {}, prese
       points: a && revealed ? katonScore(na, sentence.key, points) : null,
       // الملاحظة للخبير ولصاحبها وحده: بدونها كان حقلها يفرغ عند صاحبها فيرسل تعديله التالي note فارغة تمحوها على الخادم
       ...((isAdmin || m.id === viewer?.id) && a?.note ? { note: a.note } : {}),
+      ...(old && m.id === viewer.id ? { before: { ...normalizeAnswer(old), note: old.note || '' } } : {}),
+      // فريقه من جلسة سابقة: للخبير وحده، ولا يُرسم على شاشة العرض
+      ...(isAdmin && !roles?.[m.id] && previous[m.id] ? { was: previous[m.id] } : {}),
     };
   });
   const answered = people.filter((p) => p.answered).length;
@@ -181,6 +192,7 @@ export function hallView({ session, sentence, members, roles, tables = {}, prese
       return { no, team: ps[0].team, count: ps.length };
     }),
     answered, total: people.length,
+    ...(isAdmin ? { previous: people.filter((p) => p.was).length } : {}),
     // التوزيع للخبير دائمًا، وللجميع بعد الكشف فقط
     distribution: isAdmin || revealed ? sentenceDistribution([...ansBy.values()]) : null,
   };
