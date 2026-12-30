@@ -113,7 +113,7 @@ describe('الصلاحية والسجل: المفتاح للمدير ذي الك
   const body = (src, name) => src.slice(src.indexOf(`export async function ${name}`), src.indexOf('\n}\n', src.indexOf(`export async function ${name}`)));
   it('admin.assessment-answers يرفض دور العرض، ويمر بالدالة المشتركة', () => {
     expect(api('index.ts')).toMatch(/'admin\.assessment-answers': \(a, b\) => A\.assessmentAnswers\(a, b\)/);
-    expect(body(admin, 'assessmentAnswers')).toMatch(/if \(!canWrite\(a\)\) throw new Fail\('إجابات القياس للمدير وحده، لا لدور العرض', 403/);
+    expect(body(admin, 'assessmentAnswers')).toMatch(/if \(!writerRole\(a\)\) throw new Fail\('إجابات القياس للمدير وحده، لا لدور العرض', 403[^\n]*\n\s*requireWrite\(a\);/);
     expect(body(admin, 'assessmentAnswers')).toMatch(/answersReview\(/);
   });
   it('xp.assessment-answers لمستشار الدفعة وحده (requireAdvisorOf)، بالدالة نفسها', () => {

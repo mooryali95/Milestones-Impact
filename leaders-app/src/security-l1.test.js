@@ -157,7 +157,7 @@ describe('حراس المصدر: لا ترجع ثغرات ل1', () => {
   it('الملفات الخاصة: للمدير، بمسار المشارك، ويُسجَّل كل فتح؛ ولا توقيع مسبق للسيرة (R7)', () => {
     const admin = read('supabase/functions/leaders-api/admin.ts');
     expect(index).toContain("'admin.evidence-url': (a, b) => A.evidenceUrl(a, b),");
-    expect(admin).toMatch(/export async function evidenceUrl\(a: Admin, b: Body\) \{\s*if \(!canWrite\(a\)\) throw/);
+    expect(admin).toMatch(/export async function evidenceUrl\(a: Admin, b: Body\) \{\s*if \(!writerRole\(a\)\) throw[^\n]*\n\s*requireWrite\(a\);/);
     expect(admin).toContain('privateFile(b.path, pid)');
     expect(admin).toMatch(/await audit\('admin', a\.email, 'admin\.file-open', 'participants', pid/);
     expect(admin).not.toMatch(/createSignedUrl\(p\.cv_path/);

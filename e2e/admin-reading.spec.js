@@ -82,5 +82,5 @@ test('الجهاز المعروف: بريد محجوب ومفتاح المرور
   await expect(page.getByText('manager@x.sa')).toHaveCount(0);
   await page.getByRole('button', { name: 'لست أنت؟' }).click();
   await expect(page.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('mi_admin_who'))).toBeNull();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('mi_admin_who'))).toBeNull();
 });
