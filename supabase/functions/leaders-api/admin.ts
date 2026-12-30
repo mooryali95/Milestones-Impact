@@ -99,7 +99,7 @@ async function liveAdmin(subject: unknown): Promise<{ email: string; role_id: st
   return (data?.[0] as any) || null;
 }
 
-export async function adminFromToken(token: unknown): Promise<Admin> {
+export async function adminFromToken(token: unknown, quiet = false): Promise<Admin> {
   if (typeof token !== 'string' || token.length < 32) throw new Fail('جلسة الإدارة منتهية', 401, 'session');
   const sessionHash = await sha256hex(token);
   const { data } = await publicDb.from('api_sessions').select('subject, meta, expires_at')
@@ -114,12 +114,12 @@ export async function adminFromToken(token: unknown): Promise<Admin> {
   if (live.passkey_only && s.meta?.method !== 'passkey') throw new Fail('جلسة الإدارة منتهية', 401, 'session');
   // الانزلاق نفسه الذي في admin-api (_shared/admin-session.js): العمل في تطبيق القادة يبقي الجلسة حية حتى سقفها المطلق.
   // تعذّر كتابة التمديد لا يُسقط الطلب: الجلسة ما زالت صالحة الآن
-  try { await slideSession(publicDb, sessionHash, s as any); } catch { /* */ }
+  try { await slideSession(publicDb, sessionHash, s as any, Date.now(), quiet); } catch { /* */ }
   const now = sessionAccess(s.meta);
   return { email: String(live.email || s.meta?.email || ''), role: live.role_id as Admin['role'], method: now.method, id: String(s.subject), owner: !!live.is_owner, sessionHash, ...(now.reading ? { reading: true } : {}) };
 }
 
-const writerRole = (a: Admin) => a.role === 'admin' || a.role === 'super_admin';
+export const writerRole = (a: Admin) => a.role === 'admin' || a.role === 'super_admin';
 // جلسة الاطلاع (_shared/admin-session.js) كالإدارة للقراءة فقط في كل ما يُعرض، حتى تأكيد الهوية
 export const canWrite = (a: Admin) => writerRole(a) && !a.reading;
 // الإدارة للقراءة فقط لا تصلها أعمدة التواصل (قرار المالك 2026-12-01): البريد والجوال يُفرَّغان في الرد على الخادم، والكاتب يراهما كما هما
@@ -134,8 +134,9 @@ export function requireWrite(a: Admin) {
 }
 // التنزيل كالتعديل (قرار المالك 2026-12-30): الملف يخرج من اللوحة ويبقى، فلا تكفيه جلسة رمز البريد ولا جلسة الاطلاع. والمراقب بجلسته
 // العادية ينزّل ما كان ينزّله، بلا تواصل
+export const mayDownload = (a: Admin) => !a.reading && !needsSecondFactor(a);
 export function requireConfirmed(a: Admin) {
-  if (a.reading || needsSecondFactor(a)) throw new Fail('هذا يتطلب تأكيدًا بمفتاح المرور أو تطبيق المصادقة: اضغط «أكّد هويتك» أعلى اللوحة', 403, 'mfa_required');
+  if (!mayDownload(a)) throw new Fail('هذا يتطلب تأكيدًا بمفتاح المرور أو تطبيق المصادقة: اضغط «أكّد هويتك» أعلى اللوحة', 403, 'mfa_required');
 }
 export const confirmed = <T>(a: Admin, fn: (a: Admin, b: Body) => Promise<T>, b: Body) => { requireConfirmed(a); return fn(a, b); };
 export const writer = <T>(a: Admin, fn: (a: Admin, b: Body) => Promise<T>, b: Body) => { requireWrite(a); return fn(a, b); };

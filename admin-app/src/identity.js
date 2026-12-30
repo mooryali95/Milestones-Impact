@@ -38,6 +38,9 @@ export async function withIdentity(send, read) {
   return res;
 }
 
+/** ما يُفتح الآن للقراءة وحدها: نافذة الوثيقة بلا أزرار التنزيل والطباعة */
+export const viewOnly = () => !!asker && state.locked;
+
 /** قبل تنزيل يبنيه المتصفح أو يفتح نافذة مع النقرة: true يعني قف، فقد سُئل عن الهوية والشاشة تتجدد بعدها */
 export async function confirmFirst() {
   if (!asker || !state.locked) return false;

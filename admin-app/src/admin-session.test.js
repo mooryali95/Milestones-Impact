@@ -148,6 +148,10 @@ describe('جلسة الاطلاع', () => {
     await slideSession(sb, 'h', { expires_at: new Date(T0 + 7 * D - 3 * H).toISOString(), meta: born }, T0 + 3 * H);
     expect(writes.map((w) => Object.keys(w.patch)[0])).toEqual(['expires_at', 'meta']);
     expect(writes[1].eq).toMatchObject({ token_hash: 'h', kind: 'admin', 'meta->>write_exp': String(born.write_exp) });
+    // التحديث الدوري للأعداد يبقي الاطلاع ولا يمد نافذة التعديل على شاشة تُركت
+    writes.length = 0;
+    await slideSession(sb, 'h', { expires_at: new Date(T0 + 7 * D - 3 * H).toISOString(), meta: born }, T0 + 3 * H, true);
+    expect(writes.map((w) => Object.keys(w.patch)[0])).toEqual(['expires_at']);
   });
   it('اللوحة تحفظ توكن جلسة الاطلاع 30 يومًا، والعادية 12 ساعة', () => {
     const put = (user, ago) => localStorage.setItem(SESSION_KEY, JSON.stringify({ token: 't', user: { email: 'a@x.sa', ...user }, ts: Date.now() - ago }));

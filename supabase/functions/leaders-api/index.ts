@@ -1397,7 +1397,7 @@ async function handle(req: Request): Promise<Response> {
       return withTiming(res, action, tAuth, tRun);
     }
     if (admin[action]) {
-      const a = await A.adminFromToken(b.token);
+      const a = await A.adminFromToken(b.token, b.quiet === true);
       // المدير مستثنى من مفاتيح الميزات ليبنيها، إلا فتح القاعة المخفية (features.js)
       await FT.gate(action);
       // الإدارة للقراءة فقط لا تصلها أعمدة التواصل في أي رد (قرار المالك 2026-12-01): حارس واحد هنا لا في كل نقطة قراءة

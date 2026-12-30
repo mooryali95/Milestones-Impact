@@ -4,7 +4,7 @@ import { assertEquals, assertThrows } from 'jsr:@std/assert@1.0.19';
 import type { Admin } from './admin.ts';
 import { sessionAccess } from '../_shared/admin-session.js';
 
-const { canWrite, needsSecondFactor, requireConfirmed, requireWrite } = await import('./admin.ts');
+const { canWrite, mayDownload, needsSecondFactor, requireConfirmed, requireWrite } = await import('./admin.ts');
 
 const a = (over: Partial<Admin> = {}): Admin => ({ email: 'o@x.sa', role: 'super_admin', method: 'passkey', id: 'u1', ...over });
 const reading = { method: 'read', reading: true };
@@ -38,4 +38,12 @@ Deno.test('كل إجراء تنزيل في الموزّع يمر بالحارس 
 
 Deno.test('الجلسة العادية لا يمسها شيء: طريقتها ولحظتها كما في meta', () => {
   assertEquals(sessionAccess({ method: 'email', auth_at: 5 }), { method: 'email', authAt: 5, remembered: false, reading: false });
+});
+
+Deno.test('وثيقة المبادرة تُقرأ في الاطلاع بلا تذكرة ملفها، ومفتاح المرور وحده وحال رابط التقويم بحكم الدور', async () => {
+  assertEquals([mayDownload(a()), mayDownload(a(reading)), mayDownload(a({ method: 'email' })), mayDownload(a({ role: 'viewer', method: 'email' }))], [true, false, false, true]);
+  const src = (f: string) => Deno.readTextFile(new URL(f, import.meta.url));
+  assertEquals(/mayDownload\(a\)\) return null;\s+return docTicket\(`admin-/.test(await src('./capstone.ts')), true);
+  assertEquals(/if \(admin\) \(await import\('\.\/admin\.ts'\)\)\.requireConfirmed\(admin\);/.test(await src('./pdf-ticket.ts')), true);
+  assertEquals(/const can_write = writerRole\(a\);/.test(await src('./calendar-feed.ts')), true);
 });

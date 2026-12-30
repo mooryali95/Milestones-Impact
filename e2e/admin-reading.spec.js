@@ -84,3 +84,21 @@ test('الجهاز المعروف: بريد محجوب ومفتاح المرور
   await expect(page.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('mi_admin_who'))).toBeNull();
 });
+
+test('شاشات المنظومة: البريد محجوب في الاطلاع بلا قرار يُضغط، ويظهر بعد التأكيد في مكانه', async ({ page }) => {
+  const { state } = await serve(page);
+  await page.route(/functions\/v1\/admin-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action !== 'eco-upgrades') return route.fallback();
+    const read = !!state.me.reading;
+    return route.fulfill({ json: { success: true, ready: true, ...(read && { reading: true }), requests: [{ id: 'q1', email: read ? null : 'user@x.sa', app: 'planner', status: 'pending', used: 3, limit: 3, requested_at: '2026-12-20T08:00:00Z' }] } });
+  });
+  await enter(page);
+  await page.goto(`${ADMIN}#/ecosystem`);
+  await expect(page.getByText('بريد محجوب')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'امنح' })).toHaveCount(0);
+  await bar(page).getByRole('button', { name: 'أكّد هويتك' }).click();
+  await confirm(page);
+  await expect(page.getByText('user@x.sa')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'امنح' })).toBeVisible();
+});

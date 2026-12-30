@@ -22,6 +22,9 @@ const NOTE = {
   write: 'تأكيد واحد يفتح التعديل والتنزيل، ولا تحتاج إلى الخروج.',
 };
 
+// لا طريقة على الحساب ومضى على دخوله وقت: لا شيء يؤكد به هنا إلا دخول جديد
+const NEED_LOGIN = 'مضى على دخولك أكثر من عشر دقائق. اخرج وادخل من جديد، ثم أنشئ المفتاح.';
+
 export default function StepUp({ onDone, onCancel, title, note, cancel = 'إلغاء', purpose = 'agent_key', fresh = false, remember = false, passkeyOnly = false }) {
   const ask = { purpose, ...(fresh && { fresh }), ...(remember && { remember }) };
   // طلبات النافذة نفسها لا تفتح نافذة فوقها (identity.js)
@@ -57,7 +60,7 @@ export default function StepUp({ onDone, onCancel, title, note, cancel = 'إلغ
     setBusy(true); setErr('');
     const r = await addPasskey(undefined, { direct: true });
     setBusy(false);
-    if (r.ok) readSec(); else if (!r.cancelled) setErr(r.message || 'تعذّر حفظ المفتاح');
+    if (r.ok) readSec(); else if (!r.cancelled) setErr(r.code === 'reauth' ? NEED_LOGIN : r.message || 'تعذّر حفظ المفتاح');
   };
   const viaCode = async (e) => {
     e.preventDefault();
