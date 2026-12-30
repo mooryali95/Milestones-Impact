@@ -18,8 +18,10 @@ describe('لا window.confirm في تطبيق القادة', () => {
       .filter((p) => /\b(window|globalThis)\.confirm\s*\(|(^|[^.\w])confirm\s*\(\s*[`'"]/m.test(code(p)));
     expect(hits).toEqual([]);
   });
-  it('القاعة في بوابة الخبير تتسلم لوح التأكيد', () => {
-    expect(readFileSync(join(SRC, 'screens/ExpertPortal.jsx'), 'utf8')).toMatch(/<HallControl [^>]*confirm=\{askConfirm\}/);
+  it('غرفة القاعة في بوابة الخبير تسأل في مكانها بلوح يحمل الفعل (hall-room.test.jsx)', () => {
+    const room = readFileSync(join(SRC, 'screens/HallRoom.jsx'), 'utf8');
+    expect(room).toMatch(/useHall\(\{[^}]*\bconfirm\b/);
+    expect(room).toContain('role="alertdialog"');
   });
   it('الخروج مبني على اللوح المشترك', () => {
     expect(readFileSync(join(SRC, 'SignOutDialog.jsx'), 'utf8')).toContain("from './ConfirmDialog.jsx'");
