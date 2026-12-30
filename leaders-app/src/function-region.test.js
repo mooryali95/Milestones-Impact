@@ -45,8 +45,8 @@ describe('منطقة تنفيذ الدوال', () => {
       .map((p) => p.slice(ROOT.length + 1));
     expect(builders).toEqual(['src/lib/api.js']);
     // اللوحة تطلب الدالتين باسمهما عبر postAction، وهي تبني العنوان من fnUrl (ش9)
-    expect(read('admin-app/src/api.js')).toContain("await post('admin-api', {");
-    expect(read('admin-app/src/leaders.js')).toContain("await post('leaders-api', {");
+    expect(read('admin-app/src/api.js')).toMatch(/=> post\('admin-api', \{/);
+    expect(read('admin-app/src/leaders.js')).toMatch(/post\('leaders-api', \{/);
     expect(read('src/lib/api.js')).toMatch(/const url = leaders \? `\$\{fnUrl\(fn\)\}&\$\{LEVEL_PARAM\}=\$\{CLIENT_LEVEL\}` : fnUrl\(fn\);\n\s+const r = await fetchRetry\(url,/);
   });
 

@@ -34,6 +34,8 @@ for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) 
   test(`مكتبة الخبير (${size.width}): الدليل أولًا ومعه مهام المحكّم والمبادرات الثلاث، بلا الكتاب الأم، والرجوع إلى القائمة ثم إلى صفحته`, async ({ page }) => {
     await page.setViewportSize(size);
     const calls = await mount(page, dash());
+    // خطوات البداية على الهاتف أسطر: الدليل يُفتح سطره
+    if (size.width < 620) await page.locator('details[data-row="guide"] summary').click();
     await expect(page.getByRole('button', { name: 'افتحه في المكتبة' })).toBeVisible();
     await openLib(page);
     // قائمة الهاتف تُغلق بعد الاختيار، ولو جاء الفعل من بوابة الصفحة

@@ -6,7 +6,10 @@ import Ico from '../../../shared/ui/Ico.jsx';
 import { BRAND } from '../../../shared/js/brand.js';
 import { call, fmtDate, ROLE_LABELS, session } from '../api.js';
 import CalendarLink from './CalendarLink.jsx';
-import { passkeyCancelled, passkeyCreate, passkeySupported } from '../passkey.js';
+import { passkeySupported } from '../passkey.js';
+import { addPasskey } from '../passkey-add.js';
+import { askIdentity } from '../identity.js';
+import { deviceOf } from '../../../supabase/functions/_shared/login-device.js';
 import { useEscape, useUI, useUnsavedGuard } from '../ui.jsx';
 import QRCode from 'qrcode';
 import { isSuperAdminUser } from '../leaders.js';
@@ -127,18 +130,9 @@ function Security({ onUser }) {
     const label = await prompt('اسم الجهاز (مثل: آيفون، ماك العمل)', '');
     if (label === null) return;
     setAdding(true);
-    try {
-      const o = await call('passkey-register-options');
-      if (!o.success) throw new Error(o.message);
-      const response = await passkeyCreate(o.options);
-      const d = await call('passkey-register-verify', { response, label });
-      if (!d.success) throw new Error(d.message);
-      toast('✅ ' + d.message);
-      load();
-    } catch (e) {
-      if (e?.name === 'InvalidStateError') toast('هذا الجهاز مسجّل مسبقًا');
-      else if (!passkeyCancelled(e)) toast('❌ ' + (e.message || 'تعذّر حفظ المفتاح'), 'error');
-    } finally { setAdding(false); }
+    const r = await addPasskey(label);
+    setAdding(false);
+    if (r.ok) { toast('✅ ' + r.message); load(); } else if (!r.cancelled) toast('❌ ' + r.message, 'error');
   };
   const remove = async (id) => {
     if (!(await confirm('حذف هذا المفتاح؟ لن يفتح حسابك بعد الآن.', { danger: true, ok: 'احذفه' }))) return;
@@ -162,7 +156,17 @@ function Security({ onUser }) {
     if (d.success) loadSessions();
   };
 
+  const endOne = async (x) => {
+    if (!(await confirm('إنهاء هذه الجلسة؟ من يستعمل ذلك الجهاز يحتاج إلى الدخول من جديد.', { danger: true, ok: 'أنهِها' }))) return;
+    const d = await call('session-end', { id: x.id });
+    toast((d.success ? '✅ ' : '❌ ') + d.message, !d.success && 'error');
+    loadSessions();
+  };
+  // «ابقني داخلًا» بعد الدخول: التأكيد يحوّل هذه الجلسة إلى جلسة اطلاع (StepUp بـremember)
+  const stay = async () => { if (await askIdentity({ remember: true })) loadSessions(); };
+
   if (!sec) return <div className="pk-sub">جارٍ التحميل...</div>;
+  const here = sessions.find((x) => x.current);
   const only = !!sec.passkey_only;
   return (
     <>
@@ -196,13 +200,24 @@ function Security({ onUser }) {
         <span>الجلسات النشطة</span>
         <button className="btn-sm danger" onClick={revokeOthers} style={{ fontSize: '.72rem', padding: '4px 10px' }}>إنهاء الجلسات الأخرى</button>
       </div>
+      {here && !here.remembered && (
+        <div className="totp-status-row">
+          <div className="totp-status-info"><div>
+            <div className="totp-status-label">ابقني داخلًا للاطلاع 30 يومًا على هذا الجهاز</div>
+            <div className="totp-status-sub">لجهازك الخاص وحده. التعديل والتنزيل يطلبان البصمة أو الرمز.</div>
+          </div></div>
+          <button type="button" className="btn-sm ghost" onClick={stay}>فعّله</button>
+        </div>
+      )}
       <div className="pk-list">
         {sessions.map((x, i) => (
-          <div className="pk-row" key={i}><div>
-            <div className="pk-name">{x.current ? '● هذه الجلسة' : 'جلسة أخرى'} · {METHOD[x.method] || 'قديمة'}</div>
-            <div className="pk-sub" style={{ direction: 'ltr', textAlign: 'right' }}>{x.ip || ''} {(x.ua || '').slice(0, 60)}</div>
-            <div className="pk-sub">{x.auth_at ? `الدخول ${fmtDate(new Date(x.auth_at).toISOString())}` : ''}</div>
-          </div></div>
+          <div className="pk-row" key={x.id || i}><div>
+            <div className="pk-name">{x.current ? 'هذا الجهاز: ' : ''}<bdi>{deviceOf(x.ua).replace(' · ', '، ')}</bdi></div>
+            <div className="pk-sub">{x.auth_at ? `الدخول ${fmtDate(new Date(x.auth_at).toISOString())}، ` : ''}{METHOD[x.method] || 'طريقة قديمة'}{x.ip && <>، <bdi dir="ltr">{x.ip}</bdi></>}</div>
+            {x.remembered && x.until && <div className="pk-sub">باقية للاطلاع حتى {fmtDate(new Date(x.until).toISOString())}، أو سبعة أيام بلا استعمال</div>}
+          </div>
+            {!x.current && x.id && <button type="button" className="btn-sm danger" onClick={() => endOne(x)}>أنهِها</button>}
+          </div>
         ))}
       </div>
     </>

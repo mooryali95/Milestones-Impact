@@ -17,7 +17,8 @@ describe('تذكرة مربوطة بالبصمة لكل دور يقرأ وثيق
     expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/pdf: await docTicket\(`expert-\$\{e\.id\}`, doc\)/);
     const cap = read('supabase/functions/leaders-api/capstone.ts');
     expect(cap).toMatch(/pdf: await docTicket\(`sponsor-\$\{c\.participants\?\.id \|\| 'x'\}`, out\.doc\)/);
-    expect(cap).toMatch(/docP\.then\(\(doc\) => docTicket\(`admin-\$\{a\?\.id \|\| 'owner'\}`, doc\)\)/);
+    // الإدارة: تذكرة مربوطة ببصمة الوثيقة، ولا تذكرة قبل تأكيد الهوية (mayDownload)
+    expect(cap).toMatch(/docP\.then\(async \(doc\) => \{[^}]*mayDownload\(a\)\) return null;\s+return docTicket\(`admin-\$\{a\?\.id \|\| 'owner'\}`, doc\);/);
     expect(read('supabase/functions/leaders-api/index.ts')).toContain("'admin.capstone': (a, b) => X.adminGet(b, a),");
     expect(read('supabase/functions/leaders-api/share.ts')).toMatch(/pdf: row\.allow_download \? await docTicket\(`share-\$\{row\.id\}`, doc\) : null/);
   });
@@ -33,7 +34,7 @@ describe('تذكرة مربوطة بالبصمة لكل دور يقرأ وثيق
     expect(si).toMatch(/downloadBest\(report\.meta, report\.body, \{ server: data\.pdf/);
     expect(si).not.toMatch(/downloadPdf\(/);
     const adm = read('admin-app/src/screens/Capstones.jsx');
-    expect(adm).toMatch(/writeDocument\(win, r\.meta, r\.body, pdf \? \{ pdf: async \(\) => pdf \} : \{\}\)/);
+    expect(adm).toMatch(/writeDocument\(win, r\.meta, r\.body, \{ view: viewOnly\(\), \.\.\.\(pdf && \{ pdf: async \(\) => pdf \}\) \}\)/);
     expect(adm).toMatch(/openDoc\(d\.doc, toast, 'institutional', setBlocked, undefined, d\.pdf(, win)?\)/);
   });
 });

@@ -8,7 +8,7 @@ import { BULK_REVIEW_REFUSED_AR, reviewClass } from './review-class.js';
 import { placeQuietly } from './cohort-intake.ts';
 import { afterCohortMove, contractTerm, moveResult, orgForMove, partialMove, pinned, placeAfterLink, refuseInactive, refuseNoSeats, settleOrgChange } from './org-move.ts';
 import { hasSecondFactor } from '../_shared/second_factor.js';
-import { slideExpiry } from '../_shared/admin-session.js';
+import { sessionAccess, slideSession } from '../_shared/admin-session.js';
 import { baselineMinutes } from './assessment-time.ts';
 import { actionDeadline, alertOps, all, ORG_COLS_NO_LOGO, closeParticipantWaiting, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, mailLater, sendMail, storage, secretEquals } from './core.ts';
 import { orgCohortState, orgCurrentCohort } from './cohort-intake.js';
@@ -82,7 +82,7 @@ import { waitingRows as proofInboxRows } from './level-proofs.ts';
 
 type Body = Record<string, any>;
 // id وowner وsessionHash لشاشة المساعد: المالك يقرؤها، والتحقق الإضافي مربوط بهاش الجلسة نفسها (agent-admin.ts)
-export type Admin = { email: string; role: 'super_admin' | 'admin' | 'viewer'; method?: string; id?: string; owner?: boolean; sessionHash?: string };
+export type Admin = { email: string; role: 'super_admin' | 'admin' | 'viewer'; method?: string; id?: string; owner?: boolean; sessionHash?: string; reading?: boolean };
 // من يُنفّذ إجراء مشتركًا بين اللوحة وبوابة الخبير: المدير (admin) أو الخبير بهويته (system + بريده في السجل)
 export type Actor = { email: string; actor?: 'admin' | 'system' };
 
@@ -99,7 +99,7 @@ async function liveAdmin(subject: unknown): Promise<{ email: string; role_id: st
   return (data?.[0] as any) || null;
 }
 
-export async function adminFromToken(token: unknown): Promise<Admin> {
+export async function adminFromToken(token: unknown, quiet = false): Promise<Admin> {
   if (typeof token !== 'string' || token.length < 32) throw new Fail('جلسة الإدارة منتهية', 401, 'session');
   const sessionHash = await sha256hex(token);
   const { data } = await publicDb.from('api_sessions').select('subject, meta, expires_at')
@@ -114,22 +114,31 @@ export async function adminFromToken(token: unknown): Promise<Admin> {
   if (live.passkey_only && s.meta?.method !== 'passkey') throw new Fail('جلسة الإدارة منتهية', 401, 'session');
   // الانزلاق نفسه الذي في admin-api (_shared/admin-session.js): العمل في تطبيق القادة يبقي الجلسة حية حتى سقفها المطلق.
   // تعذّر كتابة التمديد لا يُسقط الطلب: الجلسة ما زالت صالحة الآن
-  const slid = slideExpiry({ expiresAt: s.expires_at, meta: s.meta });
-  if (slid) { try { await publicDb.from('api_sessions').update({ expires_at: slid }).eq('token_hash', sessionHash).eq('kind', 'admin'); } catch { /* */ } }
-  return { email: String(live.email || s.meta?.email || ''), role: live.role_id as Admin['role'], method: s.meta?.method, id: String(s.subject), owner: !!live.is_owner, sessionHash };
+  try { await slideSession(publicDb, sessionHash, s as any, Date.now(), quiet); } catch { /* */ }
+  const now = sessionAccess(s.meta);
+  return { email: String(live.email || s.meta?.email || ''), role: live.role_id as Admin['role'], method: now.method, id: String(s.subject), owner: !!live.is_owner, sessionHash, ...(now.reading ? { reading: true } : {}) };
 }
 
-export const canWrite = (a: Admin) => a.role === 'admin' || a.role === 'super_admin';
+export const writerRole = (a: Admin) => a.role === 'admin' || a.role === 'super_admin';
+// جلسة الاطلاع (_shared/admin-session.js) كالإدارة للقراءة فقط في كل ما يُعرض، حتى تأكيد الهوية
+export const canWrite = (a: Admin) => writerRole(a) && !a.reading;
 // الإدارة للقراءة فقط لا تصلها أعمدة التواصل (قرار المالك 2026-12-01): البريد والجوال يُفرَّغان في الرد على الخادم، والكاتب يراهما كما هما
 export const contactFor = (a: Admin | null | undefined, rows: any[]): any[] =>
   (a && !canWrite(a) ? rows.map((r) => ({ ...r, email: null, phone: null })) : rows);
 // رمز البريد وحده عامل واحد: من دخل به يقرأ، ولا يعدّل بيانات المشاركين حتى يفعّل الكتابة بمفتاح المرور أو تطبيق
 // المصادقة. والجلسة بلا طريقة مسجلة كذلك، بالقاعدة نفسها التي يحكم بها admin-api في «me» (_shared/second_factor.js)
-export const needsSecondFactor = (a: Admin) => canWrite(a) && !hasSecondFactor(a.method);
+export const needsSecondFactor = (a: Admin) => writerRole(a) && !hasSecondFactor(a.method);
 export function requireWrite(a: Admin) {
-  if (!canWrite(a)) throw new Fail('صلاحيتك للعرض فقط', 403, 'forbidden');
-  if (needsSecondFactor(a)) throw new Fail('التعديل يتطلب تأكيدًا بمفتاح المرور أو تطبيق المصادقة: اضغط «فعّل الكتابة» أعلى اللوحة، ومن لا يملك أحدهما يضيفه من الإعدادات أولًا', 403, 'mfa_required');
+  if (!writerRole(a)) throw new Fail('صلاحيتك للعرض فقط', 403, 'forbidden');
+  if (needsSecondFactor(a)) throw new Fail('التعديل يتطلب تأكيدًا بمفتاح المرور أو تطبيق المصادقة: اضغط «أكّد هويتك» أعلى اللوحة', 403, 'mfa_required');
 }
+// التنزيل كالتعديل (قرار المالك 2026-12-30): الملف يخرج من اللوحة ويبقى، فلا تكفيه جلسة رمز البريد ولا جلسة الاطلاع. والمراقب بجلسته
+// العادية ينزّل ما كان ينزّله، بلا تواصل
+export const mayDownload = (a: Admin) => !a.reading && !needsSecondFactor(a);
+export function requireConfirmed(a: Admin) {
+  if (!mayDownload(a)) throw new Fail('هذا يتطلب تأكيدًا بمفتاح المرور أو تطبيق المصادقة: اضغط «أكّد هويتك» أعلى اللوحة', 403, 'mfa_required');
+}
+export const confirmed = <T>(a: Admin, fn: (a: Admin, b: Body) => Promise<T>, b: Body) => { requireConfirmed(a); return fn(a, b); };
 export const writer = <T>(a: Admin, fn: (a: Admin, b: Body) => Promise<T>, b: Body) => { requireWrite(a); return fn(a, b); };
 // الإجراءات الخطرة (حذف جهة أو مشارك أو منسق، استرجاع برنامج، إعدادات الدفع، إعادة إصدار
 // شهادات جهة، إعادة ضبط العرض) للمدير الأعلى وحده، بالعامل الثاني نفسه
@@ -1169,7 +1178,7 @@ export async function inbox(_b: Body = {}, { max, real, attendance = true }: { m
 // الملفات الخاصة (السيرة والأدلة): للمدير وحده لا للمراقب، بمسار على شكل مسارات الرفع يبدأ بمعرّف
 // المشارك المطلوب نفسه (guards.js)، وكل فتح يُسجَّل قبل أن يُسلَّم الرابط المؤقت (الملحق 4، R7)
 export async function evidenceUrl(a: Admin, b: Body) {
-  if (!canWrite(a)) throw new Fail('فتح الملفات الخاصة للمدير وحده، لا للمراقب', 403, 'forbidden');
+  if (!writerRole(a)) throw new Fail('فتح الملفات الخاصة للمدير وحده، لا للمراقب', 403, 'forbidden');
   requireWrite(a);   // والعامل الثاني كأي كتابة: السير الذاتية والأدلة لا تُفتح بجلسة رمز بريد وحده (N10)
   const pid = String(b.participant_id || '');
   const file = privateFile(b.path, pid);
@@ -1214,7 +1223,7 @@ export async function answersReview(participantId: string, assessmentId: unknown
   };
 }
 export async function assessmentAnswers(a: Admin, b: Body) {
-  if (!canWrite(a)) throw new Fail('إجابات القياس للمدير وحده، لا لدور العرض', 403, 'forbidden');
+  if (!writerRole(a)) throw new Fail('إجابات القياس للمدير وحده، لا لدور العرض', 403, 'forbidden');
   requireWrite(a);   // والعامل الثاني: مفتاح الإجابات سر من أسرار البنك (N10)
   return answersReview(String(b.participant_id || ''), b.assessment_id, { type: 'admin', email: a.email, action: 'admin.answers-view' });
 }

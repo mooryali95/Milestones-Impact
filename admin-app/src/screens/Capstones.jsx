@@ -32,6 +32,7 @@ import { exportProgress, fallbackNote } from '../../../src/lib/brand/export-prog
 import ExportProgress from '../ExportProgress.jsx';
 import { menuShift } from '../menu-place.js';
 import UnifiedExport from '../UnifiedExport.jsx';
+import { confirmFirst, viewOnly } from '../identity.js';
 import { DocsBundleButton } from '../DocsBundle.jsx';
 import DecisionPanel from './DecisionPanel.jsx';
 import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
@@ -520,7 +521,7 @@ export async function openDoc(doc, toast, kind = 'working', onBlocked = null, op
   const r = renderInitiative(doc, kind, options);
   if (r.blocked) { win?.close(); if (onBlocked) onBlocked(r.missing); else toast(r.message, 'error'); return false; }
   // pdf: تذكرة admin.capstone المربوطة ببصمة الوثيقة، فيأخذ «تحميل PDF» في نافذتها المسار المتجهي
-  if (!writeDocument(win, r.meta, r.body, pdf ? { pdf: async () => pdf } : {})) { toast('اسمح بالنوافذ المنبثقة لعرض الوثيقة'); return false; }
+  if (!writeDocument(win, r.meta, r.body, { view: viewOnly(), ...(pdf && { pdf: async () => pdf }) })) { toast('اسمح بالنوافذ المنبثقة لعرض الوثيقة'); return false; }
   return true;
 }
 
@@ -616,7 +617,7 @@ export function FinalDocExport({ participantId, approved = false, qr = null, can
   const options = base ? { ...base, ...(opts || {}), ...(canQr ? {} : { qr: false }) } : null;
   const pick = (p) => { setPreset(p); setOpts(null); };
   const download = async () => {
-    if (!options) return;
+    if (!options || await confirmFirst()) return;
     const ios = isIOS();
     const win = ios ? window.open('', '_blank') : null;
     setBusy('لحظة…');
@@ -863,6 +864,7 @@ export function DocJourney({ id, canWrite, hidden = [] }) {
   const rubric = d?.rubric || [];
   // ملف النسخة المحفوظة من لقطتها (المرحلة الرابعة): مسار الطباعة نفسه، بلا ملحق المراجع ولا ملحق ما ينقص
   const versionDoc = async (vid) => {
+    if (await confirmFirst()) return undefined;
     const win = window.open('', '_blank');
     if (!win) return toast('اسمح بالنوافذ المنبثقة لعرض الوثيقة');
     setBusy(`doc:${vid}`);
@@ -1260,8 +1262,8 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
         <DownloadMenu>{(closeMenu) => (<>
           <FinalDocExport participantId={id} approved={c.status === 'approved'} qr={d.qr_state} canWrite={canWrite} inline onStart={closeMenu} />
           <InitiativeExport id={id} d={d} canWrite={canWrite} />
-          <button className="btn-sm ghost" onClick={() => { closeMenu(); openWorking(); }}>ملف العمل الكامل</button>
-          <button className="btn-sm ghost" onClick={() => { closeMenu(); openTracked(DL_LABEL_AR.institutional, (win) => openDoc(d.doc, toast, 'institutional', setBlocked, undefined, d.pdf, win)); }}>الوثيقة المؤسسية</button>
+          <button className="btn-sm ghost" onClick={async () => { closeMenu(); if (!await confirmFirst()) openWorking(); }}>ملف العمل الكامل</button>
+          <button className="btn-sm ghost" onClick={async () => { closeMenu(); if (!await confirmFirst()) openTracked(DL_LABEL_AR.institutional, (win) => openDoc(d.doc, toast, 'institutional', setBlocked, undefined, d.pdf, win)); }}>الوثيقة المؤسسية</button>
           {/* تقرير الفجوات للإدارة (لوحة الفجوات م6): صفحة واحدة من حالة المعايير نفسها */}
           <GapReportButton d={d} onStart={closeMenu} />
         </>)}</DownloadMenu>
@@ -1527,6 +1529,7 @@ function RowDocActions({ id, name, status }) {
   };
   const get = async (k, clean) => {
     setOpen(false);
+    if (await confirmFirst()) return;
     const ios = isIOS();
     const win = ios ? window.open('', '_blank') : null;
     setBusy('pdf');

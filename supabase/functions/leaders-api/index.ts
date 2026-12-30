@@ -1007,7 +1007,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   // وقت آخر زيارة المدير للدفعة (المرحلة 3 من تشغيل الدفعة): علامة قراءة له وحده بعد عرض شريط «منذ آخر زيارة»، لكل حساب إدارة
   'admin.cohort-visit': (a, b) => CV.adminCohortVisit(a, b),
   // جدول التقدم الموحد (تصور جدول التقدم، المرحلة 1): قراءة لكل حساب إدارة كـ admin.cohort-journey، والتنزيل بالنقطة نفسها
-  'admin.progress-table': PT.adminProgressTable,
+  'admin.progress-table': (a, b) => { if (b.export === true) A.requireConfirmed(a); return PT.adminProgressTable(a, b); },
   'admin.progress-readiness': PT.adminProgressReadiness,
   'admin.book-preview': (_a, b) => A.bookPreview(b),
   'admin.submissions': (_a, b) => A.submissions(b),
@@ -1197,7 +1197,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   // قائمة المبادرات على الخادم (initiative-list.ts، المرحلة 1أ): بلا page الوضع القديم لـPlatformHealth وPalette، ومعه صفحة وعدادات وجهية
   'admin.capstones': (_a, b) => IL.listInitiatives({ kind: 'admin' }, b),
   // تنزيل كل النتائج بالفلاتر نفسها بسقف صريح، والتواصل لا يصل «عرض فقط» (contactFor)، وسطر capstones.export ولو قُص
-  'admin.capstones-export': (a, b) => IL.exportInitiatives({ kind: 'admin', admin: a }, b),
+  'admin.capstones-export': (a, b) => A.confirmed(a, (x, y) => IL.exportInitiatives({ kind: 'admin', admin: x }, y), b),
   'admin.capstone': (a, b) => X.adminGet(b, a),
   // مسيرة الوثيقة وخط أساسها (الوثيقة الحية، المرحلة الأولى): القراءة والمقارنة لكل مدير، والتقييم وإعادة التحديد للكاتب
   'admin.capstone-journey': (_a, b) => X.adminJourney(b),
@@ -1227,18 +1227,18 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.panel-unassign': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelUnassign, b),
   'admin.panel-close': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelClose, b),
   'admin.panel-export': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelExport, b),
-  'admin.capstone-saved-doc': (a, b) => X.adminSavedDoc(a, b),
+  'admin.capstone-saved-doc': (a, b) => A.confirmed(a, X.adminSavedDoc, b),
   // تحميل الوثيقة النهائية PDF (المرحلة 21): الوثيقة وتذكرة مربوطة ببصمتها، ويُسجَّل admin.docExport. قراءة، فلكل مدير
-  'admin.doc-export': (a, b) => X.adminDocExport(a, b),
+  'admin.doc-export': (a, b) => A.confirmed(a, X.adminDocExport, b),
   // حزمة الوثائق من القائمة (تصور ZIP 2026-12-06): النطاق بالفلاتر أو المحدد، وسطر admin.docs-bundle واحد. قراءة، فلكل مدير
-  'admin.docs-bundle': async (a, b) => (await import('./docs-bundle.ts')).adminDocsBundle(a, b),
+  'admin.docs-bundle': async (a, b) => { if (b.dry !== true) A.requireConfirmed(a); return (await import('./docs-bundle.ts')).adminDocsBundle(a, b); },
   // النموذج المعتمد للحزمة (المرحلة 5): القراءة لكل مدير، والاعتماد للكاتب
   'admin.docs-template': async () => (await import('./docs-bundle.ts')).adminDocsTemplate(),
   'admin.docs-template-save': async (a, b) => A.writer(a, (await import('./docs-bundle.ts')).adminDocsTemplateSave, b),
   // تصدير مبادرات الدفعة (المرحلة 1): ملخص المعتمد بلا بيانات تواصل، وسطر cohort_export لكل طلب
-  'admin.cohort-export': (a, b) => CX.adminExport(a, b),
+  'admin.cohort-export': (a, b) => { if (b.count_only !== true) A.requireConfirmed(a); return CX.adminExport(a, b); },
   // تنزيل بيانات المشاركين بالمجموعات (تصور 2026-12-01): لكل أدوار اللوحة، والتواصل لا يصل «عرض فقط»، وسطر participants_export
-  'admin.participants-export': (a, b) => PX.adminParticipantsExport(a, b),
+  'admin.participants-export': (a, b) => A.confirmed(a, PX.adminParticipantsExport, b),
   'admin.capstone-quality': () => X.adminQualityReport(),
   'admin.capstone-review': (a, b) => A.writer(a, X.adminReview, b),
   'admin.capstone-appeal': (a, b) => A.writer(a, X.adminAppeal, b),
@@ -1296,7 +1296,8 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.agent-state': (a) => AG.state(a),
   'admin.agent-usage': (a) => AG.usage(a),
   'admin.agent-conversations': (a, b) => AG.conversations(a, b),
-  'admin.agent-transcript': (a, b) => AG.transcript(a, b),
+  // نص المحادثة قد يحمل ما كتبه الزائر من بيانات تواصله، ولا يحجبه اسم حقل: جلسة الاطلاع تؤكد أولًا
+  'admin.agent-transcript': (a, b) => { if (a.reading) A.requireConfirmed(a); return AG.transcript(a, b); },
   'admin.agent-eval-runs': (a) => AG.evalRuns(a),
   'admin.agent-eval-run': (a, b) => AG.evalRun(a, b),
   'admin.agent-enable': (a, b) => A.superWriter(a, AG.enable, b),
@@ -1396,14 +1397,16 @@ async function handle(req: Request): Promise<Response> {
       return withTiming(res, action, tAuth, tRun);
     }
     if (admin[action]) {
-      const a = await A.adminFromToken(b.token);
+      const a = await A.adminFromToken(b.token, b.quiet === true);
       // المدير مستثنى من مفاتيح الميزات ليبنيها، إلا فتح القاعة المخفية (features.js)
       await FT.gate(action);
       // الإدارة للقراءة فقط لا تصلها أعمدة التواصل في أي رد (قرار المالك 2026-12-01): حارس واحد هنا لا في كل نقطة قراءة
       return await once('admin', a.id || a.email, async () => {
         // داخل مفتاح منع التكرار: إعادة الطلب نفسه بعد نجاحه يأخذ رده المحفوظ، لا «قُرّر فيه»
         await stillWaiting(action, b);
-        return contactForRole(a.role, await admin[action](a, b, ctx));
+        // وجلسة الاطلاع مثلها حتى تأكيد الهوية. وreading تقول للوحة إن هذا الرد بلا تواصل، فلا تفتح به نموذج تعديل (identity.js)
+        const r: any = contactForRole(a.reading ? 'viewer' : a.role, await admin[action](a, b, ctx));
+        return a.reading && r?.constructor === Object ? { ...r, reading: true } : r;
       });
     }
     throw new Fail('إجراء غير معروف', 400, 'unknown_action');

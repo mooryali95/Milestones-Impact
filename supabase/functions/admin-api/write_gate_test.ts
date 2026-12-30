@@ -51,3 +51,11 @@ Deno.test('index.ts: كل إجراء eco-* إما قراءة معروفة أو �
   // الحارس بعد التحقق من الجلسة، فلا يُحكم على جلسة غير موجودة
   assert(gate > src.indexOf('const session = await getAdminSession('), 'الحارس قبل قراءة الجلسة');
 });
+
+Deno.test('شاشات المنظومة في جلسة الاطلاع بلا بريد: كل قراءة منها تمر بالحجب وتعلَّم', async () => {
+  const src = await Deno.readTextFile(new URL('./index.ts', import.meta.url));
+  for (const field of ['people: noContact(data?.people || []), sspdf', 'requests: noContact(', 'grants: noContact(', 'people: noContact(data?.people || []), projects: noContact(']) {
+    const line = src.split('\n').find((l) => l.includes(field)) || '';
+    assertEquals(line.includes('...readMark'), true, field);
+  }
+});

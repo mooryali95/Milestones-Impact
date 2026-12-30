@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { blindJudgeDoc } from '../supabase/functions/leaders-api/blind-doc.js';
 import { BLIND_AR, PANEL_AR, STAFF_MESSAGES_TEXT, XP_QUEUE_AR, XP_SCOPE_AR } from '../supabase/functions/leaders-api/labels.js';
+import { stageTitle } from '../leaders-app/src/xp-stage.js';
 import { SECOND_AR } from '../supabase/functions/leaders-api/capstone-second.js';
 
 const PORTAL = 'http://localhost:4304/x';
@@ -86,6 +87,12 @@ async function mount(page, over = {}, dash = {}) {
 }
 const chip = (page, name) => page.getByTestId('xp-cohort-filter').getByRole('radio', { name, exact: true });
 const all = (page) => page.getByRole('radiogroup', { name: 'نوع العمل' }).getByRole('radio').first();
+// العدد مرة واحدة: مع «الكل» على الحاسوب، وفي العنوان الكبير على الهاتف
+const total = async (page, n) => {
+  if (page.viewportSize().width > 620) return expect(all(page)).toHaveText(`الكل ${n}`);
+  await expect(all(page)).toHaveText('الكل');
+  await expect(page.getByTestId('xp-stage-title')).toHaveText(stageTitle({ total: n, decisionsOnly: false }).join(' '));
+};
 const flat = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
 for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -102,6 +109,8 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await expect(row('final:p4')).toHaveText('هيئة الأفق للخدمات · دفعة الرياض');
       for (const k of ['gate:g1', 'gate:g2', 'doc:p3', 'final:p4']) { const b = await row(k).boundingBox(); expect(b.width > 60 && b.height > 10, k).toBe(true); }
       for (const k of ['rate:session:ss1', 'rate:rubric:p1']) await expect(page.locator(`[data-inbox-key="${k}"] [data-testid="xp-scope"]`)).toBeVisible();
+      // «للقراءة» على الهاتف سطر مطوي
+      if (vp.width < 620) await page.locator('details[data-row="reading"] > summary').click();
       await expect(page.locator('[data-xp-group="p1"] [data-testid="xp-scope"]').first()).toBeVisible();
       await expect(page.locator('[data-inbox-key="offer::o1"]')).not.toContainText('دفعة');
       expect(await flat(page)).toBe(true);
@@ -147,9 +156,9 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       const calls = await mount(page, panel);
       await page.goto(PORTAL);
       // بطاقتان ووثيقة وختامي وطلب تعديل، ورأي ثانٍ، وتحكيمان، وقرين، وعرض، وتقديران بالمعيار وتقدير جلسة
-      await expect(all(page)).toHaveText('الكل 13');
+      await total(page, 13);
       await chip(page, 'دفعة الرياض').click();
-      await expect(all(page)).toHaveText('الكل 6');
+      await total(page, 6);
       await expect(page).toHaveURL(/cohort=cA/);
       await expect(page.getByTestId('xp-cohort-outside')).toContainText(XP_SCOPE_AR.outside(2));
       await expect(page.locator('[data-xp-row="gate:g2"], [data-xp-row="doc:p3"], [data-inbox-key="rate:session:ss1"]')).toHaveCount(0);
@@ -158,7 +167,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await expect(page.getByTestId('panel-item')).toHaveCount(1);
       await shot(page, 'inbox-cohort');
       await chip(page, 'دفعة جدة').click();
-      await expect(all(page)).toHaveText('الكل 5');
+      await total(page, 5);
       await expect(page.locator('[data-xp-row="gate:g1"], [data-inbox-key="peer::pr1"]')).toHaveCount(0);
       await expect(page.getByTestId('panel-item')).toContainText('مشارك 748');
       // ملف ثم رجوع، ثم تحديث: الاختيار وأعداده كما هي
@@ -166,11 +175,11 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await expect(page).toHaveURL(/\/x\/p\/p6\?.*cohort=cB/);
       await page.goBack();
       await expect(chip(page, 'دفعة جدة')).toHaveAttribute('aria-checked', 'true');
-      await expect(all(page)).toHaveText('الكل 5');
+      await total(page, 5);
       await page.reload();
-      await expect(all(page)).toHaveText('الكل 5');
+      await total(page, 5);
       await page.getByTestId('xp-cohort-outside').getByRole('button').click();
-      await expect(all(page)).toHaveText('الكل 13');
+      await total(page, 13);
       await expect(page).not.toHaveURL(/cohort=/);
       expect(calls.filter((c) => c.action === 'xp.dashboard').every((c) => !('cohort' in c))).toBe(true);
       expect(await flat(page)).toBe(true);

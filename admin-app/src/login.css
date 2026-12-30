@@ -45,6 +45,12 @@
 .lgn .lgn-field input[aria-invalid="true"] { --lg-line: var(--st-bad); }
 .lgn .lgn-field input[aria-invalid="true"]:focus { --lg-b: 3px; }
 .lgn .email-ar-hint { color: var(--st-bad) !important; font-size: var(--fs-sm) !important; }
+/* البقاء داخلًا: سطر واحد وتوضيحه تحته، ومساحة لمسه كاملة */
+.lgn-stay { display: flex; align-items: flex-start; gap: var(--g2); min-height: var(--lg-tap); margin-block-start: var(--g4); cursor: pointer; font-size: var(--fs-md); line-height: 1.7; }
+.lgn-stay input { flex: none; width: 20px; height: 20px; margin: 0; position: relative; inset-block-start: 3px; accent-color: var(--ui-text-graphite); }
+.lgn-stay small { display: block; color: var(--brand-muted); font-size: var(--fs-sm); }
+.lgn-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--g3); margin-block-start: var(--g3); font-size: var(--lf-in); }
+.lgn-who button { min-height: var(--lg-tap); padding: 0; border: 0; background: none; color: var(--brand-muted); font-size: var(--fs-md); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
 /* ست خانات بستة أسطر، وهي حقل واحد فيملؤه الجهاز من الرسالة. والحقل أعرض من سطوره ومقصوص عندها، فلا ينزلق النص عند الرقم السادس */
 .lgn-code { --w: 56px; --cells: calc(var(--w) * 6 - var(--lf-gap)); container-type: inline-size; grid-template-columns: minmax(0, 1fr); overflow: clip; }
 .lgn .lgn-code input { --adm-fs-self: var(--lf-code); --lg-line: var(--lg-rule-code); justify-self: end; width: calc(var(--w) * 7); max-inline-size: none !important; height: var(--lf-code-h); padding-bottom: 0; border: 0; box-shadow: none; padding-left: calc((var(--w) - var(--lf-gap) - 1ch) / 2); font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: var(--lf-code) !important; font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: calc(var(--w) - 1ch); text-align: left;

@@ -198,7 +198,7 @@ describe('معامل الخيارات الموحد ونسختا تحميل ال�
   it('admin.doc-export: اطلاع يُسجَّل admin.docExport، وزر أساسي في الشاشتين عبر downloadBest', () => {
     expect(LEADERS_ADMIN_LOGGED_READS.has('admin.doc-export')).toBe(true);
     const idx = read('supabase/functions/leaders-api/index.ts');
-    expect(idx).toMatch(/'admin\.doc-export': \(a, b\) => X\.adminDocExport\(a, b\)/);
+    expect(idx).toContain("'admin.doc-export': (a, b) => A.confirmed(a, X.adminDocExport, b)");
     const cap = read('supabase/functions/leaders-api/capstone.ts');
     expect(cap).toMatch(/audit\('admin', a\.email, 'admin\.docExport'/);
     const scr = read('admin-app/src/screens/Capstones.jsx');

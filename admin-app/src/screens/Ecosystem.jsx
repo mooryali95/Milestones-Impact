@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '../PageHeader.jsx';
 import { call } from '../api.js';
 import { dateOnly } from '../dates.js';
-import { Empty, LoadError, NoMatch, SkeletonRows } from '../ui.jsx';
+import { Empty, LoadError, Mail, NoMatch, SkeletonRows } from '../ui.jsx';
 import { APPS, APP_AR, GATE_AR, GRANT_SOURCE_AR, REQ_STATUS_AR, VIA_AR, VIEWS, canDisconnect, crossingRows, eligible, emailOk, filterPeople, grantable, isMember, linksAr, origin, pendingOf, presence, suggestLimit, summarize, usageAr } from '../ecosystem.js';
 import '../ecosystem.css';
 
@@ -114,10 +114,10 @@ function Upgrades({ quiet }) {
         {d.requests.map((r) => (
           <li key={r.id} className={r.status === 'pending' ? undefined : 'off'}>
             <div className="eco-app-main">
-              <b><bdi dir="ltr">{r.email}</bdi></b>
+              <b><Mail v={r.email} /></b>
               <span className="la-muted">{APP_AR[r.app] || r.app} · يستعمل {usageAr(r)} · طُلب {dateOnly(r.requested_at)}</span>
             </div>
-            {r.status === 'pending' ? (
+            {r.status === 'pending' && r.email ? (
               <div className="eco-app-ask" role="group" aria-label={`قرار طلب ${r.email}`}>
                 <label className="eco-app">الحد الجديد
                   <input type="number" inputMode="numeric" min="1" max="1000" value={limit[r.id] ?? suggestLimit(r)} onChange={(e) => setLimit((m) => ({ ...m, [r.id]: e.target.value }))} />
@@ -174,12 +174,12 @@ function Grants({ quiet }) {
       )}
       {d.grants.length === 0 ? <p className="la-muted">لا منح بعد. الاستحقاق الآن من البرنامج وحده.</p> : (
         <ul className="eco-apps">
-          {d.grants.map((g) => {
-            const id = `${g.email} ${g.app}`;
+          {d.grants.map((g, i) => {
+            const id = `${g.email || i} ${g.app}`;
             return (
               <li key={id} className={g.active ? undefined : 'off'}>
                 <div className="eco-app-main">
-                  <b><bdi dir="ltr">{g.email}</bdi></b>
+                  <b><Mail v={g.email} /></b>
                   <span className="la-muted">{APP_AR[g.app] || g.app} · {GRANT_SOURCE_AR[g.source] || g.source} · مُنحت {dateOnly(g.granted_at)}{g.expires_at ? ` · تنتهي ${dateOnly(g.expires_at)}` : ''}</span>
                 </div>
                 <span className={`la-chip${g.active ? ' ok' : ''}`}>{g.active ? 'سارية' : 'انتهت'}</span>
@@ -274,8 +274,8 @@ export default function Ecosystem() {
               <tr><th scope="col">الشخص</th><th scope="col">من أين أتى</th>{APPS.map(([k, l]) => <th key={k} scope="col">{l}</th>)}<th scope="col">المنظومة</th></tr>
             </thead>
             <tbody>
-              {busy && !d ? <SkeletonRows rows={6} cols={COLS} /> : rows.map((p) => (
-                <tr key={p.email}>
+              {busy && !d ? <SkeletonRows rows={6} cols={COLS} /> : rows.map((p, i) => (
+                <tr key={p.email || i}>
                   <th scope="row" className="eco-who"><span><span>{p.name || '—'}</span><bdi dir="ltr" className="la-muted">{p.email}</bdi></span></th>
                   <td><Origin p={p} /></td>
                   {APPS.map(([k]) => <td key={k}>{presence(p, k) ? <span className="eco-in">{presence(p, k)}</span> : <span className="eco-out" aria-label="ليس فيه">—</span>}</td>)}

@@ -16,6 +16,9 @@ import Sidebar from './Sidebar.jsx';
 import { resetNav } from './nav-state.js';
 import { resetPeak } from './home.js';
 import StepUp from './StepUp.jsx';
+import { setIdentityAsker, setIdentityState } from './identity.js';
+import { who } from './who.js';
+import PasskeyOffer from './PasskeyOffer.jsx';
 import Login from './screens/Login.jsx';
 const Settings = lazyRetry(() => import('./screens/Settings.jsx'));
 const Contacts = lazyRetry(() => import('./screens/Contacts.jsx'));
@@ -36,7 +39,15 @@ const CTX_KEY = 'mi_admin_next_ctx';
 // الدخول يفتح تطبيق القادة على نظرته العامة (صندوق «ينتظرني»)، لا طلبات التواصل: هناك ما ينتظر القرار. ومن ترك سياقًا آخر في جلسته يعود إليه
 const savedCtx = () => { try { const c = sessionStorage.getItem(CTX_KEY); return ['contacts', 'matrix', 'planner', 'sspdf', 'visits', 'ecosystem'].includes(c) ? c : 'leaders'; } catch { return 'leaders'; } };
 
-function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
+// ما تقوله نافذة التأكيد بحسب ما فتحها (identity.js)
+const STAY = 'بعد أربع ساعات بلا عمل تعود اللوحة للاطلاع، ولا تخرج.';
+export const askText = (want, remembered) => (want.remember
+  ? { title: 'ابقَ داخلًا للاطلاع 30 يومًا', note: 'أكّد هويتك أول مرة على هذا الجهاز. بعدها تفتح اللوحة مباشرة للاطلاع، ويطلب التعديل والتنزيل البصمة أو الرمز.', cancel: 'ليس الآن' }
+  : want.lapsed ? { title: 'انتهت مدة التعديل', note: 'أكّد هويتك لتكمل من حيث كنت. ما كتبته باقٍ كما هو.', cancel: 'أكمل للاطلاع وحده' }
+    : want.fresh ? { title: 'أكّد هويتك لهذه العملية', note: 'عملية حساسة، فنطلب تأكيدًا حديثًا ولو كان التعديل مفتوحًا.' }
+      : { title: 'أكّد هويتك', note: `يفتح التعديل والتنزيل وبيانات التواصل.${remembered ? ` ${STAY}` : ''}` });
+
+function Dashboard({ user, onUser, onLogout, sessionGen = 0, stay = false, onStay }) {
   const [settings, setSettings] = useState(false);
   // السياق من عنوان الصفحة، وإن خلا فآخر سياق في الجلسة
   const route = useRoute();
@@ -48,22 +59,50 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
   // فتضيع فلاتر رابط مشترك أو صفحة أُعيد تحميلها (التُقط مع تقسيم الحزمة، البند 9.13)
   const setCtx = (c) => { if (c !== ctx) navigate({ ctx: c }); };
   const pending = usePending(ctx);
-  // صلاحية الكتابة من حكم الخادم (me): جلسة رمز البريد للقراءة حتى «فعّل الكتابة» (write-access.js)
+  // صلاحية الكتابة من حكم الخادم (me): جلسة رمز البريد للقراءة حتى تأكيد الهوية (write-access.js)
   const { toast } = useUI();
   const [me, setMe] = useState(null);
-  const [elevate, setElevate] = useState(false);
+  // طلب التأكيد المفتوح: ما طُلب، ومن ينتظر جوابه
+  const [elevate, setElevate] = useState(null);
   // كل قراءة برقمها: رد جلسة سابقة يصل متأخرًا لا يغلب رد الجلسة الحالية
   const meSeq = useRef(0);
   const readMe = useCallback(() => {
     const n = ++meSeq.current;
-    return call('me').then((r) => { if (n !== meSeq.current) return; setMe(r); if (r?.success && r.method) onUser({ method: r.method }); })
+    return call('me').then((r) => { if (n !== meSeq.current) return; setMe(r); if (r?.success && r.method) onUser({ method: r.method, remembered: !!r.remembered, write_until: r.write_until || 0 }); return r; })
       .catch(() => { if (n === meSeq.current) setMe(null); });
   }, [onUser]);
   // إعادة الدخول بعد انتهاء الجلسة تبقي اللوحة (المفتاح بالبريد) لكنها جلسة جديدة قد تختلف طريقتها: يُنسى حكم الجلسة
   // السابقة ويُقرأ «me» من جديد، فلا يبقى شريط «للقراءة فقط» لجلسة تكتب ولا تُعرض الكتابة لجلسة رمز البريد
   useEffect(() => { setMe(null); readMe(); }, [readMe, sessionGen]);
   const { canWrite, readOnly } = writeState(user, me);
-  const elevated = async (m) => { setElevate(false); onUser({ method: m }); await readMe(); toast('فُعّلت الكتابة لهذه الجلسة'); };
+  const remembered = !!user.remembered;
+  // المراقب لا يكتب، وفي جلسة الاطلاع يؤكد قبل أن ينزّل
+  const locked = readOnly || !!me?.reading;
+  useEffect(() => { setIdentityState({ writing: canWrite, locked }); }, [canWrite, locked]);
+  useEffect(() => {
+    setIdentityAsker((want) => new Promise((resolve) => setElevate({ want, resolve })));
+    return () => setIdentityAsker(null);
+  }, []);
+  const openConfirm = () => setElevate({ want: {}, resolve: () => {} });
+  // اختار «ابقني داخلًا» ودخل برمز البريد: يؤكد بعامل ثانٍ فتبقى الجلسة، و«ليس الآن» يتركها عادية
+  useEffect(() => { if (stay) { onStay(); setElevate({ want: { remember: true }, resolve: () => {} }); } }, [stay, onStay]);
+  const confirmed = async (m) => {
+    const { want, resolve } = elevate;
+    setElevate(null);
+    // ما حُفظ في الاطلاع بلا بريد ولا جوال: يُقرأ من جديد بعد التأكيد. والشاشة المفتوحة للتعديل لا تُمس
+    if (!canWrite) { clearCapCaches(); resetInbox(); resetAiData(); }
+    if (want.remember) who.set(user.email);
+    resolve(true);
+    const r = await readMe();
+    if (!r?.success) onUser({ method: m });
+    toast(want.remember ? 'تبقى داخلًا للاطلاع 30 يومًا على هذا الجهاز' : want.again ? 'أُكّدت هويتك. أعد التنزيل الآن' : 'أُكّدت هويتك');
+  };
+  const declined = () => {
+    const { want, resolve } = elevate;
+    setElevate(null);
+    resolve(false);
+    if (want.lapsed) { setMe(null); onUser({ write_until: 0 }); readMe(); }
+  };
   const openSettings = useCallback(() => setSettings(true), []);
   const closeSettings = useCallback(() => setSettings(false), []);
   // «حسابي والدخول» من البحث الشامل يفتح النافذة نفسها التي يفتحها الترس
@@ -78,11 +117,12 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
       <OpsBanner enabled={canWrite} />
       {readOnly && (
         <div className="ro-banner" role="status">
-          <span className="ro-banner-text"><b>للقراءة فقط</b> حتى تؤكد هويتك.</span>
-          <button type="button" className="btn-sm primary" onClick={() => setElevate(true)}>أكّد الآن</button>
+          <span className="ro-banner-text">{remembered ? <><b>للاطلاع.</b><span className="ro-more"> التعديل والتنزيل وبيانات التواصل بعد تأكيد هويتك.</span></> : <><b>للقراءة فقط</b> حتى تؤكد هويتك.</>}</span>
+          <button type="button" className="btn-sm primary" onClick={openConfirm}>أكّد هويتك</button>
         </div>
       )}
-      {elevate && <StepUp purpose="write" title="فعّل الكتابة في هذه الجلسة" onCancel={() => setElevate(false)} onDone={elevated} />}
+      {!readOnly && <PasskeyOffer show={!!user.no_passkey} onDone={() => onUser({ no_passkey: false })} />}
+      {elevate && <StepUp purpose="write" {...askText(elevate.want, remembered)} fresh={!!elevate.want.fresh} remember={!!elevate.want.remember} passkeyOnly={!!elevate.want.passkey} onCancel={declined} onDone={confirmed} />}
       {/* القائمة الجانبية الموحدة: كل الأقسام والسياقات والبحث والحساب (Sidebar.jsx)، والشاشة بعدها مباشرة */}
       <Sidebar user={user} ctx={ctx} route={route} pending={pending} onContext={setCtx} onSettings={openSettings} onLogout={onLogout} sessionKey={sessionGen} />
 
@@ -91,8 +131,8 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
       {/* منطقة المحتوى الرئيسية. شاشة المراجعة تعلن منطقتها بنفسها، فيُرفع الدور هنا بلا إعادة تركيب للشاشة */}
       <div className="adm-main" id="adm-main" role={reviewing ? undefined : 'main'} tabIndex={-1} ref={main}>
       <Suspense fallback={<div className="la-loading">جارٍ التحميل…</div>}>
-        {/* تغيّر الصلاحية (فعّل الكتابة) يعيد رسم الشاشة فتقرأ أزرارها وبياناتها من جديد */}
-        {ctx === 'leaders' ? <Leaders key={canWrite ? 'w' : 'r'} canWrite={canWrite} pending={pending} isSuper={(user.role_id || user.role) === 'super_admin'} isOwner={!!user.is_owner} reader={user.email || user.name || ''} /> : ctx === 'matrix' ? <Matrix canWrite={canWrite} tab={route.tab} id={route.id} /> : ctx === 'visits' ? <Visits /> : ctx === 'ecosystem' ? <Ecosystem /> : ctx === 'planner' || ctx === 'sspdf' ? <EcoTool key={ctx} app={ctx} /> : <Contacts canWrite={canWrite} />}
+        {/* تغيّر الصلاحية (تأكيد الهوية) يعيد رسم الشاشة فتقرأ أزرارها وبياناتها من جديد */}
+        <React.Fragment key={canWrite ? 'w' : 'r'}>{ctx === 'leaders' ? <Leaders canWrite={canWrite} pending={pending} isSuper={(user.role_id || user.role) === 'super_admin'} isOwner={!!user.is_owner} reader={user.email || user.name || ''} /> : ctx === 'matrix' ? <Matrix canWrite={canWrite} tab={route.tab} id={route.id} /> : ctx === 'visits' ? <Visits /> : ctx === 'ecosystem' ? <Ecosystem /> : ctx === 'planner' || ctx === 'sspdf' ? <EcoTool key={ctx} app={ctx} /> : <Contacts canWrite={canWrite} />}</React.Fragment>
       </Suspense>
       </div>
 
@@ -122,7 +162,10 @@ export default function App() {
   // ورقم الجلسة يتقدم مع كل دخول، فتعيد اللوحة قراءة صلاحيتها (me) لجلسة إعادة الدخول
   const [sessionGen, setSessionGen] = useState(0);
   // مخزن العدّادات مشترك على مستوى الوحدة: دخول جديد أو خروج لا يرث أعداد الجلسة السابقة
-  const signedIn = (token, u) => { clearCapCaches(); resetInbox(); resetNav(); resetPeak(); resetAiData(); session.save(token, u); setUser(u); setExpired(false); setSessionGen((g) => g + 1); };
+  // stay: اختار البقاء ودخل برمز البريد، فيؤكد بعد الدخول (Dashboard)
+  const [stay, setStay] = useState(false);
+  const stayed = useCallback(() => setStay(false), []);
+  const signedIn = (token, u, keep = false) => { if (u.remembered) who.set(u.email); setStay(keep && !u.remembered); clearCapCaches(); resetInbox(); resetNav(); resetPeak(); resetAiData(); session.save(token, u); setUser(u); setExpired(false); setSessionGen((g) => g + 1); };
   const patchUser = useCallback((patch) => { session.patchUser(patch); setUser((u) => ({ ...u, ...patch })); }, []);
 
   // الجلسة على الجهاز مشتركة بين النوافذ (api.js): خروج في نافذة يُخرج الأخرى، ودخول فيها يحل هنا،
@@ -168,7 +211,7 @@ export default function App() {
         <>
           {/* inert="" (React 18) يخرج اللوحة من التركيز والنقر ما دامت نافذة إعادة الدخول ظاهرة */}
           <div inert={expired ? '' : undefined}>
-            <Dashboard key={user.email} user={user} onUser={patchUser} onLogout={logout} sessionGen={sessionGen} />
+            <Dashboard key={user.email} user={user} onUser={patchUser} onLogout={logout} sessionGen={sessionGen} stay={stay && !expired} onStay={stayed} />
           </div>
           {expired && (
             <div className="reauth-overlay" role="dialog" aria-modal="true" aria-label="انتهت الجلسة">
@@ -177,7 +220,7 @@ export default function App() {
             </div>
           )}
         </>
-      ) : <Login onSignedIn={signedIn} />}
+      ) : <Login onSignedIn={signedIn} known={who.get()} />}
     </UIProvider>
   );
 }

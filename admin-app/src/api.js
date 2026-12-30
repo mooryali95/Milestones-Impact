@@ -6,7 +6,9 @@
 import { netMessage, postAction } from '../../src/lib/api.js';
 import { dateTime } from './dates.js';
 import { appUpdate } from '../../shared/ui/app-update.js';
-import { ABS_MS } from '../../supabase/functions/_shared/admin-session.js';
+import { ABS_MS, REMEMBER_MS } from '../../supabase/functions/_shared/admin-session.js';
+import { isReadAction } from '../../supabase/functions/_shared/action-kinds.js';
+import { withIdentity } from './identity.js';
 
 export const ROLE_LABELS = { super_admin: 'مدير عام', admin: 'مدير نظام', viewer: 'مراقب' };
 
@@ -14,7 +16,7 @@ export const ROLE_LABELS = { super_admin: 'مدير عام', admin: 'مدير ن
 // سفاري الهاتف يُسقط sessionStorage حين يُغلق النافذة الخلفية أو يُفتح الرابط في نافذة جديدة (من البريد أو بعد «عرض/تحميل»)،
 // فكان المدير يجد شاشة الدخول وجلسته ما زالت حية على الخادم. الخادم هو الحكم: الخمول المنزلق والسقف المطلق في
 // _shared/admin-session.js، وأي 401 يمسح النسختين. والنسخة في sessionStorage تبقى قراءة احتياطية (جلسات ما قبل التعديل)
-// ونسخة لهذه النافذة. وسقف اللوحة هو السقف المطلق نفسه، فلا يبقى على الجهاز توكن أطول عمرًا مما يقبله الخادم.
+// ونسخة لهذه النافذة. وسقف اللوحة هو السقف المطلق نفسه (12 ساعة، و30 يومًا لجلسة الاطلاع)، فلا يبقى على الجهاز توكن أطول عمرًا مما يقبله الخادم.
 export const SESSION_KEY = 'mi_admin_v3';
 const KEY = SESSION_KEY;
 const stores = () => [globalThis.sessionStorage, globalThis.localStorage].filter(Boolean);
@@ -30,7 +32,7 @@ export const session = {
     try {
       const d = JSON.parse(readRaw() || 'null');
       if (!d?.token || !d.user?.email) return null;
-      if (!(Date.now() - Number(d.ts || 0) <= ABS_MS)) { this.clear(); return null; }
+      if (!(Date.now() - Number(d.ts || 0) <= (d.user.remembered ? REMEMBER_MS : ABS_MS))) { this.clear(); return null; }
       return d;
     } catch { return null; }
   },
@@ -71,9 +73,11 @@ export async function post(fn, payload, fail, extra = {}) {
   }
 }
 
-export async function call(action, body = {}) {
+// direct: طلب نافذة التأكيد نفسها، فلا يفتح ردُّه نافذة فوقها
+export async function call(action, body = {}, { direct = false } = {}) {
   const token = session.load()?.token;
-  const res = await post('admin-api', { action, ...(token ? { token } : {}), ...body }, 'خطأ في الاتصال بالخادم');
+  const send = () => post('admin-api', { action, ...(token ? { token } : {}), ...body }, 'خطأ في الاتصال بالخادم');
+  const res = direct || !token || action === 'me' ? await send() : await withIdentity(send, isReadAction('admin-api', action));
   if (!res.success && token && res.message?.includes('الجلسة')) { session.clear(); onExpired(); }
   return res;
 }

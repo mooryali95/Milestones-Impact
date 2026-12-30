@@ -65,7 +65,8 @@ describe('تسجيل الفعل في العقد', () => {
   it('admin.cohort-export اطلاع مسجَّل لكل أدوار اللوحة، وcoord.cohort-export لا يُعاد تلقائيًا', () => {
     expect(LEADERS_ADMIN_LOGGED_READS.has('admin.cohort-export')).toBe(true);
     expect(NO_REPLAY.has('coord.cohort-export')).toBe(true);
-    expect(index).toMatch(/'admin\.cohort-export': \(a, b\) => CX\.adminExport\(a, b\)/);
+    // العدد وحده بلا تأكيد، والملف بعد تأكيد الهوية
+    expect(index).toContain("'admin.cohort-export': (a, b) => { if (b.count_only !== true) A.requireConfirmed(a); return CX.adminExport(a, b); }");
     expect(index).toMatch(/'coord\.cohort-export': \(c, b\) => CX\.coordExport\(c, b\)/);
   });
 });

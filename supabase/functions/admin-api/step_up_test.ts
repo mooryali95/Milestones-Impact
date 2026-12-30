@@ -231,3 +231,53 @@ Deno.test('الرمز نفسه في طلبين معًا: جلستا بريد ل�
   const next = setup({ step: 1001n, tables: { webauthn_challenges: tables.webauthn_challenges } });
   assertEquals((await stepUp('step-up-totp', { purpose: 'agent_key', code: '123456' }, SESSION, next.d)).status, 200);
 });
+
+// ── جلسة الاطلاع (قرار المالك 2026-12-30): التأكيد يفتح نافذة تعديل ولا يغيّر طريقة الدخول ──
+Deno.test('جلسة الاطلاع: التأكيد يفتح نافذة التعديل، وطريقة الدخول وسقف الثلاثين كما هما', async () => {
+  const abs = Date.now() + 20 * 864e5;
+  const row = sessRow('totp'); Object.assign(row.meta, { remember: true, abs_exp: abs });
+  const { tables, d } = setup({ tables: { api_sessions: [{ ...row, expires_at: 'x' }] } });
+  const r = await stepUp('step-up-totp', { purpose: 'write', code: '123456' }, { ...EMAIL, method: 'read', remembered: true }, d);
+  assertEquals([r.status, r.body.remembered], [200, true]);
+  const s = tables.api_sessions[0], m = s.meta as Row;
+  assertEquals([m.method, m.write_method, m.abs_exp, s.expires_at], ['totp', 'totp', abs, 'x']);
+  assertEquals(m.write_exp - m.auth_at, 4 * 36e5);
+  assertEquals(m.write_abs - m.auth_at, 12 * 36e5);
+});
+
+Deno.test('remember: جلسة رمز البريد تصير جلسة اطلاع بعد عامل ثانٍ وحده، وبلا طلبه تبقى عادية', async () => {
+  const { tables, d } = setup({ tables: { api_sessions: [sessRow()] } });
+  const r = await stepUp('step-up-totp', { purpose: 'write', code: '123456', remember: true }, EMAIL, d);
+  assertEquals([r.status, r.body.remembered], [200, true]);
+  const s = tables.api_sessions[0] as Row;
+  assertEquals([s.meta.remember, s.meta.method, s.meta.write_method], [true, 'email', 'totp']);
+  assertEquals(Math.round((s.meta.abs_exp - s.meta.auth_at) / 864e5), 30);
+  assertEquals(Math.round((Date.parse(s.expires_at) - s.meta.auth_at) / 864e5), 7);
+  const plain = setup({ tables: { api_sessions: [sessRow()] } });
+  await stepUp('step-up-totp', { purpose: 'write', code: '123456' }, EMAIL, plain.d);
+  assertEquals((plain.tables.api_sessions[0].meta as Row).remember, undefined);
+  // خطأ الرمز لا يبقي أحدًا
+  const bad = setup({ tables: { api_sessions: [sessRow()] } });
+  assertEquals((await stepUp('step-up-totp', { purpose: 'write', code: '000000', remember: true }, EMAIL, bad.d)).status, 403);
+  assertEquals((bad.tables.api_sessions[0].meta as Row).remember, undefined);
+});
+
+Deno.test('المراقب يؤكد في جلسة الاطلاع أو ليبدأها، وfresh يطلب تحققًا من جلسة تكتب أصلًا', async () => {
+  const v = setup({ tables: { api_sessions: [sessRow()] } });
+  assertEquals((await stepUp('step-up-totp', { purpose: 'write', code: '123456', remember: true }, { ...EMAIL, role: 'viewer' }, v.d)).status, 200);
+  assertEquals((await stepUp('step-up-options', { purpose: 'write' }, { ...EMAIL, role: 'viewer', method: 'read', remembered: true }, v.d)).status, 200);
+  const f = setup({ tables: { api_sessions: [sessRow('passkey')] } });
+  const again = await stepUp('step-up-totp', { purpose: 'write', code: '123456', fresh: true }, { ...EMAIL, method: 'passkey' }, f.d);
+  assertEquals([again.status, again.body.already, again.body.elevated], [200, undefined, true]);
+  assert((f.tables.api_sessions[0].meta as Row).auth_at > 1);
+});
+
+Deno.test('جلسة الاطلاع: التأكيد بمفتاح المرور يجعلها جلسة مفتاح، فلا تسقط بتفعيل «مفتاح المرور وحده»', async () => {
+  const row = sessRow('totp'); Object.assign(row.meta, { remember: true, abs_exp: Date.now() + 20 * 864e5 });
+  const { tables, d } = setup({ tables: { api_sessions: [row] } });
+  const who = { ...EMAIL, method: 'read', remembered: true };
+  await stepUp('step-up-options', { purpose: 'write' }, who, d);
+  assertEquals((await stepUp('step-up-verify', { purpose: 'write', response: { id: 'cred-mine', challenge: 'chal-1' } }, who, d)).status, 200);
+  const m = tables.api_sessions[0].meta as Row;
+  assertEquals([m.method, m.write_method, m.remember], ['passkey', 'passkey', true]);
+});

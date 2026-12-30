@@ -8,6 +8,7 @@ import React, { useEffect, useState } from 'react';
 import { coordCall } from '../api.js';
 import { stuckTotal } from '../coord.js';
 import { useKeepFocus } from '../keep-focus.js';
+import { Row } from '../step.jsx';
 import { COORD_COHORTS_AR as T, fmtPct, ORG_STUCK_NEXT_AR, ORG_STUCK_REASON_AR, ORG_VIEW_AR as V, SCORECARD_AR, STUCK_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { NUDGE_SKIP_AR } from '../../../supabase/functions/leaders-api/nudge.js';
 import { STUCK_REASONS } from '../../../supabase/functions/leaders-api/scorecard.js';
@@ -41,7 +42,7 @@ function CohortRow({ r, cols, stuck, onStuck }) {
 
 // تذكير واحد في الصفحة: بدفعة الصفحة والسبب المختار، والنتيجة في مكانه. بمفتاح الدفعة والسبب، فلا تظهر نتيجة نطاق تحت غيره
 // empty: لم يبق متوقف بعد التذكير، فتبقى نتيجته وحدها ولا تختفي مع تحديث القائمة
-function Remind({ cohort, reason, count, scope, remind, empty, onDone }) {
+function Remind({ cohort, reason, count, scope, remind, empty, narrow, onDone }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
@@ -60,7 +61,7 @@ function Remind({ cohort, reason, count, scope, remind, empty, onDone }) {
   return (
     <div className="cc-remind">
       {status}
-      {!open ? (
+      {!open ? (count > 0 || !narrow) && (
         <button type="button" className="btn sm" disabled={!count} aria-describedby="cc-remind-hint" ref={done ? undefined : box} onClick={() => { keep(); setDone(null); setOpen(true); }} data-testid="cc-remind">{T.remind(Math.min(count, remind.left))}</button>
       ) : (
         <div className="op-nudge" role="group" aria-label={T.remind(0)} data-testid="cc-confirm" ref={box} tabIndex={-1}>
@@ -127,7 +128,8 @@ export default function CohortResults({ sc, cohort = null, onStuck, onRetry }) {
   );
 }
 
-function StuckGroup({ owner, rows, total, showCohort, onPerson, remind, onReminded }) {
+// narrow: الدفعة والسبب سطر واحد تحت الاسم. ومن خطوتهم على غيرهم داخل سطر يُفتح، فقول «يظهر أقدم …» يُكتب خارجه
+function StuckGroup({ owner, rows, total, showCohort, onPerson, remind, onReminded, narrow = false }) {
   const [all, setAll] = useState(false);
   const shown = all ? rows : rows.slice(0, SHOWN);
   return (
@@ -136,21 +138,23 @@ function StuckGroup({ owner, rows, total, showCohort, onPerson, remind, onRemind
       <ul className="cc-people">{shown.map((s) => (
         <li key={s.participant_id} data-reason={s.reason} data-testid="cc-stuck-row">
           <div className="cc-who">{onPerson ? <button type="button" className="link op-person" data-person={s.participant_id} onClick={() => onPerson(s.participant_id)}><b>{s.name || '·'}</b></button> : <b>{s.name || '·'}</b>}
-            {showCohort && s.cohort && <small className="muted">{s.cohort}</small>}</div>
-          <div className="cc-why"><span>{ORG_STUCK_REASON_AR[s.reason]}{V.since(s.days) && <small className="op-bad"> {V.since(s.days)}</small>}</span>
+            {!narrow && showCohort && s.cohort && <small className="muted">{s.cohort}</small>}</div>
+          <div className="cc-why"><span>{narrow && showCohort && s.cohort ? `${s.cohort}، ` : ''}{ORG_STUCK_REASON_AR[s.reason]}{V.since(s.days) && <small className="op-bad"> {V.since(s.days)}</small>}</span>
             <small className="muted cc-next">{V.next}: {ORG_STUCK_NEXT_AR[s.reason]}</small></div>
-          <RemindOne s={s} name={s.name || ''} remind={remind} onDone={onReminded} />
+          {/* وفي السطر المطوي عنوان المجموعة يقول عند من هي، فلا يُعاد على كل اسم */}
+          {!(narrow && owner !== 'participant') && <RemindOne s={s} name={s.name || ''} remind={remind} onDone={onReminded} />}
         </li>
       ))}</ul>
       {!all && rows.length > SHOWN && <button type="button" className="btn ghost sm" onClick={() => setAll(true)} data-testid="cc-more">{V.more(rows.length - SHOWN)}</button>}
-      {total > rows.length && (all || rows.length <= SHOWN) && <p className="small muted">{V.capped(rows.length, total)}</p>}
+      {!(narrow && owner !== 'participant') && total > rows.length && (all || rows.length <= SHOWN) && <p className="small muted">{V.capped(rows.length, total)}</p>}
     </div>
   );
 }
 
 /** «من توقف ولماذا»: القائمة الواحدة بدفعة الصفحة، مجموعة بمن عليه الخطوة، ومعها التذكير الواحد
- *  @param {{ sc: any, cohort?: string|null, cohortName?: string, showCohort?: boolean, canRemind?: boolean, onPerson?: ((id: string) => void)|null, onReminded?: () => void, onRetry?: () => void }} p */
-export function OrgStuck({ sc, cohort = null, cohortName = '', showCohort = false, onPerson = null, onReminded, onRetry }) {
+ *  narrow: ترتيب الهاتف، من عليهم الخطوة ثم التذكير ثم ما يُطوى. calm: لا طلب ولا متوقف في الجهة كلها، فجملة واحدة
+ *  @param {{ sc: any, cohort?: string|null, cohortName?: string, showCohort?: boolean, narrow?: boolean, calm?: boolean, canRemind?: boolean, onPerson?: ((id: string) => void)|null, onReminded?: () => void, onRetry?: () => void }} p */
+export function OrgStuck({ sc, cohort = null, cohortName = '', showCohort = false, narrow = false, calm = false, onPerson = null, onReminded, onRetry }) {
   const [reason, setReason] = useState('');
   useEffect(() => { setReason(''); }, [cohort]);
   if (!sc) return <Loading title={V.stuckTitle} />;
@@ -161,22 +165,36 @@ export function OrgStuck({ sc, cohort = null, cohortName = '', showCohort = fals
   const at = reasons.includes(reason) ? reason : '';
   const rows = (sc.stuck || []).filter((s) => (!cohort || s.cohort_id === cohort) && (!at || s.reason === at));
   const remindable = (sc.remind_counts || []).filter((x) => (!cohort || x.cohort_id === cohort) && (!at || x.reason === at)).reduce((a, x) => a + x.n, 0);
+  // «ذكّر سببًا واحدًا» وعد بتذكير: لا يُقال إلا وفي الدفعة من يُذكَّر ومن تذكير اليوم بقية
+  const canPick = !!sc.remind?.enabled && sc.remind.left > 0 && (sc.remind_counts || []).some((x) => (!cohort || x.cohort_id === cohort) && x.n > 0);
   const scope = [cohortName, at ? ORG_STUCK_REASON_AR[at] : ''].filter(Boolean).join(' · ');
   const groups = ['participant', 'admin', 'expert'].map((o) => ({ owner: o, rows: rows.filter((s) => ownerOf(s.reason) === o),
     total: (at ? [at] : reasons).filter((k) => ownerOf(k) === o).reduce((a, k) => a + count(k), 0) })).filter((g) => g.total);
+  const group = (g) => <StuckGroup key={`${g.owner}|${at}|${cohort || ''}`} {...g} narrow={narrow} showCohort={showCohort && !cohort} onPerson={onPerson} remind={sc.remind} onReminded={onReminded} />;
+  const others = groups.filter((g) => g.owner !== 'participant');
+  const missing = others.some((g) => g.total > g.rows.length);
+  const sum = (k) => others.reduce((a, g) => a + (k === 'rows' ? g.rows.length : g.total), 0);
+  const pick = reasons.length > 1 && <label className="small"><span className="sr-only">{V.reason}</span> <select className="input" value={at} onChange={(e) => setReason(e.target.value)} data-testid="cc-reason-pick">
+    <option value="">{STUCK_AR.allStages} ({total})</option>{reasons.map((k) => <option key={k} value={k}>{ORG_STUCK_REASON_AR[k]} ({count(k)})</option>)}</select></label>;
   return (
     <section className="card cc" aria-labelledby="op-stuck-h" data-testid="org-stuck">
+      {calm && !total ? <h2 id="op-stuck-h" className="op-h op-calm" tabIndex={-1} data-testid="org-calm">{V.calm}</h2> : <>
       <h2 id="op-stuck-h" className="op-h" tabIndex={-1}>{V.stuckTitle} {total > 0 && <span className="chip warn" data-testid="cc-stuck-total"><bdi>{total}</bdi></span>}</h2>
       {!total ? <p className="small muted" data-testid="cc-none">{V.noneStuck}</p> : <>
         <p className="small muted cc-hint">{V.stuckHint}</p>
-        <div className="cc-bar">
-          {reasons.length > 1 && <label className="small"><span className="sr-only">{V.reason}</span> <select className="input" value={at} onChange={(e) => setReason(e.target.value)} data-testid="cc-reason-pick">
-            <option value="">{STUCK_AR.allStages} ({total})</option>{reasons.map((k) => <option key={k} value={k}>{ORG_STUCK_REASON_AR[k]} ({count(k)})</option>)}</select></label>}
-        </div>
+        {!narrow && <div className="cc-bar">{pick}</div>}
       </>}
-      {total > 0 && groups.map((g) => <StuckGroup key={`${g.owner}|${at}|${cohort || ''}`} {...g} showCohort={showCohort && !cohort} onPerson={onPerson} remind={sc.remind} onReminded={onReminded} />)}
+      </>}
+      {total > 0 && groups.filter((g) => !narrow || g.owner === 'participant').map(group)}
       {/* المفتاح ما اختاره المستخدم لا السبب بعد التحديث، فلا تضيع النتيجة إن خلا السبب المختار */}
-      <Remind key={`${cohort || ''}|${reason}`} cohort={cohort} reason={at} count={remindable} scope={scope} remind={sc.remind} empty={!total} onDone={onReminded} />
+      <Remind key={`${cohort || ''}|${reason}`} cohort={cohort} reason={at} count={remindable} scope={scope} remind={sc.remind} empty={!total} narrow={narrow} onDone={onReminded} />
+      {narrow && total > 0 && (
+        <div className="stp ov-lines">
+          {others.length > 0 && <Row key="others" id="others" h={3} title={V.others} value={others.map((g) => `${V.othersOf[g.owner]} ${g.total}`).join('، ')} open={others.length === groups.length} data-testid="cc-others">{others.map(group)}</Row>}
+          {missing && <p className="small muted" data-testid="cc-others-capped">{V.others}: {V.capped(sum('rows'), sum('total'))}</p>}
+          {pick && <Row key="reason" id="reason" h={3} title={canPick ? V.oneReason : V.reason} value={at ? ORG_STUCK_REASON_AR[at] : STUCK_AR.allStages} data-testid="cc-reason">{pick}</Row>}
+        </div>
+      )}
     </section>
   );
 }

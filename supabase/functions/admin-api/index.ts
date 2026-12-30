@@ -10,9 +10,9 @@ import { knownDevice, METHOD_LABELS, ownerLoginNotice } from "./login_notice.ts"
 import { bdi, MAIL_FROM_DEFAULT, mailButton, mailCode, type MailKind, mailNote, mailRows, mailShell, mailText, plain, sendCounted } from "../_shared/mail.ts";
 import { SITES } from "../_shared/sites.js";
 import { hasSecondFactor } from "../_shared/second_factor.js";
-import { contactForRole } from "../_shared/contact-mask.js";
+import { contactForRole, maskContact } from "../_shared/contact-mask.js";
 import { REPLY_MAX, REPLY_SUBJECT, replyFail, replyHtml, replyText, replyTo } from "./contact_reply.ts";
-import { issueTimes, slideExpiry } from "../_shared/admin-session.js";
+import { IDLE_MS, issueTimes, openWrite, sessionAccess, slideSession } from "../_shared/admin-session.js";
 import { STEP_UP_ACTIONS, stepUp, writeAccess } from "./step_up.ts";
 import { claimTotpStep, consumeEmailOtp, reserveAttempt, resetTotpStep } from "./login_guard.ts";
 import { verifyLoginFactors } from "./login_factors.ts";
@@ -148,7 +148,7 @@ const OTP_PER_EMAIL_DAY = 12;
 
 // الجلسة صالحة فقط إن كان صاحبها ما زال نشطًا؛ والدور يُقرأ من admin_users
 // لا من meta، فيسري سحب الصلاحية فورًا دون انتظار انتهاء الجلسة.
-async function getAdminSession(sb: SB, token: string) {
+async function getAdminSession(sb: SB, token: string, quiet = false) {
   if (!token || token.length < 32) return null;
   const { data } = await sb.from("api_sessions").select("subject, meta, expires_at")
     .eq("token_hash", await sha256hex(token)).eq("kind", "admin").limit(1);
@@ -162,8 +162,9 @@ async function getAdminSession(sb: SB, token: string) {
   // وضع المفتاح وحده يُسقط الجلسات التي فُتحت برمز قبل تفعيله.
   if (us[0].passkey_only && meta.method !== "passkey") return null;
   // الانزلاق: من يعمل لا تسقط جلسته عند 4 ساعات من الدخول، والسقف المطلق في meta.abs_exp لا يتجاوزه التمديد
-  const slid = slideExpiry({ expiresAt: data[0].expires_at as string, meta });
-  if (slid) await sb.from("api_sessions").update({ expires_at: slid }).eq("token_hash", await sha256hex(token)).eq("kind", "admin");
+  await slideSession(sb, await sha256hex(token), data[0] as any, Date.now(), quiet);
+  // جلسة الاطلاع: طريقتها الآن «read» حتى تأكيد الهوية، فتردها حراس الكتابة والحداثة كلها (_shared/admin-session.js)
+  const now = sessionAccess(meta);
   return {
     userId,
     role: String(us[0].role_id || ""),
@@ -171,8 +172,9 @@ async function getAdminSession(sb: SB, token: string) {
     name: String(us[0].name || ""),
     isOwner: !!us[0].is_owner,
     passkeyOnly: !!us[0].passkey_only,
-    method: String(meta.method || ""),
-    authAt: Number(meta.auth_at || 0),
+    method: now.method, authAt: now.authAt, remembered: now.remembered, reading: now.reading,
+    // حتى متى يبقى التعديل مفتوحًا في جلسة الاطلاع: تعرف به اللوحة حالها عند التحميل قبل رد me
+    writeUntil: now.remembered && !now.reading ? Math.min(Number(meta.write_exp), Number(meta.write_abs)) : 0,
   };
 }
 
@@ -206,13 +208,15 @@ const clientCtx = (req: Request): Ctx => ({
 
 // يُصدر جلسة إدارة. method وauth_at يحددان ما تسمح به الجلسة من عمليات حساسة.
 // passkeyUsedBefore: مفتاح المرور الذي دخل به سبق استعماله (last_used_at قبل هذا الدخول)، أحد شرطي «الجهاز المعروف»
-async function issueSession(sb: SB, user: Record<string, unknown>, email: string, method: "passkey" | "totp" | "email", ctx: Ctx, passkeyUsedBefore = false) {
+async function issueSession(sb: SB, user: Record<string, unknown>, email: string, method: "passkey" | "totp" | "email", ctx: Ctx, passkeyUsedBefore = false, wantRemember = false) {
   const token = randomToken();
   const now = Date.now();
-  const t = issueTimes(now);
+  // «ابقني داخلًا للاطلاع»: لمن دخل بعامل ثانٍ وحده. ومن دخل برمز البريد يؤكد هويته أولًا ثم تُحوَّل جلسته (step_up.ts)
+  const remember = wantRemember && hasSecondFactor(method);
+  const t = issueTimes(now, remember);
   const { error } = await sb.from("api_sessions").insert({
     token_hash: await sha256hex(token), kind: "admin", subject: String(user.id),
-    meta: { role: user.role_id, name: user.name, email, method, auth_at: now, abs_exp: t.abs_exp, ip: ctx.ip, ua: ctx.ua },
+    meta: { role: user.role_id, name: user.name, email, method, auth_at: now, abs_exp: t.abs_exp, ip: ctx.ip, ua: ctx.ua, login_at: now, ...(remember ? { remember: true, ...openWrite(method, now) } : {}) },
     expires_at: t.expires_at,
   });
   if (error) throw error;
@@ -236,19 +240,21 @@ async function issueSession(sb: SB, user: Record<string, unknown>, email: string
     const job = ownerLoginNotice({
       sb, mail: (title, rows) => securityMail(email, title, rows),
       slackPost: (text) => slackPost("alerts", text), slackDeliver: (text) => slackDeliver("alerts", text), slackConfigured,
-    }, method, device, [["الطريقة", METHOD_LABELS[method]], ["عنوان IP", ctx.ip || "غير معروف"], ["المتصفح", ctx.ua || "غير معروف"]])
+    }, method, device, [["الطريقة", METHOD_LABELS[method]], ["عنوان IP", ctx.ip || "غير معروف"], ["المتصفح", ctx.ua || "غير معروف"], ...(remember ? [["المدة", "30 يومًا للاطلاع على هذا الجهاز"] as [string, string]] : [])])
       .catch((e) => console.error("admin-api owner login notice:", e));
     // deno-lint-ignore no-explicit-any
     const rt = (globalThis as any).EdgeRuntime;
     if (typeof rt?.waitUntil === "function") rt.waitUntil(job);
     else await job;
   }
+  // بلا مفتاح مرور: تعرض اللوحة إنشاءه بعد الدخول. تعذّر العدّ لا يعرض شيئًا
+  const { count: keys } = await sb.from("admin_passkeys").select("id", { count: "exact", head: true }).eq("admin_id", user.id);
   return {
     token,
     user: {
       id: user.id, name: user.name, role: user.role_id, email, totp_enabled: !!user.totp_enabled,
       // طريقة الدخول: اللوحة تعرف من أول رسم أن جلسة رمز البريد للقراءة، ثم يؤكدها «me»
-      is_owner: !!user.is_owner, passkey_only: !!user.passkey_only, method,
+      is_owner: !!user.is_owner, passkey_only: !!user.passkey_only, method, ...(remember ? { remembered: true, write_until: now + IDLE_MS } : {}), ...(keys === 0 ? { no_passkey: true } : {}),
     },
   };
 }
@@ -447,7 +453,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       if (needTotp) return json({ success: false, code: "need_totp", message: "أدخل الرمز من تطبيق المصادقة لإكمال الدخول" });
       if (totpUnavailable) return json(TOTP_UNAVAILABLE, 503);
       if (!verified || !user) return json({ success: false, message: BAD_CODE_MSG });
-      return json({ success: true, ...(await issueSession(sb, row, email, method, clientCtx(req))) });
+      return json({ success: true, ...(await issueSession(sb, row, email, method, clientCtx(req), false, body.remember === true)) });
     }
 
     // ══ passkey-login: بلا بريد، المتصفح يعرض مفاتيح sunkvalue.com المحفوظة ══
@@ -484,16 +490,21 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       const user = us?.[0];
       if (!user?.is_active) return json({ success: false, message: "الحساب غير نشط" }, 403);
       const email = String(user.email || "").toLowerCase();
-      return json({ success: true, ...(await issueSession(sb, user, email, "passkey", clientCtx(req), usedBefore)) });
+      return json({ success: true, ...(await issueSession(sb, user, email, "passkey", clientCtx(req), usedBefore, body.remember === true)) });
     }
 
     // ══ everything below requires a valid admin session ══
     const bearer = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const tok = String(body.token || bearer || "");
-    const session = await getAdminSession(sb, tok);
+    const session = await getAdminSession(sb, tok, body.quiet === true);
     if (!session) return json({ success: false, message: "انتهت الجلسة، سجّل دخولك مجددًا" }, 401);
     const role = session.role;
     const adminEmail = session.email;
+    // ما يُعرض من بيانات التواصل: جلسة الاطلاع كالإدارة للقراءة فقط حتى تأكيد الهوية
+    const seen = session.reading ? "viewer" : role;
+    // شاشات المنظومة بصلاحيتها ECO لا بالدور، فتُحجب في جلسة الاطلاع وحدها. وreadMark كما في leaders-api (identity.js)
+    const noContact = <T>(rows: T): T => (session.reading ? maskContact(rows) as T : rows);
+    const readMark = session.reading ? { reading: true } : {};
 
     const audit = async (act: string, meta: Record<string, unknown> = {}) => {
       try { await sb.from("admin_audit_log").insert({ user_id: session.userId, user_email: adminEmail, action: act, meta }); } catch { /* best-effort */ }
@@ -502,7 +513,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
     // ══ التحقق الإضافي قبل تغيير مفتاح المساعد (step_up.ts): مفتاح مرور بالبصمة أو رمز تطبيق المصادقة ══
     if (STEP_UP_ACTIONS.includes(action)) {
       const r = await stepUp(action, body, {
-        userId: String(session.userId), role, email: adminEmail, method: session.method, passkeyOnly: session.passkeyOnly,
+        userId: String(session.userId), role, email: adminEmail, method: session.method, passkeyOnly: session.passkeyOnly, remembered: session.remembered,
       }, {
         sb, sessionHash: await sha256hex(tok), ip: clientCtx(req).ip, rpId: RP_ID, origins: ORIGINS,
         genOptions: generateAuthenticationOptions, verifyAuth: verifyAuthenticationResponse, matchTotp: (sec, code) => totpMatch(sec, code),
@@ -510,7 +521,13 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
         reserveAttempt, claimTotpStep, saveChallenge, takeChallenge, challengeFlood, challengeOf, fromBytea,
       });
       // تفعيل الكتابة في جلسة المالك كدخوله: يصله بريد أمني
-      if (r.status === 200 && r.body.elevated && session.isOwner) {
+      // وفي جلسة الاطلاع يتكرر التأكيد كل يوم عمل على الجهاز نفسه: لا بريد من جهاز معروف، والسجل يحفظه
+      const again = async () => {
+        const ctx = clientCtx(req);
+        const fp = await loginFingerprint(ctx.trustedIp ?? "", ctx.ua).catch(() => null);
+        return await knownDevice(sb, { userId: String(session.userId), method: String(r.body.method), fp, passkeyUsedBefore: r.usedBefore === true });
+      };
+      if (r.status === 200 && r.body.elevated && session.isOwner && !(session.remembered && await again())) {
         await securityMail(adminEmail, "تفعيل الكتابة في جلستك", [["الطريقة", METHOD_LABELS[String(r.body.method)] || String(r.body.method)], ["عنوان IP", clientCtx(req).ip || "غير معروف"]]);
       }
       return json(r.body, r.status);
@@ -520,7 +537,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
     if (action === "me") {
       return json({
         success: true, role, method: session.method || null, is_owner: session.isOwner, passkey_only: session.passkeyOnly,
-        ...writeAccess(role, session.method),
+        remembered: session.remembered, reading: session.reading, write_until: session.writeUntil, ...writeAccess(role, session.method),
       });
     }
 
@@ -538,7 +555,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
 
     // ══ حراس أمان الحساب: حداثة الدخول، ومفتاح المرور ══
     const fresh = isFresh(session.authAt);
-    const NEED_PASSKEY = { success: false, code: "reauth_passkey", message: "هذه العملية تتطلب دخولًا بمفتاح مرور مسجّل، سجّل خروجك وادخل به" };
+    const NEED_PASSKEY = { success: false, code: "reauth_passkey", message: "هذه العملية تتطلب تأكيد هويتك بمفتاح مرور مسجّل" };
     const myPasskeys = async () => {
       const { data } = await sb.from("admin_passkeys")
         .select("id, credential_id, transports, device_label, backed_up, created_at, last_used_at")
@@ -645,7 +662,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       const existing = await myPasskeys();
       // من لديه مفتاح يضيف غيره بجلسة مفتاح فقط، فلا يكفي رمز بريد مسروق لزرع مفتاح. ومن له TOTP يضيف أول مفتاح بجلسة TOTP.
       if (existing.length && session.method !== "passkey") return json(NEED_PASSKEY, 403);
-      if (!existing.length && session.method === "email") {
+      if (!existing.length && !SECOND_FACTOR) {
         const { data: me } = await sb.from("admin_users").select("totp_enabled").eq("id", session.userId).limit(1);
         if (me?.[0]?.totp_enabled) return json(NEED_SECOND, 403);
       }
@@ -755,11 +772,24 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
         sessions: (data || []).map((r: any) => {
           const m = (r.meta || {}) as Record<string, unknown>;
           return {
-            current: r.token_hash === curHash, method: m.method || null, ip: m.ip || null, ua: m.ua || null,
-            auth_at: m.auth_at || null, expires_at: r.expires_at,
+            // المعرّف مقتطع من تجزئة التوكن: يدل على الجلسة لإنهائها ولا يفتحها
+            id: String(r.token_hash).slice(0, 16), current: r.token_hash === curHash, method: m.method || null, ip: m.ip || null, ua: m.ua || null,
+            auth_at: m.login_at || m.auth_at || null, expires_at: r.expires_at, remembered: !!m.remember, ...(m.remember ? { until: m.abs_exp || null } : {}),
           };
         }),
       });
+    }
+
+    // إنهاء جلسة واحدة من صاحبها: يقلّل الوصول ولا يزيده، فلا يُطلب له تأكيد
+    if (action === "session-end") {
+      const id = String(body.id || "");
+      if (!/^[0-9a-f]{16}$/.test(id)) return json({ success: false, message: "معرّف مفقود" }, 400);
+      const { data, error } = await sb.from("api_sessions").delete().eq("kind", "admin").eq("subject", String(session.userId))
+        .like("token_hash", `${id}%`).neq("token_hash", await sha256hex(tok)).select("token_hash");
+      if (error) throw error;
+      if (!data?.length) return json({ success: false, message: "أُنهي هذا الدخول من قبل" }, 404);
+      await audit("session-end");
+      return json({ success: true, message: "أُنهيت الجلسة" });
     }
 
     if (action === "sessions-revoke-others") {
@@ -774,7 +804,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       // كل الصفوف بلا حذف، ومعها is_test: الواجهة تستبعده من الإحصاءات وحدها (counted في matrix.js) وتُبقيه في القوائم
       const { data } = await sb.from("registrations").select("*").order("registeredAt", { ascending: false });
       // الإدارة للقراءة فقط لا تصلها أعمدة التواصل (قرار المالك 2026-12-01، _shared/contact-mask.js)
-      return json({ success: true, registrations: contactForRole(role, data || []) });
+      return json({ success: true, registrations: contactForRole(seen, data || []), ...(session.reading ? { reading: true } : {}) });
     }
 
     if (action === "unlock-reg") {
@@ -840,7 +870,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       // خطأ القراءة يُرمى: القائمة الفارغة كانت تُقرأ «لم يتواصل أحد»
       const { data, error } = await sb.from("contact_requests").select("*").order("created_at", { ascending: false }).limit(500);
       if (error) throw error;
-      return json({ success: true, contacts: contactForRole(role, data || []) });
+      return json({ success: true, contacts: contactForRole(seen, data || []), ...(session.reading ? { reading: true } : {}) });
     }
 
     if (action === "update-contact") {
@@ -910,7 +940,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
           if (h.action === "eco.ticket") c.issued += 1; else c.done += 1;
         }
       }
-      return json({ success: true, ready: true, people: data?.people || [], sspdf: data?.sspdf || null, crossings });
+      return json({ success: true, ready: true, people: noContact(data?.people || []), sspdf: data?.sspdf || null, crossings, ...readMark });
     }
     // سجل منتجات المنظومة ووصل كل منها أو فصله (ترحيل 20261201520000). القراءة بـECO:read، والتغيير بـECO:manage (المدير العام يملكهما).
     // الفصل يوقف ظهور المنتج وعبوره ولا يحذف حسابًا ولا رابطًا، ومصدر الهوية لا يُفصل. كل تغيير في سجل التدقيق
@@ -951,7 +981,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       if (action === "eco-upgrades") {
         const { data, error } = await sb.rpc("eco_upgrades_admin");
         if (error) return json({ success: true, ready: false, requests: [] });
-        return json({ success: true, ready: true, requests: data || [] });
+        return json({ success: true, ready: true, requests: noContact(data || []), ...readMark });
       }
       const id = String(body.id || "");
       const grant = body.limit === null || body.limit === undefined ? null : Number(body.limit);
@@ -979,7 +1009,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
           const { data: m } = await sb.from("admin_role_permissions").select("id").eq("role_id", role).in("system", ["ECO", "*"]).eq("permission", "manage").limit(1);
           canManage = !!m?.length;
         }
-        return json({ success: true, ready: true, grants: data || [], can_manage: canManage });
+        return json({ success: true, ready: true, grants: noContact(data || []), can_manage: canManage && !session.reading, ...readMark });
       }
       const email = String(body.email || "").trim().toLowerCase();
       const app = String(body.app || "");
@@ -1009,7 +1039,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       const { data, error } = await sb.rpc("eco_admin_tool", { p_app: app });
       if (error) return json({ success: true, ready: false, people: [], projects: [], totals: null });
       await audit("eco-tool", { app });
-      return json({ success: true, ready: true, people: data?.people || [], projects: data?.projects || [], totals: data?.totals || null });
+      return json({ success: true, ready: true, people: noContact(data?.people || []), projects: noContact(data?.projects || []), totals: data?.totals || null, ...readMark });
     }
 
     // ══ user management: super_admin only ══
@@ -1029,7 +1059,8 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
         const { data: pk } = await sb.from("admin_passkeys").select("admin_id");
         const keys: Record<string, number> = {};
         for (const r of pk || []) keys[String(r.admin_id)] = (keys[String(r.admin_id)] || 0) + 1;
-        return json({ success: true, users: (data || []).map((u: Record<string, unknown>) => ({ ...u, passkeys: keys[String(u.id)] || 0 })) });
+        const users = (data || []).map((u: Record<string, unknown>) => ({ ...u, passkeys: keys[String(u.id)] || 0 }));
+        return json({ success: true, users: contactForRole(seen, users), ...(session.reading ? { reading: true } : {}) });
       }
       if (!SECOND_FACTOR) return json(NEED_SECOND, 403);
       if (!fresh) return json(STALE, 403);

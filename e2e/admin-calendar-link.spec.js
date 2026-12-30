@@ -62,7 +62,7 @@ for (const [name, viewport] of [['الهاتف', { width: 390, height: 844 }], [
 
 test('جلسة بلا عامل ثانٍ: ترى الحالة وطريق التفعيل، بلا الرابط', async ({ page }) => {
   const { card } = await open(page, view(1, { url: null, links: null, last_read_at: '2026-12-22T08:00:00Z' }));
-  await expect(card.getByText('لعرضه اضغط «فعّل الكتابة»')).toBeVisible();
+  await expect(card.getByText('لعرضه اضغط «أكّد هويتك»')).toBeVisible();
   await expect(card.getByText('آخر قراءة من تقويمك')).toBeVisible();
   await expect(card.getByRole('link')).toHaveCount(0);
   await expect(card.getByRole('button')).toHaveText(['أوقفه']);

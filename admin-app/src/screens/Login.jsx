@@ -7,6 +7,7 @@ import { passkeyCancelled, passkeyGet, passkeySupported } from '../passkey.js';
 import { codeDigits } from '../../../supabase/functions/leaders-api/logic.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
+import { maskEmail, who } from '../who.js';
 import '../login.css';
 
 const LOGO = '/assets/milestone-impact-inverted.svg';
@@ -46,10 +47,13 @@ const secondsAr = (n) => (n === 1 ? 'ثانية' : n === 2 ? 'ثانيتين' : 
 // مهلة إعادة إرسال الرمز، وهي مهلة الخادم نفسها (OTP_COOLDOWN_MS في admin-api): قبلها يرد 429
 const RESEND_WAIT = 60;
 
-// title وnotice: عنوان الشاشة وسبب الوصول إليها كما يكتبهما من فتحها (App.jsx: انتهاء الجلسة)، وinitialEmail: بريد من انتهت جلسته
-export default function Login({ onSignedIn, title = 'تسجيل الدخول', notice = '', initialEmail = '' }) {
+// known: بريد من دخل من هذا الجهاز من قبل (who.js). title وnotice: عنوان الشاشة وسبب الوصول إليها كما يكتبهما من فتحها (App.jsx: انتهاء الجلسة)، وinitialEmail: بريد من انتهت جلسته
+export default function Login({ onSignedIn, title = 'تسجيل الدخول', notice = '', initialEmail = '', known: knownAtOpen = '' }) {
+  // من دخل من هذا الجهاز واختار البقاء: يُعرض بريده مقنّعًا فيدخل بضغطة، و«لست أنت؟» يمحوه
+  const [known, setKnown] = useState(knownAtOpen);
+  const [keep, setKeep] = useState(false);
   const [step, setStep] = useState('email');
-  const [email, setEmail] = useState(initialEmail);
+  const [email, setEmail] = useState(initialEmail || knownAtOpen);
   const [code, setCode] = useState('');
   // رمز التطبيق عامل ثانٍ بعد رمز البريد: يظهر حقله حين يرد الخادم need_totp على رمز بريد صحيح (admin-api login_factors.ts)
   const [totp, setTotp] = useState('');
@@ -76,7 +80,7 @@ export default function Login({ onSignedIn, title = 'تسجيل الدخول', n
   // طبقة الهاتف (العلم وعرض الهاتف، وتلميح الجهاز قبل الدخول في mobile-ui.js): مفتاح المرور أولًا لأنه أسرع دخول على الهاتف
   // ولا ينتظر بريدًا، ولا تركيز تلقائي على البريد فلا تغطي لوحة المفاتيح الشاشة قبل أن يختار المدير طريقته
   const phoneUi = usePhoneUi();
-  const passkeyFirst = phoneUi && passkeySupported();
+  const passkeyFirst = (phoneUi || !!known) && passkeySupported();
 
   useEffect(() => { if (step === 'code') codeRef.current?.focus(); }, [step]);
   useEffect(() => {
@@ -121,7 +125,7 @@ export default function Login({ onSignedIn, title = 'تسجيل الدخول', n
     if (!/^\d{6}$/.test(code.trim())) return setError('الرمز 6 أرقام', 'loginCode');
     if (needTotp && !/^\d{6}$/.test(totp.trim())) return setError('رمز التطبيق 6 أرقام', 'loginTotp');
     setBusy('verify');
-    const d = await call('login-verify', { email: email.trim(), code: code.trim(), ...(needTotp ? { totp: totp.trim() } : {}) });
+    const d = await call('login-verify', { email: email.trim(), code: code.trim(), ...(keep && { remember: true }), ...(needTotp ? { totp: totp.trim() } : {}) });
     setBusy('');
     if (d.code === 'need_totp') { setNeedTotp(true); setInfo(d.message || ''); return undefined; }
     if (!d.success || !d.user || !d.token) {
@@ -129,7 +133,7 @@ export default function Login({ onSignedIn, title = 'تسجيل الدخول', n
       if (needTotp) setTotp(''); else setCode('');
       return setError(d.message || 'الرمز غير صحيح أو منتهي الصلاحية', needTotp ? 'loginTotp' : 'loginCode');
     }
-    onSignedIn(d.token, { ...d.user, email: d.user.email || email.trim() });
+    onSignedIn(d.token, { ...d.user, email: d.user.email || email.trim() }, keep);
   };
 
   const withPasskey = async () => {
@@ -140,15 +144,21 @@ export default function Login({ onSignedIn, title = 'تسجيل الدخول', n
       const o = await call('passkey-login-options');
       if (!o.success) throw new Error(o.message);
       const response = await passkeyGet(o.options);
-      const d = await call('passkey-login-verify', { response });
+      const d = await call('passkey-login-verify', { response, ...(keep && { remember: true }) });
       if (!d.success || !d.token) throw new Error(d.message || 'تعذّر الدخول');
-      onSignedIn(d.token, d.user);
+      onSignedIn(d.token, d.user, keep);
     } catch (err) {
       if (!passkeyCancelled(err)) setKeyError(err.message || 'تعذّر الدخول بمفتاح المرور');
     } finally { setBusy(''); }
   };
 
   const passkeyBtn = (cls) => <><button className={cls} type="button" onClick={withPasskey} disabled={!!busy}><PasskeyIcon />{busy === 'passkey' ? 'بانتظار مفتاح المرور…' : 'ادخل بمفتاح المرور'}</button><Err msg={keyError} /></>;
+  const forget = () => { who.set(''); setKnown(''); setEmail(''); setError(''); };
+  const stayBox = (
+    <label className="lgn-stay"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+      <span>ابقني داخلًا للاطلاع 30 يومًا<small>على جهازك الخاص وحده. التعديل والتنزيل يطلبان البصمة أو الرمز.</small></span>
+    </label>
+  );
   return (
     <div id="screen-login" className="lgn">
       <aside className="lgn-scene" aria-label="لوحة الإدارة">
@@ -164,13 +174,16 @@ export default function Login({ onSignedIn, title = 'تسجيل الدخول', n
         {step === 'email' ? (
           <form className="lgn-form" onSubmit={sendEmail} noValidate>
             <div role={notice ? 'alert' : undefined}>
-              <h2>{title}</h2>
+              <h2>{known && !notice ? 'أهلًا بعودتك' : title}</h2>
               <p className="lgn-sub">{notice || (passkeyFirst ? 'بمفتاح المرور، أو برمز يصل بريدك' : 'رمز يصل بريدك، بلا كلمة مرور')}</p>
             </div>
+            {known ? <p className="lgn-who"><bdi dir="ltr">{maskEmail(known)}</bdi> <button type="button" onClick={forget}>لست أنت؟</button></p> : null}
+            {passkeyFirst && stayBox}
             {passkeyFirst && passkeyBtn('lgn-go')}
-            <div className="lgn-field"><label htmlFor="loginEmail">البريد الإلكتروني</label>
+            {!known && <div className="lgn-field"><label htmlFor="loginEmail">البريد الإلكتروني</label>
               <EmailInput type="email" id="loginEmail" placeholder="your@email.com" autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); setBad(''); }} autoFocus={!phoneUi} {...marks('loginEmail')} />
-            </div>
+            </div>}
+            {!passkeyFirst && stayBox}
             <Err msg={error} />
             <button className={passkeyFirst ? 'lgn-alt' : 'lgn-go'} type="submit" disabled={!!busy}>{busy === 'send' ? 'نرسل الرمز…' : 'أرسل رمز الدخول'}</button>
             {!passkeyFirst && passkeySupported() && passkeyBtn('lgn-alt')}

@@ -6,6 +6,7 @@ import { BRAND } from '../../shared/js/brand.js';
 import { isReadAction } from '../../supabase/functions/_shared/action-kinds.js';
 import { noteWrite } from './query-cache.js';
 import { post, session } from './api.js';
+import { withIdentity } from './identity.js';
 
 let onExpired = () => {};
 export const setLeadersExpired = (fn) => { onExpired = fn; };
@@ -46,7 +47,7 @@ export const changesPending = (action, body = {}) => CHANGES_PENDING.has(action)
 // كان فعل المرحلة action يحل محل admin.stage-override فيرد الخادم «إجراء غير معروف»)
 // opts.signal: إلغاء قراءة لم تعد مطلوبة (AbortController في الشاشة). opts.keepalive: كتابة تكمل ولو أُغلقت الصفحة (undo-send.js)
 export async function L(action, body = {}, opts = {}) {
-  const d = await post('leaders-api', { ...body, action, token: session.load()?.token }, 'تعذّر الاتصال بالخادم', { ...(opts.signal && { signal: opts.signal }), ...(opts.keepalive && { keepalive: true }) });
+  const d = await withIdentity(() => post('leaders-api', { ...body, action, token: session.load()?.token }, 'تعذّر الاتصال بالخادم', { ...(opts.signal && { signal: opts.signal }), ...(opts.keepalive && { keepalive: true }) }), isReadAction('leaders-api', action));
   if (!d.success && d.code === 'session') { session.clear(); onExpired(); }
   if (d.success && changesPending(action, body) && typeof window !== 'undefined') window.dispatchEvent(new Event('mi:pending'));
   if (d.success && !isReadAction('leaders-api', action)) noteWrite();

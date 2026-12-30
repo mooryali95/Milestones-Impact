@@ -199,5 +199,5 @@ Deno.test('index.ts: البصمة تُسأل قبل سطر الدخول وتُح
   assert(!fn.includes('securityMail(email, "دخول جديد إلى حسابك"'), 'لا بريد لكل دخول');
   assert(src.includes('const usedBefore = !!pk.last_used_at;'));
   assert(src.indexOf('const usedBefore') < src.indexOf('last_used_at: new Date().toISOString() }).eq("id", pk.id)'), 'يُقرأ قبل تحديثه');
-  assert(src.includes('clientCtx(req), usedBefore)'));
+  assert(src.includes('clientCtx(req), usedBefore, body.remember === true)'));
 });

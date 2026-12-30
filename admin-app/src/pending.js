@@ -78,7 +78,8 @@ export const announceContacts = (rows) => window.dispatchEvent(new CustomEvent('
 // at: وقت آخر رد، لتعرف شاشة الصندوق أهو حديث أم تطلب غيره حين تُفتح.
 const store = { last: null, badges: null, inflight: null, again: null, at: 0, gen: 0, subs: new Set() };
 const emit = () => store.subs.forEach((f) => f(store));
-export function loadInbox(force = false) {
+// quiet: تحديث المؤقت لا فعل صاحب الشاشة، فلا يمد به الخادم نافذة التعديل (admin-session.js)
+export function loadInbox(force = false, quiet = false) {
   if (store.inflight) {
     if (!force) return store.inflight;
     if (!store.again) {
@@ -92,7 +93,7 @@ export function loadInbox(force = false) {
     return store.again;
   }
   const gen = store.gen;
-  const p = L('admin.inbox').catch((e) => ({ success: false, message: e?.message || 'تعذّر الاتصال بالخادم' })).then((d) => {
+  const p = (quiet ? L('admin.inbox', { quiet }) : L('admin.inbox')).catch((e) => ({ success: false, message: e?.message || 'تعذّر الاتصال بالخادم' })).then((d) => {
     if (gen !== store.gen) return d;   // جلسة سابقة: لا يمس المخزن
     if (store.inflight === p) store.inflight = null;
     store.last = d;
@@ -149,15 +150,15 @@ export function visiblePoll(fn, ms = POLL_MS, doc = typeof document !== 'undefin
 export function usePending(ctx) {
   const [p, setP] = useState(() => (store.badges ? { contacts: 0, contactsLate: 0, badges: store.badges } : null));
   // force: بعد حفظ («mi:pending») لا يكفي طلب بدأ قبله
-  const load = useCallback(async (force = false) => {
-    const [contacts] = await Promise.all([ctx === 'contacts' ? null : call('list-contacts').catch(() => null), loadInbox(force)]);
+  const load = useCallback(async (force = false, quiet = false) => {
+    const [contacts] = await Promise.all([ctx === 'contacts' ? null : (quiet ? call('list-contacts', { quiet }) : call('list-contacts')).catch(() => null), loadInbox(force, quiet)]);
     setP((old) => ({ contacts: 0, contactsLate: 0, ...old, ...(contacts?.contacts ? contactCounts(contacts.contacts) : {}), badges: store.badges }));
   }, [ctx]);
   useEffect(() => {
     load();
     const onPending = () => load(true);
     const off = subscribeInbox((s) => setP((old) => ({ contacts: 0, contactsLate: 0, ...old, badges: s.badges })));
-    const stop = visiblePoll(() => load());
+    const stop = visiblePoll(() => load(false, true));
     const onContacts = (e) => setP((old) => ({ badges: store.badges, ...old, ...e.detail }));
     window.addEventListener('mi:pending', onPending);
     window.addEventListener('mi:contacts', onContacts);

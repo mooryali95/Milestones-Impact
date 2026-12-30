@@ -5,6 +5,7 @@
 // الخادم بالدالة نفسها التي تُصدر الشهادة، فلا نسخة ثانية من المنطق هنا.
 import React from 'react';
 import { L } from './leaders.js';
+import { viewOnly } from './identity.js';
 import { ActionError, useUI } from './ui.jsx';
 import { BRAND } from '../../shared/js/brand.js';
 
@@ -19,7 +20,7 @@ export async function openCertificate(load, status) {
     const snapshot = await load();
     if (!snapshot) return win.close();
     const { writeCertificate } = await import('../../src/lib/brand/certificate.js');
-    await writeCertificate(win, snapshot, { status: STAMP[status] });
+    await writeCertificate(win, snapshot, { status: STAMP[status], view: viewOnly() });
   } catch (e) {
     // لا صفحة فارغة: السبب يظهر في النافذة نفسها
     win.document.body.innerHTML = '';

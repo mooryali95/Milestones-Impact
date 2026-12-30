@@ -7,7 +7,7 @@
 // شعار الجهة (إن وُجد) يظهر بعلامة مشتركة بعد معالجته في logo.js.
 // كل نص يمر عبر esc().
 import LOGO_SRC from '../../assets/brand/milestone-impact.svg?raw';
-import { C, LEADERS, esc, isoDay } from './doc.js';
+import { C, LEADERS, esc, isoDay, readingOnly } from './doc.js';
 import { certKindAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { DEMO_SAMPLE_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
 import { orgLogoHtml, refreshLogos, primeLogos } from './logo.js';
@@ -284,6 +284,7 @@ export async function writeCertificate(win, c, opts = {}) {
   win.document.open();
   win.document.write(html);
   win.document.close();
+  if (opts.view) readingOnly(win.document);
   const on = (act, fn) => win.document.querySelector(`[data-act="${act}"]`)?.addEventListener('click', fn);
   on('print', async () => { await ready(win); win.print(); });
   const btn = win.document.querySelector('[data-act="pdf"]');

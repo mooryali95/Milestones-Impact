@@ -27,5 +27,14 @@ export const gemSize = (n) => Math.round(84 + 84 * (1 - 1 / (1 + (Math.max(1, n)
 /** مرشح الجهة كقيمة واحدة مع مرشح الدفعة: 'org:<المعرف>'، و'org:none' لمن لا جهة له */
 export const orgSel = (id) => `org:${id || 'none'}`;
 
-/** ما اكتسى ذهبًا من الماسة: قاعدتها، ثم ما أُنجز من أكبر عدد رآه الخبير في هذه الزيارة، وكلها حين يفرغ الصندوق */
-export const goldPart = (total, peak) => (total > 0 ? 0.24 + 0.76 * Math.max(0, 1 - total / Math.max(peak, total)) : 1.1);
+/** ما اكتسى ذهبًا من الماسة: قاعدتها، ثم ما أُنجز من أكبر عدد رآه الخبير في هذه الزيارة، وكلها حين يفرغ الصندوق.
+ *  whole=false: لا قرار ينتظر وبقي غيره (قراءة أو تأكيد)، فلا تكتمل ذهبًا */
+export const goldPart = (total, peak, whole = true) => (total > 0 ? 0.24 + 0.76 * Math.max(0, 1 - total / Math.max(peak, total)) : whole ? 1.1 : 0.76);
+
+/** عرض شاشة البداية المضغوطة (xp-stage.css) */
+export const STRIP_Q = '(max-width: 820px)';
+
+/** هل تُعرض شاشة البداية كاملة بماستها الكبيرة على الهاتف؟ لليوم المكتمل أو اليوم الأول بلا عمل وحدهما، وما سواهما شريط فيبدأ العمل في الشاشة الأولى.
+ *  live: جلسة أو حضور اليوم، فاليوم لم يكتمل
+ * @param {{ done?: boolean, counted?: boolean, scoped?: boolean, live?: boolean }} s */
+export const stageFull = ({ done = false, counted = false, scoped = false, live = false } = {}) => !!done && !!counted && !scoped && !live;

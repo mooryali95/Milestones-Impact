@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ABS_MS, absoluteEnd, IDLE_MS, issueTimes, slideExpiry } from '../../supabase/functions/_shared/admin-session.js';
+import { ABS_MS, absoluteEnd, IDLE_MS, issueTimes, openWrite, REMEMBER_IDLE_MS, REMEMBER_MS, sessionAccess, slideExpiry, slideSession, slideWrite } from '../../supabase/functions/_shared/admin-session.js';
 import { session, SESSION_KEY } from './api.js';
 
 const H = 60 * 60 * 1000;
@@ -41,12 +41,12 @@ describe('عمر الجلسة على الخادم', () => {
     const fn = (f) => readFileSync(join(__dirname, '../../supabase/functions', f), 'utf8');
     const admin = fn('admin-api/index.ts');
     expect(admin).toContain('from "../_shared/admin-session.js"');
-    expect(admin).toMatch(/issueTimes\(now\)/);
-    expect(admin).toMatch(/slideExpiry\(/);
+    expect(admin).toMatch(/issueTimes\(now, remember\)/);
+    expect(admin).toMatch(/slideSession\(/);
     expect(admin).not.toMatch(/SESSION_TTL_MS\s*=/);
     const leaders = fn('leaders-api/admin.ts');
     expect(leaders).toContain("from '../_shared/admin-session.js'");
-    expect(leaders).toMatch(/slideExpiry\(/);
+    expect(leaders).toMatch(/slideSession\(/);
   });
 });
 
@@ -110,5 +110,56 @@ describe('حفظ الجلسة في اللوحة', () => {
       Object.defineProperty(globalThis, 'sessionStorage', ss);
       Object.defineProperty(globalThis, 'localStorage', ls);
     }
+  });
+});
+
+// جلسة الاطلاع (قرار المالك 2026-12-30): 30 يومًا للقراءة، وتسقط بعد سبعة أيام بلا استعمال، والتعديل نافذة بمدتي الجلسة العادية
+describe('جلسة الاطلاع', () => {
+  const D = 24 * H;
+  const born = { remember: true, method: 'passkey', abs_exp: T0 + REMEMBER_MS, ...openWrite('passkey', T0) };
+  it('الإصدار: سبعة أيام خمول و30 يومًا سقفًا، والعادية كما كانت', () => {
+    const t = issueTimes(T0, true);
+    expect([Date.parse(t.expires_at) - T0, t.abs_exp - T0]).toEqual([7 * D, 30 * D]);
+    expect(REMEMBER_IDLE_MS).toBe(7 * D);
+  });
+  it('بعد الدخول تعدّل، وبعد أربع ساعات بلا عمل تعود للاطلاع ولا تخرج', () => {
+    expect(sessionAccess(born, T0 + H)).toEqual({ method: 'passkey', authAt: T0, remembered: true, reading: false });
+    expect(sessionAccess(born, T0 + 5 * H)).toEqual({ method: 'read', authAt: 0, remembered: true, reading: true });
+    expect(sessionAccess({ method: 'totp', auth_at: T0 }, T0 + 5 * H)).toMatchObject({ method: 'totp', remembered: false, reading: false });
+  });
+  it('العمل يمدد نافذة التعديل حتى 12 ساعة من التأكيد، والمغلقة لا يفتحها عمل', () => {
+    const a = slideWrite(born, T0 + 3 * H);
+    expect(a.write_exp).toBe(T0 + 7 * H);
+    expect(slideWrite(born, T0 + H)).toBeNull();
+    expect(slideWrite({ ...born, write_exp: T0 + 11 * H }, T0 + 10 * H).write_exp).toBe(T0 + ABS_MS);
+    expect(slideWrite({ ...born, write_exp: T0 + 20 * H }, T0 + 13 * H)).toBeNull();
+    expect(slideWrite(born, T0 + 5 * H)).toBeNull();
+    expect(slideWrite({ method: 'totp', abs_exp: T0 + ABS_MS }, T0)).toBeNull();
+  });
+  it('الخمول سبعة أيام من آخر استعمال، ولا يجاوز الثلاثين', () => {
+    const at = (now, left) => slideExpiry({ expiresAt: now + left, meta: born, now });
+    expect(at(T0 + 60e3, 7 * D - 60e3)).toBeNull();
+    expect(Date.parse(at(T0 + 2 * D, 5 * D))).toBe(T0 + 9 * D);
+    expect(Date.parse(at(T0 + 28 * D, D))).toBe(T0 + REMEMBER_MS);
+  });
+  it('تمديد النافذة يُكتب فوق قيمتها المقروءة وحدها، فلا يمحو تأكيدًا حديثًا', async () => {
+    const writes = [];
+    const sb = { from: () => ({ update: (patch) => { const w = { patch, eq: {} }; writes.push(w); const q = { eq: (k, v) => { w.eq[k] = v; return q; }, then: (ok) => Promise.resolve({ error: null }).then(ok) }; return q; } }) };
+    await slideSession(sb, 'h', { expires_at: new Date(T0 + 7 * D - 3 * H).toISOString(), meta: born }, T0 + 3 * H);
+    expect(writes.map((w) => Object.keys(w.patch)[0])).toEqual(['expires_at', 'meta']);
+    expect(writes[1].eq).toMatchObject({ token_hash: 'h', kind: 'admin', 'meta->>write_exp': String(born.write_exp) });
+    // التحديث الدوري للأعداد يبقي الاطلاع ولا يمد نافذة التعديل على شاشة تُركت
+    writes.length = 0;
+    await slideSession(sb, 'h', { expires_at: new Date(T0 + 7 * D - 3 * H).toISOString(), meta: born }, T0 + 3 * H, true);
+    expect(writes.map((w) => Object.keys(w.patch)[0])).toEqual(['expires_at']);
+  });
+  it('اللوحة تحفظ توكن جلسة الاطلاع 30 يومًا، والعادية 12 ساعة', () => {
+    const put = (user, ago) => localStorage.setItem(SESSION_KEY, JSON.stringify({ token: 't', user: { email: 'a@x.sa', ...user }, ts: Date.now() - ago }));
+    sessionStorage.clear(); put({ remembered: true }, 20 * D);
+    expect(session.load()?.token).toBe('t');
+    put({ remembered: true }, 31 * D);
+    expect(session.load()).toBeNull();
+    put({}, 13 * H);
+    expect(session.load()).toBeNull();
   });
 });

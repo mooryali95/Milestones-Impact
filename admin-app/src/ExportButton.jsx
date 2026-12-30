@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { chosenColumns, contactFiltered, loadColumns, rowsFor, saveColumns, sensitivePicked, subtitleFor, tableOf, whichOptions } from './exports.js';
 import { useEscape, useUI } from './ui.jsx';
 import { listCount } from './FilterBar.jsx';
+import { confirmFirst } from './identity.js';
 
 // المعدود بعد «صدّر» منصوب: «مشاركًا واحدًا» و«مبادرتين»، ومن ثلاثة كما في القائمة
 export const exportCount = (n, noun) => {
@@ -130,7 +131,7 @@ export default function ExportButton({ scope, meta, columns, contact = true, all
   // عند الصفر (المرحلة 15): الزر يبقى مكانه وفي ترتيب Tab بـaria-disabled، وسببه في title ونص sr-only، ولا يُعرض «(0)»
   return (
     <>
-      <button className={className} type="button" aria-disabled={empty ? 'true' : undefined} title={empty ? EXPORT_EMPTY : undefined} onClick={() => { if (allPicked) getAll(); else if (!empty) setOpen(true); }}>
+      <button className={className} type="button" aria-disabled={empty ? 'true' : undefined} title={empty ? EXPORT_EMPTY : undefined} onClick={async () => { if (allPicked) getAll(); else if (!empty && !(await confirmFirst())) setOpen(true); }}>
         {text}{empty && <span className="sr-only">: {EXPORT_EMPTY}</span>}
       </button>
       {open && <ExportDialog scope={scope} meta={meta} columns={columns} contact={contact} sets={{ selected, filtered, all }} noun={noun} allLabel={allLabel} isTest={isTest} withTest={withTest} onClose={() => setOpen(false)} />}

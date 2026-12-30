@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '../PageHeader.jsx';
 import { call } from '../api.js';
 import { dateOnly } from '../dates.js';
-import { Empty, LoadError, NoMatch, SkeletonRows } from '../ui.jsx';
+import { Empty, LoadError, Mail, NoMatch, SkeletonRows } from '../ui.jsx';
 import { SSPDF_STATUS_AR, TOOLS, accountState, facts, filterAccounts, membersAr, projectsAr } from '../eco-tool.js';
 import '../ecosystem.css';
 
@@ -53,9 +53,9 @@ export default function EcoTool({ app }) {
               <tr><th scope="col">الحساب</th><th scope="col">الحالة</th><th scope="col">المشاريع</th><th scope="col">{app === 'planner' ? 'آخر نشاط' : 'ربط الدخول'}</th><th scope="col">منذ</th><th scope="col">المنظومة</th></tr>
             </thead>
             <tbody>
-              {busy && !d ? <SkeletonRows rows={4} cols={6} /> : rows.map((p) => (
-                <tr key={p.email}>
-                  <th scope="row" className="eco-who"><bdi dir="ltr">{p.email}</bdi></th>
+              {busy && !d ? <SkeletonRows rows={4} cols={6} /> : rows.map((p, i) => (
+                <tr key={p.email || i}>
+                  <th scope="row" className="eco-who"><Mail v={p.email} /></th>
                   <td>{accountState(app, p)}</td>
                   <td>{projectsAr(p.projects)}{app === 'planner' && Number(p.shared) > 0 ? ` · شورك معه ${p.shared}` : ''}</td>
                   <td>{app === 'planner' ? (p.last_at ? dateOnly(p.last_at) : <span className="eco-out">—</span>) : (p.linked ? 'مرتبط' : <span className="la-muted">لم يدخل بعد</span>)}</td>

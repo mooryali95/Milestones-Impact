@@ -13,10 +13,10 @@ export const FRESH_MS = 10 * 60 * 1000;
 // كل إجراء eco-* يكتب. إجراء كتابة جديد في المنظومة يُضاف هنا وإلا رده اختبار write_gate_test.ts
 export const ECO_WRITE_ACTIONS = Object.freeze(['eco-app-set', 'eco-upgrade-decide', 'eco-grant-set', 'eco-grant-revoke']);
 
-export const STALE = { success: false, code: 'reauth', message: 'لحمايتك، سجّل خروجك وادخل مجددًا ثم أعد المحاولة خلال 10 دقائق' };
-export const NEED_SECOND = { success: false, code: 'reauth_second_factor', message: 'هذه العملية تتطلب دخولًا بمفتاح مرور أو تطبيق مصادقة، سجّل خروجك وادخل بأحدهما' };
-// رسالة حارس الكتابة العام: الجلسة ترتفع بـ«فعّل الكتابة» بلا خروج
-export const NEED_ELEVATE = { success: false, code: 'reauth_second_factor', message: 'هذه العملية تتطلب تأكيدًا بمفتاح مرور أو تطبيق مصادقة: اضغط «فعّل الكتابة» أعلى اللوحة' };
+export const STALE = { success: false, code: 'reauth', message: 'لحمايتك، أكّد هويتك من جديد ثم أعد المحاولة خلال 10 دقائق' };
+export const NEED_SECOND = { success: false, code: 'reauth_second_factor', message: 'هذه العملية تتطلب تأكيد هويتك بمفتاح مرور أو تطبيق مصادقة' };
+// رسالة حارس الكتابة العام: الجلسة ترتفع بـ«أكّد هويتك» بلا خروج
+export const NEED_ELEVATE = { success: false, code: 'reauth_second_factor', message: 'هذه العملية تتطلب تأكيدًا بمفتاح مرور أو تطبيق مصادقة: اضغط «أكّد هويتك» أعلى اللوحة' };
 
 export const isFresh = (authAt: number, now = Date.now()) => now - Number(authAt || 0) < FRESH_MS;
 

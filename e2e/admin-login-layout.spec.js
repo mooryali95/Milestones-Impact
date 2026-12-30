@@ -210,6 +210,9 @@ test('التركيز ظاهر: سطر الخانة يثخن ويتغير لون�
   const line = () => mail.evaluate((el) => { const s = getComputedStyle(el); return `${s.borderBottomColor} ${s.borderBottomWidth} ${s.boxShadow}`; });
   await expect(mail).toBeFocused();
   await expect.poll(line).toBe('rgb(169, 122, 46) 2px none');
+  // بين البريد والزر خانة «ابقني داخلًا للاطلاع»
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('checkbox', { name: /ابقني داخلًا/ })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'أرسل رمز الدخول' })).toBeFocused();
   await expect.poll(line).toMatch(/ 1px none$/);
@@ -219,6 +222,7 @@ test('التركيز ظاهر: سطر الخانة يثخن ويتغير لون�
   await mail.press('Enter');
   await expect(mail).toHaveAttribute('aria-invalid', 'true');
   await expect.poll(line).toBe('rgb(168, 50, 45) 3px none');
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'أرسل رمز الدخول' })).toBeFocused();
   await expect.poll(line).toBe('rgb(168, 50, 45) 1px none');

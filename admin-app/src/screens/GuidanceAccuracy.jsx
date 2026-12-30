@@ -129,7 +129,7 @@ export default function GuidanceAccuracy({ ev, canWrite, goldApprove, side }) {
           <p className="stg-m">{draft ? `مسودة${day ? `، آخر تعديل ${day}` : ''}` : <>معتمدة{day ? ` في ${day}` : ''}{set.approved_by && <>، باسم <bdi dir="ltr">{set.approved_by}</bdi></>}</>}</p>
         </div>
         {errors.length > 0 && <p className="gx-err" role="alert">أخطاء تمنع الاعتماد: {errors.slice(0, 5).join('؛ ')}</p>}
-        {draft && (!d.can_approve ? <p className="stg-m">الاعتماد للمالك وحده.</p> : !canWrite ? <p className="stg-m">فعّل الكتابة لتعتمد المجموعة.</p>
+        {draft && (!d.can_approve ? <p className="stg-m">الاعتماد للمالك وحده.</p> : !canWrite ? <p className="stg-m">أكّد هويتك لتعتمد المجموعة.</p>
           : !goldApprove && !errors.length && <button type="button" className="stg-act" onClick={ev.approve}>اعتمد الأسئلة باسمك</button>)}
         <Pick wide label="تصفية بالنوع" value={kind} onPick={(k) => { setKind(k); setAll(false); }} options={[['all', 'الكل', set.cases.length], ...FIELD_KIND.map(([k, t]) => [k, t, count(k)]).filter(([, , n]) => n > 0)]} />
         <ol className="stg-rows gx-cases">

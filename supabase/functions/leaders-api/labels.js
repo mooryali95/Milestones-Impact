@@ -774,6 +774,9 @@ export const XP_QUEUE_AR = Object.freeze({
   decisionsHint: 'ما يحبس مشاركيك حتى تقرر فيه. المتأخر عن مهلته أولًا، ثم الأقرب إلى مهلته.',
   reading: 'للقراءة',
   readingHint: 'لا تحبس أحدًا: محتسبة لأصحابها فور تسليمها، فاقرأها واكتب ملاحظتك حين يتسع وقتك.',
+  // «للقراءة» سطرًا مطويًا على الهاتف: قيمته، وما يُفعل بها في مدخل الشرح
+  readingValue: (n) => `${n}، لا تحبس أحدًا`,
+  readingWhen: 'اقرأها واكتب ملاحظتك حين يتسع وقتك.',
   kinds: 'نوع القرار',
   kind: { gate: ITEM_KIND_AR.model_gate.short, doc: ITEM_KIND_AR.capstone.short, final: ITEM_KIND_AR.final.short, change: ITEM_KIND_AR.card_reopen.short, team: ITEM_KIND_AR.team.short },
   kindLong: { gate: ITEM_KIND_AR.model_gate.name, doc: ITEM_KIND_AR.capstone.name, final: ITEM_KIND_AR.final.name, change: ITEM_KIND_AR.card_reopen.short, team: ITEM_KIND_AR.team.name },
@@ -2199,6 +2202,15 @@ export const ORG_VIEW_AR = Object.freeze({
     impact: 'الأثر على المشاركين', impactMore: 'التفاصيل', impactNote: (n) => `نقاط القياس قبل البرنامج وبعده، قيس ${countAr(n, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')}`,
     before: 'قبل', after: 'بعد', reliable: (a, n) => `تحسن موثوق: ${a} من ${n}`,
     initiatives: 'المبادرات', all: 'الكل', review: 'قيد المراجعة', late: 'تجاوزت المهلة', cost: 'كلفة المعتمد', benefits: 'تحقق المنافع', none: 'لم يُقَس بعد', sar: 'ريال',
+    /** سطر الأثر على الهاتف: ما ارتفع وما انخفض بأسماء المحاور، لا بأرقام بلا أسماء @param {{ name: string, diff: number }[]} rows */
+    impactSay: (rows) => {
+      const say = (verb, xs) => (xs.length ? [`${verb} ${xs.length === 3 ? 'في المحاور الثلاثة' : `في ${xs.map((x) => x.name).join(' و')}`}`] : []);
+      const parts = [...say('ارتفع', rows.filter((x) => x.diff > 0)), ...say('انخفض', rows.filter((x) => x.diff < 0))];
+      return parts.length ? parts.join('، و') : rows.length ? 'لم يتغير' : '';
+    },
+    lateSay: (n) => countAr(n, 'واحدة تجاوزت المهلة', 'اثنتان تجاوزتا المهلة', 'مبادرات تجاوزت المهلة', 'مبادرة تجاوزت المهلة'),
+    reviewSay: (n) => countAr(n, 'واحدة قيد المراجعة', 'اثنتان قيد المراجعة', 'مبادرات قيد المراجعة', 'مبادرة قيد المراجعة'),
+    totalSay: (n) => countAr(n, 'مبادرة واحدة', 'مبادرتان', 'مبادرات', 'مبادرة'),
   }),
   // «المشاركون»: حال كل واحد في السطر، ومرشّحه
   state: Object.freeze({ title: 'الحالة', '': 'الكل', stuck: 'متوقفون', moving: 'يتقدمون', done: 'أنهوا الرحلة' }),
@@ -2239,6 +2251,11 @@ export const ORG_VIEW_AR = Object.freeze({
   stuckHint: 'كل من توقف من مشاركيك مرة واحدة، بسبب توقفه ومن عليه الخطوة التالية.',
   reason: 'السبب',
   groups: Object.freeze({ participant: 'الخطوة على المشارك', admin: 'ينتظرون إدارة البرنامج', expert: 'ينتظرون رد الخبير' }),
+  // الهاتف: من خطوته على غيره سطر يُفتح بعدد كل جهة، وتذكير سبب واحد سطر، وأسبوع بلا طلب ولا متوقف جملة واحدة
+  others: 'ينتظرون غيرك',
+  othersOf: Object.freeze({ admin: 'إدارة البرنامج', expert: 'الخبير' }),
+  oneReason: 'ذكّر سببًا واحدًا',
+  calm: 'لا شيء مطلوب من جهتك الآن، ولا أحد متوقف.',
   since: (days) => (days == null ? '' : days === 0 ? 'منذ اليوم' : `منذ ${countAr(days, 'يوم', 'يومين', 'أيام', 'يومًا')}`),
   next: 'التالي',
   more: (n) => `اعرض الباقي (${n})`,
@@ -2276,6 +2293,7 @@ export const ORG_VIEW_AR = Object.freeze({
   copyFailed: 'تعذّر النسخ. حدد الرابط وانسخه يدويًا.',
   startSteps: Object.freeze(['يسجل الموظف من الرابط ويكمل ملفه.', 'يجيب عن القياس المبدئي، وتعتمد إدارة البرنامج مستواه.', 'تتابع من هنا من توقف وأين وصل كل واحد، وتذكّره بخطوته.']),
   startNext: 'ماذا يحدث بعد ذلك',
+  seatsFree: (n) => `لجهتك ${countAr(n, 'مقعد واحد', 'مقعدان', 'مقاعد', 'مقعدًا')}.`,
   seatsOf: (used, n) => `شُغل ${used} من ${countAr(n, 'مقعد واحد', 'مقعدين', 'مقاعد', 'مقعدًا')}.`,
   noCohortTitle: 'لا دفعة لجهتك بعد',
   noCohort: 'مشاركوك مسجلون، وتنشئ إدارة البرنامج دفعة جهتك وجدولها. تظهر نتائج الدفعة هنا بعد إنشائها.',

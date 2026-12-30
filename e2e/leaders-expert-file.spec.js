@@ -185,7 +185,9 @@ test('مشاركو الخبير وملف المشارك: المطلوب الآن
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await readable(page)).toEqual({ hscroll: false, tiny: [] });
   await page.goto(PORTAL);
-  await expect(page.getByRole('heading', { name: 'رأيك في سهولة المنصة' })).toBeVisible();
+  // الاستبيان على الهاتف سطر مطوي في «صندوقك»: يُفتح فتُقاس عبارته الأولى معه
+  await page.getByRole('heading', { name: 'دقيقتان لرأيك في المنصة' }).click();
+  await expect(page.getByText('1 من 10', { exact: true })).toBeVisible();
   expect(await readable(page)).toEqual({ hscroll: false, tiny: [] });
 });
 

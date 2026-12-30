@@ -8,10 +8,14 @@
 // والغرض «write» (فعّل الكتابة، المرحلة 2 من تصور لوحة الإدارة) يرفع جلسة رمز البريد نفسها إلى عامل ثانٍ: لمدير أو مدير
 // أعلى، بالتحقق نفسه، ونجاحه يكتب طريقة التحقق في meta الجلسة (api_sessions) فيمر بحارسي الكتابة في admin-api وleaders-api.
 // هو مكافئ الدخول بمفتاح المرور أو الرمز من جديد بلا خروج، فلا يُكتب له صف في admin_step_ups (قيد الغرض فيه agent_key وحده).
+// وجلسة الاطلاع (_shared/admin-session.js، قرار المالك 2026-12-30) لا تتغير طريقتها: التأكيد يفتح فيها نافذة تعديل بمدتي الجلسة
+// العادية ثم تعود للاطلاع. وremember يحوّل الجلسة القائمة إلى جلسة اطلاع، فلا يحصل عليها إلا من أكّد بعامل ثانٍ. وfresh يطلب تحققًا
+// حديثًا من جلسة تكتب أصلًا (العمليات الحساسة، FRESH_MS) بلا خروج.
 // والرمز نفسه لا يُقبل مرتين لأي غرض: خطوته تُحجز ذريًا قبل المنح (step-up-totp أدناه).
 // deno-lint-ignore no-explicit-any
 type SB = any;
 import { hasSecondFactor } from '../_shared/second_factor.js';
+import { openWrite, REMEMBER_IDLE_MS, REMEMBER_MS } from '../_shared/admin-session.js';
 
 export const STEP_UP_TTL_MS = 5 * 60 * 1000;
 export const STEP_UP_PURPOSES = ['agent_key', 'write'];
@@ -25,7 +29,7 @@ export function writeAccess(role: string, method: string) {
   return { can_write: writer && second, can_elevate: writer && !second, read_only_reason: !writer ? 'role' : second ? null : 'second_factor' };
 }
 
-export type StepUpSession = { userId: string; role: string; email: string; method: string; passkeyOnly: boolean };
+export type StepUpSession = { userId: string; role: string; email: string; method: string; passkeyOnly: boolean; remembered?: boolean };
 export type StepUpDeps = {
   sb: SB;
   sessionHash: string;
@@ -51,7 +55,8 @@ export type StepUpDeps = {
   rpId: string;
   origins: string[];
 };
-export type Out = { status: number; body: Record<string, unknown> };
+// usedBefore: مفتاح المرور الذي أكّد سبق استعماله، فلا يُعدّ الجهاز جديدًا (login_notice.ts)
+export type Out = { status: number; body: Record<string, unknown>; usedBefore?: boolean };
 const out = (body: Record<string, unknown>, status = 200): Out => ({ status, body });
 const MISSING = new Set(['42P01', 'PGRST205', '23514']);
 
@@ -62,11 +67,12 @@ export async function stepUp(action: string, body: Record<string, unknown>, sess
   const log = async (ok: boolean, method: string, extra: Record<string, unknown> = {}) => {
     try { await sb.from('admin_audit_log').insert({ user_id: session.userId, user_email: session.email, action: 'step-up', meta: { purpose, method, ok, ip: d.ip || null, ...extra } }); } catch { /* best-effort */ }
   };
-  const write = purpose === 'write';
+  const write = purpose === 'write', remember = write && body.remember === true;
   if (write) {
-    if (session.role !== 'admin' && session.role !== 'super_admin') return out({ success: false, code: 'forbidden', message: 'صلاحية المراقب للقراءة فقط' }, 403);
+    // المراقب لا يكتب، ويؤكد هويته ليبقى داخلًا أو لينزّل من جلسة الاطلاع
+    if (session.role !== 'admin' && session.role !== 'super_admin' && !session.remembered && !remember) return out({ success: false, code: 'forbidden', message: 'صلاحية المراقب للقراءة فقط' }, 403);
     // جلسة بعامل ثانٍ تكتب أصلًا: لا تحقق ولا كتابة
-    if (hasSecondFactor(session.method)) return out({ success: true, already: true, method: session.method });
+    if (hasSecondFactor(session.method) && !remember && body.fresh !== true) return out({ success: true, already: true, method: session.method });
   } else {
     if (session.role !== 'super_admin') return out({ success: false, code: 'super_required', message: 'التحقق الإضافي للمدير الأعلى وحده' }, 403);
     if (!hasSecondFactor(session.method)) {
@@ -79,11 +85,13 @@ export async function stepUp(action: string, body: Record<string, unknown>, sess
   const elevate = async (method: 'passkey' | 'totp', totpStep: bigint | null): Promise<Out> => {
     const { data: rows, error: readErr } = await sb.from('api_sessions').select('meta').eq('token_hash', d.sessionHash).eq('kind', 'admin').limit(1);
     if (readErr || !rows?.length) return out({ success: false, message: 'انتهت الجلسة، سجّل دخولك مجددًا' }, 401);
-    const meta = { ...(rows[0].meta || {}), method, auth_at: now, elevated_from: String(rows[0].meta?.method || session.method || ''), elevated_at: now };
-    const { error } = await sb.from('api_sessions').update({ meta }).eq('token_hash', d.sessionHash).eq('kind', 'admin');
+    const was = rows[0].meta || {}, mark = { elevated_from: String(was.method || session.method || ''), elevated_at: now };
+    const start = remember && !was.remember;
+    const meta = was.remember || remember ? { ...was, ...mark, remember: true, ...(method === 'passkey' ? { method } : {}), ...(start ? { abs_exp: now + REMEMBER_MS } : {}), ...openWrite(method, now) } : { ...was, ...mark, method, auth_at: now };
+    const { error } = await sb.from('api_sessions').update({ meta, ...(start ? { expires_at: new Date(now + REMEMBER_IDLE_MS).toISOString() } : {}) }).eq('token_hash', d.sessionHash).eq('kind', 'admin');
     if (error) throw new Error(`api_sessions: ${error.code}`);
-    await log(true, method, totpStep === null ? {} : { totp_step: Number(totpStep) });
-    return out({ success: true, method, elevated: true });
+    await log(true, method, { ...(totpStep === null ? {} : { totp_step: Number(totpStep) }), ...(start ? { remember: true } : {}) });
+    return out({ success: true, method, elevated: true, ...(meta.remember ? { remembered: true } : {}) });
   };
   const grant = async (method: 'passkey' | 'totp', totpStep: bigint | null = null): Promise<Out> => {
     if (write) return await elevate(method, totpStep);
@@ -139,7 +147,7 @@ export async function stepUp(action: string, body: Record<string, unknown>, sess
     }
     if (!v?.verified) { await log(false, 'passkey', { why: 'verify' }); return out({ success: false, message: 'تعذّر التحقق من مفتاح المرور' }, 400); }
     await sb.from('admin_passkeys').update({ sign_count: v.authenticationInfo.newCounter, last_used_at: new Date(now).toISOString() }).eq('id', pk.id);
-    return await grant('passkey');
+    return { ...(await grant('passkey')), usedBefore: !!pk.last_used_at };
   }
 
   if (action === 'step-up-totp') {
