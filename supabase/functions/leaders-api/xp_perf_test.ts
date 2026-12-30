@@ -43,16 +43,8 @@ Deno.test('R8: «مشاركوك» تقرأ التسليمات والتقييم �
     return c.n;
   };
   const small = await run(2), big = await run(12);
-  // كلفة قراءة الرحلة لمشارك واحد (rosterPayload) تُقاس وحدها: هي وحدها ما يُسمح أن يتكرر لكل مشارك
-  const { rosterPayload } = await import('./participant.ts');
-  const w = world(1);
-  installFake(w);
-  const c = countReads();
-  try { await rosterPayload(w.participants[0]); } finally { c.restore(); }
-  for (const t of PER_PERSON) {
-    const perPerson = ((big[t] || 0) - (small[t] || 0)) / 10;
-    assertEquals(perPerson, c.n[t] || 0, `${t}: ${small[t]} → ${big[t]}، وقراءة الرحلة وحدها ${c.n[t] || 0}`);
-  }
+  // وقراءات الرحلة نفسها مجمّعة منذ ب3 (withBatchedReads): اثنا عشر في الشريحة نفسها بلا قراءة زائدة واحدة عن اثنين
+  for (const t of PER_PERSON) assertEquals(big[t] || 0, small[t] || 0, `${t}: ${small[t]} → ${big[t]}`);
 });
 
 // N2 (ملاحظة الخبير 2026-12-12): «مشاركوك» فشلت ثلاث جلسات بـ«الخادم مشغول» و«تعذّر الاتصال». كانت تبني لكل مشارك حمولة
@@ -96,25 +88,44 @@ Deno.test('N2: موجز القائمة وحمولة الرئيسية من مصد
   assertEquals(ro.profile?.approved ?? null, me.profile?.approved ?? null);
 });
 
-Deno.test('N2: تعذّر رحلة مشارك واحد صف منقوص له، لا سقوط «مشاركوك» كلها', async () => {
+Deno.test('N2: عطل لحظي في قراءة مجمّعة لا ينقص صفًا، وتعذّر رحلة مشارك واحد صف منقوص له وحده لا سقوط «مشاركوك» كلها', async () => {
   const FL: any = await import('./file.ts');
-  const w = world(3);
-  installFake(w);
-  FL.invalidateQueue();
-  // قراءة الرحلة لمشارك واحد ترمي (عطل لحظي في استعلام من استعلاماتها)
-  const orig = (db as any).from;
+  const who = { id: 'e1', email: 'e1@example.com', status: 'active', roles: ['mentor'] };
+  const open = async (break_: (orig: any, t: string) => any) => {
+    const w = world(3);
+    installFake(w);
+    FL.invalidateQueue();
+    const orig = (db as any).from;
+    (db as any).from = (t: string) => break_(orig, t);
+    try { return { r: await FL.participants(who), w }; } finally { (db as any).from = orig; }
+  };
+  // العطل اللحظي يصيب القراءة المجمّعة التي ينتظرها الثلاثة: كل منهم يعيد وحده فلا ينقص أحد
   let left = 1;
-  (db as any).from = (t: string) => { if (t === 'participant_requirements' && left-- > 0) throw new Error('boom'); return orig(t); };
-  let r: any;
-  try { r = await FL.participants({ id: 'e1', email: 'e1@example.com', status: 'active', roles: ['mentor'] }); } finally { (db as any).from = orig; }
+  const once = await open((orig, t) => { if (t === 'participant_requirements' && left-- > 0) throw new Error('boom'); return orig(t); });
+  assertEquals(once.r.items.filter((x: any) => x.degraded).length, 0);
+  assertEquals(once.r.items.length, 3);
+  // قراءة لا تنجح لمشارك بعينه: تسقط مجمّعةً، ثم تسقط له وحده
+  const bad = world(1).participants[0].id;
+  const { r } = await open((orig, t) => {
+    if (t !== 'participant_requirements') return orig(t);
+    const guard = (q: any): any => new Proxy(q, { get: (o, k) => {
+      if (k === 'then') return o.then.bind(o);
+      return (...a: any[]) => {
+        if (k === 'in' || (k === 'eq' && a[1] === bad)) throw new Error('boom');
+        return guard(o[k](...a));
+      };
+    } });
+    return guard(orig(t));
+  });
   assert(r.success);
   assertEquals(r.items.length, 3);
   const degraded = r.items.filter((x: any) => x.degraded);
-  assertEquals(degraded.length, 1);
+  assertEquals(degraded.map((x: any) => x.id), [bad]);
   assertEquals(degraded[0].stage, null);
   assert(r.items.every((x: any) => x && x.id), 'كل صف له هوية');
-  // ما ينتظر الخبير منه باقٍ في صندوقه من القراءات المجمّعة
-  assert(r.queue.per[degraded[0].id] > 0);
+  // ما ينتظر الخبير منه باقٍ في صندوقه من القراءات المجمّعة، ولا يُعد مرتين
+  assert(r.queue.per[bad] > 0);
+  assertEquals(r.queue.per[bad], once.r.queue.per[bad]);
 });
 
 Deno.test('R8: «تكليفاتي» تقرأ الخبراء المعتمدين مرة لكل الدفعات لا مرة لكل دفعة', async () => {

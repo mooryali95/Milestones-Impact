@@ -27,5 +27,16 @@ from (select action, string_agg(d || '=' || coalesce(warm_ms::text, '-') || 'ms�
                    round(sum(cold_ms)::numeric / nullif(sum(cold), 0)) cold_avg,
                    round(sum(db_n)::numeric / nullif(sum(n) filter (where db_n > 0), 0), 1) per
             from leaders.action_timings
-            where hour >= now() - interval '7 days' and action in ('me', 'auth.verify', 'capstone.get', 'models.get', 'models.save')
+            where hour >= now() - interval '7 days' and action in ('me', 'auth.verify', 'capstone.get', 'models.get', 'models.save', 'xp.dashboard', 'xp.participants', 'coord.participants-export')
             group by 1, 2) x group by action) s;
+-- 5) أبطأ 15 ساعة (UTC) في آخر 14 يومًا مما فيها 10 طلبات على الأقل، بترتيب وقوعها: الساعة=الطلبات/المتوسط/ما فوق 3 ثوان/أثقل فعل ومجموع ثوانيه
+select true as ok, coalesce(string_agg(to_char(h.hour, 'MM-DD HH24') || 'h=' || calls || '/' || avg_ms || 'ms/' || slow || '/' || top.action || ' ' || top.s || 's', ' | ' order by h.hour), 'لا عينات بعد') as detail
+from (select hour, sum(n) calls, round(sum(sum_ms)::numeric / nullif(sum(n), 0)) avg_ms, sum(over_3000) slow
+      from leaders.action_timings where hour >= now() - interval '14 days' group by hour having sum(n) >= 10 order by 3 desc limit 15) h
+cross join lateral (select t.action, round(t.sum_ms / 1000.0) s from leaders.action_timings t where t.hour = h.hour order by t.sum_ms desc limit 1) top;
+-- 6) أبطأ يوم (UTC) في آخر 14 يومًا ساعة بساعة: الساعة=الطلبات/المتوسط/الاستعلامات/متوسط زمن الاستعلام، ثم فتحات شاشة الخبير فيها
+with d as (select date_trunc('day', hour) as day from leaders.action_timings where hour >= now() - interval '14 days' group by 1 having sum(n) >= 50 order by sum(sum_ms)::numeric / sum(n) desc limit 1),
+     x as (select hour, sum(n) calls, round(sum(sum_ms)::numeric / nullif(sum(n), 0)) avg_ms, sum(db_n) q, round(sum(db_ms)::numeric / nullif(sum(db_n), 0)) q_ms,
+                  coalesce(sum(n) filter (where action in ('xp.dashboard', 'xp.participants')), 0) xp
+           from leaders.action_timings, d where date_trunc('day', hour) = d.day group by hour)
+select true as ok, coalesce(string_agg(to_char(hour, 'MM-DD HH24') || 'h=' || calls || '/' || avg_ms || 'ms/' || coalesce(q, 0) || 'q/' || coalesce(q_ms, 0) || 'ms/خبير ' || xp, ' | ' order by hour), 'لا عينات بعد') as detail from x;
