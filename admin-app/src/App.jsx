@@ -117,7 +117,7 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0, stay = false, onSta
       <OpsBanner enabled={canWrite} />
       {readOnly && (
         <div className="ro-banner" role="status">
-          <span className="ro-banner-text">{remembered ? <><b>للاطلاع.</b> التعديل والتنزيل وبيانات التواصل بعد تأكيد هويتك.</> : <><b>للقراءة فقط</b> حتى تؤكد هويتك.</>}</span>
+          <span className="ro-banner-text">{remembered ? <><b>للاطلاع.</b><span className="ro-more"> التعديل والتنزيل وبيانات التواصل بعد تأكيد هويتك.</span></> : <><b>للقراءة فقط</b> حتى تؤكد هويتك.</>}</span>
           <button type="button" className="btn-sm primary" onClick={openConfirm}>أكّد هويتك</button>
         </div>
       )}

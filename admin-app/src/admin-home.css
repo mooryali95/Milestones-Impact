@@ -18,7 +18,8 @@
 
 /* ── المشهد: التحية، والماسة يصعد فيها الذهب مع ما أُنجز ── */
 .home-hi span { white-space: nowrap; }
-.home-hi span::before { content: '، '; }
+/* الفاصلة وحدها تقبل الكسر بعدها، فلا يلتصق اليوم و«عرض فقط» بسطر واحد يفيض على الهاتف الضيق */
+.home-hi span::before { content: '، '; white-space: normal; }
 .home-stage .stg-hero { padding-bottom: 0; }
 .home-gem { position: relative; width: min(350px, 100%); aspect-ratio: 1; margin: var(--h-gem-t) auto var(--h-gem-b); pointer-events: none; }
 .home-gem img { position: absolute; inset: 0; width: 100%; height: 100%; }
