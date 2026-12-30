@@ -14,7 +14,7 @@ import { openSession as openExpertSession, portalOk } from './experts.ts';
 import { coordinatorUsableByEmail, openCoordSession } from './coordinator.ts';
 
 type Body = Record<string, any>;
-type Ctx = { ip: string | null; ua?: string | null };
+type Ctx = { ip: string | null; ua?: string | null; keep?: boolean };
 const NO_ROLE = 'لا حساب لك في هذه اللوحة بهذا البريد';
 
 // التحدي يُقبل من التسجيل وحده (purpose = register)، وهو وحده ما يعرض اختيار الوجهة؛ فرابط الدخول اليدوي الذي يصدره المدير لمشارك
@@ -68,5 +68,5 @@ export async function roleHandoff(b: Body, ctx: Ctx) {
   const c = await coordinatorUsableByEmail(email);
   if (!c || c.email !== email) throw new Fail(NO_ROLE, 403, 'no_role');
   await consume();
-  return { success: true, role, token: await openCoordSession(c, { ip: ctx.ip, ua: ctx.ua ?? null }, 'handoff', 'coordinator.login.handoff') };
+  return { success: true, role, token: await openCoordSession(c, { ip: ctx.ip, ua: ctx.ua ?? null, keep: ctx.keep }, 'handoff', 'coordinator.login.handoff') };
 }

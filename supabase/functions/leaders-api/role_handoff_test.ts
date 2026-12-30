@@ -2,6 +2,7 @@
 // ولا جلسة بلا إثبات صحيح ولا لمن لا حساب له في الوجهة، والوجهة المرفوضة لا تستهلك التحدي.
 import './_test_env.ts';
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
+import { SHORT_MS } from './session-life.js';
 const { installFake } = await import('./_fake_db.ts');
 const { roleHandoff } = await import('./role-handoff.ts');
 const { hash, Fail } = await import('./core.ts');
@@ -116,4 +117,14 @@ Deno.test('تحدي الدخول (رابط المدير اليدوي، purpose =
   assertEquals(row.consumed_at, null);
   assertEquals(row.attempts, 0);
   assertEquals(sessions(w), 0);
+});
+
+Deno.test('من أزال «ابقني داخلًا» لا تطول جلسته حين ينتقل إلى لوحته، خبيرًا كان أو منسقًا', async () => {
+  for (const [email, role, table] of [[XP, 'expert', 'expert_sessions'], [CO, 'org', 'coordinator_sessions']] as const) {
+    const w = world();
+    await challenge(w, email);
+    await roleHandoff({ email, code: '123456', role }, { ...ctx, keep: false });
+    const left = Date.parse(String(w.tables[table][0].expires_at)) - Date.now();
+    assert(left > 0 && left <= SHORT_MS, role);
+  }
 });
