@@ -42,7 +42,7 @@ export function DeviceList({ send, actions, onCount }) {
             {list.map((x) => (
               <li key={x.id}>
                 <div><b>{deviceOf(x.user_agent || '')}</b>{x.current && <span className="chip ok">هذا الجهاز</span>}
-                  <br /><small className="muted">{METHOD[x.method] || x.method} · آخر نشاط {when(x.last_seen_at || x.created_at)}</small></div>
+                  <br /><small className="muted">{[METHOD[x.method] || x.method, `آخر نشاط ${when(x.last_seen_at || x.created_at)}`].filter(Boolean).join('، ')}</small></div>
                 {!x.current && <button type="button" className="link small" aria-disabled={busy || undefined} onClick={() => revoke(x.id)}>إنهاء</button>}
               </li>
             ))}
