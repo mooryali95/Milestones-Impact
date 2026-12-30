@@ -67,7 +67,9 @@ Deno.test('ملخص الأسبوع: من رسائل المنصة وحدها في
 const UNTAGGED: Record<string, number> = {
   'activities.ts': 5, 'admin.ts': 3, 'capstone.ts': 10, 'capstone-second.ts': 1, 'certificates.ts': 2, 'coaching-groups.ts': 2, 'cohort-pulse.ts': 1,
   // contact.ts: رسالة الخبير، واقتراح جلسة بالبريد وحده، وموعد جلسة سُجّلت (مع ملف التقويم)
-  'contact.ts': 3, 'coordinator.ts': 2, 'decision-queue.ts': 2, 'digest.ts': 1, 'doors.ts': 1, 'entitlements.ts': 1, 'erasure.ts': 1, 'expert-daily.ts': 1, 'experts.ts': 8,
+  'contact.ts': 3, 'coordinator.ts': 2, 'decision-queue.ts': 2, 'digest.ts': 1,
+  // door-sessions.ts: تنبيه الدخول من جهاز جديد للخبير ومسؤول الجهة (كتنبيه المشارك في participant.ts)
+  'door-sessions.ts': 1, 'doors.ts': 1, 'entitlements.ts': 1, 'erasure.ts': 1, 'expert-daily.ts': 1, 'experts.ts': 8,
   'feedback360.ts': 6, 'final.ts': 2, 'impact.ts': 4, 'model-digest.ts': 3, 'notify.ts': 1, 'participant.ts': 1, 'passkeys.ts': 1,
   // supervisor.ts: «ذكّره» إلى مراجع لا إلى مشارك، مرة في اليوم لكل مراجع (REMIND_LIMIT)
   'payments.ts': 4, 'peer.ts': 2, 'privacy.ts': 1,

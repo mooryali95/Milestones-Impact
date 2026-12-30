@@ -186,6 +186,9 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
 .fg-err input { border-color: var(--err); }
 .fg-msg { font-size: 0.72rem; color: var(--err); margin-top: 0.22rem; }
 .auth-privacy { font-size: 0.72rem; color: var(--text-secondary); line-height: 1.7; margin-top: 0.75rem; text-align: center; }
+.auth-keep { display: flex; align-items: flex-start; gap: 0.6rem; min-height: 44px; margin: 0.25rem 0 0.75rem; cursor: pointer; font-size: 0.9rem; line-height: 1.6; color: var(--text); }
+.auth-keep input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--mi-d); }
+.auth-keep small { display: block; font-size: 0.875rem; color: var(--text-secondary); }
 .auth-privacy a { color: var(--mi-d); font-weight: 600; }
 .fg-err input:focus { border-color: var(--err);  }
 

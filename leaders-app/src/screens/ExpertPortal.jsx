@@ -20,6 +20,8 @@ import { xpCall, xpSession } from '../api.js';
 import { StaffThread } from '../ChapterThread.jsx';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { askSignOut } from '../SignOutDialog.jsx';
+import { DevicesButton, openDevices, useDevicesLink } from '../Devices.jsx';
+import KeepBox from '../KeepBox.jsx';
 import { restoreFocus } from '../keep-focus.js';
 import { HeaderActions, HeaderIdentity, PHONE_MENU_QUERY } from '../TopBar.jsx';
 import GoogleButton from '../GoogleButton.jsx';
@@ -116,6 +118,7 @@ function Onboarding({ expert, onOut, reload, reviewer = false }) {
     <div className="page narrow">
       <p className="eyebrow">بوابة الخبراء</p>
       <HeaderActions><AccountSwitch here="expert" doors={expert.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
+        <DevicesButton send={xpCall} door="xp" className="link small" />
         <button className="link small logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button></HeaderActions>
       {edit
         ? <ExpertApply expert={expert} reviewer={reviewer} save={(v) => xpCall('xp.profile-save', v)} onSaved={() => { setEdit(false); reload(); }} />
@@ -168,6 +171,7 @@ function SignIn({ onIn, initialEmail = '' }) {
         {step === 'email'
           ? <label className="field"><span>البريد الإلكتروني</span><EmailInput className="input" dir="ltr" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
           : <label className="field"><span>رمز التحقق</span><input className="input" dir="ltr" inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={(e) => setCode(codeDigits(e.target.value))} /></label>}
+        {step === 'email' && <KeepBox />}
         {err && <div className="alert err" role="alert">{err}<DoorButtons doors={doors} /></div>}
         {step === 'email' && captchaKey && <Captcha key={captchaKey.n} siteKey={captchaKey.site} onToken={(t) => send(null, t)} />}
         <button className="btn" disabled={busy}>{busy ? 'لحظة…' : step === 'email' ? 'أرسل الرمز' : 'دخول'}</button>
@@ -1406,6 +1410,7 @@ function ReviewerHome({ d, onOut, openBook }) {
   const e = d.expert;
   const actions = (
     <HeaderActions>
+      <DevicesButton send={xpCall} door="xp" />
       <HeaderIdentity name={e.full_name} />
       <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
       <button type="button" className="btn sm xpp-head-btn logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
@@ -2099,6 +2104,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
           title={d.stats.hours ? undefined : XP_ACCOUNT_AR.certWhy} aria-describedby={d.stats.hours ? undefined : 'xp-cert-hint'}>{XP_ACCOUNT_AR.certificate}</button>
         {!d.stats.hours && <small id="xp-cert-hint" className="xpp-acct-why">{XP_ACCOUNT_AR.certWhy}</small>}
         {d.book_access && <button type="button" className="xpp-acct-item xpp-book-link" onClick={openBook}>{XP_ACCOUNT_AR.book}<span aria-hidden="true">←</span></button>}
+        <button type="button" className="xpp-acct-item" onClick={() => openDevices(xpCall, 'xp')}>أجهزتك</button>
       </AccountMenu>
       <HeaderIdentity name={e.full_name} />
       <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
@@ -2261,6 +2267,7 @@ export default function ExpertPortal() {
   const pending = invite && !invite.broken;
   const [inside, setInside] = useState(() => !pending && !!xpSession.get());
   const [err, setErr] = useState(invite?.broken ? INVITE_BROKEN : '');
+  useDevicesLink(inside, xpCall, 'xp');
   useEffect(() => {
     if (!pending) return;
     xpCall('xp.auth-verify', invite).then((r) => {

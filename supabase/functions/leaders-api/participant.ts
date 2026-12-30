@@ -74,26 +74,25 @@ import { FINAL_COMPONENT_AR, finalBreakdown } from './final.js';
 import { cohortDays, configForFormula, passChecklist, passFloorOf, passFormulaOf, passTallyAr, trainingFacts } from './pass.js';
 import { canReplaceFile, fileAnswers, REPLACE_REFUSED_AR } from './upload-file.js';
 import { privateFile } from './guards.js';
+import { isShort, lifeOf } from './session-life.js';
 import { stampSubmitted } from './cohort-times.ts';
 import { recordServiceUnlocks, serviceSignals } from './service-unlock.ts';
 
-type Ctx = { ip: string | null; ua: string | null };
+type Ctx = { ip: string | null; ua: string | null; keep?: boolean };
 type Body = Record<string, any>;
 
 // ── الجلسة ──
 // وصف مختصر للجهاز من المتصفح، لرسالة الدخول الجديد. مصدره الواحد _shared/login-device.js (وتقرؤه بصمة دخول الإدارة)
 export { deviceOf } from '../_shared/login-device.js';
 
-// bornAt: لحظة الدخول الأصلية حين تُصدر الجلسة بتبديل من بوابة أخرى (switch.ts)، فيبقى السقف المطلق محسوبًا منها
-export async function issueSession(participantId: string, method: string, ctx: Ctx, bornAt: string | null = null) {
+// life: لحظة الدخول الأصلية ونهايتها حين تُصدر الجلسة بتبديل من بوابة أخرى (switch.ts)، فيبقى السقف المطلق محسوبًا منها
+export async function issueSession(participantId: string, method: string, ctx: Ctx, life: { created_at?: string; expires_at: string } = lifeOf(CONFIG.sessionDays, ctx.keep)) {
   // جهاز جديد: لصاحب الحساب دخول سابق، وليس بينها جلسة من المتصفح نفسه
   const { data: prev } = await db.from('auth_sessions').select('user_agent').eq('participant_id', participantId).order('created_at', { ascending: false }).limit(20);
   const isNew = (prev || []).length > 0 && ctx.ua && !(prev || []).some((x: any) => x.user_agent === ctx.ua);
   const token = randomToken();
-  const hardEnd = bornAt ? Date.parse(bornAt) + CONFIG.sessionMaxDays * 864e5 : Infinity;
-  const expires = new Date(Math.min(Date.now() + CONFIG.sessionDays * 864e5, hardEnd)).toISOString();
   must(await db.from('auth_sessions').insert({
-    participant_id: participantId, token_hash: await hash(token), method, ip: ctx.ip, user_agent: ctx.ua, expires_at: expires, ...(bornAt ? { created_at: bornAt } : {}),
+    participant_id: participantId, token_hash: await hash(token), method, ip: ctx.ip, user_agent: ctx.ua, ...life,
   }));
   await db.from('participants').update({ last_login_at: new Date().toISOString() }).eq('id', participantId);
   if (isNew) {
@@ -121,7 +120,8 @@ export async function participantFromToken(token: unknown) {
   // الاستعمال يجدد المدة: تنتهي الجلسة بعد sessionDays من آخر نشاط لا من الدخول
   const now = Date.now();
   const touch: Record<string, string> = { last_seen_at: new Date(now).toISOString() };
-  if (new Date(s.expires_at).getTime() - now < (CONFIG.sessionDays - 1) * 864e5) touch.expires_at = new Date(Math.min(now + CONFIG.sessionDays * 864e5, hardEnd)).toISOString();
+  // ومن أزال «ابقني داخلًا» تنتهي جلسته بوقتها ولا يمددها الاستعمال
+  if (!isShort(s) && new Date(s.expires_at).getTime() - now < (CONFIG.sessionDays - 1) * 864e5) touch.expires_at = new Date(Math.min(now + CONFIG.sessionDays * 864e5, hardEnd)).toISOString();
   db.from('auth_sessions').update(touch).eq('id', s.id).then(() => {});
   return { participant: p, sessionId: s.id as string };
 }

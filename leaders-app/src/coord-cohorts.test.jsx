@@ -6,7 +6,8 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { COORD_COHORTS_AR, ORG_VIEW_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { COORD_COHORTS_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { ORG_VIEW_AR } from '../../supabase/functions/leaders-api/org-view-text.js';
 
 const calls = [];
 vi.mock('./api.js', () => ({ coordCall: vi.fn((action, body) => {

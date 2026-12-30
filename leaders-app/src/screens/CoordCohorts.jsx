@@ -9,7 +9,8 @@ import { coordCall } from '../api.js';
 import { stuckTotal } from '../coord.js';
 import { useKeepFocus } from '../keep-focus.js';
 import { Row } from '../step.jsx';
-import { COORD_COHORTS_AR as T, fmtPct, ORG_STUCK_NEXT_AR, ORG_STUCK_REASON_AR, ORG_VIEW_AR as V, SCORECARD_AR, STUCK_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { COORD_COHORTS_AR as T, fmtPct, ORG_STUCK_NEXT_AR, ORG_STUCK_REASON_AR, SCORECARD_AR, STUCK_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { ORG_VIEW_AR as V } from '../../../supabase/functions/leaders-api/org-view-text.js';
 import { NUDGE_SKIP_AR } from '../../../supabase/functions/leaders-api/nudge.js';
 import { STUCK_REASONS } from '../../../supabase/functions/leaders-api/scorecard.js';
 

@@ -170,6 +170,8 @@ test('مساحة اللمس في الدخول 44 على الهاتف، واله�
   await openApp(page);
   await expect(page.locator('.gbtn.ready')).toBeVisible();
   await expect.poll(() => page.locator('.sgn').evaluate((s) => [...s.querySelectorAll('a, button, input')].filter((e) => !e.closest('.gbtn-hit'))
+    // خانة «ابقني داخلًا»: مساحة لمسها سطرها كله (label)
+    .map((e) => e.closest('label.keep-box') || e)
     .map((e) => [e.textContent || e.name, e.getBoundingClientRect()]).filter(([, r]) => r.height < 43.5 || r.width < 43.5).map(([t]) => t))).toEqual([]);
   await noSideScroll(page);
   await page.setViewportSize({ width: 667, height: 375 });

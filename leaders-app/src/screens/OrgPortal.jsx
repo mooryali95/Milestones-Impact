@@ -11,6 +11,8 @@ import JourneyMap from '../../../shared/ui/JourneyMap.jsx';
 import { coordCall, coordSession, setCoordExpired } from '../api.js';
 import { ORG_VALUE_AR, orgValueLineAr } from '../../../supabase/functions/leaders-api/doc-loop.js';
 import { askSignOut } from '../SignOutDialog.jsx';
+import { DevicesButton, useDevicesLink } from '../Devices.jsx';
+import KeepBox from '../KeepBox.jsx';
 import { restoreFocus, useKeepFocus } from '../keep-focus.js';
 import { HeaderActions, HeaderIdentity, HeaderLead } from '../TopBar.jsx';
 import { useTopbarHeight } from '../topbar-height.js';
@@ -24,7 +26,8 @@ import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 
-import { countAr, ORG_CARD_DRAFT_AR, ORG_CARD_UNNAMED_AR, ORG_LATE_AR, ORG_STUCK_NEXT_AR, ORG_STUCK_REASON_AR, ORG_VIEW_AR as V, CONTACT_EMAIL, fmtNum, fmtPct, FULLY_COMPLETE_AR, FUNNEL, DIM_AR, expertRoleAr, INITIATIVE_MOVE_AR, INITIATIVE_STATS_AR, STAFF_MESSAGES_TEXT, DOC_OPEN_FAILED_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, ORG_CARD_DRAFT_AR, ORG_CARD_UNNAMED_AR, ORG_LATE_AR, ORG_STUCK_NEXT_AR, ORG_STUCK_REASON_AR, CONTACT_EMAIL, fmtNum, fmtPct, FULLY_COMPLETE_AR, FUNNEL, DIM_AR, expertRoleAr, INITIATIVE_MOVE_AR, INITIATIVE_STATS_AR, STAFF_MESSAGES_TEXT, DOC_OPEN_FAILED_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { ORG_VIEW_AR as V } from '../../../supabase/functions/leaders-api/org-view-text.js';
 import { stageCountRows } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { READY_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
@@ -98,6 +101,7 @@ function SignIn({ onIn, initialError, initialEmail = '' }) {
             <label className="field"><span>البريد الإلكتروني</span>
               <EmailInput className="input ltr" type="email" inputMode="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@org.sa" />
             </label>
+            <KeepBox />
             {error && <div className="alert err">{error}</div>}
             {captchaKey && <Captcha key={captchaKey.n} siteKey={captchaKey.site} onToken={(t) => start(null, t)} />}
             <button className="btn block" disabled={busy || !email}>{busy ? 'لحظة…' : 'أرسل الرمز'}</button>
@@ -470,6 +474,7 @@ function OrgHead({ me = null, onGuide = null, onMsgs = null, onLogout, children 
       {me?.coordinator?.full_name && <span className="os-who"><b>{me.coordinator.full_name}</b><small>{V.role}</small></span>}
       {onGuide && <button type="button" className="btn sm xpp-head-btn" onClick={onGuide}>{V.guide}</button>}
       {onMsgs && <button type="button" className="btn sm xpp-head-btn" onClick={onMsgs}>{STAFF_MESSAGES_TEXT.coordinator.open}</button>}
+      {me && <DevicesButton send={coordCall} door="coord" />}
       <HeaderIdentity name={me?.coordinator?.full_name} />
       <AccountSwitch here="org" doors={me?.switch_to} doSwitch={(to) => coordCall('coord.switch', { to })} />
       <button type="button" className="btn sm xpp-head-btn logout" onClick={onLogout}>خروج</button>
@@ -1045,6 +1050,7 @@ export default function OrgPortal() {
     start();
   }, []);
 
+  useDevicesLink(!!me && !me.consent_needed, coordCall, 'coord');
   const signedIn = async (r) => { coordSession.set(r.token); setBoot(true); await enter(r); setBoot(false); };
   const logout = async () => { if (await askSignOut('org')) { setMe(null); setBootError(''); } };
 

@@ -6,7 +6,8 @@ import { askDay, askLine, ORG_ASK_AR } from '../../../supabase/functions/leaders
 import React, { useEffect, useState } from 'react';
 import { at, boardOf, DONE, spanOf } from '../org-board.js';
 import { RowLink } from '../step.jsx';
-import { DIM_AR, fmtNum, fmtPct, ORG_STUCK_REASON_AR, ORG_VIEW_AR as V } from '../../../supabase/functions/leaders-api/labels.js';
+import { DIM_AR, fmtNum, fmtPct, ORG_STUCK_REASON_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { ORG_VIEW_AR as V } from '../../../supabase/functions/leaders-api/org-view-text.js';
 
 const B = V.board, F = V.brief;
 const SHOWN = 24;

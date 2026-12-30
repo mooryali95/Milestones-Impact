@@ -4,7 +4,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ORG_VIEW_AR as V } from '../../supabase/functions/leaders-api/labels.js';
+import { ORG_VIEW_AR as V } from '../../supabase/functions/leaders-api/org-view-text.js';
 import { orgMe } from '../../e2e/org-fixture.js';
 
 let me; const calls = []; let wait = {};

@@ -13,7 +13,7 @@ import DemographicsScreen from './screens/demographics';
 import { TRACKS, PHASES, OPERATIONS } from './config/constants';
 import { validPhone, validEmail, isPast } from './lib/dateUtils';
 import { UserAPI } from './lib/api';
-import { LocalSession, AdminSession } from './lib/session';
+import { LocalSession, AdminSession, keepUntil } from './lib/session';
 import useTabHash from './lib/useTabHash';
 import { printFinalTable } from './lib/print';
 import { MatrixTab, ScheduleTab, ReportTab, SummaryTab, OutputTab } from './screens/tabs';
@@ -64,6 +64,7 @@ export default function App() {
   const [regErrors, setRegErrors] = useState({});
   const [sessionId, setSessionId] = useState(null);
   const [sessionToken, setSessionToken] = useState(null);
+  const [keep, setKeep] = useState(false);   // «ابقني داخلًا على هذا الجهاز»: غير معلَّم ما لم يختره صاحبه
   const [dates, setDates] = useState({});
   const [confirmed, setConfirmed] = useState({});
   const [submitted, setSubmitted] = useState(false);
@@ -133,7 +134,7 @@ export default function App() {
       if (session.submitted) setTab('output');
       // الخادم هو المرجع: نحدّث من النسخة المحفوظة عليه، ونخرج إن انتهت الجلسة
       UserAPI.get(session.token).then(res => {
-        if (res?.success && res.registration) applyUserSession({ token: session.token, registration: res.registration });
+        if (res?.success && res.registration) applyUserSession({ token: session.token, registration: res.registration }, session.keepUntil);
         else if (res?.message?.includes('الجلسة')) { showToast(res.message); doLogout(); }
       });
     }
@@ -182,7 +183,7 @@ export default function App() {
   };
 
   // ── Apply a verified user session returned by user-api ──
-  const applyUserSession = (res) => {
+  const applyUserSession = (res, until = keepUntil(keep)) => {
     const reg = res.registration || {};
     const u = { name: reg.name || "", phone: reg.phone || "", email: reg.email || "" };
     setUser(u);
@@ -196,7 +197,7 @@ export default function App() {
     setScreen("main");
     if (reg.submitted) setTab("output");
     LocalSession.save(u, reg.id, reg.dates || {}, reg.confirmed || {},
-      reg.submitted || false, reg.reopenRequested || false, res.token);
+      reg.submitted || false, reg.reopenRequested || false, res.token, until);
   };
 
   // ══ مفاتيح المرور ══
@@ -238,7 +239,7 @@ export default function App() {
       const o = await UserAPI.passkeyLoginOptions();
       if (!o.success) throw new Error(o.message);
       const response = await startAuthentication({ optionsJSON: o.options });
-      const res = await UserAPI.passkeyLoginVerify(response);
+      const res = await UserAPI.passkeyLoginVerify(response, keep);
       if (!res.success) throw new Error(res.message);
       applyUserSession(res);
       setOtpStep("form"); setOtpCode(""); setOtpPending(null);
@@ -277,7 +278,7 @@ export default function App() {
 
     setOtpSending(true);
     setOtpError("");
-    const res = await UserAPI.verify({ otp: otpCode, phone: otpPending?.phone });
+    const res = await UserAPI.verify({ otp: otpCode, phone: otpPending?.phone, ...(keep && { keep }) });
     setOtpSending(false);
     if (!res.success) { setOtpError(res.message || "رمز التحقق غير صحيح"); return; }
 
@@ -324,6 +325,7 @@ export default function App() {
       email: user.email.trim(),
       name: user.name.trim(),
       phone: user.phone.replace(/\s/g, ""),
+      ...(keep && { keep }),
     });
     setOtpSending(false);
     if (!res.success) { setOtpError(res.message || "رمز التحقق غير صحيح"); return; }
@@ -518,6 +520,8 @@ export default function App() {
   if (screen === "register") return (
     <>
       <RegisterScreen
+        keep={keep}
+        setKeep={setKeep}
         otpStep={otpStep}
         setOtpStep={setOtpStep}
         user={user}
@@ -543,6 +547,8 @@ export default function App() {
   if (screen === "resume") return (
     <>
       <ResumeScreen
+        keep={keep}
+        setKeep={setKeep}
         otpStep={otpStep}
         setOtpStep={setOtpStep}
         user={user}

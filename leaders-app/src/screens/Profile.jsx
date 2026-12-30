@@ -12,19 +12,14 @@ import ConsultRow from './ConsultRow.jsx';
 import MyCalendar from './MyCalendar.jsx';
 import { LeaderPageEditor } from './LeaderPage.jsx';
 import { call, uploadFile } from '../api.js';
+import { DeviceList, when } from '../Devices.jsx';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { countAr, PASSKEY_ADDED_AR, VIEWER_PERM_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ORG_SEES_AR } from '../../../supabase/functions/leaders-api/confidentiality-copy.js';
 import { certNameOk, latinDigits } from '../../../supabase/functions/leaders-api/logic.js';
 import { countryOptions, employerOf } from '../../../supabase/functions/leaders-api/countries.js';
 
-const METHOD = { email_code: 'رمز البريد', email_link: 'رابط البريد', passkey: 'مفتاح المرور' };
-const deviceOf = (ua = '') => {
-  const os = /iPhone|iPad/.test(ua) ? 'iPhone أو iPad' : /Android/.test(ua) ? 'Android' : /Mac OS/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'جهاز';
-  const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
-  return br ? `${br} على ${os}` : os;
-};
-const when = (t) => (t ? new Date(t).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '');
+const DEVICE_ACTIONS = { list: 'sessions.list', revoke: 'sessions.revoke' };
 
 // بطاقة «ماذا ترى جهتك» مخفية عن المشارك بقرار المالك 2026-12-02: عدد المطّلعين وصلاحياتهم وخانة الموافقة تقلقه،
 // ويكفي أن السياسة تذكر اطلاع الجهة المرشِّحة إجمالًا. المكوّن محفوظ ويعود بهذا الثابت
@@ -80,46 +75,10 @@ function SponsorCode({ onLinked }) {
   );
 }
 
-const DEVICES = (n) => countAr(n, 'جهاز واحد', 'جهازان', 'أجهزة', 'جهازًا');
-
-// أجهزتك: الجلسات السارية، وإنهاء أي جهاز غير هذا
+// أجهزتك: القائمة نفسها في الأبواب الثلاثة (Devices.jsx)، وهنا سطر في الملف
 function Devices() {
-  const [list, setList] = useState(null);
-  const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState(null);
-  const box = useRef(null);
-  const load = () => { setFailed(false); call('sessions.list').then((r) => { if (r.success) setList(r.sessions || []); else setFailed(true); }); };
-  useEffect(load, []);
-  const revoke = async (id) => {
-    if (busy) return;
-    setBusy(true); setNote(null);
-    const r = await call('sessions.revoke', id ? { id } : {});
-    setBusy(false);
-    if (r.success) { setList(r.sessions || []); setNote({ text: id ? 'أُنهيت جلسة الجهاز.' : 'خرجت من الأجهزة الأخرى.' }); box.current?.focus(); } else setNote({ text: r.message, bad: true });
-  };
-  const others = (list || []).filter((x) => !x.current);
-  return (
-    <Row id="devices" title="أجهزتك" value={list?.length ? DEVICES(list.length) : null}>
-      <div className="devices" ref={box} tabIndex={-1} role="group" aria-label="أجهزتك">
-        {failed ? <p className="small" role="alert">تعذّر تحميل أجهزتك. <button type="button" className="link" onClick={() => { box.current?.focus(); load(); }}>أعد المحاولة</button></p>
-          : !list ? <p className="small muted">جارٍ التحميل…</p> : <>
-            <p className="small muted">الأجهزة التي دخلت منها خلال آخر أسبوعين. إن رأيت جهازًا لا تعرفه فأنهِ جلسته.</p>
-            <ul className="device-list">
-              {list.map((x) => (
-                <li key={x.id}>
-                  <div><b>{deviceOf(x.user_agent || '')}</b>{x.current && <span className="chip ok">هذا الجهاز</span>}
-                    <br /><small className="muted">{METHOD[x.method] || x.method} · آخر نشاط {when(x.last_seen_at || x.created_at)}</small></div>
-                  {!x.current && <button type="button" className="link small" aria-disabled={busy || undefined} onClick={() => revoke(x.id)}>إنهاء</button>}
-                </li>
-              ))}
-            </ul>
-            {others.length > 0 && <div className="row"><button type="button" className="btn ghost sm" aria-disabled={busy || undefined} onClick={() => revoke()}>اخرج من الأجهزة الأخرى</button></div>}
-          </>}
-        <Said note={note} />
-      </div>
-    </Row>
-  );
+  const [count, setCount] = useState(null);
+  return <Row id="devices" title="أجهزتك" value={count}><DeviceList send={call} actions={DEVICE_ACTIONS} onCount={setCount} /></Row>;
 }
 
 // مفاتيح المرور: يراها صاحب الحساب ويحذف ما لا يعرفه. الحذف يُنهي الجلسات الأخرى (M3)

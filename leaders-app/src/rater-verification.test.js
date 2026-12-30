@@ -98,7 +98,7 @@ describe('الخادم', () => {
     const k = api('coordinator.ts');
     expect((k.match(/consent_needed: await consentNeeded\('coordinator', c\.id\)/g) || []).length).toBe(2);
     expect(k).toMatch(/await logConsent\('coordinator', c\.id, 'accept'\);/);
-    expect(api('index.ts')).toMatch(/\['xp\.dashboard', 'xp\.consent', 'xp\.profile-save', 'xp\.logout', 'xp\.switch'\]\.includes\(action\)/);
+    expect(api('index.ts')).toMatch(/\['xp\.dashboard', 'xp\.consent', 'xp\.profile-save', 'xp\.logout', 'xp\.sessions-list', 'xp\.sessions-revoke', 'xp\.switch'\]\.includes\(action\)/);
   });
 });
 

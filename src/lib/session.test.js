@@ -1,4 +1,4 @@
-import { LocalSession, AdminSession } from './session';
+import { LocalSession, AdminSession, keepUntil } from './session';
 
 // ════════════════════════════════════════════════════════════════
 // الجلسات المحفوظة محلياً
@@ -48,6 +48,19 @@ describe('LocalSession', () => {
     expect(LocalSession.load()).toBeNull();
     // لا يكفي أن تُرفض؛ يجب ألا تبقى على القرص.
     expect(localStorage.getItem('mi_local_session')).toBeNull();
+  });
+
+  it('«ابقني داخلًا» 14 يومًا من الدخول: لا تنتهي بعد يوم، ولا يمددها الاستعمال', () => {
+    vi.useFakeTimers();
+    const t0 = Date.now();
+    LocalSession.save({ name: 'ع' }, 's', {}, {}, false, false, 't', keepUntil(true));
+    vi.setSystemTime(t0 + 13 * 24 * HOUR);
+    LocalSession.update({ submitted: true });
+    expect(LocalSession.load()?.submitted).toBe(true);
+    vi.setSystemTime(t0 + 14 * 24 * HOUR + 1000);
+    expect(LocalSession.load()).toBeNull();
+    expect(localStorage.getItem('mi_local_session')).toBeNull();
+    expect(keepUntil(false)).toBeNull();
   });
 
   it('ترفض حمولةً بلا savedAt', () => {

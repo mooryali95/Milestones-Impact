@@ -52,7 +52,10 @@ describe('4.4 صلاحيات الأدوار على الخادم', () => {
     for (const { key, impl } of book) expect(impl, key).toMatch(/MB\.expertViewer\(e\)/);
     // سؤال من الكتاب: rootFor يرده ما لم يكن صاحبه من مشاركيه الآن
     expect(fn('book-notes.ts')).toMatch(/async function rootFor\(e: any[\s\S]{0,700}myParticipantIds\(e\.id\)\)\.includes\(row\.participant_id\)\) throw/);
-    const gaps = mapOf('expert').filter(({ key, impl }) => !['xp.dashboard', 'xp.switch'].includes(key) && !key.startsWith('xp.book')).filter(({ impl }) => !scoped.test(bodyOf(impl) || impl) && !/MS\.(?:expertOwner|unreadCount\(MS\.expertOwner)\(e\)/.test(impl)).map(({ key }) => key);
+    // أجهزته: جلساته وحدها بمعرّفه من جلسته، والدالة تقصر كل قراءة وإنهاء على صاحبها
+    for (const [k, f] of [['xp.sessions-list', "DS.doorSessions('expert', e.id, sid)"], ['xp.sessions-revoke', "DS.doorRevoke('expert', e.id, b, sid)"]]) expect(mapOf('expert').find(({ key }) => key === k)?.impl, k).toContain(f);
+    expect(fn('door-sessions.ts').match(/\.eq\(d\.owner, ownerId\)/g)).toHaveLength(3);
+    const gaps = mapOf('expert').filter(({ key }) => !key.startsWith('xp.sessions-')).filter(({ key, impl }) => !['xp.dashboard', 'xp.switch'].includes(key) && !key.startsWith('xp.book')).filter(({ impl }) => !scoped.test(bodyOf(impl) || impl) && !/MS\.(?:expertOwner|unreadCount\(MS\.expertOwner)\(e\)/.test(impl)).map(({ key }) => key);
     expect(gaps).toEqual([]);
   });
   it('كل جلسة تُستخرج من جدولها: المشارك والخبير والمنسق والإدارة', () => {

@@ -1320,12 +1320,19 @@ export function passkeyAddedMail(name: string, device: string, when: string) {
     + mailButton(`${CONFIG.appUrl}/?tab=profile`, 'مفاتيح المرور'),
     `${device} · ${when}`, '');
 }
-export function newDeviceMail(name: string, device: string, when: string) {
+// door: البوابة التي دُخلت، فالنص والزر إلى مكان «أجهزتك» فيها
+const DEVICE_DOOR = {
+  participant: { what: 'رحلتك', where: 'افتح ملفك › «أجهزتك»', path: '/?tab=profile' },
+  expert: { what: 'لوحة الخبير', where: 'افتح «أجهزتك» في حسابك', path: '/x?devices=1' },
+  org: { what: 'لوحة الجهة', where: 'افتح «أجهزتك» في أعلى اللوحة', path: '/org?devices=1' },
+};
+export function newDeviceMail(name: string, device: string, when: string, door: keyof typeof DEVICE_DOOR = 'participant') {
+  const d = DEVICE_DOOR[door];
   return shell('access', 'دخول جديد إلى حسابك',
-    mailText(`${hello(name)} سُجّل دخول إلى رحلتك من جهاز لم تستعمله من قبل.`)
+    mailText(`${hello(name)} سُجّل دخول إلى ${esc(d.what)} من جهاز لم تستعمله من قبل.`)
     + mailRows([['الجهاز', device], ['الوقت', when]])
-    + mailNote('إن كان أنت فلا شيء عليك. وإن لم يكن: افتح ملفك › «أجهزتك» وأنهِ الجلسات الأخرى.')
-    + mailButton(`${CONFIG.appUrl}/?tab=profile`, 'أجهزتك'),
+    + mailNote(`إن كان أنت فلا شيء عليك. وإن لم يكن: ${esc(d.where)} وأنهِ الجلسات الأخرى.`)
+    + mailButton(`${CONFIG.appUrl}${d.path}`, 'أجهزتك'),
     `${device} · ${when}`, '');
 }
 

@@ -137,6 +137,16 @@ Deno.test('verify: رمز خاطئ يُرفض ويُسجَّل، والصحيح 
   assertEquals(again.body.success, false);
 });
 
+Deno.test('مدة الجلسة: 24 ساعة ما لم يعلَّم «ابقني داخلًا»، وبه 14 يومًا، ولا يُقبل غير true', async () => {
+  const days = async (keep?: unknown) => {
+    const tables: T = {};
+    const code = await issued(tables);
+    await run({ action: 'verify', otp: code, email: 'sara@example.com', name: 'سارة', phone: PHONE_A, ...(keep !== undefined && { keep }) }, tables);
+    return Math.round((new Date(tables.api_sessions[0].expires_at).getTime() - Date.now()) / 864e5);
+  };
+  assertEquals([await days(), await days(false), await days('yes'), await days(true)], [1, 1, 1, 14]);
+});
+
 Deno.test('verify: الرمز المنتهي يُرفض', async () => {
   const tables: T = {};
   const code = await issued(tables);
