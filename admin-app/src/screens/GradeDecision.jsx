@@ -2,7 +2,7 @@
 // قرار الإدارة على درجة وثيقة قُيّمت: التظلّم، والرأي الثاني (تصور اعتمده المالك 2026-12-29)
 // ════════════════════════════════════════════════════════════════
 // ما ينتظر القرار (d.grade_wait من الخادم) يتصدر قسم «القرار»، وما لا ينتظر يبقى في موضعه تحته. والدرجات بشريط التقييم
-// نفسه (DecisionStage Levels). ومن أعطى الدرجة لا يحسم التظلّم منها: القاعدة في الخادم، والشاشة تقولها قبل الكتابة.
+// نفسه (DecisionStage Levels). ومن أعطى الدرجة أو كتب الرأي الثاني لا يحسمها: القاعدة في الخادم، والشاشة تقولها قبل الكتابة.
 import React, { useEffect, useState } from 'react';
 import { date, dateOnly, L as rawL } from '../leaders.js';
 import { useUI } from '../ui.jsx';
@@ -14,7 +14,7 @@ import { RUBRIC_LEVEL_NAMES_AR } from '../../../supabase/functions/leaders-api/c
 import { SECOND_AR, SECOND_NOTE_MIN } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import { OVER_SLA_AR } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import { workDaysAr } from '../../../supabase/functions/leaders-api/capstone-stage.js';
-import { APPEAL_REPLY_DAYS } from '../../../supabase/functions/leaders-api/grade-wait.js';
+import { APPEAL_REPLY_DAYS, sameDeciderAr } from '../../../supabase/functions/leaders-api/grade-wait.js';
 import { daysAr } from '../../../supabase/functions/leaders-api/journey.js';
 
 const L = capAwareL(rawL);
@@ -69,7 +69,8 @@ export function PassPanel({ d, canWrite, onSaved, now = false, onReady = null })
   const scores = { ...(d.capstone?.scores || {}), ...(opinion || {}), ...edits };
   const [busy, setBusy] = useState(false);
   const open = p?.appeal?.status === 'open';
-  const same = open ? d.grade_wait?.same || null : null;
+  const same = open ? d.grade_same?.state || null : null;
+  const sameAr = same && sameDeciderAr('appeal', d.grade_same.part);
   const left = mode === 'rescore' ? unrated(d.rubric, scores) : 0;
   const can = canWrite && open && same !== 'blocked' && note.trim().length >= APPEAL_NOTE_MIN && !left;
   useEffect(() => { if (now) onReady?.({ label: canWrite && same !== 'blocked' ? GRADE_GO_AR.appeal : null, send: can }); }, [now, onReady, canWrite, same, can]);
@@ -95,11 +96,11 @@ export function PassPanel({ d, canWrite, onSaved, now = false, onReady = null })
       {p.score_line && <p className="cpd-big">{d.capstone?.score} <small>من 100{p.threshold != null && `، والعتبة ${p.threshold}${p.below ? '، وهي دونها' : ''}`}</small></p>}
       {open && <blockquote className="cgd-why"><b>سبب المشارك</b><p>{p.appeal.reason}</p></blockquote>}
       {facts.map((x, i) => <p key={i} className="stg-m">{x}</p>)}
-      {open && same === 'blocked' && <p className="cgd-stop" role="note" data-testid="appeal-same">أنت من أعطى هذه الدرجة، فيحسم التظلّم مدير غيرك.</p>}
+      {open && same === 'blocked' && <p className="cgd-stop" role="note" data-testid="appeal-same">{sameAr.blocked}.</p>}
       {open && same !== 'blocked' && (
         <fieldset disabled={!canWrite || busy} data-testid="appeal-decide">
           <legend className="sr-only">قرار التظلّم</legend>
-          {same === 'alone' && <p className="stg-note" role="note" data-testid="appeal-alone">أنت من أعطى هذه الدرجة، ولا مدير غيرك. لك أن تحسم بعد تأكيد يُسجَّل.</p>}
+          {same === 'alone' && <p className="stg-note" role="note" data-testid="appeal-alone">{sameAr.alone}.</p>}
           <Pick label="قرار التظلّم" value={mode} onPick={setMode} options={[['uphold', 'أبقِ الدرجة'], ['rescore', 'أعد التقييم']]} />
           {mode === 'rescore' && <>
             {d.capstone?.status === 'approved' && <p className="stg-note" role="note">الوثيقة معتمدة. تتغيّر درجتها وحدها، ويبقى محتواها كما اعتُمد.</p>}
@@ -135,7 +136,10 @@ export function SecondOpinionPanel({ d, canWrite, onSaved, onReload = null, now 
   const scores = { ...(d.capstone?.scores || {}), ...(liveOpinion(s) || {}), ...edits };
   const left = mode === 'adjust' ? unrated(d.rubric, scores) : 0;
   // في التظلّم المفتوح القرار واحد، وموضعه قرار التظلّم: يحسم الرأي الثاني معه في الخادم
-  const decides = canWrite && !!s?.can_decide && !s.appeal_open;
+  const waits = !!s?.can_decide && !s.appeal_open;
+  const same = waits ? d.grade_same?.state || null : null;
+  const sameAr = same && sameDeciderAr('second', d.grade_same.part);
+  const decides = canWrite && waits && same !== 'blocked';
   const can = decides && note.trim().length >= SECOND_NOTE_MIN && !left;
   useEffect(() => { if (now) onReady?.({ label: decides ? GRADE_GO_AR.second : null, send: can }); }, [now, onReady, decides, can]);
   useEffect(() => () => { if (now) onReady?.(null); }, [now, onReady]);
@@ -145,6 +149,7 @@ export function SecondOpinionPanel({ d, canWrite, onSaved, onReload = null, now 
     setBusy(action);
     const r = await L(action, { participant_id: d.participant_id, ...body });
     setBusy('');
+    if (!r.success && r.code === 'same_person_confirm' && !body.confirm_same) { if (await confirm(r.message, { ok: 'أحسمه أنا' })) return call(action, { ...body, confirm_same: true }, ok, whole); return undefined; }
     if (!r.success) return toast(r.message, 'error');
     toast(ok);
     if (whole) { setLocal(null); setEdits({}); setMode('keep'); setNote(''); onSaved(r); return; }
@@ -186,9 +191,11 @@ export function SecondOpinionPanel({ d, canWrite, onSaved, onReload = null, now 
         {s.opinion?.note && <blockquote className="cgd-why"><b>{SECOND_AR.second}</b><p>{s.opinion.note}</p></blockquote>}
       </>)}
       {canWrite && s.can_decide && s.appeal_open && <p className="stg-note" role="note" data-testid="second-by-appeal">قرار التظلّم يحسم الرأي الثاني معه.</p>}
+      {same === 'blocked' && <p className="cgd-stop" role="note" data-testid="second-same">{sameAr.blocked}.</p>}
       {decides && (
         <fieldset disabled={!!busy} data-testid="second-decide">
           <legend className="cgd-h3">{SECOND_AR.decide}</legend>
+          {same === 'alone' && <p className="stg-note" role="note" data-testid="second-alone">{sameAr.alone}.</p>}
           {!s.opinion && <p className="stg-note">{SECOND_AR.decideWithout}</p>}
           <Pick label={SECOND_AR.decide} value={mode} onPick={setMode} options={[['keep', SECOND_AR.keep], ['adjust', SECOND_AR.adjust]]} />
           {mode === 'adjust' && <Scores rubric={d.rubric || []} scores={scores} onPick={(k, n) => setEdits((x) => ({ ...x, [k]: n }))} />}

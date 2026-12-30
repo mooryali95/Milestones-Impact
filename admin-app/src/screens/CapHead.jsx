@@ -26,7 +26,7 @@ const forDays = (at) => { const n = waitedDays(at); return n > 0 ? ` منذ ${n 
 export function capTurn(d, row = null) {
   const s = d?.decision_state;
   // قرار على الدرجة (تظلّم أو رأي ثانٍ) يسبق ما بعده، فلا يُقال «عند المشارك» وهي عند الإدارة
-  if (d?.grade_wait) return { hot: true, grade: true, blocked: d.grade_wait.same === 'blocked', text: `${d.grade_wait.kind === 'appeal' ? 'التظلّم من درجتها' : 'رأيها الثاني'} ينتظر ${d.grade_wait.same === 'blocked' ? 'مديرًا غيرك' : 'قرارك'}${forDays(d.grade_wait.at)}` };
+  if (d?.grade_wait) return { hot: true, grade: true, blocked: d.grade_same?.state === 'blocked', text: `${d.grade_wait.kind === 'appeal' ? 'التظلّم من درجتها' : 'رأيها الثاني'} ينتظر ${d.grade_same?.state === 'blocked' ? 'مديرًا غيرك' : 'قرارك'}${forDays(d.grade_wait.at)}` };
   if (!s) return null;
   if (s.waiting_on === 'reviewer' || s.waiting_on === 'admin') {
     const what = s.stage === 'draft' ? 'بطاقتها تنتظر' : s.stage === 'approved' ? 'تحديثها ينتظر' : 'تنتظر';

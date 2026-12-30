@@ -120,8 +120,8 @@ Deno.test('قائمة المبادرات: التظلّم «تنتظرك» بعل
 Deno.test('صفحة المبادرة: تقول من ينتظر ومتى، وهل الناظر من أعطى الدرجة', async () => {
   await run({}, async () => {
     const g: any = await withNet(() => X.adminGet({ participant_id: P }, who(SCORER)));
-    assertEquals([g.grade_wait.kind, g.grade_wait.same, g.grade_wait.waiting.over], ['appeal', 'blocked', true]);
-    assertEquals((await withNet(() => X.adminGet({ participant_id: P }, who(OTHER))) as any).grade_wait.same, null);
+    assertEquals([g.grade_wait.kind, g.grade_same, g.grade_wait.waiting.over], ['appeal', { state: 'blocked', part: 'grade' }, true]);
+    assertEquals((await withNet(() => X.adminGet({ participant_id: P }, who(OTHER))) as any).grade_same, null);
   });
   await run({ review: { appeal: { status: 'upheld' } } }, async () => assertEquals((await withNet(() => X.adminGet({ participant_id: P }, who(OTHER))) as any).grade_wait, null));
 });
@@ -266,4 +266,83 @@ Deno.test('معتمدة قبل حسم تظلّمها: يُعاد تقييمها�
     assertEquals([c.snapshot.issued, c.snapshot.sections, c.snapshot.meta], [issued, snapshot.sections, snapshot.meta]);
     assertEquals(t.capstone_versions.length, 0);
   });
+});
+
+// ── الرأي الثاني بالقاعدتين نفسيهما (قرار المالك 2026-12-30) ──
+const SECOND = { review: { appeal: undefined, second: pending } };
+const OPINER = 'opiner@example.sa', EX = U(971050), OP = U(971060), RQ = U(971070);
+const THREE = [{ email: SCORER, role_id: 'admin', is_active: true }, { email: OPINER, role_id: 'admin', is_active: true }, { email: OTHER, role_id: 'super_admin', is_active: true }];
+const request = (o: Row = {}) => ({ id: RQ, participant_id: P, expert_id: EX, opinion_id: OP, status: 'submitted', submitted_at: iso(-DAY), due_date: day(DAY), created_at: iso(-3 * DAY), triggers: ['borderline'], ...o });
+const written = (t: Record<string, Row[]>) => {
+  t.experts.push({ id: EX, full_name: 'الخبير الثاني', email: OPINER, status: 'active', roles: [] });
+  t.capstone_assessments.push({ id: OP, participant_id: P, kind: 'second', decision: 'opinion', scores: ALL(2), notes: {}, author: OPINER, created_at: iso(-DAY) });
+};
+const decide = (email: string, b: Row = {}) => withNet(() => X.adminSecondDecide(who(email), { participant_id: P, decision: 'keep', note: WHY, ...b }));
+const refused = async (fn: () => Promise<unknown>) => { const e: any = await assertRejects(fn, Fail); return [e.status, e.code, e.message]; };
+
+Deno.test('الرأي الثاني: لا يحسمه من أعطى الدرجة ولا من كتبه وغيرهما موجود، ويحسمه غيرهما', async () => {
+  await run({ ...SECOND, admins: THREE, second: [request()] }, async (t) => {
+    written(t);
+    for (const confirm_same of [undefined, true]) {
+      assertEquals(await refused(() => decide('Scorer@example.sa', { confirm_same })), [409, 'same_person', G.sameDeciderAr('second', 'grade').blocked]);
+      assertEquals(await refused(() => decide(OPINER, { confirm_same })), [409, 'same_person', G.sameDeciderAr('second', 'opinion').blocked]);
+    }
+    assertEquals(t.capstones[0].doc_options.review.second.status, 'pending');
+    const page = async (e: string) => (await withNet(() => X.adminGet({ participant_id: P }, who(e))) as any).grade_same;
+    assertEquals([await page(SCORER), await page(OPINER), await page(OTHER)], [{ state: 'blocked', part: 'grade' }, { state: 'blocked', part: 'opinion' }, null]);
+    await decide(OTHER);
+    assertEquals([t.capstones[0].doc_options.review.second.status, t.capstones[0].doc_options.review.second.same_person, t.capstones[0].status], ['decided', undefined, 'approved']);
+  });
+});
+
+Deno.test('الرأي الثاني: من كتبه لا يحسم التظلّم الذي يحسمه معه', async () => {
+  await run({ review: { second: pending }, admins: THREE, second: [request()] }, async (t) => {
+    written(t);
+    assertEquals(await refused(() => withNet(() => X.adminAppeal(who(OPINER), { participant_id: P, decision: 'uphold', note: WHY }))), [409, 'same_person', G.sameDeciderAr('appeal', 'opinion').blocked]);
+  });
+});
+
+Deno.test('الرأي الثاني: لا مدير غيرهما، فيحسم بعد تأكيد صريح يُسجَّل', async () => {
+  await run({ ...SECOND, admins: THREE.slice(0, 2), second: [request()] }, async (t) => {
+    written(t);
+    assertEquals((await refused(() => decide(SCORER))).slice(0, 2), [409, 'same_person_confirm']);
+    await decide(SCORER, { decision: 'adjust', scores: ALL(4), confirm_same: true });
+    assertEquals([t.capstones[0].doc_options.review.second.outcome, t.capstones[0].doc_options.review.second.same_person], ['adjust', true]);
+    assertEquals(t.audit_log.find((x) => x.action === 'capstone.second-decide')?.after?.same_person, true);
+  });
+});
+
+Deno.test('الرأي الثاني: ما لم يصل بعد لا يمنع خبيره، وتعذّر قراءة من كتبه يوقف القرار', async () => {
+  await run({ ...SECOND, admins: THREE, second: [request({ status: 'open', opinion_id: null, submitted_at: null })] }, async (t) => {
+    written(t);
+    await decide(OPINER);
+    assertEquals(t.capstones[0].doc_options.review.second.status, 'decided');
+  });
+  await run({ ...SECOND, admins: THREE, fail: (x) => x === 'capstone_second_opinions' }, async (t) => {
+    assertEquals((await refused(() => decide(OTHER))).slice(0, 2), [503, 'same_person_check']);
+    assertEquals(t.capstones[0].doc_options.review.second.status, 'pending');
+  });
+});
+
+Deno.test('التقييم الختامي: لا يُرفع ولا يُعتمد قبل حسم الرأي الثاني ولو كان عند خبيره، ويُرفع بعده، والخبير لا يُخبَر به', async () => {
+  const save = (b: Row) => withNet(() => F.save(who(OTHER), { participant_id: P, adjust: {}, ...b }));
+  await run({ ...SECOND, admins: THREE, second: [request({ status: 'open', opinion_id: null, submitted_at: null })] }, async (t) => {
+    const e = await refused(() => save({ submit: true }));
+    assertEquals(e.slice(0, 2), [409, 'doc_hold']);
+    assert(String(e[2]).includes('رأي ثانٍ لم يُحسم'));
+    const x = await refused(() => withNet(() => F.save({ email: 'x@example.sa', actor: 'system' } as any, { participant_id: P, adjust: {}, submit: true })));
+    assert(x[1] === 'doc_hold' && !String(x[2]).includes('ثانٍ'));
+    assertEquals((await save({}) as any).status, 'draft');
+    await decide(OTHER);
+    assertEquals(t.capstones[0].doc_options.review.second.status, 'decided');
+    assertEquals((await withNet(() => F.get({ participant_id: P }, who(OTHER))) as any).doc_hold, null);
+  });
+  const rec = { participant_id: P, program_id: PR, adjust: {}, score: 75, decision: 'pass', status: 'pending', votes: [], submitted_by: 'e1@example.sa', submitted_at: iso(-DAY), updated_at: iso(-DAY), snapshot: { decision: 'pass', score: 75, config_version: 1, large_adjust: false } };
+  await run({ ...SECOND, final: [rec] }, async (t) => {
+    assertEquals((await refused(() => withNet(() => F.vote(who(OTHER), { participant_id: P, vote: 'approve' })))).slice(0, 2), [409, 'doc_hold']);
+    await withNet(() => F.vote(who(OTHER), { participant_id: P, vote: 'return', note: 'يُعاد حتى يُحسم الرأي الثاني' }));
+    assertEquals(t.final_evaluations[0].status, 'returned');
+  });
+  // علامة قديمة على وثيقة معتمدة لا تُقرَّر، فلا توقف التقييم إلى الأبد
+  assertEquals(G.docHoldAr({ status: 'approved', doc_options: { review: { second: pending } } }), null);
 });

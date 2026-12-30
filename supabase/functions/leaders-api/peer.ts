@@ -11,7 +11,7 @@ import { RULES } from './notice-rules.js';
 import { bdi, esc, mailButton, mailShell, mailText } from '../_shared/mail.ts';
 import { SITES } from '../_shared/sites.js';
 import { answerBlock, authorNameFor, pendingFor, peerQueueView, cleanPeerRequest, cleanPeerText, cleanSupervision, PEER_ANSWER_STATUS_AR, peerTeamsOn, PEER_SOURCE_AR, PEER_STATUS_AR, requestStatusFor, SUPERVISION_AR } from './peer.js';
-import { firstName, HALL_TEAM_AR } from './hall.js';
+import { firstName, HALL_TEAM_AR, inSession } from './hall.js';
 import { journeyApproved } from './logic.js';
 import { cohortOf } from './programs.ts';
 import { advisorCohorts, advisorOf, myParticipantIds } from './advisor.ts';
@@ -33,8 +33,11 @@ async function cohortCtx(p: any) {
   return cohort as any;
 }
 async function teamOf(cohortId: string, participantId: string) {
-  const { data } = await db.from('cohort_roles').select('team').eq('cohort_id', cohortId).eq('participant_id', participantId).maybeSingle();
-  return (data?.team as string) || null;
+  const { data } = await db.from('cohort_roles').select('team, updated_at').eq('cohort_id', cohortId).eq('participant_id', participantId).maybeSingle();
+  if (!data?.team) return null;
+  // قاعة قائمة لم يُقسَّم فيها بعد: فريق الجلسة السابقة لا يُقال له أنه فريقه (hall.ts seats)
+  const { data: s } = await db.from('hall_sessions').select('mode, created_at').eq('cohort_id', cohortId).neq('stage', 'closed').maybeSingle();
+  return !s || inSession(s, data.updated_at) ? (data.team as string) : null;
 }
 async function answersFor(requestIds: string[]) {
   if (!requestIds.length) return [] as any[];

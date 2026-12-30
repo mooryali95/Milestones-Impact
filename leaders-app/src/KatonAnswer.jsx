@@ -13,8 +13,9 @@ export const signed = (n) => `\u2066${n > 0 ? '+' : ''}${n}\u2069`;
  *  busy: إجابة في طريقها: ما اختاره أثناءها يظهر فورًا ويُرسل آخره حين تصل، فلا تضيع نقرة.
  *  hold: الإرسال يكشف المفتاح، فالموقف بلا حكم ينتظر زرًا صريحًا حتى تُكتب ملاحظته. locked: الإجابة التي تكشف المفتاح في طريقها، فلا تعديل بعدها.
  *  points: جدول نقاط البرنامج من الخادم، ولا جدول افتراضي هنا: بلا جدول يظهر نطاق الثقة وحده لا أرقام قد تخالف ما يُحسب.
+ *  stale: الإجابة المعروضة سابقة ولم تُحسب بعد: النقر على الحكم نفسه يؤكدها ولا يلغيها.
  *  saved: هل وصلت (كاتون). وفي القاعة يقولها سطر الاستلام */
-export default function KatonAnswer({ mine, points = null, disabled = false, busy = false, onAnswer, onAsk = null, stanceWith = 'after', hold = false, locked = false, saved = null }) {
+export default function KatonAnswer({ mine, points = null, disabled = false, busy = false, onAnswer, onAsk = null, stanceWith = 'after', hold = false, locked = false, saved = null, stale = false }) {
   const [verdict, setVerdict] = useState(mine?.verdict || null);
   const [confidence, setConfidence] = useState(mine?.confidence || null);
   const [stances, setStances] = useState(mine?.stances || []);
@@ -48,7 +49,7 @@ export default function KatonAnswer({ mine, points = null, disabled = false, bus
     if (!busy) post(a); else want.current = JSON.stringify(a) === inWay.current ? null : a;
   };
   // لا «حذف إجابة» في الخادم: آخر ما بقي من إجابة محفوظة لا يُطفأ على الشاشة وهو باقٍ عنده
-  const judge = (v) => { const nv = verdict === v ? null : v; if (!nv && !stances.length && mine) return; setVerdict(nv); if (nv) send(nv, confidence, stances, note); else if (stances.length) send(null, null, stances, note); };
+  const judge = (v) => { if (stale && verdict === v && confidence) return send(v, confidence, stances, note); const nv = verdict === v ? null : v; if (!nv && !stances.length && mine) return; setVerdict(nv); if (nv) send(nv, confidence, stances, note); else if (stances.length) send(null, null, stances, note); };
   const sure = (c) => { setConfidence(c); send(verdict, c, stances, note); };
   const toggle = (k) => { const st = stances.includes(k) ? stances.filter((x) => x !== k) : [...stances, k]; if (!st.length && !verdict && mine) return; setStances(st); send(verdict, confidence, st, note); };
   const needNote = stances.some((k) => KATON_STANCES.find((s) => s.key === k)?.note);

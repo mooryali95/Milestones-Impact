@@ -21,7 +21,7 @@ import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.j
 import { emailsOf } from './account-emails.ts';
 import { answeredModels, approvalOf, PLACEMENT_COLS, cardGateOf, viewTable, workMinutes, coordPermissions, coordSeesAllStates, isEmail, MIN_COHORT, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
 import { summaryFromCard } from './business-case.js';
-import { gradeAuthors, gradeWait, isGradeAuthor } from './grade-wait.js';
+import { gradeAuthors, gradeWait, isGradeAuthor, mailKey, sameDeciderAr } from './grade-wait.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
@@ -1004,10 +1004,10 @@ export async function coreUpdateDecide(a: { email: string | null; id?: string | 
   }
   // إعادة التقييم الصريحة وحدها تغيّر الدرجة، بالمعيار نفسه وأوزانه يوم القرار
   // وعلى درجة متظلَّم منها هي قاعدة حسم التظلّم نفسها: لا يغيّرها من أعطاها ما دام مدير غيره، ولا يغيّرها خبير قبل الحسم
-  let same: null | 'blocked' | 'alone' = null;
+  let same: SameDecider | null = null;
   if (regrade && gradeWait(c)?.kind === 'appeal') {
     if (as !== 'admin') throw new Fail('درجة وثيقة المبادرة قيد المراجعة عند الإدارة. لا يُعاد تقييمها قبل حسمها', 409, 'doc_hold');
-    same = await appealGuard(a, c, b);
+    same = await deciderGuard(a, c, 'appeal', b);
   }
   let graded: Body = {};
   const regradeCfg = regrade ? await capstoneSettingsOf(p) : null;
@@ -2102,7 +2102,7 @@ export async function adminGet(b: Body, a: Admin | null = null) {
   const crP = later(changeRequestPanel(p.id, c?.status || null, state));
   const aiP = later(import('./capstone-ai.ts').then((A) => A.aiPanelFor(p.id, c?.status || null)).catch(() => null));
   const secondP = later(import('./capstone-second.ts').then((S) => S.secondPanelFor(p, c, state.cfg)).catch(() => null));
-  const sameP = later(gradeWait(c)?.kind === 'appeal' ? sameGrader(a as Admin | null, c).catch(() => null) : Promise.resolve(null));
+  const sameP = later(gradeWait(c) ? sameDecider(a as Admin | null, c).catch(() => null) : Promise.resolve(null));
   // ترتيب الانتظار هو ترتيب التنفيذ المتتابع السابق
   await adminReqP;
   const doc = await docP;
@@ -2142,8 +2142,10 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     returns_left: returnsLeft(c, state.cfg || { max_revisions: MAX_REVISIONS }),
     // إعادة التقديم والتظلم (المرحلة هـ): الحال والمهل، والتظلم المفتوح بسببه ليقرر فيه المدير
     pass: passView(c, state.cfg, null, true),
-    // قرار على الدرجة ينتظر الإدارة (grade-wait.js)، بالقاعدة نفسها في صندوق الإدارة والقائمة. same: هل الناظر من أعطى الدرجة
-    grade_wait: gw && { ...gw, waited_days: waitedDays(gw.at), waiting: gradeWaitingFor(gw, waitedDays(gw.at)), ...(gw.kind === 'appeal' ? { same: await sameP } : {}) },
+    // قرار على الدرجة ينتظر الإدارة (grade-wait.js)، بالقاعدة نفسها في صندوق الإدارة والقائمة
+    grade_wait: gw && { ...gw, waited_days: waitedDays(gw.at), waiting: gradeWaitingFor(gw, waitedDays(gw.at)) },
+    // للناظر يد في الدرجة (أعطاها أو كتب الرأي الثاني)، فلا يحسمها ما دام غيره قادرًا. ويُقال ولو كان الرأي ما زال عند خبيره
+    grade_same: await sameP,
     // حالة الوثيقة من المصدر الواحد، ومنها ختم التحميل (المرحلة 3)
     stage,
     // ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (المرحلة 2): خارج الوثيقة، فلا تمسه الطباعة
@@ -3163,21 +3165,27 @@ export async function appeal(p: any, b: Body) {
   return await get(p);
 }
 
-// من أعطى الدرجة لا يحسم التظلّم منها (قرار المالك 2026-12-29). وإن لم يوجد مدير غيره يملك الكتابة فله أن يحسم بعد تأكيد
-// صريح يُسجَّل، فلا يعلق المشارك. null: ليس من أعطاها. blocked: غيره يحسم. alone: لا غيره. وتعذّر قراءة الحسابات يوقف القرار ولا يجيزه
-async function sameGrader(a: { email: string | null } | null, cap: any): Promise<null | 'blocked' | 'alone'> {
-  if (!a?.email || !isGradeAuthor(cap, a.email)) return null;
+// من أعطى الدرجة لا يحسم التظلّم منها (قرار المالك 2026-12-29) ولا الرأي الثاني عليها، ومن كتب الرأي الثاني لا يحسم أيًّا منهما
+// (قراره 2026-12-30): قرار التظلّم يحسم الرأي المعلّق معه. وإن لم يوجد مدير غيرهم يملك الكتابة فله أن يحسم بعد تأكيد صريح
+// يُسجَّل، فلا يعلق المشارك. null: لا يد له فيها. blocked: غيره يحسم. alone: لا غيره. وتعذّر أي قراءة هنا يوقف القرار ولا يجيزه
+type SameDecider = { state: 'blocked' | 'alone'; part: 'grade' | 'opinion' };
+async function sameDecider(a: { email: string | null } | null, cap: any): Promise<SameDecider | null> {
+  if (!a?.email) return null;
+  const down = () => new Fail('تعذّر التحقق ممن يملك حسم الدرجة. أعد المحاولة بعد قليل', 503, 'same_person_check');
+  const writers: string[] = await import('./capstone-second.ts').then((S) => S.opinionWriters(cap.participant_id)).catch(() => { throw down(); });
+  const part = isGradeAuthor(cap, a.email) ? 'grade' : writers.includes(mailKey(a.email)) ? 'opinion' : null;
+  if (!part) return null;
   const { data, error } = await publicDb.from('admin_users').select('email').eq('is_active', true).in('role_id', ['admin', 'super_admin']);
-  if (error) throw new Fail('تعذّر التحقق ممن يملك حسم التظلّم. أعد المحاولة بعد قليل', 503, 'same_person_check');
-  const authors = gradeAuthors(cap);
-  return ((data || []) as any[]).some((x) => x.email && !authors.includes(String(x.email).toLowerCase())) ? 'blocked' : 'alone';
+  if (error) throw down();
+  const hands = [...gradeAuthors(cap), ...writers];
+  return { state: ((data || []) as any[]).some((x) => x.email && !hands.includes(mailKey(x.email))) ? 'blocked' : 'alone', part };
 }
-const SAME_GRADER_AR = 'أنت من أعطى هذه الدرجة، فيحسم التظلّم مدير غيرك';
-const SAME_GRADER_ASK_AR = 'أنت من أعطى هذه الدرجة، ولا مدير غيرك يحسم التظلّم. إن حسمته سُجّل أنك أنت من قيّم وحسم. متابعة؟';
-async function appealGuard(a: { email: string | null } | null, cap: any, b: Body) {
-  const same = await sameGrader(a, cap);
-  if (same === 'blocked') throw new Fail(SAME_GRADER_AR, 409, 'same_person');
-  if (same === 'alone' && b.confirm_same !== true) throw new Fail(SAME_GRADER_ASK_AR, 409, 'same_person_confirm');
+async function deciderGuard(a: { email: string | null } | null, cap: any, kind: 'appeal' | 'second', b: Body) {
+  const same = await sameDecider(a, cap);
+  if (!same) return null;
+  const t = sameDeciderAr(kind, same.part);
+  if (same.state === 'blocked') throw new Fail(t.blocked, 409, 'same_person');
+  if (b.confirm_same !== true) throw new Fail(t.ask, 409, 'same_person_confirm');
   return same;
 }
 
@@ -3191,7 +3199,7 @@ export async function adminAppeal(a: Admin, b: Body) {
   if (note.length < 10) throw new Fail('اكتب للمشارك تعليل القرار (عشرة أحرف على الأقل)');
   const decision = b.decision === 'rescore' ? 'rescored' : b.decision === 'uphold' ? 'upheld' : null;
   if (!decision) throw new Fail('اختر: إبقاء الدرجة أو إعادة التقييم');
-  const same = await appealGuard(a, c, b);
+  const same = await deciderGuard(a, c, 'appeal', b);
   const now = new Date().toISOString();
   let patch: any = null, standard: any[] = [];
   if (decision === 'rescored') {
@@ -3266,6 +3274,7 @@ export async function adminSecondDecide(a: Admin, b: Body) {
   if (review0.appeal?.status === 'open') return await adminAppeal(a, { participant_id: p.id, decision: outcome === 'adjust' ? 'rescore' : 'uphold', scores: b.scores, notes: b.notes, note, confirm_same: b.confirm_same });
   if (review0.second?.status !== 'pending' || (c0 as any)?.status !== 'accepted') throw new Fail(SECOND_AR.nothingToDecide, 409, 'second');
   if (await finalFrozenOf(p.id)) throw new Fail('التقييم الختامي لهذا المشارك مرفوع أو معتمد. أعد فتحه أولًا ثم قرر', 409, 'final_frozen');
+  const same = await deciderGuard(a, c0, 'second', b);
   let patch: any = null;
   if (outcome === 'adjust') {
     let rubric;
@@ -3282,12 +3291,13 @@ export async function adminSecondDecide(a: Admin, b: Body) {
     const next = markDecided(before);
     next.review.second.previous_score = (c0 as any).score ?? null;
     if (patch) next.review.second.score = patch.score;
+    if (same) next.review.second.same_person = true;
     const res = await db.from('capstones').update({ ...(patch || {}), doc_options: next }).eq('participant_id', p.id).eq('doc_options', JSON.stringify(before)).eq('status', 'accepted').select('participant_id');
     must(res);
     written = !!(res as any).data?.length;
   }
   if (!written) throw new Fail('تغيّر حال الوثيقة للتو، حدّث الصفحة وأعد المحاولة', 409, 'conflict');
-  await audit('admin', a.email, 'capstone.second-decide', 'capstones', p.id, { score: (c0 as any).score ?? null }, { outcome, score: patch?.score ?? (c0 as any).score ?? null });
+  await audit('admin', a.email, 'capstone.second-decide', 'capstones', p.id, { score: (c0 as any).score ?? null }, { outcome, score: patch?.score ?? (c0 as any).score ?? null, ...(same ? { same_person: true } : {}) });
   await recordAssessment(p, { kind: 'expert', decision: outcome === 'adjust' ? 'final_adjust' : 'final_keep', scores: patch ? patch.scores : (c0 as any).scores, notes: patch ? patch.notes : (c0 as any).notes,
     note, score: patch?.score ?? (c0 as any).score ?? null, by: a.email, as: 'admin', rubricDef: cfg });
   await import('./capstone-second.ts').then((S) => S.settleSecondRows(p.id, outcome, a.email)).catch(() => null);

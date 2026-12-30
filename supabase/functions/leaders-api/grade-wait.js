@@ -25,7 +25,7 @@ export function gradeWait(cap, request = null, today = new Date().toISOString().
 export const SECOND_WHY_AR = Object.freeze({ arrived: 'وصل رأي الخبير الثاني', overdue: 'انقضى موعد الخبير الثاني', new: 'لم يُسند إلى خبير' });
 
 /** البريد كما يُقارن: بحروف صغيرة وبلا بادئة الصفة التي يكتبها بعض الأسطر @param {unknown} v */
-const mailKey = (v) => String(v || '').trim().toLowerCase().replace(/^[a-z]+:/, '');
+export const mailKey = (v) => String(v || '').trim().toLowerCase().replace(/^[a-z]+:/, '');
 /** سطر بند التظلّم في الصندوق: الصندوق واحد للفريق، فيُقال فيه من يحسم */
 export const APPEAL_WHO_AR = 'يحسمه مدير غير من أعطى الدرجة';
 
@@ -38,9 +38,25 @@ export function gradeAuthors(cap) {
   return [...new Set([cap?.reviewed_by, second?.outcome === 'adjust' && current(second.decided_at) ? second.decided_by : null,
     regraded && current(regraded.at) ? regraded.by : null].map(mailKey).filter(Boolean))];
 }
-/** أعطى هذا الشخص الدرجة، فلا يحسم التظلّم منها ما دام غيره قادرًا @param {any} cap @param {unknown} email */
+/** أعطى هذا الشخص الدرجة، فلا يحسم التظلّم منها ولا الرأي الثاني عليها ما دام غيره قادرًا @param {any} cap @param {unknown} email */
 export const isGradeAuthor = (cap, email) => gradeAuthors(cap).includes(mailKey(email));
-/** لماذا لا يُرفع التقييم الختامي ولا يُعتمد: درجة الوثيقة أحد مكوّناته. والخبير لا يُخبَر أن سببه تظلّم @param {any} cap @param {boolean} [expert] */
-export const docHoldAr = (cap, expert = false) => (gradeWait(cap)?.kind !== 'appeal' ? null
-  : expert ? 'درجة وثيقة المبادرة قيد المراجعة عند الإدارة. يُرفع التقييم الختامي ويُعتمد بعد حسمها'
-    : 'على درجة وثيقة المبادرة تظلّم مفتوح. يُرفع التقييم الختامي ويُعتمد بعد حسمه');
+/** ما يُقال لمن له يد في الدرجة حين يأتي ليحسم. kind: ما يُحسم. part: أعطى الدرجة (grade) أو كتب الرأي الثاني (opinion).
+ *  blocked: يحسمه غيره. alone: لا مدير غيره. ask: السؤال قبل أن يحسم وحده
+ * @param {'appeal'|'second'} kind @param {'grade'|'opinion'} part @returns {{ blocked: string, alone: string, ask: string }} */
+export function sameDeciderAr(kind, part) {
+  const me = part === 'opinion' ? 'أنت من كتب الرأي الثاني' : 'أنت من أعطى هذه الدرجة';
+  const it = kind === 'appeal' ? 'يحسم التظلّم' : part === 'opinion' ? 'يحسمه' : 'يحسم الرأي الثاني';
+  return {
+    blocked: `${me}، ف${it} مدير غيرك`,
+    alone: `${me}، ولا مدير غيرك. لك أن تحسم بعد تأكيد يُسجَّل`,
+    ask: `${me}، ولا مدير غيرك ${it}. إن حسمته سُجّل أنك أنت من ${part === 'opinion' ? 'كتب الرأي' : 'قيّم'} وحسم. متابعة؟`,
+  };
+}
+/** لماذا لا يُرفع التقييم الختامي ولا يُعتمد: درجة الوثيقة أحد مكوّناته، وقد يغيّرها تظلّم مفتوح أو رأي ثانٍ لم يُحسم، ولو كان
+ *  عند خبيره. والخبير لا يُخبَر بأيهما @param {any} cap @param {boolean} [expert] @returns {string|null} */
+export function docHoldAr(cap, expert = false) {
+  const kind = gradeWait(cap)?.kind;
+  if (!kind) return null;
+  if (expert) return 'درجة وثيقة المبادرة قيد المراجعة عند الإدارة. يُرفع التقييم الختامي ويُعتمد بعد حسمها';
+  return `${kind === 'appeal' ? 'على درجة وثيقة المبادرة تظلّم مفتوح' : 'على درجة وثيقة المبادرة رأي ثانٍ لم يُحسم'}. يُرفع التقييم الختامي ويُعتمد بعد حسمه`;
+}
