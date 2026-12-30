@@ -260,6 +260,42 @@ test('الهاتف 390: الترويسة أعلى والعروض أسفل، وأ
   }
 });
 
+// ترتيب «نظرة عامة» على الهاتف: المطلوب، فمن توقف وتذكيره، فالأرقام، فموقع كل دفعة، فأسطر تفتح عروضها
+test('الهاتف: ترتيب «نظرة عامة»، وتذكير سبب واحد من سطره، والأسطر تفتح عروضها', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const me = orgMe();
+  me.preload.dashboard.asks = [{ cohort_id: 'c1', cohort: 'دفعة الخريف', state: 'now', title: 'البناء', ask: '', from: '2026-12-20', to: '2027-01-02', day: null, need: 'أتح لهم وقتًا في أسبوع العمل لإنهاء ما عليهم.' }];
+  const { calls } = await open(page, '/org', { me });
+  const box = page.getByTestId('org-stuck');
+  await expect(box.getByTestId('cc-remind')).toHaveText('ذكّر 3 مشاركين');
+  await expect.poll(() => page.evaluate(() => { const y = ['org-ask', 'org-stuck', 'org-kpis', 'org-board', 'org-lines'].map((id) => document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect().top); return y.every((v, i) => !i || v > y[i - 1]); })).toBe(true);
+  await expect(page.getByTestId('org-kpi-stuck')).toBeHidden();
+  // السبب مطوي، ومنه يُحصر التذكير في سبب واحد
+  await expect(box.getByTestId('cc-reason-pick')).toBeHidden();
+  await box.getByTestId('cc-reason').locator('summary').click();
+  await box.getByTestId('cc-reason-pick').selectOption('profile');
+  await expect(box.getByTestId('cc-remind')).toHaveText('ذكّر مشاركًا واحدًا');
+  await box.getByTestId('cc-remind').click();
+  await box.getByTestId('cc-send').click();
+  await expect.poll(() => calls.find((c) => c.action === 'coord.remind-stuck')).toMatchObject({ reason: 'profile' });
+  await box.getByTestId('cc-reason-pick').selectOption('');
+  await expect(box.getByText('ريم الشهري')).toBeHidden();
+  await box.getByTestId('cc-others').locator('summary').click();
+  await expect(box.getByText('ريم الشهري')).toBeVisible();
+  await page.getByTestId('org-line-impact').click();
+  await expect(h1(page)).toHaveText('الأثر والتقارير');
+  await page.goBack();
+  const [doc] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('org-line-report').click()]);
+  await expect(doc.getByText('سارة العتيبي').first()).toBeVisible();
+});
+
+test('الراعي التنفيذي على الهاتف: الأثر أولًا، ثم الأرقام الأربعة، وجملة صلاحيته آخرًا', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/org', { perms: { list: false, activity: false, initiatives: false } });
+  await expect(page.getByTestId('org-kpi-stuck')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => { const y = ['org-sponsor', 'org-brief-impact', 'org-kpis', 'org-brief-initiatives', 'org-aggregate'].map((id) => document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect().top); return y.every((v, i) => !i || v > y[i - 1]); })).toBe(true);
+});
+
 // لقطات المراجعة: O1_SHOTS=<مجلد>
 if (process.env.O1_SHOTS) {
   test.describe('لقطات', () => {

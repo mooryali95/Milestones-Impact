@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gemSize, goldPart, orgSel, stageOrgs, stageTitle } from './xp-stage.js';
+import { gemSize, goldPart, orgSel, stageFull, stageOrgs, stageTitle } from './xp-stage.js';
 import { inboxScopes, narrowPanel, narrowQueue, narrowReviews } from './xp-scope.js';
 import { parseXpRoute, scopeOfRoute, scopePatch } from './xp-route.js';
 import { inCohort, scopeCounts } from '../../supabase/functions/leaders-api/person-scope.js';
@@ -30,9 +30,22 @@ describe('شاشة البداية: الجملة الكبيرة', () => {
     expect(goldPart(8, 8)).toBeCloseTo(0.24);
     expect(goldPart(4, 8)).toBeCloseTo(0.62);
     expect(goldPart(0, 8)).toBe(1.1);
+    // لا قرار ينتظر وبقي غيره: لا تكتمل
+    expect(goldPart(0, 8, false)).toBeLessThan(1);
     expect(gemSize(1)).toBe(84);
     expect(gemSize(9)).toBeGreaterThan(gemSize(4));
     expect(gemSize(500)).toBeLessThanOrEqual(168);
+  });
+});
+
+describe('الهاتف: الشاشة الكاملة لليوم المكتمل والأول وحدهما', () => {
+  it('شريط ما دام عمل ينتظر أو لم يُعرف العدد، وتحت مرشح، وفي يوم جلسة', () => {
+    expect(stageFull({ done: true, counted: true })).toBe(true);
+    expect(stageFull({ done: false, counted: true })).toBe(false);
+    expect(stageFull({ done: true, counted: false })).toBe(false);
+    expect(stageFull({ done: true, counted: true, scoped: true })).toBe(false);
+    expect(stageFull({ done: true, counted: true, live: true })).toBe(false);
+    expect(stageFull()).toBe(false);
   });
 });
 

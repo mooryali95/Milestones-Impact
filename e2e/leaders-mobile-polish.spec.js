@@ -119,7 +119,7 @@ for (const [name, dev] of [['iPhone 14', IPHONE], ['360px', NARROW]]) {
   });
 }
 
-// بوابة الجهة: الأرقام الثلاثة وما ينتظر المسؤول في أول شاشة على iPhone 14
+// بوابة الجهة على iPhone 14: ما ينتظر المسؤول في أول شاشة وقبل الأرقام (الترتيب المعتمد للهاتف، المطلوب من الجهة أولًا)
 const ORG_ME = { success: true, consent_needed: false, coordinator: { full_name: 'منسقة' }, org: { name: 'وزارة التجربة والتطوير المؤسسي' } };
 const day = (n) => new Date(Date.now() - n * 864e5).toISOString();
 const orgDash = {
@@ -137,14 +137,18 @@ const orgDash = {
 
 test.describe('بوابة الجهة على iPhone 14', () => {
   test.use(IPHONE);
-  test('الأرقام الثلاثة وعنوان ما ينتظر المسؤول ظاهران في أول شاشة دون تمرير', async ({ page }) => {
+  test('عنوان ما ينتظر المسؤول في أول شاشة دون تمرير، وقبل الأرقام', async ({ page }) => {
     await page.route(/functions\/v1\/leaders-api/, (r) => {
       const a = JSON.parse(r.request().postData() || '{}').action;
       return r.fulfill({ json: a === 'coord.me' ? ORG_ME : a === 'coord.dashboard' ? orgDash : { success: true } });
     });
     await page.addInitScript(() => localStorage.setItem('mi_leaders_coord_session', 'c'.repeat(40)));
     await page.goto(APP + 'org');
-    const vh = page.viewportSize().height;
-    for (const el of [page.getByTestId('org-kpis'), page.locator('#ra-h')]) { await expect(el).toBeVisible(); const b = await el.boundingBox(); expect(b.y + b.height).toBeLessThanOrEqual(vh); }
+    const waits = page.locator('#ra-h'), figures = page.getByTestId('org-kpis');
+    await expect(waits).toBeInViewport({ ratio: 1 });
+    await expect(figures).toBeVisible();
+    // الترتيب في الصفحة نفسها لا في الشكل وحده، فيقرؤه قارئ الشاشة كما يُرى
+    await expect.poll(() => waits.evaluate((e) => !!(e.compareDocumentPosition(document.querySelector('[data-testid="org-kpis"]')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+    await expect.poll(() => waits.evaluate((e) => e.getBoundingClientRect().bottom <= document.querySelector('[data-testid="org-kpis"]').getBoundingClientRect().top)).toBe(true);
   });
 });
