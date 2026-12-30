@@ -11,7 +11,7 @@ import { createRoot } from 'react-dom/client';
 
 let seq = 0;
 
-export function ConfirmSheet({ title, msg, lines, actions, cancel = 'تراجع', busy = false, onChoose, className = '', alert = true, focusFirst = false }) {
+export function ConfirmSheet({ title, msg, lines, actions, cancel = 'تراجع', busy = false, onChoose, className = '', alert = true, focusFirst = false, children = null }) {
   const panel = useRef(null);
   const no = useRef(null);
   const id = useRef(`cf-${(seq += 1)}`).current;
@@ -39,6 +39,7 @@ export function ConfirmSheet({ title, msg, lines, actions, cancel = 'تراجع'
         <h2 id={`${id}-t`}>{title}</h2>
         {msg && <p id={`${id}-d`} className="acct-sheet-now">{msg}</p>}
         {lines?.length > 0 && <ul className="confirm-lines small" data-testid="confirm-lines">{lines.map((x) => (typeof x === 'string' ? <li key={x}>{x}</li> : <li key={x.text} className={x.tone === 'warn' ? 'warn' : undefined}>{x.text}</li>))}</ul>}
+        {children}
         <div className="acct-sheet-options">
           {actions.map((a) => (
             <button key={a.value} type="button" className={a.danger ? 'danger' : undefined} disabled={busy} onClick={() => choose(a.value)}>{a.label}</button>

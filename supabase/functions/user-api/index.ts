@@ -29,6 +29,7 @@ const ORIGINS = (Deno.env.get("USER_ORIGINS") || [SITES.matrix, SITES.mi].join("
   .split(",").map((s) => s.trim());
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24h user sessions
+const KEEP_TTL_MS = 14 * 24 * 60 * 60 * 1000; // «ابقني داخلًا على هذا الجهاز»: 14 يومًا، لا يمددها الاستعمال
 const OTP_COOLDOWN_MS = 60 * 1000;           // 60s between sends per email
 const OTP_TTL_MS = 10 * 60 * 1000;           // codes valid 10 min
 const MAX_FAILS = 5;                          // failed verifies per 15 min window
@@ -196,12 +197,12 @@ async function checkOtp(sb: SB, email: string, otp: string): Promise<boolean> {
   return true;
 }
 
-async function createSession(sb: SB, subject: string, method: "email" | "passkey" = "email"): Promise<string> {
+async function createSession(sb: SB, subject: string, method: "email" | "passkey" = "email", keep = false): Promise<string> {
   const token = randomToken();
   const { error } = await sb.from("api_sessions").insert({
     token_hash: await sha256hex(token), kind: "user", subject,
     meta: { method, auth_at: Date.now() },
-    expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+    expires_at: new Date(Date.now() + (keep ? KEEP_TTL_MS : SESSION_TTL_MS)).toISOString(),
   });
   if (error) throw error;
   return token;
@@ -359,7 +360,7 @@ Deno.serve(async (req: Request) => {
         reg = inserted?.[0] || record;
         mode = "new";
       }
-      const token = await createSession(sb, reg.id as string);
+      const token = await createSession(sb, reg.id as string, "email", body.keep === true);
       return json({ success: true, mode, token, registration: reg });
     }
 
@@ -391,7 +392,7 @@ Deno.serve(async (req: Request) => {
       await sb.from("user_passkeys").update({ sign_count: v.authenticationInfo.newCounter, last_used_at: new Date().toISOString() }).eq("id", pk.id);
       const { data: regs } = await sb.from("registrations").select("*").eq("id", pk.registration_id).limit(1);
       if (!regs?.length) return json({ success: false, message: "التسجيل غير موجود" }, 404);
-      const token = await createSession(sb, String(regs[0].id), "passkey");
+      const token = await createSession(sb, String(regs[0].id), "passkey", body.keep === true);
       return json({ success: true, mode: "resume", token, registration: regs[0] });
     }
 

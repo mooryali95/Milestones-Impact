@@ -39,8 +39,10 @@ import { visitFor } from './cohort-visits.ts';
 import { annotateJourney, heldTurns } from './cohort-changes.js';
 import { heldElsewhere } from './review-owners.ts';
 import { ORG_SHARE_CONSENT_REQUIRED, orgShared } from './org-share.js';
+import { newDeviceAt, tellNewDevice } from './door-sessions.ts';
+import { lifeOf } from './session-life.js';
 
-type Ctx = { ip: string | null; ua: string | null };
+type Ctx = { ip: string | null; ua: string | null; keep?: boolean };
 type Body = Record<string, any>;
 type Admin = import('./admin.ts').Admin;
 
@@ -110,10 +112,11 @@ export async function authVerify(b: Body, ctx: Ctx) {
 // جلسة المنسق تُفتح من هنا وحده: الدخول بالرمز أو الرابط، والتسليم من شاشة دخول المشارك (role-handoff.ts)
 export async function openCoordSession(c: any, ctx: Ctx, method: string, action: string) {
   const token = randomToken();
+  const fresh = await newDeviceAt('org', c.id, ctx.ua);
   must(await db.from('coordinator_sessions').insert({
-    coordinator_id: c.id, token_hash: await hash(token), method, ip: ctx.ip, user_agent: ctx.ua,
-    expires_at: new Date(Date.now() + CONFIG.coordinatorDays * 864e5).toISOString(),
+    coordinator_id: c.id, token_hash: await hash(token), method, ip: ctx.ip, user_agent: ctx.ua, ...lifeOf(CONFIG.coordinatorDays, ctx.keep),
   }));
+  if (fresh) tellNewDevice('org', c, ctx.ua);
   await db.from('org_coordinators').update({ last_login_at: new Date().toISOString(), status: 'active' }).eq('id', c.id);
   await audit('coordinator', c.email, action, 'org_coordinators', c.id);
   return token;

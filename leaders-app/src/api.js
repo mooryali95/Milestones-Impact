@@ -14,12 +14,25 @@ import { ROLE_AR } from '../../supabase/functions/leaders-api/labels.js';
 
 const TOKEN_KEY = 'mi_leaders_session';
 
+// «ابقني داخلًا على هذا الجهاز» (KeepBox.jsx): معلَّم ما لم يُزله صاحبه. مزالًا يُحفظ الرمز لهذه النافذة وحدها (sessionStorage)
+// فتنتهي الجلسة بإغلاقها، والخادم ينهيها بعد 12 ساعة على الأكثر (session-life.js). والاختيار يبقى على الجهاز نفسه،
+// فرابط الدخول من البريد يُفتح في نافذة أخرى ويجده
+export const keepHere = localPref('mi_leaders_keep');
+export const kept = () => keepHere.get() !== false;
+const OPENS_SESSION = new Set(['auth.verify', 'auth.google', 'auth.role-handoff', 'passkey.auth-verify', 'xp.auth-verify', 'xp.auth-google', 'coord.auth-verify']);
+const tokenBox = (key) => ({
+  get() { try { return sessionStorage.getItem(key) || localStorage.getItem(key); } catch { return null; } },
+  set(t) { try { const [to, from] = kept() ? [localStorage, sessionStorage] : [sessionStorage, localStorage]; from.removeItem(key); to.setItem(key, t); } catch { /* وضع خاص */ } },
+  clear() { try { sessionStorage.removeItem(key); localStorage.removeItem(key); } catch { /* وضع خاص */ } },
+});
+const mine = tokenBox(TOKEN_KEY);
+
 // آخر ملخص رحلة معروف (last-journey.js) يعيش ما عاش رمز الجلسة نفسه: تغيّر الرمز (دخول بحساب آخر أو دخول جديد) ومسحه
 // (الخروج وانتهاء الجلسة والإيقاف) يمسحانه، فلا يرى أحد على جهاز مشترك ملخص غيره
 export const session = {
-  get() { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } },
-  set(t) { try { if (localStorage.getItem(TOKEN_KEY) !== t) lastJourney.clear(); localStorage.setItem(TOKEN_KEY, t); } catch { /* وضع خاص */ } },
-  clear() { lastJourney.clear(); try { localStorage.removeItem(TOKEN_KEY); } catch { /* وضع خاص */ } },
+  get: mine.get,
+  set(t) { if (mine.get() !== t) lastJourney.clear(); mine.set(t); },
+  clear() { lastJourney.clear(); mine.clear(); },
 };
 
 // تفضيلات محلية صغيرة: آخر باب قُرئ، وإخفاء بطاقة الترحيب. ضياعها لا يضر.
@@ -56,7 +69,7 @@ export async function send(action, token, body = {}, opts = null) {
   // كل إخفاق شبكة أو خادم يُسجَّل حدثًا صغيرًا بنوعه واسم الفعل وعدد المحاولات (telemetry.js، المرحلة 4)، بلا رمز ولا جسم
   try {
     // اسم الفعل والجلسة آخرًا فلا يطغى عليهما حقل بالاسم نفسه في الجسم (كعميل الإدارة، admin-app/src/leaders.js)
-    const { r } = await postAction('leaders-api', { ...body, action, token }, { ...(opts?.net || {}), ...(opts?.keepalive && { keepalive: true }) });
+    const { r } = await postAction('leaders-api', { ...body, ...(OPENS_SESSION.has(action) && !kept() && { keep: false }), action, token }, { ...(opts?.net || {}), ...(opts?.keepalive && { keepalive: true }) });
     opts?.seen?.(r.status);
     const res = await parse(r);
     const kind = failureOf(r.status, res);
@@ -109,12 +122,7 @@ export async function uploadFile(file, purpose) {
 }
 
 // ── منسق الجهة: جلسة مستقلة عن المشارك تمامًا ──
-const COORD_KEY = 'mi_leaders_coord_session';
-export const coordSession = {
-  get() { try { return localStorage.getItem(COORD_KEY); } catch { return null; } },
-  set(t) { try { localStorage.setItem(COORD_KEY, t); } catch { /* وضع خاص */ } },
-  clear() { try { localStorage.removeItem(COORD_KEY); } catch { /* وضع خاص */ } },
-};
+export const coordSession = tokenBox('mi_leaders_coord_session');
 let onCoordExpired = () => {};
 export const setCoordExpired = (fn) => { onCoordExpired = fn; };
 
@@ -125,12 +133,7 @@ export async function coordCall(action, body = {}) {
 }
 
 // ── لوحة الخبير: جلسة مستقلة (expert_sessions) بالنمط نفسه ──
-const XP_KEY = 'mi_leaders_expert_session';
-export const xpSession = {
-  get() { try { return localStorage.getItem(XP_KEY); } catch { return null; } },
-  set(t) { try { localStorage.setItem(XP_KEY, t); } catch { /* وضع خاص */ } },
-  clear() { try { localStorage.removeItem(XP_KEY); } catch { /* وضع خاص */ } },
-};
+export const xpSession = tokenBox('mi_leaders_expert_session');
 export async function xpCall(action, body = {}, opts = null) {
   const res = await send(action, xpSession.get(), body, opts);
   if (!res.success && (res.code === 'session' || res.code === 'suspended')) xpSession.clear();

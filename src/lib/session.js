@@ -4,9 +4,13 @@
 
 const SESSION_KEY = 'mi_local_session';
 const SESSION_TTL = 24 * 60 * 60 * 1000; // 24 hours in ms
+// «تذكّرني على هذا الجهاز»: 14 يومًا من الدخول، ولا يمددها الاستعمال (والخادم ينهيها في الوقت نفسه)
+const KEEP_TTL = 14 * 24 * 60 * 60 * 1000;
+
+export const keepUntil = (keep) => (keep ? Date.now() + KEEP_TTL : null);
 
 export const LocalSession = {
-  save(userData, sessionId, dates, confirmed, submitted, reopenRequested, token) {
+  save(userData, sessionId, dates, confirmed, submitted, reopenRequested, token, keepUntil = null) {
     try {
       const payload = {
         user: userData,
@@ -16,6 +20,7 @@ export const LocalSession = {
         confirmed,
         submitted,
         reopenRequested,
+        ...(keepUntil && { keepUntil }),
         savedAt: Date.now(),
       };
       localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
@@ -27,7 +32,7 @@ export const LocalSession = {
       if (!raw) return null;
       const payload = JSON.parse(raw);
       if (!payload?.savedAt) return null;
-      if (Date.now() - payload.savedAt > SESSION_TTL) {
+      if (payload.keepUntil ? Date.now() > payload.keepUntil : Date.now() - payload.savedAt > SESSION_TTL) {
         localStorage.removeItem(SESSION_KEY);
         return null;
       }

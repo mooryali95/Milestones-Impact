@@ -1,5 +1,6 @@
 // دفعة الأمان الثالثة (تدقيق 2026-11-14): رمز الرابط خارج العنوان (F7)، وسقف دعوات المقيّمين (N5)،
 // والعامل الثاني لفتح السير والإجابات (N10)، وجلسة حساب «مفتاح المرور وحده» (N12)
+import { switchedLife } from '../../supabase/functions/leaders-api/session-life.js';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -89,14 +90,17 @@ describe('N15: تقييم 360 لا يقبل تقديرًا بعد إغلاق د�
 describe('N11: تبديل الدور لا يمدّد السقف المطلق', () => {
   const sw = read('supabase/functions/leaders-api/switch.ts');
   it('الجلسة الجديدة ترث لحظة الدخول، وتنتهي عند سقفها، وجلسة تجاوزته لا تُبدَّل', () => {
-    expect(sw).toContain("select('created_at').eq('id', sessionId)");
-    expect(sw).toContain("issueSession(p.id, 'switch', { ip: ctx.ip, ua: ctx.ua ?? null } as any, bornAt)");
-    expect(sw.match(/created_at: bornAt/g)?.length).toBe(2);
-    expect(sw).toContain('expires_at: until(14)');
-    expect(sw).toContain('if (hardEnd <= Date.now()) throw new Fail(');
-    const p = read('supabase/functions/leaders-api/participant.ts');
-    expect(p).toContain("...(bornAt ? { created_at: bornAt } : {})");
-    expect(p).toContain('Math.min(Date.now() + CONFIG.sessionDays * 864e5, hardEnd)');
+    expect(sw).toContain("select('created_at, expires_at').eq('id', sessionId)");
+    expect(sw).toContain("issueSession(p.id, 'switch', { ip: ctx.ip, ua: ctx.ua ?? null }, life(CONFIG.sessionDays))");
+    expect(sw).toContain('switchedLife(src, days, CONFIG.sessionMaxDays)');
+    expect(sw.match(/\.\.\.life\(/g)?.length).toBe(2);
+    expect(sw).toContain('if (Date.parse(life(CONFIG.sessionDays).expires_at) <= Date.now()) throw new Fail(');
+    // الحساب نفسه: لحظة الدخول موروثة، والنهاية لا تتجاوز السقف منها، وما تجاوزه منتهٍ
+    const now = Date.parse('2026-12-30T00:00:00Z'), ago = (d) => new Date(now - d * 864e5).toISOString(), ahead = (d) => new Date(now + d * 864e5).toISOString();
+    const src = (born) => ({ created_at: ago(born), expires_at: ahead(10) });
+    expect(switchedLife(src(1), 14, 30, now)).toEqual({ created_at: ago(1), expires_at: ahead(14) });
+    expect(switchedLife(src(25), 14, 30, now)).toEqual({ created_at: ago(25), expires_at: ahead(5) });
+    expect(Date.parse(switchedLife(src(31), 14, 30, now).expires_at)).toBeLessThan(now);
   });
   it('الأبواب الثلاثة تمرر جلستها وعنوان الشبكة', () => {
     const i = read('supabase/functions/leaders-api/index.ts');

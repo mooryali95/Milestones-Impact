@@ -12,6 +12,7 @@ import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import RoleChoice from '../RoleChoice.jsx';
 import { DoorLinks } from '../Doors.jsx';
+import KeepBox from '../KeepBox.jsx';
 import GoogleButton, { firstNameOf } from '../GoogleButton.jsx';
 import logo from '../milestone-impact-inverted.svg';
 import { PmLeadersLogo } from '../PmLeadersLogo.jsx';
@@ -245,6 +246,7 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
               <EmailInput className="input ltr" type="email" inputMode="email" autoComplete="username webauthn" required
                 value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" />
             </label>
+            <KeepBox />
             {error && <div className="alert err" role="alert">{error}</div>}
             <button className="btn block sgn-mail" disabled={busy || !email}>{busy ? 'لحظة…' : 'إرسال رمز الدخول'}</button>
             {browserSupportsWebAuthn() && (

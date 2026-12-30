@@ -24,6 +24,8 @@ import { personScopes, scopeFlag } from './person-scope.ts';
 import { CONSULT_CONTEXT, CONSULT_ROLES, DIM_AR, EXPERT_ROLE_AR, EXPERT_STATUS, expertRoleAr, LEVEL_AR, markProvisional, RATE_TO_EXPERT, RATE_TO_PARTICIPANT } from './labels.js';
 import { applyTrack, approvalBlock, cleanCommittees, COMMITTEE_AR, committeeApplicationAr, committeeCoverage, contentApplyError, contentOnly, workUrl } from './committees.js';
 import { bookAccess } from './master-book.js';
+import { newDeviceAt, tellNewDevice } from './door-sessions.ts';
+import { lifeOf } from './session-life.js';
 
 type Body = Record<string, any>;
 type Ctx = { ip: string | null };
@@ -878,9 +880,11 @@ export async function portalGoogle(b: Body, ctx: Ctx & { ua?: string | null }) {
 }
 
 // journey-guard: تسجيل الدخول
-export async function openSession(e: any, ctx: Ctx & { ua?: string | null }, method: string) {
+export async function openSession(e: any, ctx: Ctx & { ua?: string | null; keep?: boolean }, method: string) {
   const token = randomToken();
-  must(await db.from('expert_sessions').insert({ expert_id: e.id, token_hash: await hash(token), ip: ctx.ip, user_agent: ctx.ua || null, expires_at: new Date(Date.now() + SESSION_DAYS * 864e5).toISOString() }));
+  const fresh = await newDeviceAt('expert', e.id, ctx.ua);
+  must(await db.from('expert_sessions').insert({ expert_id: e.id, token_hash: await hash(token), ip: ctx.ip, user_agent: ctx.ua || null, ...lifeOf(SESSION_DAYS, ctx.keep) }));
+  if (fresh) tellNewDevice('expert', e, ctx.ua);
   await db.from('experts').update({ last_login_at: new Date().toISOString() }).eq('id', e.id);
   await audit('system', e.email, `expert.login.${method}`, 'experts', e.id);
   return token;

@@ -66,6 +66,7 @@ import { pdfTicketAny } from './pdf-ticket.ts';
 import * as Y from './payments.ts';
 import * as R from './sponsor.ts';
 import { switchTo } from './switch.ts';
+import * as DS from './door-sessions.ts';
 import * as RH from './role-handoff.ts';
 import * as V2 from './advisor.ts';
 import * as SO from './capstone-second.ts';
@@ -728,6 +729,8 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.respond': (e, b) => E.portalRespond(e, b),
   'xp.rate': (e, b) => E.portalRate(e, b),
   'xp.logout': (_e, _b, sid) => E.portalLogout(sid),
+  'xp.sessions-list': (e, _b, sid) => DS.doorSessions('expert', e.id, sid),
+  'xp.sessions-revoke': (e, b, sid) => DS.doorRevoke('expert', e.id, b, sid),
   'xp.sus-state': (e) => SU.state('expert', e),
   'xp.sus-submit': (e, b) => SU.submit('expert', e, b),
   // المرحلة 9: مشاركوه وملف كل منهم، والختامي والمعالم والقاعة لمستشار الدفعة
@@ -809,13 +812,13 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
 const QUEUE_READS = new Set(['xp.questions', 'xp.question-place', 'xp.proofs', 'xp.proof', 'xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
   'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.overview-item', 'xp.overview-remind', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.panel-calls', 'xp.panel-items', 'xp.model-read', 'xp.card', 'xp.returned-mine', 'xp.review-item']);
 export const isQueueRead = (action: string) => QUEUE_READS.has(action);
-const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-done', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
+const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-done', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.sessions-list', 'xp.sessions-revoke', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
 // صندوق الخبير من XP_NO_JOURNEY: لخبير الرحلة بعد موافقة D18 (requireConsent)، لأن رسائل عمله عن مشاركين بأسمائهم
 const XP_INBOX = new Set(['xp.messages', 'xp.messages-read', 'xp.messages-done']);
 
 // أفعال المنسق قبل الموافقة (D18): عرضها وقبولها، والخروج والتبديل، وتفضيلات بريده واستبيان السهولة. لا بيانات مشاركين فيها،
 // وcoord.me لا يُلحق اللوحة قبل الموافقة. ما عداها (وكل فعل جديد) يُرفض حتى يوافق (requireConsent)
-const COORD_NO_CONSENT = new Set(['coord.me', 'coord.consent', 'coord.logout', 'coord.switch', 'coord.mail-prefs', 'coord.sus-state', 'coord.sus-submit']);
+const COORD_NO_CONSENT = new Set(['coord.me', 'coord.consent', 'coord.logout', 'coord.sessions-list', 'coord.sessions-revoke', 'coord.switch', 'coord.mail-prefs', 'coord.sus-state', 'coord.sus-submit']);
 const coordinator: Record<string, (c: any, b: Body, sessionId: string, ctx: any) => Promise<unknown>> = {
   // with_dashboard: لوحة الجهة في رحلة واحدة (البند 8.1): الهوية والموافقة واللوحة واستبيان السهولة معًا، بدل ثلاثة
   // طلبات متتالية. لا لوحة قبل الموافقة، ولكل جزء نتيجته كما لو طُلب وحده
@@ -853,6 +856,8 @@ const coordinator: Record<string, (c: any, b: Body, sessionId: string, ctx: any)
   'coord.sus-state': (c) => SU.state('coordinator', c),
   'coord.sus-submit': (c, b) => SU.submit('coordinator', c, b),
   'coord.logout': (_c, _b, sid) => C.logout(sid),
+  'coord.sessions-list': (c, _b, sid) => DS.doorSessions('org', c.id, sid),
+  'coord.sessions-revoke': (c, b, sid) => DS.doorRevoke('org', c.id, b, sid),
 };
 
 const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>> = {
@@ -1352,7 +1357,7 @@ async function handle(req: Request): Promise<Response> {
     // عميل أقدم من الحد الأدنى (المرحلة 5 البند 7، _shared/client-compat.js): رد واحد يفهمه العميل فيدعو إلى التحديث،
     // بدل خطأ في منتصف الشاشة. العميل بلا مستوى (أقدم من هذه المرحلة) يُخدم كما كان، والرصد من جهة العميل معفى
     if (needsUpdate(clientLevelOf(req.url), action)) throw new Fail('صدر تحديث للمنصة، فحدّث الصفحة.', 426, 'update_required');
-    const ctx = { ip: clientIp(req), ua: req.headers.get('user-agent')?.slice(0, 300) || null, build };
+    const ctx = { ip: clientIp(req), ua: req.headers.get('user-agent')?.slice(0, 300) || null, build, keep: b.keep !== false };
     // مفتاح منع التكرار يُؤخذ ويُحذف من الجسم قبل أي فعل، ويُستعمل لكتابات الأدوار ذات الجلسة وحدها (فاعل معروف)
     const key = IK.takeKey(action, b);
     const once = async (role: string, id: string, run: () => Promise<unknown>) => IK.withIdempotency(req, action, b, key, key ? await IK.actorHash(role, id) : null, run);
@@ -1379,7 +1384,7 @@ async function handle(req: Request): Promise<Response> {
       const tAuth = performance.now();
       const { expert: e, sessionId } = await E.expertFromToken(b.token);
       // قبل الاعتماد: الملف والخروج فقط
-      if (!E.portalWorking(e) && !['xp.dashboard', 'xp.consent', 'xp.profile-save', 'xp.logout', 'xp.switch'].includes(action)) throw new Fail('يُفتح هذا بعد اعتماد ملفك', 403, 'pending');
+      if (!E.portalWorking(e) && !['xp.dashboard', 'xp.consent', 'xp.profile-save', 'xp.logout', 'xp.sessions-list', 'xp.sessions-revoke', 'xp.switch'].includes(action)) throw new Fail('يُفتح هذا بعد اعتماد ملفك', 403, 'pending');
       // خدمة الرحلة وحدها تفتح أفعال الرحلة (journeyApproved): عضو اللجنة بلا دور يدخل لوحته وكتابه ولا يصل مشاركًا
       // ولا دفعة ولا قاعة ولو بقي له تكليف قديم. والكتاب بعد تعهد السرية
       if (E.portalWorking(e) && !journeyApproved(e) && !XP_NO_JOURNEY.has(action)) throw new Fail('هذا لخدمة الرحلة، ولوحتك للكتاب الأم', 403, 'journey');
