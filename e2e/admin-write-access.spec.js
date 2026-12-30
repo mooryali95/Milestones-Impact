@@ -18,7 +18,8 @@ async function open(page, { role, method, me, passkeys = [], already = false }) 
   await page.route(/functions\/v1\/admin-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     adminCalls.push(b);
-    if (state.expire && b.token) { state.expire = false; return route.fulfill({ json: { success: false, message: 'انتهت الجلسة، سجّل دخولك مجددًا' }, status: 401 }); }
+    // بعد فتح القسم وحده: طلب خلفي متأخر لو أخذ انتهاء الجلسة لسبقت النافذة النقرة وحجبتها
+    if (state.expire && b.token && page.url().includes('#/contacts')) { state.expire = false; return route.fulfill({ json: { success: false, message: 'انتهت الجلسة، سجّل دخولك مجددًا' }, status: 401 }); }
     if (b.action === 'login-send') return route.fulfill({ json: { success: true } });
     // إعادة الدخول بطريقة أخرى: الجلسة الجديدة بطريقتها، و«me» يجيب عنها
     if (b.action === 'login-verify') {

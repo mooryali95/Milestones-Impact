@@ -64,7 +64,7 @@ export function OrgAsks({ asks, failed = false, onRetry = null }) {
       ))}
       {failed && <div data-testid="org-ask-failed">
         <p role="alert">{asks.length ? ORG_ASK_AR.failedRest : ORG_ASK_AR.failed}</p>
-        {onRetry && <button type="button" className="btn ghost sm" disabled={busy} onClick={retry}>{busy ? ORG_ASK_AR.trying : ORG_ASK_AR.retry}</button>}
+        {onRetry && <button type="button" className="btn ghost sm op-lk" disabled={busy} onClick={retry}>{busy ? ORG_ASK_AR.trying : ORG_ASK_AR.retry}</button>}
       </div>}
     </section>
   );
