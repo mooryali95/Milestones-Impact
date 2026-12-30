@@ -375,7 +375,7 @@ Deno.test('حسابا دفعتين معزولان: ما يُفعل في أحده
     assert((m2.journey as Row[]).every((s) => !s.skipped) && (mg.journey as Row[]).every((s) => !s.skipped));
     assertEquals(((await w.call('peer.list', { token: t2 })).items || []).length, 0);
     assertEquals(((await w.call('peer.list', { token: tg })).items || []).length, 0);
-    // إعادة ضبط حساب C1: للمدير الأعلى (غلاف superWriter في index.ts)، وتحذف حسابه وحده
+    // إعادة ضبط حساب C1: للمدير العام (غلاف superWriter في index.ts)، وتحذف حسابه وحده
     const ids = { c2: w.demoOf(C2)!.id, g: w.demoOf(null)!.id };
     const reals = JSON.stringify(w.tables.participants.filter((p) => !p.is_demo));
     await D.reset(SUPER, { cohort_id: C1 });
@@ -533,7 +533,7 @@ Deno.test('الحذف عند الإغلاق لا يبلغ مشاركًا حقي�
     (db as any).from = real;
     assertEquals([saved.success, saved.cohort.status, saved.demo_closed], [true, 'closed', { failed: true }]);
     assertEquals(w.tables.audit_log.filter((x) => x.action === 'demo.cohort-close-failed').length, 1);
-    // والباقي يحذفه المدير الأعلى بإعادة الضبط، ولا يُفتح لدفعة مغلقة
+    // والباقي يحذفه المدير العام بإعادة الضبط، ولا يُفتح لدفعة مغلقة
     assertEquals(await failCode(() => D.open(ADMIN, { cohort_id: C2 }, CTX)), [409, 'cohort_closed']);
     await D.reset(SUPER, { cohort_id: C2 });
     assertEquals(w.demoOf(C2), undefined);

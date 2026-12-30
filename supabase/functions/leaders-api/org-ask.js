@@ -10,7 +10,8 @@ import { planTrack } from './stage-windows.js';
 
 export const ASK_DAY_LEAD = 10;   // اليوم الحي يُطلب تفريغه قبل عشرة أيام
 export const ASK_SOON = 14;       // قبل أول سبرنت بأسبوعين
-export const ORG_ASK_AR = Object.freeze({ title: 'المطلوب من جهتك', until: 'حتى', from: 'يبدأ', day: 'اليوم الحي' });
+export const ORG_ASK_AR = Object.freeze({ title: 'المطلوب من جهتك', until: 'حتى', from: 'يبدأ', day: 'اليوم الحي',
+  failed: 'تعذّرت قراءة المطلوب من جهتك الآن.', failedRest: 'تعذّرت قراءة المطلوب لبقية الدفعات الآن.', retry: 'أعد المحاولة', trying: 'جارٍ القراءة…' });
 const RIYADH_MS = 3 * 36e5;
 const riyadh = (d) => new Date(new Date(d).getTime() + RIYADH_MS).toISOString().slice(0, 10);
 export const askDay = (d) => new Date(`${String(d).slice(0, 10)}T00:00:00Z`).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });

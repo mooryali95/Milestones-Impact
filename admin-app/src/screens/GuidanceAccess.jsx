@@ -95,7 +95,7 @@ export default function GuidanceAccess({ nav }) {
       <StagePage className="ags-pg is-access" sideLabel="من يطّلع على المحادثات" side={owner && (
         <section aria-labelledby="gd-tg-h">
           <h2 id="gd-tg-h">الاطلاع على المحادثات</h2>
-          <p>أنت تطّلع دائمًا. امنح مديرًا أعلى الاطلاع على نص المحادثات أو اسحبه، ويسري فورًا. كل فتح يُسجَّل باسم صاحبه.</p>
+          <p>أنت تطّلع دائمًا. امنح مديرًا عامًا الاطلاع على نص المحادثات أو اسحبه، ويسري فورًا. كل فتح يُسجَّل باسم صاحبه.</p>
           <AccessReaders />
         </section>
       )}>

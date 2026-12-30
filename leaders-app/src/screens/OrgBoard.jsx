@@ -46,9 +46,12 @@ function Cell({ c, onPerson }) {
   );
 }
 
-/** «المطلوب من جهتك»: أين البرنامج من تقويم الدفعة، وسؤاله، واليوم الحي القادم، وطلب واحد. بلا اسم ولا عدد (org-ask.js) */
-export function OrgAsks({ asks }) {
-  if (!asks?.length) return null;
+/** «المطلوب من جهتك»: أين البرنامج من تقويم الدفعة، وسؤاله، واليوم الحي القادم، وطلب واحد. بلا اسم ولا عدد (org-ask.js).
+ *  failed: دفعة معروضة تعذّرت قراءة المطلوب لها، فيُقال ذلك وتُعاد قراءته ولا يختفي القسم كأن لا شيء مطلوب */
+export function OrgAsks({ asks, failed = false, onRetry = null }) {
+  const [busy, setBusy] = useState(false);
+  if (!asks?.length && !failed) return null;
+  const retry = async () => { setBusy(true); try { await onRetry(); } finally { setBusy(false); } };
   return (
     <section className="card ob-ask" aria-labelledby="ob-ask-h" data-testid="org-ask">
       <h2 id="ob-ask-h" className="op-h">{ORG_ASK_AR.title}</h2>
@@ -59,6 +62,10 @@ export function OrgAsks({ asks }) {
           <p className="small">{askLine(a)}{a.ask ? ` ${a.ask}` : ''}{a.day && !a.need.includes(askDay(a.day)) ? <span className="muted"> {ORG_ASK_AR.day} القادم {askDay(a.day)}.</span> : null}</p>
         </div>
       ))}
+      {failed && <div data-testid="org-ask-failed">
+        <p role="alert">{asks.length ? ORG_ASK_AR.failedRest : ORG_ASK_AR.failed}</p>
+        {onRetry && <button type="button" className="btn ghost sm" disabled={busy} onClick={retry}>{busy ? ORG_ASK_AR.trying : ORG_ASK_AR.retry}</button>}
+      </div>}
     </section>
   );
 }

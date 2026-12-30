@@ -33,7 +33,7 @@ describe('writeState: حكم الخادم أولًا، ولا حجب خاطئ ل
     // والطريقة نفسها: حكم الخادم
     expect(writeState({ ...su, method: 'totp' }, { success: true, method: 'totp', can_write: true, can_elevate: false }).source).toBe('server');
   });
-  it('خادم أقدم بلا «me» وجلسة بلا طريقة: الحكم القديم بالدور، فالمدير الأعلى يكتب', () => {
+  it('خادم أقدم بلا «me» وجلسة بلا طريقة: الحكم القديم بالدور، فالمدير العام يكتب', () => {
     expect(writeState(su, { success: false, message: 'action غير معروف' })).toMatchObject({ canWrite: true, readOnly: false, source: 'role' });
     expect(writeState({ role: 'admin' }, { success: true, contacts: [] })).toMatchObject({ canWrite: true, source: 'role' });
     expect(writeState({ role_id: 'viewer' }, null).canWrite).toBe(false);

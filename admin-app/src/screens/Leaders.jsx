@@ -79,7 +79,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   const route = useRoute();
   // رابط قديم (#/leaders/agent و/guidance و/guidance-access): يُستبدل بعنوان «المساعد الذكي» وتبويبه الداخلي دون إضافة إلى سجل المتصفح،
   // ويُحمل سؤاله (?…) معه فلا تضيع فلاتر رابط عميق قديم
-  // والقسم المفتوح من resolveTab نفسها التي تقرؤها القائمة الجانبية: شاشة المساعد للمدير الأعلى والمالك وحدهما
+  // والقسم المفتوح من resolveTab نفسها التي تقرؤها القائمة الجانبية: شاشة المساعد للمدير العام والمالك وحدهما
   const { alias, tab, id: rId } = resolveTab(route, isSuper || isOwner);
   // اتجاه البرنامج انتقل إلى «الأثر والتحليل»: الرابط المحفوظ القديم يصل إليه
   const oldTrend = route.tab === 'overview' && new URLSearchParams(readQuery()).get('trend') === '1';

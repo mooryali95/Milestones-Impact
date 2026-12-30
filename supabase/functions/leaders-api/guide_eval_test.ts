@@ -204,7 +204,7 @@ Deno.test('المجموعة المحفوظة مسودة غير معتمدة، ف
   assertEquals(evalGate(seed, [passed], fp).reason, 'unapproved');
 });
 
-Deno.test('حراسة نصية: التقييم يجيب بـgenerate نفسه، والبوابة تحمل التقييم والدفعة التجريبية، والأفعال للمدير الأعلى', async () => {
+Deno.test('حراسة نصية: التقييم يجيب بـgenerate نفسه، والبوابة تحمل التقييم والدفعة التجريبية، والأفعال للمدير العام', async () => {
   const src = await Deno.readTextFile(new URL('./guide-eval.ts', import.meta.url));
   // H4: بالقواعد الفعلية نفسها التي يجيب بها المشارك (الثابتة وتوجيهات المالك)
   assert(/await generate\(\{ key, chapter, ctx, text: c\.question, past: \[\], rules, brief \}\)/.test(src));

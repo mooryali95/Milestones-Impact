@@ -573,6 +573,8 @@ function Dashboard({ me, onLogout }) {
   // لوحة «كل الوثائق»: تُفتح من زرها أو من رابطها القديم (‎#op-xp-h‎)، وتُغلق مع تبديل العرض
   const [docs, setDocs] = useState(() => typeof window !== 'undefined' && window.location.hash === '#op-xp-h');
   const load = () => { setAll(null); coordCall('coord.dashboard').then(setAll); };
+  // إعادة قراءة في مكانها: ما تعذّر منها يُبقي المعروض كما هو
+  const refresh = () => coordCall('coord.dashboard').then((r) => { if (r?.success) setAll(r); }, () => {});
   const loadStuck = () => coordCall('coord.scorecard').then((r) => setSc((old) => (r?.success || !old?.success ? r : old)));
   // قرار المقيّم لا يغيّر في اللوحة إلا قائمة المنتظرين (تأكيده يرسل دعوته، ورحلة المشارك تتغير حين يُسلّم تقييمه)،
   // فيُزال من القائمة محليًا (org-5 وorg-15): كانت اللوحة كلها تُستبدل بالهيكل وتُعاد رحلة كل مشارك على الخادم،
@@ -679,7 +681,7 @@ function Dashboard({ me, onLogout }) {
         {view === '' && <>
           {!small && figures}
           {!small && note}
-          <Today {...shared} narrow={small} figures={figures} onDecide={decideRater} onReminded={loadStuck} onRetry={loadStuck} linkTo={linkTo}
+          <Today {...shared} narrow={small} figures={figures} onDecide={decideRater} onReminded={loadStuck} onRetry={loadStuck} onReload={refresh} linkTo={linkTo}
             onPerson={perms.activity ? (id) => goView('people', { person: id }) : null} onImpact={() => goView('impact')}
             report={sees && perms.export && <><RowLink title={d.scope ? V.reportCohort : V.report} onClick={printReport} data-testid="org-line-report" />{alert}</>} />
           {small && note}
@@ -699,18 +701,19 @@ function Dashboard({ me, onLogout }) {
 /** عدد الدفعات التي يقرأ الخادم طلباتها */
 const ASKS_READ = 8;
 const SusRow = (p) => <div className="stp ov-lines"><Row {...p} /></div>;
-function Today({ d, all, me, scope, sc, sees, narrow, figures, report, onDecide, onReminded, onRetry, onPerson, onImpact, linkTo }) {
+function Today({ d, all, me, scope, sc, sees, narrow, figures, report, onDecide, onReminded, onRetry, onReload, onPerson, onImpact, linkTo }) {
   const stuck = useMemo(() => stuckById(sc), [sc]);
   const cohort = scope?.id || null;
   const known = onPerson ? (id) => d.participants.some((p) => p.id === id) && onPerson(id) : null;
   const waiting = all.kpis.seats_waiting || 0;
   const value = orgValueLineAr(d.outcomes);
   const sponsor = narrow && !sees;
-  const asks = <OrgAsks key="asks" asks={(all.asks || []).filter((a) => !cohort || a.cohort_id === cohort)} />;
+  const mine = (id) => !cohort || id === cohort;
+  const asks = <OrgAsks key="asks" asks={(all.asks || []).filter((a) => mine(a.cohort_id))} failed={(all.asks_failed || []).some(mine)} onRetry={onReload} />;
   const sus = <SusCard key="sus" call={coordCall} stateAction="coord.sus-state" submitAction="coord.sus-submit" initial={me.preload?.sus} row={narrow ? SusRow : null} />;
   const impact = <ImpactBrief im={all.impact} {...linkTo('impact')} />, initiatives = <InitiativesBrief list={d.initiatives} outcomes={d.outcomes} {...linkTo('initiatives')} />;
   // جملة الأسبوع الهادئ حكم على الجهة كلها، ولا تُقال إلا وقد وصلت القائمة والطلبات فعلًا: قائمة تعذرت تبقى بخطئها وزر إعادتها
-  const calm = narrow && stuckTotal(sc) === 0 && Array.isArray(all.asks) && !all.asks.length && !all.raters_pending?.length && !waiting && all.own_cohorts !== 0
+  const calm = narrow && stuckTotal(sc) === 0 && Array.isArray(all.asks) && !all.asks.length && !all.asks_failed?.length && !all.raters_pending?.length && !waiting && all.own_cohorts !== 0
     // الخادم يقرأ طلبات أول ثماني دفعات (coordinator.ts)، فمع أكثر منها لا يُقال «لا شيء مطلوب»
     && (all.by_cohort || []).length <= ASKS_READ;
   const notes = <React.Fragment key="notes">

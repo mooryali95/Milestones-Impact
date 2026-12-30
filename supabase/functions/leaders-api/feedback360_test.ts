@@ -324,10 +324,10 @@ Deno.test('360: تقدير يصل والدورة تُغلق أثناء إرسا�
 const MGR = 'boss@x.sa';
 const withManager = () => [rated('r1', 'peer', 4), rated('r2', 'peer', 4), rated('r3', 'peer', 5), rated('m1', 'manager', 2, { email: MGR }), rated('r4', 'peer', 1, { email: 'left@x.sa' })];
 
-Deno.test('360: محو المقيّم للمدير الأعلى وحده، والبحث يعيد أعدادًا بلا اسم من قيّم', async () => {
+Deno.test('360: محو المقيّم للمدير العام وحده، والبحث يعيد أعدادًا بلا اسم من قيّم', async () => {
   const t: any = frozenWorld({}, [...withManager(), { id: 'i1', phase: 'pre', email: MGR, relation: 'manager', status: 'submitted' }]);
   t.agreement_confirmations = [{ participant_id: 'p9', manager_email: MGR }];
-  for (const f of [FB.adminRaterFind, FB.adminRaterErase]) await assertRejects(() => f({ ...W, role: 'admin' }, { email: MGR }), Fail, 'للمدير الأعلى');
+  for (const f of [FB.adminRaterFind, FB.adminRaterErase]) await assertRejects(() => f({ ...W, role: 'admin' }, { email: MGR }), Fail, 'للمدير العام');
   await open();
   assertEquals(await FB.adminRaterFind(W, { email: ' Boss@X.sa ' }), { success: true, email: MGR, cycles: 1, reported: 1, archived: 0, manager: true, impact: 1, agreements: 1 });
   await assertRejects(() => FB.adminRaterErase(W, { email: 'none@x.sa' }), Fail, 'لا تقدير لهذا البريد');

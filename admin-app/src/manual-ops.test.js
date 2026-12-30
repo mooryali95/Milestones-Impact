@@ -1,5 +1,5 @@
 // حراس المرحلة د: العمليات التي كانت تتطلب تعديل القاعدة يدويًا صارت من اللوحة، وحساب العرض معزول،
-// والإجراءات الخطرة للمدير الأعلى وحده.
+// والإجراءات الخطرة للمدير العام وحده.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -23,7 +23,7 @@ describe('العمليات اليدوية صارت إجراءات على الخ�
     expect(ui).toMatch(/enrollCohort\(\{ cohort_id: cohortTo, participant_ids: \[p\.id\] \}, confirm\)/);
     expect(ui).not.toMatch(/admin\.certificate-issue/);
   });
-  it('حذف المشارك بأثر: عرض الأثر، موانع، تأكيد بالبريد، للمدير الأعلى', () => {
+  it('حذف المشارك بأثر: عرض الأثر، موانع، تأكيد بالبريد، للمدير العام', () => {
     expect(index).toMatch(/'admin\.participant-impact'/);
     expect(index).toMatch(/'admin\.participant-delete': A\.participantDelete/);
     expect(admin).toMatch(/export async function participantDelete[\s\S]*requireSuper\(a\)[\s\S]*blockers[\s\S]*confirm_email[\s\S]*storage\.from\(BUCKET\)\.remove/);
@@ -38,16 +38,16 @@ describe('العمليات اليدوية صارت إجراءات على الخ�
   });
 });
 
-describe('الإجراءات الخطرة للمدير الأعلى وحده', () => {
+describe('الإجراءات الخطرة للمدير العام وحده', () => {
   const index = api('index.ts');
   const admin = api('admin.ts');
-  it('requireSuper يتضمن العامل الثاني ويرفض غير المدير الأعلى', () => {
+  it('requireSuper يتضمن العامل الثاني ويرفض غير المدير العام', () => {
     expect(admin).toMatch(/export function requireSuper\(a: Admin\) \{\s*requireWrite\(a\);\s*if \(a\.role !== 'super_admin'\)/);
   });
   it.each(['admin.program-restore', 'admin.payment-settings', 'admin.certificate-reissue-org', 'admin.demo-reset', 'admin.coordinator-remove'])('%s عبر superWriter', (action) => {
     expect(index).toMatch(new RegExp(`'${action.replace('.', '\\.')}': \\(a, b\\) => A\\.superWriter\\(`));
   });
-  it('حذف جهة يطلب المدير الأعلى داخل remove', () => {
+  it('حذف جهة يطلب المدير العام داخل remove', () => {
     const fn = admin.slice(admin.indexOf('export async function remove('), admin.indexOf('\n}\n', admin.indexOf('export async function remove(')));
     expect(fn).toMatch(/b\.entity === 'organizations'\) \{\s*requireSuper\(a\)/);
   });

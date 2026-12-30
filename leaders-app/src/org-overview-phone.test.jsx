@@ -5,10 +5,11 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ORG_VIEW_AR as V } from '../../supabase/functions/leaders-api/org-view-text.js';
 import { SUS_ITEMS } from '../../supabase/functions/leaders-api/sus.js';
+import { ORG_ASK_AR as A } from '../../supabase/functions/leaders-api/org-ask.js';
 import { orgMe } from '../../e2e/org-fixture.js';
 
-let me;
-vi.mock('./api.js', async (orig) => ({ ...(await orig()), coordCall: vi.fn(async (a) => (a === 'coord.me' ? me : a === 'coord.scorecard' ? me.preload.scorecard : { success: true })) }));
+let me, again = () => ({ success: false });
+vi.mock('./api.js', async (orig) => ({ ...(await orig()), coordCall: vi.fn(async (a) => (a === 'coord.me' ? me : a === 'coord.scorecard' ? me.preload.scorecard : a === 'coord.dashboard' ? again() : { success: true })) }));
 const { coordSession } = await import('./api.js');
 const { default: OrgPortal } = await import('./screens/OrgPortal.jsx');
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -61,7 +62,7 @@ describe('«نظرة عامة» على الهاتف', () => {
     expect(q('org-calm').textContent).toBe(V.calm);
     expect(q('cc-remind')).toBeNull();
     expect(q('cc-none')).toBeNull();
-    for (const edit of [(d) => { d.asks = [ASK]; }, (d) => { d.raters_pending = [RATER]; }, (d) => { d.kpis.seats_waiting = 1; }, (d) => { d.own_cohorts = 0; }, (d) => { delete d.asks; }, (d) => { d.by_cohort = Array.from({ length: 9 }, (_, i) => ({ ...d.by_cohort[0], cohort_id: `c${i + 1}` })); }]) {
+    for (const edit of [(d) => { d.asks = [ASK]; }, (d) => { d.raters_pending = [RATER]; }, (d) => { d.kpis.seats_waiting = 1; }, (d) => { d.own_cohorts = 0; }, (d) => { delete d.asks; }, (d) => { d.asks_failed = ['c1']; }, (d) => { d.by_cohort = Array.from({ length: 9 }, (_, i) => ({ ...d.by_cohort[0], cohort_id: `c${i + 1}` })); }]) {
       shut();
       await open((d, p) => { p.scorecard = NONE; edit(d); });
       expect(q('org-calm')).toBeNull();
@@ -74,6 +75,27 @@ describe('«نظرة عامة» على الهاتف', () => {
     me.preload.scorecard = NONE;
     await click(btn('حاول مرة أخرى'));
     expect(q('org-calm')).toBeTruthy();
+  });
+  it('المطلوب من الجهة حين تتعذر قراءته: يُقال ولا يختفي القسم، والإعادة في مكانها، ومعها ما قُرئ لغير الدفعة المتعذرة', async () => {
+    for (const narrow of [true, false]) {
+      screen.narrow = narrow;
+      await open((d) => { d.asks = null; d.asks_failed = ['c1']; });
+      expect(q('org-ask').textContent).toContain(A.failed);
+      // إعادة تعذّرت: اللوحة كلها باقية والزر يعود
+      again = () => ({ success: false });
+      await click(btn(A.retry));
+      expect(q('org-ask-failed')).toBeTruthy();
+      expect(q('org-kpis')).toBeTruthy();
+      expect(btn(A.retry).disabled).toBe(false);
+      again = () => ({ ...me.preload.dashboard, asks: [ASK], asks_failed: [] });
+      await click(btn(A.retry));
+      expect(q('org-ask-failed')).toBeNull();
+      expect(q('org-ask').textContent).toContain(ASK.need);
+      act(() => root.unmount()); el.remove();
+    }
+    await open((d) => { d.asks = [ASK]; d.asks_failed = ['c2']; });
+    expect(q('org-ask').textContent).toContain(ASK.need);
+    expect(q('org-ask').textContent).toContain(A.failedRest);
   });
   it('من خطوتهم على غيره في سطر بعدد كل جهة، وقول «أقدم …» خارج الطي، والأسباب سطر ولو قصرت القائمة', async () => {
     await open((d, p) => { p.scorecard.stuck_counts = p.scorecard.stuck_counts.map((x) => (x.reason === 'approval' ? { ...x, n: 14 } : x)); });

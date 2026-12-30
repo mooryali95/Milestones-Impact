@@ -182,7 +182,7 @@ describe('الشاشتان بردود ناقصة وفعل المفتاح', () =>
     await show(<Agent isSuper={false} />);
     expect(host.querySelector('.stg-go')).toBeNull();
     expect(host.querySelector('#ag-key-in')).toBeNull();
-    expect(host.textContent).toContain('الكتابة للمدير الأعلى وحده');
+    expect(host.textContent).toContain('الكتابة للمدير العام وحده');
   });
   it('التشغيل من الصدر يمر بالتأكيد نفسه، ولا يُرسل قبله', async () => {
     reply['admin.agent-state'] = raw(ok);

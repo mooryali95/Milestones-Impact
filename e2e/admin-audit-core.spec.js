@@ -194,7 +194,7 @@ test('admin-core-10: الدور المرفوض لا يبقى ظاهرًا، وا
   const role = page.getByLabel('دور مدير');
   await role.selectOption('super_admin');
   const dlg = page.getByRole('alertdialog');
-  await expect(dlg).toContainText('مدير عام');
+  await expect(dlg).toContainText('المدير العام');
   await dlg.getByRole('button', { name: 'إلغاء' }).click();
   await expect(role).toHaveValue('admin');
   expect(calls.find((c) => c.action === 'update-user')).toBeUndefined();

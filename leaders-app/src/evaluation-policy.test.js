@@ -1,5 +1,5 @@
 // حراس الحزمة 9 (D06 وD07 وD17): الإتقان المحكّي افتراضًا، وكاتون بوزن صفر، وإصلاح السقف، وتعذر الحساب معلن،
-// وأرضية 50، وقفل الإعداد أثناء الدفعة إلا للمدير الأعلى بتعليل، والقاعة على المنشور، و«كيف يُقيَّم» من الخادم.
+// وأرضية 50، وقفل الإعداد أثناء الدفعة إلا للمدير العام بتعليل، والقاعة على المنشور، و«كيف يُقيَّم» من الخادم.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import React from 'react';
@@ -29,7 +29,7 @@ describe('الخادم', () => {
     expect(f).toMatch(/compareFor\(\[p\.id\]\)\.catch\(\(e\) => \{ console\.error\('final: compareFor', e\); return \{ rows: \{\} as Record<string, any>, failed: true \}; \}\)/);
     expect(f).toMatch(/failed: !!\(cmp as any\)\.failed,/);
   });
-  it('إعداد الختامي ومعيار التسكين مقفلان أثناء دفعة جارية إلا للمدير الأعلى بتعليل', () => {
+  it('إعداد الختامي ومعيار التسكين مقفلان أثناء دفعة جارية إلا للمدير العام بتعليل', () => {
     const f = read('supabase/functions/leaders-api/final.ts');
     expect(f).toMatch(/const running = await runningCohort\(String\(b\.program_id\), \{ live: !who \}\);\n\s+if \(running && \(\(a as any\)\.role !== 'super_admin' \|\| String\(b\.reason \|\| ''\)\.trim\(\)\.length < 10\)\)/);
     const admin = read('supabase/functions/leaders-api/admin.ts');
@@ -39,7 +39,7 @@ describe('الخادم', () => {
     expect(read('supabase/functions/leaders-api/programs.ts')).toMatch(/export async function runningCohort\(programId: string \| null, \{ live = false \} = \{\}\)/);
     // من يعتمد يقفله أي دفعة جارية. والأوزان تُقفل على من يقرؤها حية، ومن هو على نسخة تحميه ترقيته (rulesLock بالشرط نفسه)
     expect(f).toMatch(/const who = APPROVAL_KEYS\.some\(/);
-    // والتلقائي لا يكتب إن بقي مانع واحد (publishHold، ومنه القواعد)، واليدوي بقفل المدير الأعلى والسبب، والمنع قبل الكتابة
+    // والتلقائي لا يكتب إن بقي مانع واحد (publishHold، ومنه القواعد)، واليدوي بقفل المدير العام والسبب، والمنع قبل الكتابة
     expect(read('supabase/functions/leaders-api/programs.ts')).toMatch(/const hold = b\.auto === true \? publishHold\(out\) : '';\n\s+if \(hold\) throw[\s\S]{0,700}?if \(out\.rules_locked\) rulesWhy = rulesLock\(a, b\.rules_reason, c\.name\);[\s\S]{0,400}?db\.from\('cohorts'\)\.update/);
   });
   it('القاعة: القائمة والفتح والتبديل على المنشور وحده', () => {

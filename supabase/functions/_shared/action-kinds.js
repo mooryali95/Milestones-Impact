@@ -45,12 +45,12 @@ export const LEADERS_ADMIN_READS = new Set(['calendar-link', 'proofs', 'level-op
   'ops-health',
   // تقييم 360: حالة الدورات وأعدادها بلا نتيجة فرد
   'f360',
-  // شاشة المساعد الآلي: قراءة يحصرها الخادم في المدير الأعلى والمالك (requireAgentRead، agent_admin_test.ts يحرس الفحص)،
+  // شاشة المساعد الآلي: قراءة يحصرها الخادم في المدير العام والمالك (requireAgentRead، agent_admin_test.ts يحرس الفحص)،
   // وفتح نص محادثة أو تشغيل يُسجَّل. الكتابة كلها بغلاف superWriter
   'agent-state', 'agent-usage', 'agent-conversations', 'agent-eval-runs',
-  // «التوجيه والإرشاد»: أعداد وإنفاق بلا نص، يحصرها الخادم في المدير الأعلى والمالك (requireAgentRead)
+  // «التوجيه والإرشاد»: أعداد وإنفاق بلا نص، يحصرها الخادم في المدير العام والمالك (requireAgentRead)
   'guide-report', 'guide-eval', 'guide-eval-results', 'guide-pilots', 'guide-dashboard', 'guide-orgs', 'guide-eval-cases', 'guide-answers', 'guide-unanswered',
-  // H3 سجل المحادثات: القراءة يحصرها الخادم في المالك والمدير الأعلى بمنحه وبالعامل الثاني، وكل فتح نص يُسجَّل (guide_transcripts_test.ts)
+  // H3 سجل المحادثات: القراءة يحصرها الخادم في المالك والمدير العام بمنحه وبالعامل الثاني، وكل فتح نص يُسجَّل (guide_transcripts_test.ts)
   'guide-transcript-access', 'guide-transcripts', 'guide-transcript-grants'].map((k) => `admin.${k}`));
 
 // اطلاع إدارة يُسجَّل في كل مرة: قراءة في الصلاحيات (لا غلاف writer، authz-actions.test.js يقرؤها مع قراءات الإدارة)، وكتابة

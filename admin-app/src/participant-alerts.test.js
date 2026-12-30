@@ -32,7 +32,7 @@ describe('الفهرس', () => {
 });
 
 describe('الإعدادات', () => {
-  it('المجموعة للمدير الأعلى والمالك ولها لوحتها، والتحقق يرفض ما لا يُسمح به', () => {
+  it('المجموعة للمدير العام والمالك ولها لوحتها، والتحقق يرفض ما لا يُسمح به', () => {
     expect(SETTINGS.participant_alerts).toMatchObject({ super: true, panel: 'mailcenter' });
     expect(DEFAULTS.participant_alerts).toEqual({ rows: {}, auto_enabled: true, gap_days: 3, never_max: 2, day_max: 2 });
     expect(cleanGroup('participant_alerts', { rows: { 'capstone-notes': 'off' } }).ok).toBe(false);

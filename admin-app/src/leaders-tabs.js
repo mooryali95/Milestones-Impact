@@ -16,7 +16,7 @@ export const EXTRA_TABS = [[REVIEW_TAB, 'المراجعة'], [WAITING_TAB, 'ال
 export const navTab = (tab) => (tab === 'analytics' ? 'impact' : EXTRA_TABS.some(([k]) => k === tab) ? 'overview' : tab);
 // أقسام ميزات قيد البناء ومفتاح كل منها (features.js على الخادم): عليها شارة «مخفي عن المستخدمين» حين تُطفأ
 export const FEATURE_TABS = { hall: 'hall', katon: 'katon', f360: 'f360' };
-// أقسام لا تظهر إلا للمدير الأعلى أو المالك (والخادم يرفض غيرهما على كل حال)
+// أقسام لا تظهر إلا للمدير العام أو المالك (والخادم يرفض غيرهما على كل حال)
 export const OWNER_TABS = new Set(['ai']);
 // «المساعد الذكي» قسم واحد في الشريط بثلاثة تبويبات داخلية (قرار المالك 2026-11-17)، والتبويب الداخلي في العنوان:
 // #/leaders/ai/<site|guidance|access>. الاسم القديم في keys ليجده البحث (Ctrl K) بأي من الاسمين
@@ -73,7 +73,7 @@ export const WIDE_TABS = Object.freeze(['capstones', 'participants', 'orgs', 'pr
 export const wideBody = (tab, id) => WIDE_TABS.includes(tab) && !id;
 
 // القسم المفتوح من المسار، بمصدر واحد للقائمة الجانبية والشاشة: الاسم القديم إلى قسمه، والمجهول وما لا يُسمح به إلى الرئيسية.
-// owner: المدير الأعلى أو المالك (OWNER_TABS)
+// owner: المدير العام أو المالك (OWNER_TABS)
 const TAB_KEYS = new Set([...TABS, ...EXTRA_TABS].map(([k]) => k));
 export const TAB_LABEL = Object.freeze(Object.fromEntries([...TABS, ...EXTRA_TABS]));
 export const tabAllowed = (k, owner) => !OWNER_TABS.has(k) || !!owner;

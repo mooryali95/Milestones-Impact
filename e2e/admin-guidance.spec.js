@@ -202,7 +202,7 @@ test('البحث (Ctrl K) يجد الأسماء الثلاثة والاسمين 
   }
 });
 
-test('مدير ليس مديرًا أعلى ولا مالكًا: لا قسم ولا تبويبات ولا نتيجة في البحث، والروابط القديمة والجديدة إلى الرئيسية', async ({ page }) => {
+test('مدير ليس مديرًا عامًا ولا مالكًا: لا قسم ولا تبويبات ولا نتيجة في البحث، والروابط القديمة والجديدة إلى الرئيسية', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance', {}, { role_id: 'admin', is_owner: false });
   const all = await openLaNav(page);
   await expect(all.getByRole('region', { name: 'التشغيل' }).getByRole('button', { name: 'الإعدادات العامة' })).toBeVisible();
@@ -707,7 +707,7 @@ test('المحادثات ومراجعة الأسبوع مخفيتان لمن ل�
   expect(calls.some((c) => c.action === 'admin.guide-transcripts' || c.action === 'admin.guide-transcript')).toBe(false);
 });
 
-test('منح المالك: مدير أعلى يُمنح الاطلاع بطلبه، ويظهر من اطّلع على محادثة من', async ({ page }) => {
+test('منح المالك: مدير عام يُمنح الاطلاع بطلبه، ويظهر من اطّلع على محادثة من', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/access');
   const g = sec(page, 'الاطلاع على المحادثات');
   await expect(g).toContainText('boss@x.sa فتح محادثة سارة القحطاني (رسالتان)');

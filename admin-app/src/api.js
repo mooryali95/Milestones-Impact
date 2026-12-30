@@ -10,7 +10,7 @@ import { ABS_MS, REMEMBER_MS } from '../../supabase/functions/_shared/admin-sess
 import { isReadAction } from '../../supabase/functions/_shared/action-kinds.js';
 import { withIdentity } from './identity.js';
 
-export const ROLE_LABELS = { super_admin: 'مدير عام', admin: 'مدير نظام', viewer: 'مراقب' };
+export const ROLE_LABELS = { super_admin: 'المدير العام', admin: 'مدير نظام', viewer: 'مراقب' };
 
 // مفتاح الجلسة (v3 ثابت فلا تنتهي جلسات المدراء الحالية). تُحفظ على الجهاز (localStorage) لا للنافذة وحدها:
 // سفاري الهاتف يُسقط sessionStorage حين يُغلق النافذة الخلفية أو يُفتح الرابط في نافذة جديدة (من البريد أو بعد «عرض/تحميل»)،

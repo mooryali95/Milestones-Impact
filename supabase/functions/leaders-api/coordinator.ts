@@ -291,8 +291,8 @@ export async function dashboardFor(c: any, { raw = false } = {}) {
     .map(({ x, list }) => ({ cohort_id: x.id, name: x.name || '', members: list.length, ...numbersOf(list) }));
   const participants = full.map((p: any) => { const r = orgRowOf(p, perms); return r && { ...r, cohort_id: cohortOf[p.id]?.id || null }; }).filter(Boolean);
   const journey_maps: any[] = [];
-  // «المطلوب من جهتك» من تقويم كل دفعة وحده (org-ask.js)، فلا تُحجب بحد الأعداد. وتعذّرها لا يُسقط اللوحة
-  const asks = await asksOf(groups.slice(0, 8).map((g) => g.cohort)).catch((e) => { console.error('org asks:', (e as Error)?.message || e); return []; });
+  // «المطلوب من جهتك» من تقويم كل دفعة وحده (org-ask.js)، فلا تُحجب بحد الأعداد. وتعذّرها لا يُسقط اللوحة ولا يُقرأ «لا شيء مطلوب»
+  const { asks, failed: asks_failed } = await asksOf(groups.slice(0, 8).map((g) => g.cohort));
   // والخريطة لكل دفعة تفصيل كغيره: حين لا يُفصل تبقى مراحل الجهة كلها (funnel) وحدها. ودفعة واحدة تضم الجميع ليست تفصيلًا
   const mapped = split || (groups.length === 1 && (!groups[0].ids || groups[0].ids.length === full.length)) ? groups.slice(0, 8) : [];
   for (const g of mapped) {
@@ -329,7 +329,7 @@ export async function dashboardFor(c: any, { raw = false } = {}) {
       ...totals.kpis,
       seats: d.org.seats ?? null, seats_used: seatsUsed, seats_waiting: waiting, test_accounts: testIds.size,
     },
-    asks,
+    asks, asks_failed,
     participants,
     journey_map,
     // خريطة لكل دفعة حالية (م5): المحوّل في البوابة يعرضها حين تكون أكثر من واحدة
@@ -345,18 +345,21 @@ export async function dashboardFor(c: any, { raw = false } = {}) {
   return out;
 }
 // بطاقة كل دفعة مؤرخة: البرنامج وجلساته القادمة، بلا قراءة أي مشارك
-async function asksOf(cohorts: any[]) {
-  const out: any[] = [];
+// كل دفعة وحدها: ما تعذّر منها يُسمّى في failed ولا يحجب غيره. وnull حين لا يُعرف طلب واحد، فلا تقول واجهة أقدم «لا شيء مطلوب»
+async function asksOf(cohorts: any[]): Promise<{ asks: any[] | null; failed: string[] }> {
+  const out: any[] = [], failed: string[] = [];
   for (const cohort of cohorts) {
     if (!cohort?.id || cohort.is_default || !cohort.starts_on) continue;
-    const def: any = await journeyDefinition({}, cohort);
-    const ids = (def.requirements || []).filter((r: any) => r.kind === 'workshop').map((r: any) => r.id);
-    // مواعيد الأيام القادمة وحدها، لا حضور ولا عدد
-    const { data } = ids.length ? await db.from('workshop_sessions').select('*').in('requirement_id', ids).gte('starts_at', new Date(Date.now() - 864e5).toISOString()) : { data: [] };
-    const ask = orgAsk({ stages: def.stages || [], requirements: def.requirements || [], cohort: def.cohort, sessions: (data || []) as any[] });
-    if (ask) out.push({ cohort_id: cohort.id, cohort: cohort.name || '', ...ask });
+    try {
+      const def: any = await journeyDefinition({}, cohort);
+      const ids = (def.requirements || []).filter((r: any) => r.kind === 'workshop').map((r: any) => r.id);
+      // مواعيد الأيام القادمة وحدها، لا حضور ولا عدد
+      const sessions = ids.length ? (must(await db.from('workshop_sessions').select('*').in('requirement_id', ids).gte('starts_at', new Date(Date.now() - 864e5).toISOString())) as any[]) || [] : [];
+      const ask = orgAsk({ stages: def.stages || [], requirements: def.requirements || [], cohort: def.cohort, sessions });
+      if (ask) out.push({ cohort_id: cohort.id, cohort: cohort.name || '', ...ask });
+    } catch (e) { console.error('org asks:', cohort.id, (e as Error)?.message || e); failed.push(cohort.id); }
   }
-  return out;
+  return { asks: failed.length && !out.length ? null : out, failed };
 }
 // أثر الجهة: القياس المبدئي مقابل البعدي لمشاركيها. الأرقام المجمعة للجميع،
 // وصفوف المشاركين بأسمائهم فقط لمن مُنح صلاحية المستويات، وبلا بريد دائمًا.

@@ -694,6 +694,16 @@ Deno.test('الجهة: اللوحة والصفحة والسجل والتصدير
     assertEquals(pa, pb);
     assertEquals(pa.stage, 'العمل على المبادرات');
     assertEquals(d.asks[0].title, 'العمل على المبادرات');
+    // تعذّر قراءة المواعيد يُسمّى بدفعته، ولا يُرد قائمة فارغة تعني «لا شيء مطلوب»، وبقية اللوحة كما هي
+    assertEquals(d.asks_failed, []);
+    const { db } = await import('./core.ts');
+    const from = db.from, bad: any = { then: (ok: any) => Promise.resolve({ data: null, error: { code: 'XX000', message: 'boom' } }).then(ok) };
+    for (const k of ['select', 'in', 'gte']) bad[k] = () => bad;
+    (db as any).from = (name: string) => (name === 'workshop_sessions' ? bad : (from as any).call(db, name));
+    try {
+      const f: any = await CO.dashboardFor(c);
+      assertEquals([f.asks, f.asks_failed, f.success, f.kpis.total], [null, [U(953)], true, 2]);
+    } finally { (db as any).from = from; }
     // والإدارة ترى السبرنتات كلها باسمها في خريطة الجهة نفسها
     assert(JSON.stringify((await CO.adminJourney(ADMIN, { organization_id: ORG }) as any).journey_map).includes(own[0].title_ar));
 

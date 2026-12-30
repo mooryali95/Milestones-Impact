@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════
 // طلب حذف البيانات في الإدارة: الشريط أعلى القائمة، والبطاقة أعلى ملف المشارك، وورقة القرار (تصور 2026-11-16)
 // ════════════════════════════════════════════════════════════════
-// الورقة الموضع الواحد للقرار: من طلب، ومتى، وكم بقي، ولماذا، والخيارات الثلاثة وأثر كل منها. القرار للمدير الأعلى،
+// الورقة الموضع الواحد للقرار: من طلب، ومتى، وكم بقي، ولماذا، والخيارات الثلاثة وأثر كل منها. القرار للمدير العام،
 // وغيره يقرأ ويراسل. نصوص ما يُحذف وما يبقى والأسباب من erasure.js، المصدر الواحد مع بريد المشارك.
 import React, { useState } from 'react';
 import { L } from '../leaders.js';
@@ -53,7 +53,7 @@ export function ErasureCard({ e, onOpen }) {
     <section className={`la-card er-card ${r.urgency}`} aria-labelledby="er-card-h">
       <div className="er-card-head">
         <h3 id="er-card-h">طلب حذف بيانات</h3>
-        <span className={`la-chip ${r.urgency === 'late' ? 'bad' : 'warn'}`}>{r.urgency === 'late' ? 'متأخر' : e.can_decide ? 'ينتظر قرارك' : 'ينتظر قرار المدير الأعلى'}</span>
+        <span className={`la-chip ${r.urgency === 'late' ? 'bad' : 'warn'}`}>{r.urgency === 'late' ? 'متأخر' : e.can_decide ? 'ينتظر قرارك' : 'ينتظر قرار المدير العام'}</span>
       </div>
       <dl className="er-facts">
         <div><dt>استُلم</dt><dd>{date(r.created_at)}</dd></div>
@@ -140,7 +140,7 @@ export function ErasureSheet({ e, onClose, onDecided, onDeleted }) {
 
           {(e.blockers || []).length > 0 && <p className="la-err" role="alert">{e.blockers.join('، ')}</p>}
           {!e.can_decide && (
-            <p className="la-where" role="note">القرار للمدير الأعلى بمفتاح المرور أو تطبيق المصادقة. لك أن تقرأ الطلب وتراسل المشارك.{' '}
+            <p className="la-where" role="note">القرار للمدير العام بمفتاح المرور أو تطبيق المصادقة. لك أن تقرأ الطلب وتراسل المشارك.{' '}
               <a className="la-link" href={`mailto:${p.email}`}>راسل المشارك</a></p>
           )}
 
