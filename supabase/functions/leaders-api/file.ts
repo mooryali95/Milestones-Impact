@@ -5,6 +5,7 @@
 // الدفعة والفريق، الجلسات والطلبات، طلبات الأقران، التقييم الختامي، وسطر «المطلوب منك الآن».
 // الخبير يرى مشاركي الدفعات التي هو مستشارها (كامل الصلاحية: الختامي والمعالم والقاعة)، ومن أُسند
 // إليه بطلب خدمة مقبول (قراءة الملف فقط). ما لا يحق له لا يُرسل أصلًا.
+import { freshScope, withBatchedReads } from './batch-reads.ts';
 import { sprintReviewNeed, sprintReviewOpen } from './sprint.js';
 import { lastWorkAt } from './cohort-times.ts';
 import { orgView } from './org-journey.js';
@@ -379,7 +380,8 @@ const actorOf = (e: any): Actor => ({ email: e.email, actor: 'system' });
 // فالمراجعة والاعتماد والتصويت والتأكيد وقبول العرض وتسليم المشارك تُرى في الطلب التالي. الذاكرة في نسخة الدالة وحدها،
 // فنسخة أخرى ترى الكتابة بعد المهلة على الأكثر
 export const QUEUE_TTL_MS = 30_000;
-const queueCache = new Map<string, { at: number; r: any }>();
+// ومن طلبها وهي تُحسب (اللوحة والقائمة معًا) ينتظر الحساب نفسه. والتفريغ أثناء الحساب يُسقطه من الذاكرة، فلا يُحفظ ما قُرئ قبل الكتابة
+const queueCache = new Map<string, { at: number; r: Promise<any> }>();
 export function invalidateQueue(expertId?: string) { if (expertId) queueCache.delete(expertId); else queueCache.clear(); }
 
 // قائمة مشاركي الخبير بموجز يُقرأ في لمحة؛ مصدره رحلة المشارك (rosterPayload من journeyFor، المصدر نفسه لـmePayload) بتزامن محدود (N2)
@@ -388,9 +390,13 @@ export async function participants(e: any, b: Body = {}): Promise<any> {
   if (b.part === 'queue') { const r = await participants(e); return r.success ? { success: true, queue: r.queue } : r; }
   const hit = e?.id ? queueCache.get(e.id) : null;
   if (hit && Date.now() - hit.at < QUEUE_TTL_MS) return hit.r;
-  const r = await withoutHiddenLevels(await participantsFresh(e));
-  if (e?.id) queueCache.set(e.id, { at: Date.now(), r });
-  return r;
+  const fresh = participantsFresh(e).then(withoutHiddenLevels);
+  if (!e?.id) return fresh;
+  const entry = { at: Date.now(), r: fresh };
+  queueCache.set(e.id, entry);
+  // المهلة من اكتمال الحساب كما كانت، والمتعذّر لا يُحفظ
+  try { const r = await fresh; entry.at = Date.now(); return r; }
+  catch (err) { if (queueCache.get(e.id) === entry) invalidateQueue(e.id); throw err; }
 }
 
 // من لم تُحفظ قراءة دليله: صفه بلا مستواه ولا عدد سبرنتاته (يتبع مستواه)، ومعه علامة تقول متى يظهر
@@ -405,6 +411,7 @@ async function withoutHiddenLevels(r: any) {
 
 // ميزانية حساب معالم من قُطع من القائمة: يبقى الطلب دون مهلة العميل ولو كثر المشاركون
 const REST_BUDGET_MS = 6000;
+const REST_BATCH = 40;
 async function participantsFresh(e: any) {
   const scope = await expertScope(e);
   const every = [...new Set([...scope.advisor, ...scope.assigned.keys()])];
@@ -526,8 +533,10 @@ async function participantsFresh(e: any) {
     const fin = finMine.find((x: any) => x.participant_id === p.id);
     return { submissions: (subsOf.get(p.id) || []).map((s: any) => ({ status: 'submitted', submitted_at: s.submitted_at, gate: isGateModel(s.learning_models?.key) })), milestones, final: fin ? { status: fin.status, submitted_by: fin.submitted_by, adjust: fin.adjust, votes: fin.votes, vote_block: fin.vote_block, locked: fin.locked } : null, peerAnswers: (peerOf.get(p.id) || []).map((x: any) => ({ status: 'pending', updated_at: x.updated_at })), capstone: capScope.has(p.id) && updAt.has(p.id) ? { status: 'approved', pending_update: { sent_at: updAt.get(p.id) } } : capScope.has(p.id) && capWaiting.has(p.id) ? { status: 'submitted', submitted_at: capAt.get(p.id) || null } : null, cardReopen: capScope.has(p.id) && reoAt.has(p.id) ? { created_at: reoAt.get(p.id) } : null, viewer: e.email };
   };
-  await eachLimit(ps || [], FACTS_CONCURRENCY, async (p: any, i: number) => {
-    try { items[i] = await row(p); }
+  // قراءات الرحلات مجمّعة لكل القائمة (batch-reads.ts، كلوحة الجهة): عددها بأشكال القراءة لا بعدد المشاركين (ب3)
+  await withBatchedReads(ps.map((p: any) => p.id), () => eachLimit(ps, FACTS_CONCURRENCY, async (p: any, i: number) => {
+    // قراءة مجمّعة تعذّرت تصيب من ينتظرونها معًا: كل منهم يعيد وحده خارج التجميع قبل أن ينقص صفه
+    try { items[i] = await row(p).catch(() => { const k = srcs.findIndex((x: any) => x.id === p.id); if (k >= 0) srcs.splice(k, 1); return freshScope(() => row(p)); }); }
     catch (err) {
       console.error('xp roster row:', p.id, (err as Error)?.message || err);
       items[i] = { ...degradedRow(p, scope), ...at(p.id) };
@@ -536,7 +545,7 @@ async function participantsFresh(e: any) {
       if (!srcs.some((x: any) => x.id === p.id)) srcs.push({ id: p.id, name: p.full_name, is_test: !!p.is_test, milestones: [], joined_at: p.created_at || null, mentor: scope.assigned.get(p.id) === 'mentor', scope: at(p.id),
         src: bulkSrc(p, []) });
     }
-  });
+  }));
   // من قُطع من القائمة (بعد الستين): بنوده في الصندوق كغيره، ومعها معالمه المنجزة بلا تقييم والعالق منها، فلا يغيب عن العدد من قُطع
   // صفه. موجز الرحلة الخفيف (lite) بالتزامن نفسه وبميزانية زمن؛ من لم يسعه الوقت تبقى بنوده المجمّعة ويُقال كم شمل الصندوق (covered)
   const cut = every.filter((id) => !order.has(id));
@@ -545,15 +554,19 @@ async function participantsFresh(e: any) {
     const until = Date.now() + REST_BUDGET_MS, today = riyadhDay(new Date());
     const { journeyFor } = await import('./participant.ts');
     const rest = await allFor(cut, () => listed(db.from('participants').select('*')).order('id'), 'id').catch(() => { throw new Fail(msg, 503, 'busy'); });
-    await eachLimit(rest as any[], FACTS_CONCURRENCY, async (p: any) => {
+    // دفعات بنطاق لكل منها: ما انقضت ميزانيته لا تُقرأ له رحلة، ولا ينتظر أولها قراءة آخرها
+    for (let k = 0; k < rest.length; k += REST_BATCH) { const part = (rest as any[]).slice(k, k + REST_BATCH); await withBatchedReads(part.map((p) => p.id), () => eachLimit(part, FACTS_CONCURRENCY, async (p: any) => {
       let ms: any[] | null = null, handed = false;
-      if (Date.now() < until) { try { const j: any = await journeyFor(p, { lite: true, defs }); ms = j.milestones || []; handed = nothingAtHand(j.journey);
+      if (Date.now() < until) { try { const j: any = await journeyFor(p, { lite: true, defs }).catch(() => freshScope(() => journeyFor(p, { lite: true, defs }))); ms = j.milestones || []; handed = nothingAtHand(j.journey);
         if (scope.advisor.has(p.id) && j.opened && sprintReviewOpen(j.journey, today)) { reviewDue.set(p.id, j.def?.program_id || ''); reviewText.set(p.id, sprintReviewNeed(j.journey, today)); } } catch (err) { console.error('xp rest milestones:', p.id, (err as Error)?.message || err); } }
       if (ms) covered++;
       // نشاطه الأخير غير مقروء هنا: يُعرف العالق من معالمه، ولا يُدّعى سكون لمن لم تُقرأ معالمه
       srcs.push({ id: p.id, name: p.full_name, is_test: !!p.is_test, milestones: ms || [], handed, joined_at: ms ? p.created_at || null : null, mentor: scope.assigned.get(p.id) === 'mentor', scope: at(p.id), src: bulkSrc(p, ms || []) });
-    });
+    })); }
   }
+  // المصادر بترتيب القائمة ثم من قُطع، لا بأيّ القراءات انتهى أولًا: المتساوون في الصندوق لا يتبدل ترتيبهم من فتح إلى فتح
+  const rank = new Map([...ids, ...cut].map((id, i) => [id, i]));
+  srcs.sort((a: any, b: any) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
   for (const p of capPeople as any[]) srcs.push({ id: p.id, name: p.full_name, is_test: !!p.is_test, milestones: [], joined_at: null, mentor: false, scope: at(p.id), src: { capstone: updAt.has(p.id) ? { status: 'approved', pending_update: { sent_at: updAt.get(p.id) } } : capWaiting.has(p.id) ? { status: 'submitted', submitted_at: capAt.get(p.id) || null } : null, cardReopen: reoAt.has(p.id) ? { created_at: reoAt.get(p.id) } : null, viewer: e.email } });
   // مراجعة عدد السبرنتات حان وقتها ولم تُراجع: بند بموعده في «بانتظارك» ووسم في صفه، بلا بريد. قراءة واحدة للجميع
   if (reviewDue.size) {

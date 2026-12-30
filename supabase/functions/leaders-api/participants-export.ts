@@ -5,6 +5,7 @@
 // بعينه، ويسجل سطر participants_export لكل تنزيل (من، والنطاق، والمجموعات، وعدد الصفوف، وهل شمل التواصل). الأعمدة والصلاحيات
 // في participants-export.js (مصدر واحد مع الواجهات). حساب العرض خارج دائمًا (listed)، وحساب الاختبار خارج إلا باختيار المدير.
 // لا يُخزَّن الملف على الخادم: الرد صفوف، والمتصفح يبني الملف.
+import { freshScope, withBatchedReads } from './batch-reads.ts';
 import { all, allFor, audit, db, Fail } from './core.ts';
 import { cohortMemberIds } from './programs.ts';
 import { isListed, isMerged, listed } from './counting.ts';
@@ -38,7 +39,7 @@ async function people({ ids, orgId }: { ids: string[] | null; orgId: string | nu
 const advisorCohorts = (expertId: string) => import('./advisor.ts').then((m) => m.advisorCohorts(expertId));
 
 // المصادر بقدر المجموعات المختارة: لا يُقرأ ما لن يُكتب
-async function load(ps: any[], groups: string[], admin = false, org = false) {
+export async function load(ps: any[], groups: string[], admin = false, org = false) {
   const ids = ps.map((p) => p.id);
   const n = needs(groups);
   const out: any = { placements: [], baseline: {}, compare: {}, finals: {}, capstones: {}, journeys: {}, attendance: {}, active: {}, cohortOf: {}, initiatives: {}, trackTitles: {} };
@@ -81,9 +82,10 @@ async function load(ps: any[], groups: string[], admin = false, org = false) {
     // الحضور من مصدره الواحد (workshopStatus عبر journeyFor): أيام التدريب حين تُعد بالأيام، وإلا الورش الإلزامية، count من total
     const queue = [...ps];
     const js: Record<string, any> = {};
-    await Promise.all(Array.from({ length: PEXPORT_STATUS_CONCURRENCY }, async () => {
+    // قراءات الرحلات مجمّعة لكل من في الملف (batch-reads.ts، كلوحة الجهة): عددها بأشكال القراءة لا بعدد الصفوف (ب3)
+    await withBatchedReads(ids, () => Promise.all(Array.from({ length: PEXPORT_STATUS_CONCURRENCY }, async () => {
       for (let p = queue.shift(); p; p = queue.shift()) {
-        const j: any = await journeyFor(p, { lite: true }).catch(() => null);
+        const j: any = await journeyFor(p, { lite: true }).catch(() => freshScope(() => journeyFor(p, { lite: true }))).catch(() => null);
         if (!j) continue;
         js[p.id] = j;
         // الجهة: المرحلة والنسبة والحضور بمحطاتها (orgView)، فلا يكشف عدد أيام الحضور ولا النسبة مستوى الموظف
@@ -91,7 +93,7 @@ async function load(ps: any[], groups: string[], admin = false, org = false) {
         out.journeys[p.id] = { stage: v ? v.stage : stageNow(j.journey || []).stage, progress: (v ? v.progress : j.progress) ?? null, pass: null };
         out.attendance[p.id] = attendanceOf(v ? v.attended : j.journey || []);
       }
-    }));
+    })));
     // شروط الشهادة من passChecklist نفسها التي يراها المشارك (توحيد التقدم، المرحلة 5)، بقراءات مجمّعة لا لكل صف
     const pass = await passTallyMany(ps, js).catch(() => ({} as Record<string, string | null>));
     for (const id of Object.keys(out.journeys)) out.journeys[id].pass = pass[id] ?? null;
