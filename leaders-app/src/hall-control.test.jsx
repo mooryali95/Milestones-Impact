@@ -3,7 +3,8 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import HallControl, { HOLD_MS, POLL_MS } from '../../shared/hall/HallControl.jsx';
+import HallControl from '../../shared/hall/HallControl.jsx';
+import { HOLD_MS, POLL_MS } from '../../shared/hall/useHall.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root, host, h, sent, yes, asked, toasts;
@@ -64,7 +65,7 @@ describe('جهازان على قاعة واحدة', () => {
     expect(sent).toEqual([]);
     await flush(HOLD_MS);
     await press('الجملة التالية');
-    expect(sent).toEqual([['step', { session_id: 's1', next: true }]]);
+    expect(sent).toEqual([['step', { session_id: 's1', next: true, from: hall().sentence.id }]]);
   });
 });
 

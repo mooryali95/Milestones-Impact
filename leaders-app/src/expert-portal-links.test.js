@@ -54,8 +54,8 @@ describe('رفض الخادم في أقسام الخبير يُعرض خطأً �
     // الملف برسالة القسم، والبوابة برسالة الصف نفسه (RowMsg بعلم err)
     expect(file).toMatch(/return say\(r\.message, true\);/);
     expect(portal).toContain('if (!r.success) { setDone({ rid, at, text: r.message, err: true }); return; }');
-    const hall = read('shared/hall/HallControl.jsx');
-    expect(hall).toContain('if (!r.success) return toast(r.message, true);');
+    const hall = read('shared/hall/useHall.js');
+    expect(hall).toContain('if (!r.success) { toast(r.message, true); return false; }');
     expect(hall).not.toMatch(/toast\(r\.message\)/);
   });
 });

@@ -59,7 +59,7 @@ test('المشارك: يرى رقم طاولته وفريقه وزملاء طا�
 test('الخبير: شاشة العرض آمنة قبل الكشف، وإعادة التقسيم والرجوع مرحلة بتأكيد، والمشاركون بالبحث والتصفية', async ({ page }) => {
   const calls = [];
   let isClosed = false;
-  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+  await page.context().route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b.action);
     const replies = {
@@ -72,58 +72,80 @@ test('الخبير: شاشة العرض آمنة قبل الكشف، وإعاد�
     const state = isClosed ? { success: true, session: null, topics: [], workshops: [] } : hall({ admin: true });
     await route.fulfill({ json: replies[b.action] || (b.action === 'xp.hall-close' ? closed : b.action.startsWith('xp.hall') ? state : { success: true, items: [] }) });
   });
-  await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
+  await page.context().addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${APP}x?view=sessions`);
-  const region = page.getByRole('region', { name: 'القاعة الحية' });
-  await expect(region).toContainText('رمز الدخول');
-  // شاشة العرض: خمسون مرسومون، ولا حكم لأحد في تسميته ولا شريط توزيع، والخبير يقرأ العدّ في سطر له وحده
-  await expect(region.locator('.hall-screen g[role="button"]')).toHaveCount(50);
-  await expect(region.locator('.hall-screen [aria-label*="حكمه"]')).toHaveCount(0);
-  await expect(region.locator('.hall-screen')).not.toContainText('✓ 17');
-  await expect(region).toContainText('لك وحدك قبل الكشف: أجاب 33 من 50 · صحيحة 17 · خاطئة 16');
-  // يوم القاعة تتقدم القاعة على الجلسات القادمة في عرضها، ولا قائمة مشاركين فيه
+  // «الجلسات والحضور»: القاعة القائمة أولًا بحالها وبابها، ولا لوحة تحكم فيه
+  const line = page.getByRole('region', { name: 'القاعة الحية' });
+  await expect(line).toContainText('القاعة قائمة الآن: الجولة');
   await expect.poll(async () => await page.evaluate(() => document.querySelector('#xp-hall').getBoundingClientRect().top < document.querySelector('#xp-sessions').getBoundingClientRect().top)).toBe(true);
   await expect(page.locator('#xp-mine')).toHaveCount(0);
 
-  // إعادة التقسيم: رفض التأكيد لا يرسل شيئًا، وقبوله يرسل
-  // التأكيد لوح التطبيق لا نافذة المتصفح (تصور سهولة الاستخدام 0أ)، وزره يحمل الفعل
+  // شاشة العرض نافذة مستقلة: خمسون مرسومون بلا حكم لأحد ولا توزيع ولا رمز ولا رأس البوابة، ولا تحمّل لوحة الخبير
+  const before = calls.filter((a) => a === 'xp.dashboard').length;
+  const [screen] = await Promise.all([page.waitForEvent('popup'), line.getByRole('link', { name: 'افتح شاشة العرض' }).click()]);
+  await expect(screen).toHaveURL(/\/x\/s\/c1$/);
+  await expect(screen.locator('svg.hv g[role="img"]')).toHaveCount(50);
+  await expect(screen.locator('[aria-label*="حكمه"]')).toHaveCount(0);
+  await expect(screen.locator('.hd')).not.toContainText(/لك وحدك|4821|اكشف/);
+  await expect(screen.locator('.hd')).toContainText('أجاب 33 من 50');
+  await expect.poll(() => calls.filter((a) => a === 'xp.dashboard').length).toBe(before);
+  await expect.poll(() => screen.evaluate(() => { const b = document.querySelector('.hd').getBoundingClientRect(); return [b.x, b.y, b.width - innerWidth, b.height - innerHeight]; })).toEqual([0, 0, 0, 0]);
+  await screen.close();
+
+  await line.getByRole('button', { name: 'ادخل القاعة' }).click();
+  await expect(page).toHaveURL(/\/x\/h\/c1/);
+  const region = page.getByRole('region', { name: 'القاعة الحية' });
+  await expect(region.getByRole('button', { name: 'لك وحدك' }).or(region.locator('[data-row="own"] > summary'))).toContainText('صحيحة 17، خاطئة 16');
+
+  // إعادة التقسيم: رفض التأكيد لا يرسل شيئًا، وقبوله يرسل. والسؤال في مكانه، وزره يحمل الفعل
   const ask = page.getByRole('alertdialog');
-  await region.getByRole('button', { name: 'آلي متنوع المستويات' }).click();
+  await openRow(page, 'more');
+  await region.getByRole('button', { name: 'غيّر التقسيم' }).click();
+  await expect(region.getByRole('radio', { name: /التقسيم الحالي كما هو/ })).toBeChecked();
+  await region.getByRole('radio', { name: /آلي متنوع المستويات/ }).check();
+  await region.getByRole('button', { name: 'وزّع الفرق' }).click();
   await expect(ask).toContainText('يعيد توزيعهم');
   await ask.getByRole('button', { name: 'تراجع' }).click();
   await expect(ask).toHaveCount(0);
   expect(calls).not.toContain('xp.hall-split');
-  await region.getByRole('button', { name: 'آلي متنوع المستويات' }).click();
+  await region.getByRole('button', { name: 'وزّع الفرق' }).click();
   await ask.getByRole('button', { name: 'أعد التوزيع' }).click();
   await expect.poll(() => calls.includes('xp.hall-split')).toBe(true);
+  await expect(region.getByRole('radio')).toHaveCount(0);
   // الرجوع من الجولة إلى الدخول بتأكيد
-  await region.getByRole('button', { name: /الدخول/ }).click();
+  await openRow(page, 'more'); await openRow(page, 'stages');
+  await region.getByRole('button', { name: 'الدخول', exact: true }).click();
   await expect(ask).toContainText('ترجع القاعة');
   await expect(ask.getByRole('button', { name: 'ارجع إلى «الدخول»' })).toBeVisible();
   await ask.getByRole('button', { name: 'تراجع' }).click();
   await expect(ask).toHaveCount(0);
   expect(calls).not.toContain('xp.hall-step');
 
-  // قائمة المشاركين: بحث بالاسم، وتصفية من رفعوا أيديهم، وفتح مشارك منها
-  const list = region.getByRole('region', { name: 'المشاركون في القاعة' });
-  await expect(list.locator('.hall-row')).toHaveCount(50);
-  await list.getByLabel('ابحث باسم المشارك').fill('هند');
-  await expect(list.locator('.hall-row')).toHaveCount(5);
-  await list.getByLabel('ابحث باسم المشارك').fill('');
-  await list.getByRole('button', { name: /رفعوا أيديهم/ }).click();
-  await expect(list.locator('.hall-row')).toHaveCount(5);
-  await list.locator('.hall-row').first().click();
-  await expect(region.locator('.hall-person')).toContainText('طاولة');
+  // قائمة المشاركين: تصفية من رفعوا أيديهم، وبحث بالاسم، وفتح مشارك في مكانه، وزر الرجوع يعود إلى الغرفة
+  await region.getByRole('button', { name: /^رفعوا أيديهم/ }).click();
+  const rows = region.locator('.hr-who');
+  await expect(rows).toHaveCount(5);
+  await region.getByRole('button', { name: /^الكل/ }).click();
+  await expect(rows).toHaveCount(50);
+  await region.getByLabel('ابحث باسم المشارك').fill('هند');
+  await expect(rows).toHaveCount(5);
+  await rows.first().click();
+  await expect(region.locator('.hr-person').getByRole('group', { name: 'الفريق' }).getByRole('button')).toHaveCount(4);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/x\/h\/c1/);
+  await expect(region.getByRole('button', { name: 'اكشف الجواب' })).toBeVisible();
 
   // الحضور: معاينة قبل الإغلاق، ثم نتيجة الكتابة تُقال للخبير عند الإغلاق
+  await openRow(page, 'more'); await openRow(page, 'attend');
   await expect(region).toContainText('لو أُغلقت الآن: حضور 31 من 50 في «اليوم التدريبي الأول»');
-  // الإغلاق بزر يحمل الفعل وأثره، لا بكتابة كلمة في نافذة المتصفح
-  await region.getByRole('button', { name: 'إغلاق القاعة' }).click();
+  await region.getByRole('button', { name: 'أغلق القاعة' }).click();
   await expect(ask).toContainText('ويُكتب حضور 31 من 50 في «اليوم التدريبي الأول»');
   await ask.getByRole('button', { name: 'أغلق القاعة' }).click();
-  await expect(page.getByText('حضور 31 مشاركًا مكتوب في «اليوم التدريبي الأول»')).toBeVisible();
-  await expect(region).toContainText('لا قاعة مفتوحة لهذه الدفعة');
+  await expect(region.getByRole('heading', { name: 'أُغلقت القاعة' })).toBeFocused();
+  await expect(region).toContainText('حضور 31 مشاركًا مكتوب في «اليوم التدريبي الأول»');
+  await region.locator('.hr-bar').getByRole('button').click();
+  await expect(line).toContainText('لا قاعة مفتوحة لهذه الدفعة');
 });
 
 test('المشارك: مؤقت الجولة يعدّ من وقت الخادم، والإجابة تُؤكَّد، وما لم يصل يُعاد إرساله وحده', async ({ page }) => {
@@ -234,7 +256,9 @@ test('الخبير: خمسون مشاركًا في قائمته بمن ينتظ�
   await expect(people).toHaveCount(50);
   // قائمة الجملة تحمل نصها، والقاعة في عرضها
   await page.getByTestId('xs-tab-sessions').click();
-  await expect(page.getByRole('region', { name: 'القاعة الحية' }).getByLabel('الجملة المعروضة').locator('option').nth(1)).toContainText('المشروع الذي سلّم مخرجاته');
+  await page.getByRole('button', { name: 'ادخل القاعة' }).click();
+  await openRow(page, 'more'); await openRow(page, 'sentences');
+  await expect(page.getByLabel('الجملة المعروضة').locator('option').first()).toContainText('المشروع الذي سلّم مخرجاته');
 });
 
 test('المشارك: دخول القاعة يُعاد وحده عند خطأ عابر من البوابة، ولا تظهر رسالة البوابة الإنجليزية', async ({ page }) => {
@@ -290,25 +314,26 @@ test('الخبير: سؤال دوري متزامن مع الإغلاق لا يع
   });
   await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`${APP}x?view=sessions`);
+  await page.goto(`${APP}x/h/c1`);
   const region = page.getByRole('region', { name: 'القاعة الحية' });
-  await expect(region).toContainText('رمز الدخول', { timeout: 10_000 });
+  await expect(region).toContainText('اكشف الجواب', { timeout: 10_000 });
   // أغلق والسؤال الدوري التالي في الطريق
   await expect.poll(() => inflight, { timeout: 5000 }).toBeGreaterThan(0);
-  await region.getByRole('button', { name: 'إغلاق القاعة' }).click();
+  await openRow(page, 'more');
+  await region.getByRole('button', { name: 'أغلق القاعة' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'أغلق القاعة' }).click();
-  await expect(region).toContainText('لا قاعة مفتوحة لهذه الدفعة');
+  await expect(region).toContainText('حضور 31 مشاركًا مكتوب');
   // من لحظة الإغلاق: هل عادت القاعة مفتوحة ولو لحظة؟ (السؤال التالي يصلحها بعد ثانيتين، فالفحص بالمراقبة لا بالانتظار)
   await page.evaluate(() => {
     window.__reopened = false;
-    const el = document.getElementById('xp-hall').closest('section');
-    new MutationObserver(() => { if (el.textContent.includes('رمز الدخول')) window.__reopened = true; }).observe(el, { childList: true, subtree: true, characterData: true });
+    const el = document.querySelector('.hr');
+    new MutationObserver(() => { if (el.textContent.includes('اكشف الجواب')) window.__reopened = true; }).observe(el, { childList: true, subtree: true, characterData: true });
   });
   // الرد القديم وصل بعد الإغلاق
   await expect.poll(() => staleServed, { timeout: 5000 }).toBeGreaterThan(0);
   await page.waitForTimeout(500);
   await expect.poll(async () => await page.evaluate(() => window.__reopened)).toBe(false);
-  await expect(region).toContainText('لا قاعة مفتوحة لهذه الدفعة');
+  await expect(region).toContainText('حضور 31 مشاركًا مكتوب');
 });
 
 // أمان القاعة: خطوة تُعرض على خمسين لا تقع سهوًا، وشاشة العرض تملأ الشاشة ولا تحمل ما للخبير
@@ -332,57 +357,79 @@ test('الخبير: الكشف وتبديل الجملة والتقسيم أثن
   });
   await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto(`${APP}x?view=sessions`);
+  await page.goto(`${APP}x/h/c1`);
   const region = page.getByRole('region', { name: 'القاعة الحية' });
   const ask = page.getByRole('alertdialog');
   const yes = (name) => ask.getByRole('button', { name }).click();
-  await expect(region.locator('.hall-stage-bar [aria-current="step"]')).toContainText('الجولة');
+  // ما يراه المشاركون بجانب اللوحة على الحاسوب، بلا ما للخبير وحده
+  const seen = region.getByRole('complementary', { name: 'ما يراه المشاركون' });
+  await expect(seen.locator('[aria-label*="حكمه"]')).toHaveCount(0);
 
   // «يدوي» و«يختار» ينقلان القاعة كلها، فيُسأل عنهما أثناء الجولة
-  await region.getByRole('button', { name: 'يدوي من الخبير' }).click();
+  await openRow(page, 'more');
+  await region.getByRole('button', { name: 'غيّر التقسيم' }).click();
+  await region.getByRole('radio', { name: /يدوي من الخبير/ }).check();
+  await region.getByRole('button', { name: 'أوزّعهم بنفسي' }).click();
   await expect(ask).toContainText('الجولة جارية');
   await yes('تراجع');
+  await region.getByRole('button', { name: 'تراجع' }).click();
   // لا «التالية» قبل الكشف، والكشف بسؤال ما دامت الإجابة مفتوحة، من الزر ومن المرحلة
   await expect(region.getByRole('button', { name: /الجملة التالية/ })).toHaveCount(0);
-  await region.getByRole('button', { name: /الكشف/ }).click();
+  await openRow(page, 'more'); await openRow(page, 'stages');
+  await region.getByRole('button', { name: 'الكشف', exact: true }).click();
   await expect(ask).toContainText('أجاب 33 من 50');
   await yes('تراجع');
   // الأسهم في القائمة تختار ولا تعرض
-  const pick = region.getByLabel('الجملة المعروضة');
-  await pick.selectOption('k2');
+  await openRow(page, 'more'); await openRow(page, 'sentences');
+  await region.getByLabel('الجملة المعروضة').selectOption('k2');
   expect(sent).toHaveLength(0);
   await region.getByRole('button', { name: 'اعرض الجملة المختارة' }).click();
   await expect(ask).toContainText('لم يُكشف مفتاح الجملة المعروضة');
   await yes('اعرض الجملة المختارة');
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toMatchObject({ sentence_id: 'k2', stage: 'round' });
-  await region.getByRole('button', { name: 'اكشف المفتاح' }).click();
-  await yes('اكشف المفتاح');
-  await expect(region.locator('.hall-screen')).toContainText('الجواب: الجملة خاطئة');
+  const go = region.locator('.hr-go');
+  await expect(go).not.toHaveAttribute('aria-disabled', 'true');
+  await region.getByRole('button', { name: 'اكشف الجواب' }).click();
+  await yes('اكشف الآن');
+  await expect(seen).toContainText('الجواب: الجملة خاطئة');
+  await expect(region.locator('.hr-big')).toContainText('الجملة خاطئة');
   // نقرتان متتابعتان: خطوة واحدة، والتركيز على الخطوة التالية
   const next = region.getByRole('button', { name: /الجملة التالية/ });
   await expect(next).toBeFocused();
+  await expect(go).not.toHaveAttribute('aria-disabled', 'true');
   await next.click();
   await page.keyboard.press('Enter');
-  await expect(region.getByRole('button', { name: 'اكشف المفتاح' })).toBeVisible();
+  await expect(region.getByRole('button', { name: 'اكشف الجواب' })).toBeVisible();
   await expect(ask).toHaveCount(0);
   await expect.poll(() => sent.filter((b) => b.next).length).toBe(1);
-  // آخر جملة: لا زر يفشل، بل ما بعدها
-  await region.getByRole('button', { name: 'اكشف المفتاح' }).click();
-  await yes('اكشف المفتاح');
+  // آخر جملة: لا زر يفشل، بل ختام القاعة بسؤاله
+  await expect(go).not.toHaveAttribute('aria-disabled', 'true');
+  await region.getByRole('button', { name: 'اكشف الجواب' }).click();
+  await yes('اكشف الآن');
   await expect(region).toContainText('هذه آخر جملة في الموضوع');
   await expect(next).toHaveCount(0);
+  await expect(go).not.toHaveAttribute('aria-disabled', 'true');
+  await region.getByRole('button', { name: 'اختم القاعة' }).click();
+  await expect(ask).toContainText('تُغلق القاعة عند كل المشاركين');
+  await yes('تراجع');
+});
 
-  // ملء الشاشة: المنظور يملأ عرضها، والاسم الأول وحده يظهر عليها
-  await region.getByRole('button', { name: 'اعرض على الشاشة الكبيرة' }).click();
-  await expect.poll(async () => await page.evaluate(() => { const b = document.fullscreenElement?.querySelector('svg.hv')?.getBoundingClientRect(); return b ? b.width / innerWidth : 0; })).toBeGreaterThan(0.85);
-  await region.locator('.hall-screen g[role="button"]').first().focus();
-  await expect(region.locator('.hv-tip')).toContainText('سارة');
-  await expect(region.locator('.hv-tip')).not.toContainText('سارة 0');
-  // الخروج من ملء الشاشة يعيد لوحة التحكم، وعليها يقيس حارس التصميم
+test('شاشة العرض: تملأ الشاشة، وزرها يختفي بعد سكون، والاسم الأول وحده يظهر عليها', async ({ page }) => {
+  await page.route(/functions\/v1\/leaders-api/, (route) => route.fulfill({ json: hall({ admin: true }) }));
+  await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`${APP}x/s/c1`);
+  const full = page.getByRole('button', { name: 'ملء الشاشة' });
+  await full.click();
+  await expect.poll(async () => await page.evaluate(() => { const b = document.fullscreenElement && document.querySelector('svg.hv')?.getBoundingClientRect(); return b ? b.width / innerWidth : 0; })).toBeGreaterThan(0.95);
+  await expect(full).toHaveCount(0);
+  await page.locator('svg.hv g[role="img"]').first().focus();
+  await expect(page.locator('.hv-tip')).toContainText('سارة');
+  await expect(page.locator('.hv-tip')).not.toContainText('سارة 0');
   await page.evaluate(() => document.exitFullscreen());
-  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
-  await expect(region.getByRole('button', { name: 'اعرض على الشاشة الكبيرة' })).toBeVisible();
+  await expect(full).toBeVisible();
+  await expect(page.locator('.hd')).toHaveClass(/is-still/, { timeout: 8000 });
 });
 
 test('الخبير: القاعة لا تُفتح بلا موضوع، ومن لا يملك إدارتها يرى حالها بلا أزرار', async ({ page }) => {
@@ -401,6 +448,7 @@ test('الخبير: القاعة لا تُفتح بلا موضوع، ومن لا
   await page.addInitScript(() => localStorage.setItem('mi_leaders_expert_session', 'x'.repeat(40)));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${APP}x?view=sessions`);
+  await page.getByRole('button', { name: 'افتح القاعة' }).click();
   const region = page.getByRole('region', { name: 'القاعة الحية' });
   await region.getByRole('button', { name: 'افتح القاعة' }).click();
   await expect(region.getByRole('alert')).toContainText('اختر موضوع الجلسة أولًا');
@@ -409,14 +457,16 @@ test('الخبير: القاعة لا تُفتح بلا موضوع، ومن لا
   await region.getByLabel('موضوع الجلسة').selectOption('t2');
   await region.getByRole('button', { name: 'افتح القاعة' }).click();
   await expect.poll(() => sent.map((b) => b.topic_id)).toEqual(['t2']);
-  // شاشة العرض بلا رمز: الدخول من التطبيق لا يطلبه
-  await expect(region.locator('.hall-screen')).toContainText('ادخلوا القاعة من التطبيق');
-  await expect(region.locator('.hall-screen')).not.toContainText('4821');
+  await expect(region.getByRole('button', { name: 'ابدأ التدريب' })).toBeVisible();
+  // الرابط المباشر يفتح الغرفة، ومن لا يملك إدارتها يرى حالها وحده، والرجوع إلى «الجلسات والحضور»
   can = false;
   await page.reload();
   await expect(region).toContainText('إدارة القاعة لهذه الدفعة عند إدارة البرنامج');
-  await expect(region.getByRole('button', { name: 'إغلاق القاعة' })).toHaveCount(0);
-  await expect(region.locator('.hall-screen')).toBeVisible();
+  await expect(region.locator('.hr-bar')).toHaveCount(0);
+  await openRow(page, 'more');
+  await expect(region.getByRole('button', { name: 'أغلق القاعة' })).toHaveCount(0);
+  await region.getByRole('button', { name: /الجلسات والحضور/ }).click();
+  await expect(page.getByRole('button', { name: 'تابع القاعة' })).toBeVisible();
 });
 
 test('المشارك: من أجاب عن الجملة قبل الجلسة يؤكّد إجابته بنقرة فتُحسب', async ({ page }) => {

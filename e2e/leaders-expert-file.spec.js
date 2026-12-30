@@ -262,6 +262,8 @@ test('رفض الخادم في لوحة الخبير: طابور الأقران 
   await noSuccessWith(page, 'تعذّر الحفظ');
 
   await page.getByTestId('xs-tab-sessions').click();
+  await page.getByRole('button', { name: 'افتح القاعة' }).click();
+  await expect(page).toHaveURL(/\/x\/h\//);
   const hall = page.getByRole('region', { name: 'القاعة الحية' });
   await hall.getByRole('button', { name: 'افتح القاعة' }).click();
   await expect(hall.getByRole('alert')).toContainText('لا تملك فتح قاعة لهذه الدفعة');

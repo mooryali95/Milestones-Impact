@@ -260,7 +260,7 @@ describe('الشاشتان والصفحة والبريد والحزمة', () => 
   });
   it('حزمة الخبير: الملف وصفحة القرار والقاعة والحضور تُحمَّل عند الحاجة', () => {
     const portal = read('leaders-app/src/screens/ExpertPortal.jsx');
-    for (const m of ['ExpertFile', 'ExpertDecision', 'HallControl', 'PresenterQr', 'AttendanceSheet', 'GroupSessionSheet']) {
+    for (const m of ['ExpertFile', 'ExpertDecision', 'HallRoom', 'HallDisplay', 'PresenterQr', 'AttendanceSheet', 'GroupSessionSheet']) {
       expect(portal, m).toMatch(new RegExp(`const ${m} = lazyRetry\\(`));
       expect(portal, m).not.toMatch(new RegExp(`^import ${m} from`, 'm'));
     }
