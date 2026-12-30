@@ -19,6 +19,8 @@ type Row = Record<string, any>;
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const P = U(970001), C = U(970010), V1 = U(970020), PR = U(970030), E1 = U(970040), E2 = U(970041), E3 = U(970042), VB = U(970021);
 const admin = { email: 'a@example.sa', role: 'admin' } as any;
+// من أعطى الدرجة لا يحسم الرأي الثاني عليها (grade_decision_test.ts)، فيحسمه مدير غيره
+const boss = { email: 'boss@example.sa', role: 'super_admin' } as any;
 const ALL = (n: number) => Object.fromEntries(RUBRIC.map((r: Row) => [r.key, n]));
 const KEYS = RUBRIC.map((r: Row) => r.key);
 const expert = (id: string, email: string, name: string) => ({ id, email, full_name: name, status: 'active', roles: ['advisor'] });
@@ -154,8 +156,8 @@ Deno.test('الحلقة: حافة العتبة تُبقي الاعتماد، و�
   assertEquals(g2.second.request.status, 'submitted');
   assertEquals(g2.second.compare.find((r: Row) => r.key === KEYS[0]), { key: KEYS[0], title: RUBRIC[0].title, first: 3, ai: null, second: 1, first_ar: 'متقن', ai_ar: null, second_ar: 'دون المطلوب', wide: true, ai_wide: false });
   // القرار النهائي: سبب إلزامي، ثم التعديل بالمعيار نفسه
-  await assertRejects(() => withNet(() => X.adminSecondDecide(admin, { participant_id: P, decision: 'adjust', scores: ALL(2), note: 'قصير' })), Error, SJ.SECOND_AR.decideNote);
-  await withNet(() => X.adminSecondDecide(admin, { participant_id: P, decision: 'adjust', scores: ALL(2), note: 'أُخذ بالرأي الثاني بعد مراجعة الأدلة' }));
+  await assertRejects(() => withNet(() => X.adminSecondDecide(boss, { participant_id: P, decision: 'adjust', scores: ALL(2), note: 'قصير' })), Error, SJ.SECOND_AR.decideNote);
+  await withNet(() => X.adminSecondDecide(boss, { participant_id: P, decision: 'adjust', scores: ALL(2), note: 'أُخذ بالرأي الثاني بعد مراجعة الأدلة' }));
   assertEquals([t.capstones[0].status, t.capstones[0].score], ['approved', 50]);
   assertEquals(t.capstones[0].doc_options.review.second.status, 'decided');
   assertEquals([t.capstones[0].doc_options.review.second.outcome, t.capstones[0].doc_options.review.second.previous_score], ['adjust', 75]);
@@ -164,7 +166,7 @@ Deno.test('الحلقة: حافة العتبة تُبقي الاعتماد، و�
   assertEquals(t.capstone_second_opinions[0].status, 'decided');
   assertEquals(t.capstone_second_opinions[0].outcome, 'adjust');
   // لا قرار ثانٍ بعده
-  await assertRejects(() => withNet(() => X.adminSecondDecide(admin, { participant_id: P, decision: 'keep', note: 'قرار مكرر بعد الاعتماد' })), Error, SJ.SECOND_AR.nothingToDecide);
+  await assertRejects(() => withNet(() => X.adminSecondDecide(boss, { participant_id: P, decision: 'keep', note: 'قرار مكرر بعد الاعتماد' })), Error, SJ.SECOND_AR.nothingToDecide);
   // المشارك: «عُدّل التقييم» وحده، بلا رأي ثانٍ ولا اسم خبير ولا رأي آلي
   const items = journeyItems({ versions: t.capstone_versions, assessments: t.capstone_assessments, requests: [] }, 'participant');
   const txt = JSON.stringify(items);
@@ -183,7 +185,7 @@ Deno.test('التثبيت دون رأي ثانٍ: الإدارة تقرر وحد
   const t = world();
   await withNet(() => X.adminReview(admin, { participant_id: P, decision: 'accept', scores: ALL(3) }));
   await withNet(() => S.adminSecondRequest(admin, { participant_id: P, expert_id: E2 }));
-  await withNet(() => X.adminSecondDecide(admin, { participant_id: P, decision: 'keep', note: 'الدرجة تعكس الوثيقة بوضوح' }));
+  await withNet(() => X.adminSecondDecide(boss, { participant_id: P, decision: 'keep', note: 'الدرجة تعكس الوثيقة بوضوح' }));
   assertEquals([t.capstones[0].status, t.capstones[0].score], ['approved', 75]);
   assertEquals(t.capstone_second_opinions[0].status, 'cancelled');
   assertEquals(t.capstone_assessments.filter((a) => a.decision === 'final_keep').length, 1);
@@ -215,7 +217,7 @@ Deno.test('التظلم المفتوح: القرار النهائي هو قرا�
   assertEquals(g.second.triggers.map((x: Row) => x.key), ['appeal']);
   assertEquals([g.second.eligible, g.second.appeal_open], [true, true]);
   await withNet(() => S.adminSecondRequest(admin, { participant_id: P, expert_id: E2 }));
-  await withNet(() => X.adminSecondDecide(admin, { participant_id: P, decision: 'adjust', scores: ALL(4), note: 'أعيد التقييم بعد الرأي الثاني' }));
+  await withNet(() => X.adminSecondDecide(boss, { participant_id: P, decision: 'adjust', scores: ALL(4), note: 'أعيد التقييم بعد الرأي الثاني' }));
   assertEquals(t.capstones[0].doc_options.review.appeal.status, 'rescored');
   assertEquals(t.capstones[0].score, 100);
   assert(t.capstone_assessments.some((a) => a.kind === 'appeal' && a.decision === 'rescore'));
@@ -234,7 +236,7 @@ Deno.test('بلا جدول الطلبات (قبل الترحيل): اللوحة 
   assertEquals([g.second.ready, g.second.can_request], [false, false]);
   await assertRejects(() => withNet(() => S.adminSecondRequest(admin, { participant_id: P, expert_id: E2 })), Error, 'ترحيل');
   // القرار دون رأي ثانٍ متاح
-  await quiet(() => withNet(() => X.adminSecondDecide(admin, { participant_id: P, decision: 'keep', note: 'قرار دون رأي ثانٍ مكتوب' })));
+  await quiet(() => withNet(() => X.adminSecondDecide(boss, { participant_id: P, decision: 'keep', note: 'قرار دون رأي ثانٍ مكتوب' })));
   assertEquals(t.capstones[0].status, 'approved');
 });
 
@@ -282,18 +284,18 @@ Deno.test('قرار التظلم من لوحته يحسم الرأي الثان�
   const r = t.capstones[0].doc_options.review;
   assertEquals([r.appeal.status, r.second.status, r.second.outcome, r.second.via], ['upheld', 'decided', 'keep', 'appeal']);
   assertEquals(t.capstones[0].status, 'approved');
-  await assertRejects(() => withNet(() => X.adminSecondDecide(admin, { participant_id: P, decision: 'keep', note: 'قرار مكرر بعد التظلم' })), Error, SJ.SECOND_AR.nothingToDecide);
+  await assertRejects(() => withNet(() => X.adminSecondDecide(boss, { participant_id: P, decision: 'keep', note: 'قرار مكرر بعد التظلم' })), Error, SJ.SECOND_AR.nothingToDecide);
 });
 
 Deno.test('إطفاء الرأي الثاني بعد علامة معلقة: تُقرر وتُعتمد ولا تبقى معلقة، ولا تؤهل وثيقة بلا علامة', async () => {
   const t = world({ settings: { second_opinion: false }, cap: heldCap({ second: PENDING }), extra: { capstone_assessments: [firstRow()] } });
   const g: any = await X.adminGet({ participant_id: P }, admin);
   assertEquals([g.second.enabled, g.second.pending, g.second.can_decide, g.second.can_request], [false, true, true, true]);
-  await withNet(() => X.adminSecondDecide(admin, { participant_id: P, decision: 'keep', note: 'الدرجة تعكس الوثيقة بوضوح' }));
+  await withNet(() => X.adminSecondDecide(boss, { participant_id: P, decision: 'keep', note: 'الدرجة تعكس الوثيقة بوضوح' }));
   assertEquals([t.capstones[0].status, t.capstones[0].doc_options.review.second.status], ['approved', 'decided']);
   // بلا علامة والمفتاح مطفأ: لا قرار
   const t2 = world({ settings: { second_opinion: false }, cap: heldCap({}), extra: { capstone_assessments: [firstRow()] } });
-  await assertRejects(() => withNet(() => X.adminSecondDecide(admin, { participant_id: P, decision: 'keep', note: 'قرار بلا علامة ولا مفتاح' })), Error, SJ.SECOND_AR.notEligible);
+  await assertRejects(() => withNet(() => X.adminSecondDecide(boss, { participant_id: P, decision: 'keep', note: 'قرار بلا علامة ولا مفتاح' })), Error, SJ.SECOND_AR.notEligible);
   assertEquals(t2.capstones[0].status, 'accepted');
 });
 

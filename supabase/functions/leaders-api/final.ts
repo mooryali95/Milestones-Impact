@@ -185,7 +185,7 @@ export async function get(b: Body, a?: { email: string; actor?: string }) {
   return {
     success: true, program: { id: program.id, name: program.name }, live, record, frozen,
     current_version: finalConfig(program.final_eval).version,
-    // تظلّم مفتوح على درجة الوثيقة: لا يُرفع ولا يُعتمد قبل حسمه، فتقوله الشاشة قبل الضغط
+    // تظلّم مفتوح أو رأي ثانٍ لم يُحسم على درجة الوثيقة: لا يُرفع ولا يُعتمد قبل حسمه، فتقوله الشاشة قبل الضغط
     doc_hold: record?.status === 'approved' ? null : docHoldAr(cap, a?.actor === 'system'),
     // الحال بالسياسة المثبّتة في اللقطة (2ج)؛ بلا لقطة سياسة فهي approvalState بإعداد البرنامج كما كانت
     approval: canSign(policyOf(record, program), 'lead', { votes: record?.votes || [], largeAdjust: !!live.large_adjust, timing: seatTiming(record?.snapshot) }).state,
@@ -219,7 +219,7 @@ export async function save(a: Actor, b: Body) {
   if (cp?.pending) throw new Fail(POLICY_REQUIRED_AR, 409, 'policy_required');
   // وثيقة مبادرة معلّقة بعد انتهاء الدفعة (مرسلة لم تُقيَّم، أو معادة داخل مهلتها): لا يُرفع تقييم على رقم ناقص
   if (submit && live.project_pending) throw new Fail(`وثيقة المبادرة معلّقة: ${live.project_pending.reason}. يُرفع التقييم بعد تقييمها أو انقضاء مهلتها`, 409, 'project_pending');
-  // درجة الوثيقة متظلَّم منها: قد تتغير، فلا يُرفع تقييم عليها ثم يُعاد فتحه (قرار المالك 2026-12-29)
+  // درجة الوثيقة متظلَّم منها أو عليها رأي ثانٍ لم يُحسم: قد تتغير، فلا يُرفع تقييم عليها ثم يُعاد فتحه (قرارا المالك 2026-12-29 و30)
   const hold = submit ? docHoldAr(cap, a.actor === 'system') : null;
   if (hold) throw new Fail(hold, 409, 'doc_hold');
   // حد الأدلة الموحد (C2، قرار المالك 2026-11-29): لا يُرفع قرار نهائي، ولو حدده الخبير بنفسه، قبل حضور المكوّنات الإلزامية
@@ -294,7 +294,7 @@ export async function vote(a: Actor, b: Body) {
   if (!v) throw new Fail('اختر: اعتماد أو إعادة');
   const note = String(b.note || '').trim().slice(0, 1000);
   if (v === 'return' && note.length < 10) throw new Fail('اكتب سبب الإعادة');
-  // ما رُفع قبل هذه القاعدة وعلى وثيقته تظلّم مفتوح: يُعاد أو ينتظر الحسم، ولا يُعتمد
+  // ما رُفع وعلى درجة وثيقته تظلّم مفتوح أو رأي ثانٍ لم يُحسم: يُعاد أو ينتظر الحسم، ولا يُعتمد
   const hold = v === 'approve' ? docHoldAr(cap, a.actor === 'system') : null;
   if (hold) throw new Fail(hold, 409, 'doc_hold');
   // قرار 8: بسياسة الدفعة يعتمد المدير خارجها، فموافقته لا تُقبل بلا سبب مكتوب. سياسة البرنامج كما كانت

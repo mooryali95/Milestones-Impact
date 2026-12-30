@@ -22,6 +22,7 @@ import { capstoneSettingsOf, cohortsMany, defaultProgramId } from './programs.ts
 import type { Admin } from './admin.ts';
 import { blindJudgeDoc, hideDocLevels } from './blind-doc.js';
 import { secondNames } from './blind-name.ts';
+import { mailKey } from './grade-wait.js';
 import { isLevelHidden } from './level-view.ts';
 
 type Body = Record<string, any>;
@@ -107,6 +108,19 @@ export async function liveRequestsOf(ids: string[]): Promise<Map<string, Row>> {
     for (const x of (r.data || []) as Row[]) out.set(x.participant_id, x);
   }
   return out;
+}
+
+/** من كتب الرأي الثاني الذي وصل ولم يُحسم، ببريده يوم كتبه وبريد ملفه الآن. تعذّر القراءة يُرمى: يُبنى عليه منع */
+export async function opinionWriters(participantId: string): Promise<string[]> {
+  const r: any = await db.from('capstone_second_opinions').select('expert_id, opinion_id').eq('participant_id', participantId).eq('status', 'submitted');
+  if (r.error) { if (missingTable(r.error)) return []; throw new Error(r.error.message || 'second opinion writers'); }
+  const rows = (r.data || []) as Row[];
+  if (!rows.length) return [];
+  // journey-guard: بريد من كتب الرأي للمنع وحده، لا اختيار ولا صلاحية
+  const [e, a]: any[] = await Promise.all([db.from('experts').select('email').in('id', rows.map((x) => x.expert_id).filter(Boolean)),
+    db.from('capstone_assessments').select('author').in('id', rows.map((x) => x.opinion_id).filter(Boolean))]);
+  if (e.error || a.error) throw new Error((e.error || a.error).message || 'second opinion writers');
+  return [...new Set([...(e.data || []).map((x: Row) => mailKey(x.email)), ...(a.data || []).map((x: Row) => mailKey(x.author))].filter(Boolean))] as string[];
 }
 
 const requestView = (r: Row, experts: Map<string, Row>) => ({
