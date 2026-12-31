@@ -14,7 +14,7 @@ import { SCORECARD_AR } from '../../../supabase/functions/leaders-api/labels.js'
 import { session } from '../api.js';
 import { useOpsHealth } from '../ops-watch.js';
 import { useInbox } from '../pending.js';
-import { LoadError } from '../ui.jsx';
+import { LoadError, useWide } from '../ui.jsx';
 import { attentionRows, deskNote, exceptionRows, HEALTH_HREF, STRIP_MAX, todayNumbers } from '../today.js';
 import { IDLE_DAYS, IDLE_HREF, idleCount, orgsAr } from '../matrix.js';
 import { cohortLine, contactsAct, contactsAr, contactsHref, stuckAr, todayRows } from '../home.js';
@@ -23,6 +23,7 @@ import { riyadhDay, riyadhTime } from '../dates.js';
 import { StagePage } from '../Stage.jsx';
 import { HomeQueue, HomeStage } from './HomeStage.jsx';
 import { SCORECARD_HREF, useRead } from './OverviewBoard.jsx';
+import { HomeFollow } from './FollowUp.jsx';
 
 // ── التنبيهات ونبض الدفعات (المرحلة 3ب): رد admin.today، يُطلب مرة مع فتح المكتب، ثم بعد كل قرار وحين تعود الصفحة ظاهرة ──
 // «mi:pending» يطلقه كل فعل قرار (CHANGES_PENDING في pending.js)، ومنها قرار طابور المتطلبات، فلا يُعاد الطلب بغيره.
@@ -144,6 +145,8 @@ function Today({ t, next }) {
   );
 }
 
+// تحت 820 ينزل العمود الجانبي تحت الطابور (stage.css)، ومتابعات صاحب الصفحة عمل يومه فتسبقه
+const NARROW = '(max-width: 820px)';
 export default function Overview({ orgs, orgsLoaded, onPerson, pending, canWrite }) {
   const [d, setD] = useState(null);
   const [n, setN] = useState(0);
@@ -151,6 +154,7 @@ export default function Overview({ orgs, orgsLoaded, onPerson, pending, canWrite
   const [inbox, reload] = useInbox();
   const [today, retryToday] = useToday();
   const score = useRead('admin.scorecard', n);
+  const narrow = useWide(NARROW);
   useEffect(() => {
     let live = true;
     Promise.all([
@@ -163,10 +167,12 @@ export default function Overview({ orgs, orgsLoaded, onPerson, pending, canWrite
     <div className="home">
       <HomeStage d={inbox} nums={todayNumbers(inbox, null)} name={session.load()?.user?.name} canWrite={canWrite} onRetry={reload} />
       <StagePage sideLabel="اليوم وما يحتاج الانتباه" after={<Cohorts d={score} onRetry={() => setN((x) => x + 1)} />} side={<>
+        {!narrow && <HomeFollow />}
         <Today t={today} next={pending?.contactsNext} />
         <Attention d={d} t={today} stuck={score?.success ? score.stuck_total ?? (score.stuck || []).length : 0} contacts={pending?.contacts || 0} contactsLate={pending?.contactsLate || 0}
           orgs={orgs} orgsLoaded={orgsLoaded !== false} canWrite={canWrite} onRetry={retryToday} />
       </>}>
+        {narrow && <HomeFollow />}
         <HomeQueue d={inbox} canWrite={canWrite} onPerson={onPerson} />
       </StagePage>
     </div>

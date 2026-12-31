@@ -10,7 +10,7 @@ import { duplicateCount } from './duplicates.ts';
 import { counted } from './counting.ts';
 import { compositeReliability, DEFAULT_MODEL, itemAnalysis, journeyApproved, TIERS, weeklySeries } from './logic.js';
 import { fairnessReport, measurementEvidence } from './evidence.js';
-import { PARTICIPANT_STATUS } from './labels.js';
+import { PARTICIPANT_STATUS, riyadhDay } from './labels.js';
 import { MIGRATION_GATES, MIGRATIONS } from './migrations.js';
 import { ALERT_CHANNEL_KEY, alertChannelOk, launchReadiness, pendingMigrations, setupReadiness } from './readiness.js';
 import { certKeys } from './certificates.ts';
@@ -29,6 +29,7 @@ import { alertHistory, HISTORY_DAYS, HISTORY_LIMIT, hourlyState, PLATFORM_CRON_J
 import { MODEL_DIGEST_ACTION } from './model-digest.ts';
 import { DIGEST_ACTION } from './digest.ts';
 import { codeState } from './sponsor-codes.js';
+import { FOLLOW_KEEP_DAYS, shiftDay } from './followups.js';
 
 // ── تنظيف دوري (مع التذكير الأسبوعي) ──
 // بيانات تشغيلية بعناوين IP ومعرّفات أجهزة لا حاجة لها بعد 90 يومًا: رموز الدخول، الجلسات
@@ -64,6 +65,8 @@ export async function purge() {
   await run('mail_events', db.from('mail_events').delete().lt('created_at', new Date(Date.now() - MAIL_RETENTION_DAYS * 864e5).toISOString()));
   // سجل «أرسل تنبيهًا» بمدة سجل الإرسال نفسها، ومستلموه معه. قبل الترحيل 20261224100000 يُسجَّل الخطأ ولا يقف التنظيف
   await run('admin_broadcasts', db.from('admin_broadcasts').delete().lt('created_at', new Date(Date.now() - MAIL_RETENTION_DAYS * 864e5).toISOString()));
+  // «موعد متابعة» نُسي: يُحذف بعد 30 يومًا من موعده. قبل الترحيل 20270101100000 يُسجَّل الخطأ ولا يقف التنظيف
+  await run('participant_followups', db.from('participant_followups').delete().lt('due_on', shiftDay(riyadhDay(), -FOLLOW_KEEP_DAYS)));
   const monthAgo = new Date(Date.now() - 30 * 864e5).toISOString();
   await run('mail_queue', db.from('mail_queue').delete().or(`sent_at.lt.${monthAgo},gave_up_at.lt.${monthAgo}`));
   return out;

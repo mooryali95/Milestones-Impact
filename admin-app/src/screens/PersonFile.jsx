@@ -35,7 +35,7 @@ export function FileFlags({ flags, quiet = false }) {
 }
 
 const NEW_NOTE = Object.freeze({ kind: 'note', title: '', body: '', visible: false });
-export function Observations({ participantId, name = '', list, canWrite, onChanged, action = 'admin.observation-add', call = L }) {
+export function Observations({ participantId, name = '', list, canWrite, advisorReads = false, onChanged, action = 'admin.observation-add', call = L }) {
   const { toast, confirm } = useUI();
   // مسودتها باسم صاحب الملف: الانتقال إلى تبويب آخر أو ملف آخر لا يمحو ما كُتب
   const [v, setDraft, { clear, restored }] = useSessionDraft(`note.${action}.${participantId}`, NEW_NOTE);
@@ -74,6 +74,7 @@ export function Observations({ participantId, name = '', list, canWrite, onChang
             <label className="pf-check"><input type="checkbox" checked={v.visible} onChange={(e) => setV({ ...v, visible: e.target.checked })} /> يراها المشارك (بطاقة في الموقع، ومعها بريد ما لم يُطفأ في «تنبيهات المشارك»)</label>
             <button className="btn-sm primary" disabled={busy}>{busy ? 'لحظة…' : 'أضف إلى الملف'}</button>
           </div>
+          {advisorReads && <p className="la-muted small">يقرأ مستشار دفعته كل ملاحظة هنا، ولو لم يرها المشارك.</p>}
           {restored && !err && <p className="la-muted small" role="status">استعدنا مسودتك</p>}
           <ActionError message={err} />
         </form>
@@ -88,7 +89,7 @@ export function Observations({ participantId, name = '', list, canWrite, onChang
               </div>
               <p>{o.body}</p>
               <small className="la-muted">
-                {o.visible ? (o.acknowledged_at ? `مرئية للمشارك، واطّلع عليها ${date(o.acknowledged_at)}` : 'مرئية للمشارك، ولم يطّلع عليها بعد') : 'داخلية: لا يراها المشارك'}
+                {o.visible ? (o.acknowledged_at ? `مرئية للمشارك، واطّلع عليها ${date(o.acknowledged_at)}` : 'مرئية للمشارك، ولم يطّلع عليها بعد') : `داخلية: لا يراها المشارك${advisorReads ? '، ويقرؤها مستشار دفعته' : ''}`}
                 {canWrite && o.source !== 'system' && action === 'admin.observation-add' && <> · <button type="button" className="la-link pf-tap" onClick={() => remove(o)}>حذف</button></>}
               </small>
             </li>
@@ -257,7 +258,7 @@ const MERGE_TABLE_AR = {
   participant_emails: 'البريد', enrollments: 'الإلحاق بالدفعة', cohort_placements: 'سجل الإلحاق', assessments: 'القياس', assessment_answers: 'إجابات القياس',
   participant_requirements: 'البنود', capstones: 'وثيقة المبادرة', capstone_updates: 'تحديثات المبادرة', points_ledger: 'النقاط', reading_progress: 'القراءة',
   handbook_progress: 'كتاب القائد', model_submissions: 'النماذج', certificates: 'الشهادات', payments: 'المدفوعات', guidance_messages: 'محادثة التوجيه',
-  passkeys: 'مفاتيح المرور', auth_sessions: 'الجلسات', participants: 'الملف', coaching_sessions: 'جلسات التوجيه', workshop_attendance: 'حضور الورش',
+  passkeys: 'مفاتيح المرور', auth_sessions: 'الجلسات', participants: 'الملف', coaching_sessions: 'جلسات التوجيه', workshop_attendance: 'حضور الورش', participant_followups: 'مواعيد المتابعة',
 };
 const MERGE_KIND_AR = { moved: 'ينتقل', deleted: 'يتعارض فيبقى ما في الحساب الباقي', inserted: 'يُضاف', fields: 'حقول تُكمَّل', status: 'تغيير حال', revoked_at: 'تُنهى', sponsor_token_hash: 'رابط الراعي' };
 

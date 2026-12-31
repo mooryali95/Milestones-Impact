@@ -26,6 +26,8 @@ export const riyadhDate = (d) => (valid(d) ? new Date(d).toLocaleDateString(DLOC
 export const riyadhDay = (d) => (valid(d) ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' }) : '');
 /** الأحد 15 نوفمبر: يوم بلا وقت مخزّن نصًّا، باسم يومه (علامة اليوم على الخط الزمني) */
 export const weekDay = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString(DLOC, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) : '');
+/** الأحد: اسم اليوم وحده ليوم بلا وقت (اختيار يوم موعد قريب) */
+export const weekName = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString(DLOC, { weekday: 'long', timeZone: 'UTC' }) : '');
 /** 2:30 م */
 export const timeOnly = (d) => (valid(d) ? new Date(d).toLocaleTimeString(DLOC, { hour: 'numeric', minute: '2-digit' }) : '');
 /** 2:30 م بتوقيت الرياض أيًّا كانت منطقة المتصفح (مواعيد اليوم في الرئيسية) */
