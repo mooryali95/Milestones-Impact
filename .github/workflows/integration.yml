@@ -5,6 +5,8 @@ name: Integration (real Supabase)
 # اختبارات المتصفح في ci.yml تحاكي الخادم كاملًا؛ هذا السير هو الطبقة الرقيقة التي لا تحاكي شيئًا.
 #
 # الترشيد (2026-11-11): يعمل حين يتغير الخادم أو الترحيلات أو سكربتاتها وحدها، ولا يعمل على المسودات،
+# شرط للدمج (قرار المالك 2026-12-31): على طلب الدمج يستدعيه ci.yml وتنتظره ci-ok، والقرار من git في ci-changes.mjs (backend) لا من paths:
+# مرشّح GitHub يقرأ أول 300 ملف من الفرق، فطلب يعيد بناء التطبيقات كان يمر بلا تكامل وقد مس الخادم.
 # والدفع إلى main بشجرة اجتازته في طلب الدمج يُختم بالنجاح بلا إعادة (integration-pass-<tree>).
 #
 # بنية الإنتاج (2026-11-18، تصور تحديث المنصة بلا أثر، المرحلة 6، البند 6): الوظيفة production-schema تطبّق ما طُبّق على الإنتاج
@@ -12,12 +14,14 @@ name: Integration (real Supabase)
 # فترحيل موسوم tolerant تعتمد عليه الدوال اعتمادًا لا يتسامح يُفشلها هنا قبل النشر. وبصمة الشجرة لا تُرفع إلا بنجاح الوظيفتين.
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths: ['supabase/**', 'scripts/integration/**', 'scripts/db/**', 'package-lock.json', '.github/workflows/integration.yml', '.github/actions/**']
+  workflow_call:
+    inputs:
+      devices:
+        description: عدد أجهزة اختبار حمل القاعة
+        type: string
+        default: '50'
   push:
     branches: [main]
-    paths: ['supabase/**', 'scripts/integration/**', 'scripts/db/**', 'package-lock.json', '.github/workflows/integration.yml', '.github/actions/**']
   # العبور الليلي الحقيقي (المرحلة 7، قرار المالك 2026-12-03): السير كاملًا كل ليلة على قاعدة التكامل لا على الإنتاج،
   # ومعه scripts/integration/eco-cross.mjs. فشله يصل المالك بإشعار GitHub المعتاد.
   schedule:
@@ -37,8 +41,27 @@ permissions:
   actions: read
 
 jobs:
+  # الدفع إلى main بلا مرشّح مسارات للسبب نفسه: القرار هنا. وما سواه (طلب استدعاه ci.yml، أو الجدولة، أو اليدوي) يعمل كاملًا
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.decide.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'push'
+      - id: decide
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "${{ github.event_name }}" != "push" ]; then out="backend=true"
+          elif git fetch --no-tags --depth=1 origin "$BEFORE" 2>/dev/null; then out=$(git diff --name-only "$BEFORE" HEAD | node scripts/ops/ci-changes.mjs | grep '^backend=')
+          else out="backend=true"; fi
+          echo "$out" | tee -a "$GITHUB_OUTPUT"
+
   golden-paths:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: scope
+    if: needs.scope.outputs.backend == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -123,7 +146,8 @@ jobs:
         run: supabase stop --no-backup || true
 
   production-schema:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: scope
+    if: needs.scope.outputs.backend == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:

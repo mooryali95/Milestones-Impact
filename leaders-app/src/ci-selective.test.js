@@ -86,9 +86,23 @@ describe('ثوابت ملفات السير', () => {
     // المسودات لا تُشغَّل
     for (const t of [ci, integ]) expect(t).toMatch(/!github\.event\.pull_request\.draft/);
   });
-  it('التكامل يعمل حين يتغير الخادم أو القاعدة وحدها', () => {
-    expect(integ.match(/paths: \[(.*)\]/g)).toHaveLength(2);
-    expect(integ).toContain("'supabase/**', 'scripts/integration/**', 'scripts/db/**'");
+  it('التكامل شرط للدمج على كل طلب يمس الخادم مهما كبر: القرار من git لا من مرشّح GitHub', () => {
+    // مرشّح paths يقرأ أول 300 ملف، فطلب يعيد بناء التطبيقات كان يمر بلا تكامل
+    expect(integ).not.toMatch(/^\s+paths:/m);
+    expect(integ).not.toMatch(/^ {2}pull_request:/m);
+    expect(integ).toMatch(/^ {2}workflow_call:/m);
+    const big = [...Array.from({ length: 900 }, (_, i) => `admin/assets/a${i}.js`), 'supabase/functions/leaders-api/hall.ts'];
+    expect(decide(big).backend).toBe(true);
+    expect(decide(big.slice(0, -1)).backend).toBe(false);
+    for (const f of ['supabase/migrations/1.sql', 'scripts/integration/golden.mjs', 'scripts/db/snapshot.mjs', 'package-lock.json', '.github/workflows/integration.yml', '.github/actions/node-deps/action.yml']) expect(decide([f]).backend, f).toBe(true);
+    expect(ci).toMatch(/\n {2}integration:\n {4}needs: changes\n {4}if: needs\.changes\.outputs\.backend == 'true' && github\.ref != 'refs\/heads\/main'\n {4}uses: \.\/\.github\/workflows\/integration\.yml/);
+    expect(ci).toContain('backend: ${{ steps.decide.outputs.backend }}');
+    // ci-ok تنتظره وتقرأ نتيجته، وبوابة النشر لا تنتظره
+    expect(ci).toMatch(/\n {2}ci-ok:\n {4}needs: \[changes, checks, web, integration\]/);
+    expect(ci).toMatch(/for r in .*"\$\{\{ needs\.integration\.result \}\}"; do/);
+    expect(ci).toMatch(/\n {2}release-gate:\n {4}needs: \[changes, checks, web\]/);
+    // والدفع إلى main بالقرار نفسه، ولا وظيفة تكامل تسبقه
+    for (const job of ['golden-paths', 'production-schema']) expect(integ).toMatch(new RegExp(`\\n {2}${job}:\\n {4}needs: scope\\n {4}if: needs\\.scope\\.outputs\\.backend == 'true'`));
   });
   it('الاعتماديات من الذاكرة: npm ci عند تغيّر القفل وحده، والمتصفح بإصداره، وDeno، وSupabase CLI بإصدار مثبّت', () => {
     const deps = read('.github/actions/node-deps/action.yml');
