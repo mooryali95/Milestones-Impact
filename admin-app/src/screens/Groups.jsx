@@ -73,7 +73,7 @@ function GroupRow({ g, ms, d, solid, share, ro, busy, onExpert, onMove, onNotify
 }
 
 // onDirty(تغيّر نمط العمل ولم يُحفظ؟): النافذة الأم تسأل قبل الإغلاق. onChanged: حُفظ شيء، فتُحدَّث قائمة الدفعات بعد الإغلاق
-export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFail, tabs, quiet = false }) {
+export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFail, tabs, quiet = false, inPage = false }) {
   const { toast, prompt, confirm } = useUI();
   const [d, setD] = useState(null);
   const [modes, setModes] = useState({});
@@ -130,8 +130,9 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
   // إلى نموذج «البريد» ومستلموه أهل المجموعة. نمط عمل لم يُحفظ يُسأل عنه هنا مرة واحدة، في الصفحة وفي النافذة
   const notify = async (g, n) => {
     if (dirty && !(await confirm('لديك تعديلات لم تُحفظ في نمط العمل. المتابعة دون حفظ؟', { danger: true, ok: 'متابعة دون حفظ' }))) return;
-    const to = seedAudience({ kind: 'group', id: g.id, label: cohort.name ? `${g.name}، ${cohort.name}` : g.name, note: `${peopleAr(n)} في المجموعة الآن.` }, backHere(cohort.name || 'المجموعات'));
-    allowLeave();
+    const to = seedAudience({ kind: 'group', id: g.id, label: cohort.name ? `${g.name}، ${cohort.name}` : g.name, note: `${peopleAr(n)} في المجموعة الآن.` }, backHere(cohort.name && window.location.hash.includes(cohort.id) ? cohort.name : 'حيث كنت'));
+    // في الصفحة يسأل حارسها عن هذا التعديل نفسه، وقد أُجيب. وفي النافذة يبقى للصفحة تحتها سؤالها عن تعديلها هي
+    if (dirty && inPage) allowLeave();
     window.location.hash = to;
   };
   const rename = async (g) => {

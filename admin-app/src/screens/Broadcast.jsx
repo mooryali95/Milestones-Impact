@@ -100,7 +100,7 @@ function Preview({ p, busy, onSend, onBack }) {
 const readAr = ({ read, reached }) => (read === 0 ? 'لم يُقرأ في المنصة بعد' : read === reached ? 'مقروء في المنصة عند الكل' : `مقروء في المنصة عند ${read} من ${reached}`);
 
 // onCopy وonRest لمن يرسل وحده. onRest: لا يظهر قبل اكتمال الإرسال، ولا لما قرأه الجميع
-function LogRow({ x, onCopy, onRest }) {
+function LogRow({ x, busy, onCopy, onRest }) {
   const [d, setD] = useState(null);
   const open = async (e) => { if (e.currentTarget.open && !d) setD(await L('admin.broadcast-log', { id: x.id })); };
   const one = d?.items?.[0];
@@ -115,8 +115,8 @@ function LogRow({ x, onCopy, onRest }) {
       {x.finished_at && x.reached > 0 && <p className="bc-read">{readAr(x)}</p>}
       {onCopy && (
         <div className="bc-acts">
-          {x.finished_at && x.reached > x.read && <button type="button" className="stg-act" onClick={() => onRest(x)}>أرسله لمن لم يقرأه</button>}
-          <button type="button" className="stg-act quiet" onClick={() => onCopy(x)}>انسخه إلى تنبيه جديد</button>
+          {x.finished_at && x.reached > x.read && <button type="button" className="stg-act" disabled={busy} onClick={() => onRest(x)}>أرسله لمن لم يقرأه</button>}
+          <button type="button" className="stg-act quiet" disabled={busy} onClick={() => onCopy(x)}>انسخه إلى تنبيه جديد</button>
         </div>
       )}
       <details onToggle={open}><summary>النص والمستلمون</summary>
@@ -145,10 +145,13 @@ export default function Broadcast({ canWrite }) {
   const [err, setErr] = useState(null);   // { at: الحقل، أو فارغ لرد الخادم, text }
   const [busy, setBusy] = useState(false);
   const form = useRef(null);
+  // ما في النموذج الآن: معاينة طُلبت لغيره لا تُعرض، فلا يُرسل ما لم يُرَ
+  const now = useRef('');
+  now.current = JSON.stringify(payload(f));
   const whom = useRef(null);
   const aimAt = (a) => setText((o) => ({ ...o, kind: a.kind, id: a.id || '' }));
   useEffect(() => { clearSeed(); if (aim) aimAt(aim); else if (from.fresh) aimAt({ kind: 'people' }); }, []); // eslint-disable-line
-  useEffect(() => { keepIds(ids, { aim, back }); }, [ids, aim, back]);
+  useEffect(() => { keepIds(ids, { aim, back: aim || ids.length ? back : null }); }, [ids, aim, back]);
   const loadLog = useCallback(() => L('admin.broadcast-log').then(setLog), []);
   const loadOpt = useCallback(() => { setOpt(null); L('admin.broadcast-options').then(setOpt); }, []);
   useEffect(() => { loadLog(); if (canWrite) loadOpt(); }, [loadLog, loadOpt, canWrite]);
@@ -158,7 +161,7 @@ export default function Broadcast({ canWrite }) {
   const set = ({ ids: people, ...x }) => { if (people) setIds(people); if (Object.keys(x).length) setText((o) => ({ ...o, ...x })); setPv(null); setErr(null); };
   const reset = () => { draft.clear(); setAim(null); setIds([]); setPv(null); setErr(null); };
   // «ابدأ من جديد» يمسح المكتوب، ولا ينسى من جاء ليراسلهم
-  const restart = () => { const a = aim; reset(); if (a && !a.unread) { setAim(a); aimAt(a); } };
+  const restart = () => { const a = aim, picked = back ? ids : []; reset(); if (a && !a.unread) { setAim(a); aimAt(a); } else if (picked.length) { setIds(picked); aimAt({ kind: 'people' }); } };
   // «غيّر المستلمين»: تُفتح القائمة على ما كان محددًا، والتركيز ينتقل إليها لأن زره يغيب
   const change = () => { setAim(null); set({}); whom.current = true; };
   useEffect(() => { if (whom.current && !aim) { whom.current = null; document.getElementById('bc-who')?.focus(); } }, [aim]);
@@ -168,8 +171,8 @@ export default function Broadcast({ canWrite }) {
     if (wrote && !(await confirm('في النموذج تنبيه لم يُرسل. يحل محله نص هذا التنبيه؟', { ok: 'ضع نصه' }))) return;
     if (to) { setAim(to); setIds([]); } else if (aim?.unread) setAim(null);
     set({ title: x.title, body: x.body, target: x.target || '', channel: x.channel, rid: '', sent: '', ...(to ? { kind: to.kind, id: '' } : {}) });
-    form.current?.scrollIntoView?.({ block: 'start' });
-    form.current?.focus({ preventScroll: true });
+    // بعد أن يُغلق السؤال ويعيد التركيز إلى زره
+    setTimeout(() => { form.current?.scrollIntoView?.({ block: 'start' }); form.current?.focus({ preventScroll: true }); }, 0);
   };
   const rest = (x) => reuse(x, {
     kind: 'people', unread: x.id, label: `من لم يقرأ «${x.title}»`,
@@ -184,20 +187,22 @@ export default function Broadcast({ canWrite }) {
       document.getElementById(`bc-${at}`)?.focus();
       return;
     }
+    const asked = now.current;
     setBusy(true);
     const r = await L('admin.broadcast-preview', payload(f));
     setBusy(false);
+    if (now.current !== asked) return;
     if (r.success) { setErr(null); setPv(r); } else setErr({ text: r.message });
   };
   const send = async () => {
     setBusy(true);
-    const rid = f.rid || crypto.randomUUID(), now = mark(f);
-    if (!f.rid) setText((o) => ({ ...o, rid, sent: now }));
+    const rid = f.rid || crypto.randomUUID(), sum = mark(f);
+    if (!f.rid) setText((o) => ({ ...o, rid, sent: sum }));
     const r = await L('admin.broadcast-send', { ...payload(f), expect: pv.count, request_id: rid });
     setBusy(false);
     if (!r.success) { setErr({ text: r.message }); if (r.code === 'changed') setPv(null); return; }
     // المحاولة السابقة وصلت وانقطع ردها، ثم عُدّل النص: ما خرج هو الأول، والنص الجديد يبقى لمن أراد إرساله
-    if (r.repeated && f.rid && f.sent !== now) {
+    if (r.repeated && f.rid && f.sent !== sum) {
       setText((o) => ({ ...o, rid: '', sent: '' })); setPv(null); loadLog();
       setErr({ text: 'أُرسل هذا التنبيه في المحاولة السابقة بنصه الأول، وتجده في «ما أُرسل». لإرسال النص الجديد راجعه ثم أرسل.' });
       return;
@@ -213,7 +218,7 @@ export default function Broadcast({ canWrite }) {
         <h2 id="bc-log-h">ما أُرسل</h2>
         {!log ? <Spinner /> : !log.success ? <p className="la-err" role="alert">{log.message}</p>
           : !log.items.length ? <Empty>لم يُرسل تنبيه بعد.</Empty>
-            : <ul className="bc-log">{log.items.map((x) => <LogRow key={x.id} x={x} onCopy={canWrite ? (y) => reuse(y) : null} onRest={rest} />)}</ul>}
+            : <ul className="bc-log">{log.items.map((x) => <LogRow key={x.id} x={x} busy={busy} onCopy={canWrite ? (y) => reuse(y) : null} onRest={rest} />)}</ul>}
       </section>
   );
   return (

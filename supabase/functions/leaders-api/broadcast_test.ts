@@ -9,7 +9,7 @@ const ST = await import('./settings.ts');
 
 type Row = Record<string, any>;
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const ADMIN = { email: 'boss@x.test', role: 'admin' } as any;
+const ADMIN = { email: 'boss@x.test', role: 'admin', method: 'passkey' } as any;
 const ORG = id(900), OTHER = id(901);
 const person = (n: number, x: Row = {}): Row => ({ id: id(n), full_name: `شخص ${n}`, email: `p${n}@company.test`, status: 'active', is_demo: false, is_test: false, merged_into: null, organization_id: ORG, organization_name: 'جهة', ...x });
 const draft = (x: Row = {}) => ({ audience: { kind: 'org', id: ORG }, channel: 'both', title: 'تغيّر الموعد', body: 'سطر أول\nسطر <b>ثانٍ</b>', target: 'capstone', request_id: id(500), ...x });
@@ -149,3 +149,26 @@ Deno.test('تعذّر قراءة من قرأ: السجل باقٍ بلا عدد�
   const x = ((await BC.log(ADMIN, {})) as Row).items[0];
   assertEquals([x.title, 'read' in x], ['ع', false]);
 }, { fail: (table: string) => (table === 'participant_notifications' ? { code: '500', message: 'down' } : null) }));
+
+Deno.test('أُعيد النص نفسه: من قرأ النسخة الثانية لا يصله ثالثة، ولا يُعدّ ممن لم يقرأ الأولى', () => world(async (t) => {
+  const r = await BC.send(ADMIN, draft({ expect: 2 })) as Row; await mailsIdle();
+  t.admin_broadcasts[0].created_at = '2026-12-30T08:00:00.000Z';
+  const again = draft({ audience: { kind: 'people', unread_of: r.id }, expect: 2, request_id: id(502) });
+  const two = await BC.send(ADMIN, again) as Row; await mailsIdle();
+  t.admin_broadcasts[1].created_at = '2026-12-31T08:00:00.000Z';
+  t.participant_notifications.find((n) => n.participant_id === id(1) && n.ref === `broadcast:${two.id}`)!.read_at = new Date().toISOString();
+  const items = ((await BC.log(ADMIN, {})) as Row).items as Row[];
+  assertEquals(items.map((x) => [x.read, x.reached]), [[1, 2], [1, 2]]);
+  assertEquals((await BC.preview(ADMIN, { ...again, request_id: id(503) }) as Row).names, ['شخص 2']);
+  // نص آخر بالعنوان نفسه تنبيه آخر
+  t.admin_broadcasts[1].body = 'نص آخر';
+  assertEquals((await BC.preview(ADMIN, { ...again, request_id: id(504) }) as Row).count, 2);
+}));
+
+Deno.test('أسماء من لم يقرأ لمن يملك الإرسال وحده: المراقب يرى العدد في السجل', () => world(async () => {
+  const r = await BC.send(ADMIN, draft({ expect: 2 })) as Row; await mailsIdle();
+  const viewer = { ...ADMIN, role: 'viewer' };
+  await assertRejects(() => BC.preview(viewer, draft({ audience: { kind: 'people', unread_of: r.id } })), Error, 'للعرض فقط');
+  assertEquals((await BC.preview(viewer, draft()) as Row).count, 2);
+  assertEquals(((await BC.log(viewer, {})) as Row).items[0].reached, 2);
+}));

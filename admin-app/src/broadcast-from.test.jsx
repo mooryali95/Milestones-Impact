@@ -7,11 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const net = vi.hoisted(() => ({ calls: [], reply: {} }));
 vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: vi.fn((a, b) => { net.calls.push([a, b]); const r = net.reply[a]; return Promise.resolve(typeof r === 'function' ? r(b) : r ?? { success: true }); }) }));
-const { UIProvider } = await import('./ui.jsx');
+const { UIProvider, useUI } = await import('./ui.jsx');
+const { useLeaveGuard } = await import('./leave-guard.js');
 const { default: Broadcast } = await import('./screens/Broadcast.jsx');
 const { GroupsPanel } = await import('./screens/Groups.jsx');
 const { default: Orgs } = await import('./screens/Orgs.jsx');
-const { clearSeed, keepIds, seedAudience, seeded, SEND_HREF } = await import('./broadcast-seed.js');
+const { clearSeed, keepIds, seedAudience, seedBroadcast, seeded, SEND_HREF } = await import('./broadcast-seed.js');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.CSS ||= { escape: String };
@@ -58,6 +59,9 @@ describe('النموذج ومستلموه محددون', () => {
     // خرج التنبيه: النموذج يفرغ من مستلميه، وطريق العودة باقٍ
     expect(host.querySelector('.bc-aim')).toBeNull();
     expect(host.querySelector('.bc-back')).toBeTruthy();
+    // ومن فتح النموذج لاحقًا من «البريد» لا يجد طريق عودة قديمًا
+    await show(<i />); await show(<Broadcast canWrite />);
+    expect(host.querySelector('.bc-back')).toBeNull();
   });
   it('«غيّر المستلمين» يفتح القائمة على الدفعة نفسها وينقل التركيز إليها', async () => {
     seedAudience(AIM, BACK);
@@ -113,6 +117,27 @@ describe('بعد الإرسال', () => {
     expect(sent('admin.broadcast-preview')).toHaveLength(1);
     expect(host.textContent).toContain('اختر شخصًا واحدًا على الأقل');
   });
+  it('معاينة طُلبت ثم تغيّر النموذج: لا تُعرض، فلا يُرسل ما لم يُرَ', async () => {
+    let answer;
+    net.reply['admin.broadcast-preview'] = () => new Promise((ok) => { answer = ok; });
+    seedAudience(AIM, BACK);
+    await show(<Broadcast canWrite />);
+    await type(title(), 'موعد'); await type(body(), 'نص');
+    await press(btn('عاين قبل الإرسال'));
+    expect(btn('أرسله لمن لم يقرأه').disabled).toBe(true);
+    await press(btn('غيّر المستلمين')); await press(host.querySelector('input[name="bc-kind"]'));
+    await act(async () => { answer({ success: true, count: 9, names: ['سارة'], skipped: [], muted: 0, bounced: 0, mails: 9, later: 0, html: '' }); }); await flush();
+    expect(host.querySelector('[data-testid="bc-preview"]')).toBeNull();
+    expect(btn('عاين قبل الإرسال').disabled).toBe(false);
+  });
+  it('المحددون من جدول: «ابدأ من جديد» يمسح النص ولا ينساهم', async () => {
+    seedAudience(AIM, BACK); await show(<Broadcast canWrite />); await type(title(), 'موعد');
+    await show(<i />); seedBroadcast(['33333333-3333-4333-8333-333333333333'], BACK); await show(<Broadcast canWrite />);
+    await press(btn('ابدأ من جديد'));
+    expect(title().value).toBe('');
+    await type(title(), 'ع'); await type(body(), 'ن'); await press(btn('عاين قبل الإرسال'));
+    expect(sent('admin.broadcast-preview')[0].audience).toEqual({ kind: 'people', id: '', ids: ['33333333-3333-4333-8333-333333333333'] });
+  });
   it('النسخ لا يمحو ما كُتب إلا بسؤال، والمراقب لا يرى أزراره', async () => {
     await show(<Broadcast canWrite />);
     await type(title(), 'عنواني');
@@ -121,6 +146,8 @@ describe('بعد الإرسال', () => {
     expect(title().value).toBe('عنواني');
     await press(btn('انسخه إلى تنبيه جديد'));
     await press(btn('ضع نصه'));
+    await act(async () => { await new Promise((ok) => { setTimeout(ok, 5); }); });
+    expect(document.activeElement.className).toContain('bc-form');
     expect([title().value, body().value]).toEqual(['تغيّر الموعد', 'الورشة الثلاثاء']);
     await show(<i />); await show(<Broadcast canWrite={false} />);
     expect(row().querySelector('.bc-read')).toBeTruthy();
@@ -140,6 +167,18 @@ describe('المداخل', () => {
     expect(window.location.hash).toBe(SEND_HREF);
     await show(<GroupsPanel key="ro" cohort={{ id: 'c1' }} canWrite={false} />);
     expect(host.querySelector('[aria-label^="أرسل تنبيهًا"]')).toBeNull();
+  });
+  it('نافذة المجموعات فوق صفحة فيها تعديل لم يُحفظ: سؤال الصفحة باقٍ، والعودة باسم لا يضلل', async () => {
+    net.reply['admin.cohort-groups'] = groups;
+    window.location.hash = '#/leaders/orgs/o1';
+    await new Promise((ok) => { setTimeout(ok, 5); });
+    const Page = () => { const { confirm } = useUI(); useLeaveGuard(true, confirm, 'في الرحلة'); return <GroupsPanel cohort={{ id: 'c1', name: 'سفراء الأثر' }} />; };
+    await show(<Page />);
+    await press(host.querySelector('[aria-label="أرسل تنبيهًا إلى المجموعة 1"]'));
+    expect(seeded().back).toEqual({ href: '#/leaders/orgs/o1', label: 'حيث كنت' });
+    await act(async () => { await new Promise((ok) => { setTimeout(ok, 20); }); }); await flush();
+    expect(document.body.textContent).toContain('لديك تعديلات لم تُحفظ في الرحلة');
+    await press(btn('مغادرة دون حفظ'));
   });
   it('الجهة: لأهلها كلهم من رأسها، وللمحددين الظاهرين من جدولهم', async () => {
     const org = { id: 'o1', name: 'مؤسسة سفراء', invite_code: 'abc', status: 'active' };

@@ -4,7 +4,7 @@
 // المستلمون يُحسبون هنا من الجمهور، في المعاينة وفي الإرسال بالدالة نفسها. والإرسال بـsendMail كغيره: حصة البريد وطابوره،
 // وما كتمه صاحبه، وعنوان المرسل الواحد. يُكتب السجل قبل أول رسالة، ونتيجة كل مستلم بعد رسالته، فما انقطع يُكمل من حيث وقف.
 import { all, allFor, audit, broadcastMail, CONFIG, db, Fail, mailLater, must, sendMail } from './core.ts';
-import type { Admin } from './admin.ts';
+import { type Admin, requireWrite } from './admin.ts';
 import { listed } from './counting.ts';
 import { cohortMemberIds } from './programs.ts';
 import { missingTable } from './missing-column.ts';
@@ -58,13 +58,22 @@ async function readers(ids: string[]) {
   return of;
 }
 
+// النص نفسه أُرسل ثانية: من قرأ النسخة اللاحقة قرأه، فلا يُعدّ ممن لم يقرأ الأولى ولا يصله ثالثة
+const againOf = (x: Row, rows: Row[]) => rows.filter((y) => y.id === x.id || (y.channel !== 'email' && y.title === x.title && y.body === x.body && Date.parse(y.created_at) > Date.parse(x.created_at)));
+function readersOf(x: Row, rows: Row[], seen: Map<string, Map<string, boolean>>) {
+  const own = seen.get(x.id) || new Map<string, boolean>(), copies = againOf(x, rows);
+  return [...own.keys()].map((pid) => [pid, copies.some((y) => !!seen.get(y.id)?.get(pid))] as [string, boolean]);
+}
+
 /** من لم يقرأ تنبيهًا سابقًا، بحاله الآن */
 async function unreadOf(id: string) {
-  const row = must(await db.from('admin_broadcasts').select('id, title, channel, finished_at').eq('id', id).maybeSingle()) as Row | null;
+  const row = must(await db.from('admin_broadcasts').select('id, title, body, channel, created_at, finished_at').eq('id', id).maybeSingle()) as Row | null;
   if (!row) throw new Fail('التنبيه السابق لم يعد في السجل', 404);
   if (row.channel === 'email') throw new Fail('خرج هذا التنبيه بالبريد وحده، فلا يُعرف من قرأه');
   if (!row.finished_at) throw new Fail('ما زال هذا التنبيه يُرسل، حاول بعد اكتماله', 409, 'busy');
-  const ids = [...(await readers([id])).get(id)!].filter(([, read]) => !read).map(([pid]) => pid);
+  const same = must(await db.from('admin_broadcasts').select('id, title, body, channel, created_at').eq('title', row.title).gte('created_at', row.created_at).order('created_at', { ascending: false }).limit(LOG_LIMIT)) as Row[];
+  const rows = againOf(row, [row, ...same.filter((y) => y.id !== row.id)]);
+  const ids = readersOf(row, rows, await readers(rows.map((y) => y.id))).filter(([, read]) => !read).map(([pid]) => pid);
   return { ids, label: `من لم يقرأ «${row.title}»` };
 }
 
@@ -117,8 +126,11 @@ const mailFor = (name: string | null, d: Draft) => {
 };
 
 /** قبل الإرسال: العدد، ومن يُستثنى، والبريد كما سيصل أول مستلم، وما تتسع له حصة اليوم */
-export async function preview(_a: Admin, b: Row) {
-  const aud = parsed<Audience>(cleanAudience(b.audience)), d = parsed<Draft>(cleanMessageDraft(b));
+export async function preview(a: Admin, b: Row) {
+  const aud = parsed<Audience>(cleanAudience(b.audience));
+  // أسماء من لم يقرأ لمن يرسل إليهم وحده: السجل يعرض العدد لغيره
+  if (aud.unread_of) requireWrite(a);
+  const d = parsed<Draft>(cleanMessageDraft(b));
   const [r, counts] = await Promise.all([resolve(aud, d.channel), d.channel === 'platform' ? null : mailCounts(db)]);
   const mails = d.channel === 'platform' ? 0 : r.to.length - r.muted - r.bounced;
   const left = counts ? mailBudget(counts, CONFIG.mailDailyCap).nonCodeLeft : null;
@@ -224,7 +236,7 @@ export async function log(_a: Admin, b: Row) {
       const states = l.map((r) => (r.result === 'sent' || r.result === 'queued' ? deliveryOf(x, r.participant_id) : null));
       const delivery: Record<string, number> = {};
       for (const s of states) if (s) delivery[s] = (delivery[s] || 0) + 1;
-      const got = [...(seen.get(x.id)?.values() || [])];
+      const got = readersOf(x, items, seen).map(([, read]) => read);
       return { ...x, who, ...(got.length ? { reached: got.length, read: got.filter(Boolean).length } : {}), tally: tallyResults(l), delivery, ...(b.id ? { people: l.map((r, i) => ({ name: names.get(r.participant_id) || 'بلا اسم', result: r.result, delivery: states[i] ? deliveryAr(states[i]) : null })) } : {}) };
     }),
   };
