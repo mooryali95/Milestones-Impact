@@ -1,6 +1,6 @@
 // المرحلة 2 من تصور لوحة الإدارة (الصدق في الجلسة): صلاحية الكتابة من حكم الخادم («me» في admin-api).
-// الحالتان معًا كي لا تُحجب الكتابة عن المدير الأعلى خطأً: جلسة رمز البريد للقراءة بشريط «للقراءة فقط» وزر «أكّد هويتك»
-// يرفعها في مكانها، والمدير الأعلى بجلسة تطبيق المصادقة يكتب بلا شريط. ومن لا يعرف خادمه «me» يبقى على الحكم القديم بالدور.
+// الحالتان معًا كي لا تُحجب الكتابة عن المدير العام خطأً: جلسة رمز البريد للقراءة بشريط «للقراءة فقط» وزر «أكّد هويتك»
+// يرفعها في مكانها، والمدير العام بجلسة تطبيق المصادقة يكتب بلا شريط. ومن لا يعرف خادمه «me» يبقى على الحكم القديم بالدور.
 import { test, expect } from '@playwright/test';
 
 const ADMIN = 'http://localhost:4303/';
@@ -18,7 +18,8 @@ async function open(page, { role, method, me, passkeys = [], already = false }) 
   await page.route(/functions\/v1\/admin-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     adminCalls.push(b);
-    if (state.expire && b.token) { state.expire = false; return route.fulfill({ json: { success: false, message: 'انتهت الجلسة، سجّل دخولك مجددًا' }, status: 401 }); }
+    // بعد فتح القسم وحده: طلب خلفي متأخر لو أخذ انتهاء الجلسة لسبقت النافذة النقرة وحجبتها
+    if (state.expire && b.token && page.url().includes('#/contacts')) { state.expire = false; return route.fulfill({ json: { success: false, message: 'انتهت الجلسة، سجّل دخولك مجددًا' }, status: 401 }); }
     if (b.action === 'login-send') return route.fulfill({ json: { success: true } });
     // إعادة الدخول بطريقة أخرى: الجلسة الجديدة بطريقتها، و«me» يجيب عنها
     if (b.action === 'login-verify') {
@@ -88,13 +89,13 @@ test('جلسة رمز البريد: للقراءة فقط بزر «أكّد هو
   await expect(banner(page)).toHaveCount(0);
 });
 
-test('المدير الأعلى بجلسة تطبيق المصادقة: يكتب بلا شريط', async ({ page }) => {
+test('المدير العام بجلسة تطبيق المصادقة: يكتب بلا شريط', async ({ page }) => {
   await open(page, { role: 'super_admin', method: 'totp' });
   await expect(addSession(page)).toBeVisible();
   await expect(banner(page)).toHaveCount(0);
 });
 
-test('خادم لا يعرف «me» وجلسة بلا طريقة محفوظة: الحكم القديم بالدور، فلا تُحجب الكتابة عن المدير الأعلى', async ({ page }) => {
+test('خادم لا يعرف «me» وجلسة بلا طريقة محفوظة: الحكم القديم بالدور، فلا تُحجب الكتابة عن المدير العام', async ({ page }) => {
   await open(page, { role: 'super_admin', method: 'totp', me: 'unknown' });
   await expect(addSession(page)).toBeVisible();
   await expect(banner(page)).toHaveCount(0);

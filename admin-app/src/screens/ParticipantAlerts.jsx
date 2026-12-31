@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // الفهرس والقنوات المسموحة من participant-alerts.js نفسه الذي يقرر به الخادم عند كل إرسال، والحقول وتحققها من تعريف
 // المجموعة (SETTINGS.participant_alerts)، فلا قائمة ثانية هنا. القراءة مع القواعد كلها (admin.notify-routing: participant_alerts)،
-// والحفظ عبر admin.settings-save للمدير الأعلى والمالك.
+// والحفظ عبر admin.settings-save للمدير العام والمالك.
 import React, { useEffect, useMemo, useState } from 'react';
 import { dateTime, L } from '../leaders.js';
 import { useUI } from '../ui.jsx';
@@ -103,7 +103,7 @@ export default function ParticipantAlerts({ alerts, days, ready, onSaved, tab = 
   return (
     <form ref={form} onSubmit={save} aria-labelledby="nt-h" data-section="participant-alerts" data-rules noValidate>
       <RulesHead tab={tab} onTab={onTab} dirty={dirty} canEdit={canEdit} busy={busy} undo={() => { setV(saved); setErrors({}); }}
-        why={!alerts.can_edit ? <span data-super-only>الحفظ للمدير الأعلى والمالك. ترى هنا ما يجري الآن.</span> : null}
+        why={!alerts.can_edit ? <span data-super-only>الحفظ للمدير العام والمالك. ترى هنا ما يجري الآن.</span> : null}
         say={dirty ? pendingAr(edits) : alertsSay(split)} sub={dirty ? (split.email === split.was ? null : `${alertsSay(split)} بعد الحفظ`) : alertsSub(split)}
         more={<p className="stg-sub" role="status" aria-live="polite" data-added>{effect}</p>}
         save={act} fig={<Ticks s={split} />} />

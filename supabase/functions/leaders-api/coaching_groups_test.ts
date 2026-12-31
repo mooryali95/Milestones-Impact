@@ -473,7 +473,7 @@ Deno.test('بريد الدعوة: للمدعوين الحقيقيين وحدهم
     // الحصة ممتلئة إلا رسالة: واحدة تخرج والباقي ينتظر في الطابور بدعوة تقويمه وبموعد الجلسة حدًّا له
     const w2 = world();
     try {
-      w2.tables.mail_events = Array.from({ length: 39 }, () => ({ id: crypto.randomUUID(), kind: 'notify', status: 'sent', source: 'leaders-api', created_at: new Date(Date.now() - 6e4).toISOString() }));
+      w2.tables.mail_events = Array.from({ length: 39 }, () => ({ id: crypto.randomUUID(), kind: 'notify', status: 'sent', source: 'leaders-api', created_at: new Date().toISOString() }));
       await withMail(async (calls) => {
         const r: any = await CG.save(ADMIN, input(w2));
         assertEquals([r.mail.sent, r.mail.queued, r.mail.failed, r.expert_mail, resendCalls(calls).length], [1, 1, 0, 'queued', 1]);
@@ -799,7 +799,7 @@ Deno.test('إعادة إرسال الدعوة: لمدعو أو لكل من لم 
     await withMail(async (calls) => {
       const r: any = await CG.save(ADMIN, input(w2, { participant_ids: [w2.ps[0].id, w2.ps[1].id] }));
       ageMail(w2, 61);
-      w2.tables.mail_events.push(...Array.from({ length: 40 }, () => ({ id: crypto.randomUUID(), kind: 'notify', status: 'sent', source: 'leaders-api', created_at: new Date(Date.now() - 6e4).toISOString() })));
+      w2.tables.mail_events.push(...Array.from({ length: 40 }, () => ({ id: crypto.randomUUID(), kind: 'notify', status: 'sent', source: 'leaders-api', created_at: new Date().toISOString() })));
       const n0 = resendCalls(calls).length;
       const q: any = await CG.resend(ADMIN, { id: r.id, participant_id: w2.ps[0].id });
       assertEquals([q.mail, resendCalls(calls).length], [{ sent: 0, queued: 1, failed: 0, skipped: 0 }, n0]);

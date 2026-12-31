@@ -4,7 +4,7 @@ import { L } from '../leaders.js';
 import { useUI } from '../ui.jsx';
 import { useLeaveGuard } from '../leave-guard.js';
 
-// المفتاح والتوجيهات الإضافية محررهما هنا وحده. المالك الذي ليس مديرًا أعلى يحفظهما بمسار الإعدادات العامة كما كان، بالصلاحية نفسها في الخادم
+// المفتاح والتوجيهات الإضافية محررهما هنا وحده. المالك الذي ليس مديرًا عامًا يحفظهما بمسار الإعدادات العامة كما كان، بالصلاحية نفسها في الخادم
 export const saveGuidance = (d, action, body, values) => (d.can_write ? L(action, body) : L('admin.settings-save', { group: 'guidance', values }));
 
 export function RulesEditor({ d, canWrite, onSaved, draft, onDirty, onClose }) {

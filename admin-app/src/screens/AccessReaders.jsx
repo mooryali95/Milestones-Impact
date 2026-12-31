@@ -1,4 +1,4 @@
-// من يطّلع على محادثات التوجيه: المالك يمنح مديرًا أعلى أو يسحب منه، وآخر من فتح محادثة من. يظهر للمالك وحده
+// من يطّلع على محادثات التوجيه: المالك يمنح مديرًا عامًا أو يسحب منه، وآخر من فتح محادثة من. يظهر للمالك وحده
 import React, { useCallback, useEffect, useState } from 'react';
 import { L } from '../leaders.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
@@ -26,7 +26,7 @@ export default function AccessReaders() {
   };
   return (
     <>
-      {!g.admins.length ? <p className="stg-m">لا مدير أعلى غيرك.</p> : (
+      {!g.admins.length ? <p className="stg-m">لا مدير عام غيرك.</p> : (
         <ul className="ags-grants" aria-label="المديرون">
           {g.admins.map((x) => (
             <li key={x.id}>

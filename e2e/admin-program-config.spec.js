@@ -114,7 +114,7 @@ test.describe('معيار التسكين أثناء دفعة جارية (admin-p
     grid_cells: [], level_rules: [], running_cohort: 'دفعة نوفمبر',
     placement_model: [{ id: 1, w_knowledge: 30, w_skill: 45, w_behavior: 25, min_intermediate: 55, min_advanced: 80, floor_intermediate: 25, floor_advanced: 50, borderline: 5 }],
   };
-  const LOCKED = { success: false, code: 'cohort_running', message: 'دفعة «دفعة نوفمبر» جارية. معيار التسكين مقفل أثناءها إلا للمدير الأعلى بتعليل مكتوب' };
+  const LOCKED = { success: false, code: 'cohort_running', message: 'دفعة «دفعة نوفمبر» جارية. معيار التسكين مقفل أثناءها إلا للمدير العام بتعليل مكتوب' };
   const save = (b) => (String(b.reason || '').length >= 10 ? { success: true } : LOCKED);
   test('القفل ظاهر قبل التعديل، والمدير العام يحفظ بتعليل يُرسل مع الطلب', async ({ page }) => {
     const calls = await open(page, '#/leaders/levels', { 'admin.catalog': catalog, 'admin.save': save }, { name: 'مدير', email: 'a@x', role_id: 'super_admin' });
@@ -161,7 +161,7 @@ test.describe('معيار التسكين أثناء دفعة جارية (admin-p
     const calls = await open(page, '#/leaders/levels', { 'admin.catalog': catalog, 'admin.save': save });
     await page.getByLabel('المؤشر للمتوسط من 100').fill('60');
     await page.getByRole('button', { name: 'احفظ المعيار' }).click();
-    await expect(page.getByRole('alert').filter({ hasText: 'مقفل أثناءها إلا للمدير الأعلى' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'مقفل أثناءها إلا للمدير العام' })).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect.poll(() => calls.filter((c) => c.action === 'admin.save').length).toBe(1);
   });

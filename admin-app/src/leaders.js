@@ -99,7 +99,7 @@ export function filterPeople(list, { q = '', track = '' }) {
 // يقبله الخادم من المدير العام وحده بتعليل مكتوب يُحفظ في السجل (cohort_running). كانت الرسالة تَعِد بالاستثناء
 // ولا مكان في اللوحة لكتابة التعليل (التدقيق 2026-11-11، admin-program-2).
 export const RUNNING_REASON_MIN = 10;
-// المدير الأعلى: مصدر واحد لكل شاشة (الإعدادات، ونموذج الجهة، وتعليل الدفعة الجارية)
+// المدير العام: مصدر واحد لكل شاشة (الإعدادات، ونموذج الجهة، وتعليل الدفعة الجارية)
 export const isSuperAdminUser = (u) => (u?.role_id || u?.role) === 'super_admin';
 export const isSuperAdmin = () => isSuperAdminUser(session.load()?.user);
 export const placementLockAr = (cohort) => `دفعة «${cohort}» جارية، فمعيار التسكين وإعدادات الحكم بالتغير مقفلة أثناءها: لا يعدّلها إلا المدير العام بتعليل مكتوب يُحفظ في السجل.`;

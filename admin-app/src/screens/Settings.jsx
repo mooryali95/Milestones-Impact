@@ -281,7 +281,7 @@ function Users({ me, onDirty }) {
             <div><label className="form-label" htmlFor="nuEmail">البريد</label><EmailInput id="nuEmail" className="form-input" type="email" dir="ltr" placeholder="email@example.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
             <div><label className="form-label" htmlFor="nuRole">الدور</label>
               <select id="nuRole" className="form-input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                <option value="admin">مدير نظام</option><option value="viewer">مراقب</option><option value="super_admin">مدير عام</option>
+                <option value="admin">مدير نظام</option><option value="viewer">مراقب</option><option value="super_admin">المدير العام</option>
               </select></div>
           </div>
           <div className="btn-row"><button className="btn-sm primary" type="submit">حفظ</button><button className="btn-sm ghost" type="button" onClick={() => setForm(null)}>إلغاء</button></div>

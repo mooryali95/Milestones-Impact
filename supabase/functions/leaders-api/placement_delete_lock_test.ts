@@ -1,4 +1,4 @@
-// حذف معيار التسكين بقفل الحفظ نفسه (D07): أثناء دفعة جارية لا يحذفه إلا المدير الأعلى بتعليل مكتوب،
+// حذف معيار التسكين بقفل الحفظ نفسه (D07): أثناء دفعة جارية لا يحذفه إلا المدير العام بتعليل مكتوب،
 // والصف المحذوف يُسجَّل في «قبل» السجل فلا تضيع النسخة السابقة
 import './_test_env.ts';
 import { assertEquals } from 'jsr:@std/assert@1.0.19';
@@ -51,12 +51,12 @@ Deno.test('D07: حذف معيار التسكين أثناء دفعة جارية 
   const t = world();
   const restore = install(t);
   try {
-    // مدير عادي، ثم مدير أعلى بلا تعليل: مرفوضان والمعيار باقٍ
+    // مدير عادي، ثم مدير عام بلا تعليل: مرفوضان والمعيار باقٍ
     assertEquals(await codeOf(() => remove(admin, { entity: 'placement_model', id: 1, reason: 'سبب مكتوب كافٍ للتغيير' })), 'cohort_running');
     assertEquals(await codeOf(() => remove(sup, { entity: 'placement_model', id: 1 })), 'cohort_running');
     assertEquals(t.placement_model.length, 1);
     assertEquals(t.audit_log.length, 0);
-    // المدير الأعلى بتعليل: يُحذف، والسجل يحمل الصف السابق والتغيير الجاري
+    // المدير العام بتعليل: يُحذف، والسجل يحمل الصف السابق والتغيير الجاري
     assertEquals(await codeOf(() => remove(sup, { entity: 'placement_model', id: 1, reason: 'تصحيح خطأ في الأوزان بعد المراجعة' })), 'ok');
     assertEquals(t.placement_model.length, 0);
     const del = t.audit_log.find((r) => r.action === 'placement_model.delete');

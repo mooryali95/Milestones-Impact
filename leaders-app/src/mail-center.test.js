@@ -93,7 +93,7 @@ describe('حراس المصدر', () => {
     expect(src('supabase/functions/leaders-api/mail-center.ts')).toContain("...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments } : {})");
     expect(core).toContain("last_error: 'stale'");
   });
-  it('رابط الدخول اليدوي للمدير الأعلى وحده، ويُسجَّل، ولا لحساب موقوف', () => {
+  it('رابط الدخول اليدوي للمدير العام وحده، ويُسجَّل، ولا لحساب موقوف', () => {
     const b = mc.slice(mc.indexOf('export async function loginLink'));
     expect(b.indexOf('requireSuper(a)')).toBeGreaterThan(-1);
     expect(b.indexOf('requireSuper(a)')).toBeLessThan(b.indexOf("from('email_challenges').insert"));

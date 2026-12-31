@@ -89,7 +89,7 @@ export function normName(s) {
 export const nameMatches = (typed, name) => !!normName(name) && normName(typed) === normName(name);
 
 /** نص الشريط أعلى قائمة المشاركين: يقول ماذا تفعل. items من admin.erasures بأيامها.
- * decide: هل يقرر من يقرأ (المدير الأعلى). غيره لا يُقال له «قرر الآن» ثم تُعطَّل أزراره، بل لمن القرار */
+ * decide: هل يقرر من يقرأ (المدير العام). غيره لا يُقال له «قرر الآن» ثم تُعطَّل أزراره، بل لمن القرار */
 export function bannerAr(items, { decide = true } = {}) {
   const list = (items || []).filter(Boolean);
   if (!list.length) return null;
@@ -97,9 +97,9 @@ export function bannerAr(items, { decide = true } = {}) {
   const first = sorted[0];
   const who = first.name || first.email || 'مشارك';
   const tone = urgency(first.days_left);
-  const whose = decide ? 'قرارك' : 'قرار المدير الأعلى';
+  const whose = decide ? 'قرارك' : 'قرار المدير العام';
   if (list.length === 1) {
-    if (first.days_left < 0) return { tone, text: `تجاوز طلب حذف بيانات ${who} المهلة النظامية ${daysAfter(-first.days_left)}. ${decide ? 'قرر الآن.' : 'القرار للمدير الأعلى، فذكّره به.'}` };
+    if (first.days_left < 0) return { tone, text: `تجاوز طلب حذف بيانات ${who} المهلة النظامية ${daysAfter(-first.days_left)}. ${decide ? 'قرر الآن.' : 'القرار للمدير العام، فذكّره به.'}` };
     return { tone, text: `طلب حذف بيانات ينتظر ${whose}: ${who}، ${leftAr(first.days_left)}. ${decide ? 'افتح الطلب لتنفّذه أو ترفضه بسبب.' : 'لك أن تقرأه وتراسل صاحبه.'}` };
   }
   const late = list.filter((x) => x.days_left < 0).length;

@@ -69,7 +69,7 @@ describe('شريط الحساب التجريبي يسمّي دفعته', () => {
 
 describe('ربط الأفعال في الخادم وفي اللوحة', () => {
   const index = read('supabase/functions/leaders-api/index.ts');
-  it('حالة حساب الدفعة للكاتب، والفتح للكاتب، وإعادة الضبط للمدير الأعلى وحده، كلها بالأفعال القائمة ومعها cohort_id', () => {
+  it('حالة حساب الدفعة للكاتب، والفتح للكاتب، وإعادة الضبط للمدير العام وحده، كلها بالأفعال القائمة ومعها cohort_id', () => {
     expect(index).toContain("'admin.demo-cohort': (a, b) => A.writer(a, (_x, y) => D.cohortStatus(y), b),");
     expect(index).toContain("'admin.demo-open': (a, b, ctx) => A.writer(a, (x, y) => D.open(x, y, ctx), b),");
     expect(index).toContain("'admin.demo-reset': (a, b) => A.superWriter(a, D.reset, b),");

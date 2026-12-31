@@ -97,7 +97,7 @@ Deno.test('دفعة بدأت: تغيّر معلم أو وزن يبقيها عل�
   assertEquals((await me() as any).milestones[0].offset_days, 7);
 }));
 
-Deno.test('قواعد التقييم على دفعة بدأت: المدير الأعلى وسبب مكتوب، ويُسجَّل ما تغيّر', using(world(), async (t) => {
+Deno.test('قواعد التقييم على دفعة بدأت: المدير العام وسبب مكتوب، ويُسجَّل ما تغيّر', using(world(), async (t) => {
   await pin(t);
   // المسودة تُحفظ لأي مدير: لا تصل أحدًا، ويقولها الرد
   const saved: any = await F.config(admin as any, { program_id: PR, config: { ...t.programs[0].final_eval, ...weights({ post: 5 }) } });

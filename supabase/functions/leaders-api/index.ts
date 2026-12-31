@@ -876,7 +876,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   // تقرير فرد للدعم الفني: للمدير ذي الكتابة وحده ويُسجَّل كل فتح، وحجب ملاحظة تكشف صاحبها
   'admin.f360-report': (a, b) => A.writer(a, FB.adminReport, b),
   'admin.f360-comment': (a, b) => A.writer(a, FB.adminHideComment, b),
-  // محو مقيّم بطلبه: للمدير الأعلى وحده، بالبريد الذي كتب منه، ولا رجعة فيه
+  // محو مقيّم بطلبه: للمدير العام وحده، بالبريد الذي كتب منه، ولا رجعة فيه
   'admin.f360-rater-find': (a, b) => FB.adminRaterFind(a, b),
   'admin.f360-rater-erase': (a, b) => A.superWriter(a, FB.adminRaterErase, b),
   // سلطة الإدارة الكاملة (قرار المالك 2026-11-30): اعتماد قائمة 360 أو إعادتها، وتسليم التقرير، وتأكيد مقيّم، بإسناد الإدارة
@@ -888,7 +888,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.mail-gallery': (_a, b) => Promise.resolve(MJ.gallery(b)),
   // «رحلة البريد»: كل نوع بريد من الفهرس الواحد بمتى ولمن وطبقته ومفتاحه الحي وعدّ سبعة أيام، ورحلة المشارك (للجميع، قراءة)
   'admin.mail-journey': (a) => MJ.mailJourney(a),
-  // مركز البريد: الحصة للجميع. تشخيص عنوان ونص رسالة منتظرة (قد يحمل رابط دخول) لمن يكتب وحده، ورابط الدخول اليدوي للمدير الأعلى
+  // مركز البريد: الحصة للجميع. تشخيص عنوان ونص رسالة منتظرة (قد يحمل رابط دخول) لمن يكتب وحده، ورابط الدخول اليدوي للمدير العام
   'admin.mail-center': (a) => MC.center(a),
   // قسم «التوجيه» في مركز البريد: الإعداد ومعاينة أثر 7 أيام للجميع، والحفظ للمالك وحده عبر admin.settings-save
   'admin.notify-routing': (a) => NC.routingState(a),
@@ -904,7 +904,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.broadcast-preview': (a, b) => BC.preview(a, b),
   'admin.broadcast-send': (a, b) => A.writer(a, BC.send, b),
   'admin.broadcast-log': (a, b) => BC.log(a, b),
-  // تنبيه تجريبي عبر alertOps، ويعيد القنوات المضبوطة بلا قيمها (للمدير الأعلى)
+  // تنبيه تجريبي عبر alertOps، ويعيد القنوات المضبوطة بلا قيمها (للمدير العام)
   'admin.alert-test': (a, b) => A.superWriter(a, S.alertTest, b),
   // صحة البريد والتنبيه: حقائق بطاقة النظرة العامة وشريط اللوحة (للمدير ذي الكتابة، والحكم في ops-health.js)
   'admin.ops-health': (a) => S.opsHealth(a),
@@ -965,7 +965,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.participant-email-remove': (a, b) => A.writer(a, AE.emailRemove, b),
   'admin.sus': () => SU.adminSummary(),
   'admin.erasures': () => PV.pendingList(),
-  // قرار طلب الحذف من ملف المشارك (erasure.ts): القراءة لكل مدير، والقرار للمدير الأعلى (requireSuper داخل كل دالة)
+  // قرار طلب الحذف من ملف المشارك (erasure.ts): القراءة لكل مدير، والقرار للمدير العام (requireSuper داخل كل دالة)
   'admin.erasure-get': (a, b) => ER.get(a, b),
   'admin.erasure-execute': ER.execute,
   'admin.erasure-decline': ER.decline,
@@ -1039,7 +1039,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.public-profile': (a, b) => A.writer(a, PP.adminAct, b),
   'admin.certificate': (_a, b) => Z.get(b),
   'admin.certificate-issue': (a, b) => A.writer(a, Z.issue, b),
-  // D05: التعليق والإلغاء اليدويان للمدير الأعلى وحده بتعليل
+  // D05: التعليق والإلغاء اليدويان للمدير العام وحده بتعليل
   // ما حُجب من شهادات المعتمدين يصدر من تقييمهم المعتمد نفسه (issueHeld)
   'admin.certificate-issue-held': (a, b) => A.writer(a, Z.issueHeld, b),
   'admin.certificate-revoke': (a, b) => A.superWriter(a, Z.revoke, b),
@@ -1126,7 +1126,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.proof-objection': (a, b) => A.writer(a, LP.resolveObjection, b),
   'admin.level-opening': () => LP.openingState(),
   'admin.level-opening-save': (a, b) => A.writer(a, LP.openingSave, b),
-  // إعداد وثيقة المبادرة للبرنامج (م5): يقرؤه كل حساب إدارة، ويحفظه الأدمن والمدير الأعلى
+  // إعداد وثيقة المبادرة للبرنامج (م5): يقرؤه كل حساب إدارة، ويحفظه الأدمن والمدير العام
   'admin.capstone-settings': (_a, b) => CS.get(b),
   'admin.capstone-settings-save': (a, b) => A.writer(a, CS.save, b),
   // إعداد الاجتياز للدفعة (المرحلة هـ): الصيغة بمعاينة، والمعيار والعتبة الخاصة بها
@@ -1259,10 +1259,10 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   // قرار الأدمن في رمز التحقق (المرحلة 33): يتبع صاحبها أو إظهار أو منع، بصلاحية الكتابة
   'admin.capstone-options': (a, b) => A.writer(a, X.adminOptions, b),
   'admin.outcomes': (_a, b) => T.adminOutcomes(b),
-  // المساعد الآلي (agent-admin.ts): القراءة للمدير الأعلى أو المالك، والكتابة superWriter، والمفتاح بتحقق إضافي من admin-api
-  // «التوجيه والإرشاد» G3: أعداد وإنفاق بلا نص، للمدير الأعلى والمالك كشاشة المساعد
+  // المساعد الآلي (agent-admin.ts): القراءة للمدير العام أو المالك، والكتابة superWriter، والمفتاح بتحقق إضافي من admin-api
+  // «التوجيه والإرشاد» G3: أعداد وإنفاق بلا نص، للمدير العام والمالك كشاشة المساعد
   'admin.guide-report': (a) => { AG.requireAgentRead(a); return GU.guideReport(); },
-  // G4a: تقييم الدقة والدفعة التجريبية، للمدير الأعلى والمالك. البدء والخطوة والتفعيل بغلاف superWriter
+  // G4a: تقييم الدقة والدفعة التجريبية، للمدير العام والمالك. البدء والخطوة والتفعيل بغلاف superWriter
   // H1: تبويبا «التوجيه والإرشاد» و«إتاحة التوجيه»
   'admin.guide-dashboard': (a) => GA.dashboard(a),
   'admin.guide-toggle': (a, b) => A.superWriter(a, GA.toggle, b),
@@ -1270,7 +1270,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.guide-org-set': (a, b) => A.superWriter(a, GA.orgSet, b),
   // فحص الاتصال بالنموذج: نداء أدنى بمعاملات الإنتاج، والسبب المحجوب للمدير وحده
   'admin.guide-probe': (a, b) => A.superWriter(a, GA.probe, b),
-  // بطاقات الإجابة (المرحلة 3): القراءة لمن يقرأ المساعد، والكتابة للمدير الأعلى بغلاف superWriter
+  // بطاقات الإجابة (المرحلة 3): القراءة لمن يقرأ المساعد، والكتابة للمدير العام بغلاف superWriter
   'admin.guide-answers': (a) => GB.list(a),
   'admin.guide-answer-save': (a, b) => A.superWriter(a, GB.save, b),
   'admin.guide-answer-publish': (a, b) => A.superWriter(a, GB.publish, b),
@@ -1288,7 +1288,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.guide-eval-step': (a, b) => A.superWriter(a, GE.evalStep, b),
   'admin.guide-pilots': (a) => GE.pilotList(a),
   'admin.guide-pilot-set': (a, b) => A.superWriter(a, GE.pilotSet, b),
-  // H3: سجل المحادثات. القراءة للمالك وللمدير الأعلى بمنحه (تُفحص حية وتُسجَّل)، والمنح للمالك وحده
+  // H3: سجل المحادثات. القراءة للمالك وللمدير العام بمنحه (تُفحص حية وتُسجَّل)، والمنح للمالك وحده
   'admin.guide-transcript-access': (a) => GT.accessState(a),
   'admin.guide-transcripts': (a) => GT.list(a),
   'admin.guide-transcript': (a, b) => GT.transcript(a, b),

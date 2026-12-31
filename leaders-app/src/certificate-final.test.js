@@ -34,7 +34,7 @@ describe('دورة الشهادة من التقييم الختامي', () => {
     expect(cert.slice(cert.indexOf('export async function issue('))).toMatch(/^export async function issue\(_a: Actor, _b: Body\) \{\n\s+throw new Fail\([^)]*409, 'cert_from_final'\);/);
     expect(read('admin-app/src/screens/Participants.jsx')).not.toMatch(/certificate-issue/);
   });
-  it('التعليق والإلغاء اليدويان للمدير الأعلى بتعليل', () => {
+  it('التعليق والإلغاء اليدويان للمدير العام بتعليل', () => {
     expect(read('supabase/functions/leaders-api/index.ts')).toContain("'admin.certificate-revoke': (a, b) => A.superWriter(a, Z.revoke, b),");
     expect(cert).toMatch(/if \(reason\.length < 5\) throw new Fail\('سبب الإلغاء أو التعليق مطلوب'\);/);
   });

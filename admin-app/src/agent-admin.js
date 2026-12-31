@@ -76,7 +76,7 @@ export function gateText(s, ago = (x) => x) {
 // لماذا التفعيل معطل الآن (أو null إن كان ممكنًا)
 export function enableBlock(s) {
   if (!s) return 'غير مقروء';
-  if (!s.can_write) return 'للمدير الأعلى بجلسة مفتاح مرور أو تطبيق مصادقة';
+  if (!s.can_write) return 'للمدير العام بجلسة مفتاح مرور أو تطبيق مصادقة';
   if (s.env_mode === 'off') return 'مفتاح الطوارئ LEADERS_AGENT_ENABLED=off في الخادم يغلب اللوحة';
   if (!s.known_model) return `النموذج ${s.model} غير موجود في جدول الأسعار`;
   if (!s.key?.source) return 'لا مفتاح: اضبطه من قسم «المفتاح»';

@@ -120,7 +120,7 @@ describe('ما محرره في «المساعد الذكي»', () => {
     expect(rows()[1].textContent).toContain('«اختصر»');
   });
   const dash = (x) => ({ success: true, blockers: ['المفتاح متوقف'], settings: { enabled: false, cap_usd: 5, daily: 8, monthly: 30, retention_days: 90, extra_rules: '' }, gate: { eval_ok: false, pilots: 0, has_key: true }, today: { usd: 0 }, report: { windows: [], spend: [] }, breakdown: { days: 30, orgs: [], cohorts: [] }, model: 'm', ...x });
-  it('المالك الذي ليس مديرًا أعلى يحرر المفتاح بمسار الإعدادات نفسه، والمدير الأعلى بمسار المساعد، والقارئ لا', async () => {
+  it('المالك الذي ليس مديرًا عامًا يحرر المفتاح بمسار الإعدادات نفسه، والمدير العام بمسار المساعد، والقارئ لا', async () => {
     reply['admin.settings-save'] = { success: true }; reply['admin.guide-toggle'] = { success: true };
     for (const [can_write, canSet, want] of [[false, true, ['admin.settings-save', { group: 'guidance', values: { enabled: true } }]], [true, true, ['admin.guide-toggle', { on: true }]], [false, false, null]]) {
       reply['admin.guide-dashboard'] = dash({ can_write });

@@ -53,7 +53,7 @@ describe('جلسة البرنامج بدفعة واحدة (admin-program-3)', ()
 });
 
 describe('استثناء الدفعة الجارية للمدير العام بتعليل (admin-program-2)', () => {
-  const LOCKED = { success: false, code: 'cohort_running', message: 'دفعة «نوفمبر» جارية. معيار التسكين مقفل أثناءها إلا للمدير الأعلى بتعليل مكتوب' };
+  const LOCKED = { success: false, code: 'cohort_running', message: 'دفعة «نوفمبر» جارية. معيار التسكين مقفل أثناءها إلا للمدير العام بتعليل مكتوب' };
   // خادم مُحاكى: يرفض بلا تعليل من 10 أحرف، ويسجل كل إرسال
   const server = () => { const sent = []; return { sent, send: async (extra) => { sent.push(extra); return String(extra.reason || '').length >= 10 ? { success: true } : LOCKED; } }; };
   const asker = (...answers) => { const asked = []; return { asked, ask: async (m) => { asked.push(m); return answers.shift() ?? null; } }; };

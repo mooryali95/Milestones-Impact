@@ -14,5 +14,5 @@ const asking = (code, field, T) => async (send, ask, min = 10) => {
   }
 };
 export const withRubricReason = asking('rubric_locked', 'rubric_reason', RUBRIC_ONE_AR);
-// قواعد التقييم تتغير على دفعة بدأت (rulesLock في programs.ts): المدير الأعلى يكتب السبب، وغيره يرده الخادم برسالته
+// قواعد التقييم تتغير على دفعة بدأت (rulesLock في programs.ts): المدير العام يكتب السبب، وغيره يرده الخادم برسالته
 export const withRulesReason = asking('rules_locked', 'rules_reason', VERSION_HOLD_AR);

@@ -92,7 +92,7 @@ Deno.test('ملاحظة الإدارة المرئية تصل بالبريد، و
   assertEquals([mails.length, t.participant_notifications.length], [1, 2]);
 }));
 
-Deno.test('الحفظ: للمدير الأعلى والمالك، ويرفض قناة غير مسموحة، ويخزّن المخالف وحده، ويسري فورًا', () => world({}, async (t, mails) => {
+Deno.test('الحفظ: للمدير العام والمالك، ويرفض قناة غير مسموحة، ويخزّن المخالف وحده، ويسري فورًا', () => world({}, async (t, mails) => {
   const boss = { email: 'b@x', role: 'super_admin', owner: false, method: 'passkey' } as any;
   const save = (a: any, values: Row) => ST.adminSave(a, { group: 'participant_alerts', values });
   await assertRejects(() => save({ ...boss, role: 'admin' }, { rows: {} }), Error);

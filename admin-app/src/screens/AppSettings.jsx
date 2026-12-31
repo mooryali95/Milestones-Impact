@@ -255,7 +255,7 @@ function Group({ group, values, updated, canWrite, onSaved, onDirty, enqueue, sh
     <form className="sx-group" onSubmit={(e) => e.preventDefault()} aria-labelledby={`st-${group}`} hidden={!show} data-group={group}>
       <h2 id={`st-${group}`} tabIndex={-1}>{def.title_ar}</h2>
       <p className="sx-note">{def.note_ar}</p>
-      {def.super && !canWrite && <p className="sx-note">التعديل للمدير الأعلى والمالك وحدهما.</p>}
+      {def.super && !canWrite && <p className="sx-note">التعديل للمدير العام والمالك وحدهما.</p>}
       {group === 'visibility' && (
         <nav className="stg-line-acts sx-jump" aria-label="انتقل إلى ما يراه">
           {sections.filter(([, list]) => !hiddenSec(list)).map(([, list, a]) => <button key={a} type="button" className="stg-act" onClick={() => jump(a)}>{JUMP_AR[a]} <small>{offAr(list)}</small></button>)}

@@ -52,8 +52,8 @@ describe('L: اسم الإجراء والتوكن لا يكتب فوقهما ج�
   });
 });
 
-// المدير الأعلى مصدر واحد (مراجعة الجولة أ على admin-core-3، وb5): كانت ثلاث نسخ من الشرط في ثلاث شاشات
-describe('المدير الأعلى: شرط واحد', () => {
+// المدير العام مصدر واحد (مراجعة الجولة أ على admin-core-3، وb5): كانت ثلاث نسخ من الشرط في ثلاث شاشات
+describe('المدير العام: شرط واحد', () => {
   it('isSuperAdminUser يقرأ role_id أو role، والشاشات تستعمله', async () => {
     const { isSuperAdminUser } = await import('./leaders.js');
     expect([isSuperAdminUser({ role_id: 'super_admin' }), isSuperAdminUser({ role: 'super_admin' }), isSuperAdminUser({ role_id: 'admin' }), isSuperAdminUser(null)])

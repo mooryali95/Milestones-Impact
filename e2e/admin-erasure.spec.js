@@ -1,5 +1,5 @@
 // طلب حذف البيانات في الإدارة (تصور 2026-11-16): الشريط يقول ماذا تفعل، والبطاقة أعلى الملف، والورقة بإجراءاتها الثلاثة،
-// والقرار للمدير الأعلى وحده. الخلفية مُحاكاة بالكامل.
+// والقرار للمدير العام وحده. الخلفية مُحاكاة بالكامل.
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -108,10 +108,10 @@ test('رابط بريد المالك يفتح الورقة، والسحب بطل
   expect(calls.find((c) => c.action === 'admin.erasure-withdrawn')).toMatchObject({ request_id: 'r1', via: 'phone' });
 });
 
-test('غير المدير الأعلى يقرأ الورقة كاملة والأزرار معطلة بسطر «القرار للمدير الأعلى» وزر مراسلة، ومنطقة الخطر تحيل إلى البطاقة', async ({ page }) => {
+test('غير المدير العام يقرأ الورقة كاملة والأزرار معطلة بسطر «القرار للمدير العام» وزر مراسلة، ومنطقة الخطر تحيل إلى البطاقة', async ({ page }) => {
   await setup(page, '#/leaders/participants/p1', { role: 'admin', can: false });
   const card = page.getByRole('region', { name: 'طلب حذف بيانات' });
-  await expect(card).toContainText('ينتظر قرار المدير الأعلى');
+  await expect(card).toContainText('ينتظر قرار المدير العام');
   await expect(card).not.toContainText('ينتظر قرارك');
   await page.getByRole('tab', { name: /^البيانات/ }).click();
   await expect(page.getByText('لهذا المشارك طلب حذف قائم. نفّذه من بطاقة الطلب أعلى الملف')).toBeVisible();
@@ -119,20 +119,20 @@ test('غير المدير الأعلى يقرأ الورقة كاملة والأ
   await expect(page.getByRole('button', { name: 'افتح الطلب واتخذ القرار' })).toHaveCount(0);
   await card.getByRole('button', { name: 'افتح الطلب', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: /طلب حذف بيانات/ });
-  await expect(sheet).toContainText('القرار للمدير الأعلى');
+  await expect(sheet).toContainText('القرار للمدير العام');
   await expect(sheet.getByRole('link', { name: 'راسل المشارك' })).toHaveAttribute('href', 'mailto:s@x.com');
   for (const n of [/نفّذ الحذف/, /ارفض مع السبب/, /تواصلت معه وسحب الطلب/]) await expect(sheet.getByRole('button', { name: n })).toBeDisabled();
 });
 
-test('سجل الطلبات غير مفعّل: سطر للمدير الأعلى وحده', async ({ page }) => {
+test('سجل الطلبات غير مفعّل: سطر للمدير العام وحده', async ({ page }) => {
   await setup(page, '#/leaders/participants', { erasures: { success: true, ready: false, items: [] } });
   await expect(page.getByText('سجل طلبات الحذف غير مفعّل')).toBeVisible();
 });
 
-test('غير المدير الأعلى: الشريط يقول لمن القرار، لا «افتح الطلب لتنفّذه»', async ({ page }) => {
+test('غير المدير العام: الشريط يقول لمن القرار، لا «افتح الطلب لتنفّذه»', async ({ page }) => {
   await setup(page, '#/leaders/participants', { role: 'admin', can: false });
   const banner = page.getByRole('region', { name: 'طلبات حذف البيانات' });
-  await expect(banner).toContainText('طلب حذف بيانات ينتظر قرار المدير الأعلى: سارة الأحمد، بقي 24 يومًا. لك أن تقرأه وتراسل صاحبه.');
+  await expect(banner).toContainText('طلب حذف بيانات ينتظر قرار المدير العام: سارة الأحمد، بقي 24 يومًا. لك أن تقرأه وتراسل صاحبه.');
   await expect(banner).not.toContainText('لتنفّذه');
 });
 
