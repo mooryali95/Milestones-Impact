@@ -11,6 +11,8 @@ import { groupMessages } from '../../../supabase/functions/_shared/message-brief
 import { Empty, ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 import { Count, MessageBody, metaLine, Near, PrefList, when } from './message-parts.jsx';
 import MessageRows from './MessageRows.jsx';
+import { Row } from '../step.jsx';
+import { usePhone } from '../xp-sheet.js';
 
 export { metaLine };
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -23,10 +25,11 @@ const hourAr = (h) => `${String(h).padStart(2, '0')}:00`;
 
 // كيف يصل بريد ما ينتظر القرار (طابور القرار، المرحلة ب): للخبير الذي فُعّل له الطابور وحده (delivery.active من الخادم).
 // الخيارات وأسماؤها من الخادم (deliveryView)، والحفظ بالإجراء نفسه (xp.mail-prefs بالحقل delivery)
-function Delivery({ v, busy, onSave, note }) {
+// row: داخل سطر يحمل العنوان (الهاتف)
+function Delivery({ v, busy, onSave, note, row = false }) {
   return (
-    <section id="delivery" className="card stack msgs-delivery" aria-labelledby="dq-h" data-testid="decision-delivery">
-      <h2 id="dq-h">{DQ_UI.title}</h2>
+    <section id="delivery" className={`${row ? '' : 'card '}stack msgs-delivery`} aria-labelledby={row ? undefined : 'dq-h'} data-testid="decision-delivery">
+      {!row && <h2 id="dq-h">{DQ_UI.title}</h2>}
       <p className="small muted">{DQ_UI.lead}</p>
       <fieldset className="stack" disabled={busy}>
         <legend><b>{DQ_UI.mode}</b> <Near note={note} at="mode" /></legend>
@@ -72,7 +75,7 @@ function Delivery({ v, busy, onSave, note }) {
  *   actionAnchor?: (ref: string) => string | null, onAction?: (anchor: string) => void }} props
  * actionAnchor: موضع إنجاز عنصر «ينتظرك» بمرجعه (قسم في لوحة صاحبه)، وonAction يفتحه فيها بلا إعادة تحميل
  * actions.done (الخبير، لجنة التحكيم المرحلة الثالثة): مركز الإشعارات بثلاثة أوجه (ينتظرك/الكل/المنجز)، وفعل مباشر لكل عنصر،
- * و«تم» يغلقه (resolved_at). بلاه (المشارك) رسائله أسطر (MessageRows.jsx)
+ * و«تم» يغلقه (resolved_at). بلاه (المشارك) رسائله أسطر (MessageRows.jsx)، وكذلك الخبير على الهاتف: ما ينتظره أولًا وإعداداه سطران
  */
 export default function MessageCenter({ call, actions, inbox = true, text, onBack, backLabel = 'رجوع', onUnread, focus: initialFocus, actionAnchor, onAction }) {
   const T = { ...MESSAGES_TEXT, ...(text || {}) };
@@ -82,6 +85,7 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, say] = useNotice();
+  const [reveal, setReveal] = useState(false);   // رفض «تم» وحده يُمرَّر إليه: البند قد يكون أسفل الشاشة
   const [prefNote, setPrefNote] = useState(null);
   const prefsRef = useRef(null);
   const landed = useRef(false);
@@ -89,7 +93,8 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
   const [focus] = useState(() => { if (initialFocus != null) return initialFocus; try { return new URLSearchParams(location.search).get('prefs') || ''; } catch { return ''; } });
 
   const centre = inbox && !!actions.done;
-  const rows = inbox && !centre;
+  const phone = usePhone();
+  const rows = inbox && (!centre || phone);
   const load = useCallback(async () => {
     setErr('');
     const r = await call(actions.list);
@@ -102,7 +107,7 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
 
   const read = async (ids) => {
     const r = await call(actions.read, ids ? { ids } : { all: true });
-    if (!r.success) { say(r.message, true); return; }
+    if (!r.success) { setReveal(false); say(r.message, true); return; }
     // «افتحه» يغادر الصفحة قبل وصول الرد: العدد يصل الترويسة ولو أُغلق المركز، فلا يُحسب داخل setD
     const at = new Date().toISOString(), x = last.current;
     const items = x.items.map((i) => (!i.read_at && (!ids || ids.includes(i.id)) ? { ...i, read_at: at } : i));
@@ -145,11 +150,19 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
   // «ينتظرك» مرتب بالمهلة الأقرب، فممثل المجموعة صاحب أقرب مهلة فيها
   const markDone = async (ids) => {
     const set = new Set(ids);
-    const before = d.items;
+    const was = new Map(last.current.items.filter((i) => set.has(i.id)).map((i) => [i.id, i]));
+    const fresh = [...was.values()].filter((i) => !i.read_at).length;
     const at = new Date().toISOString();
-    setD((x) => ({ ...x, items: x.items.map((i) => (set.has(i.id) ? { ...i, resolved_at: at, read_at: i.read_at || at } : i)) }));
+    // ما قُرئ بالإغلاق يخرج من عدد غير المقروء هنا وفي الترويسة، ويعود معه إن رُفض
+    const put = (change, by) => {
+      const x = last.current;
+      last.current = { ...x, items: x.items.map((i) => (set.has(i.id) ? change(i) : i)), unread: Math.max(0, x.unread + by) };
+      setD(last.current);
+      if (by) onUnread?.(last.current.unread);
+    };
+    put((i) => ({ ...i, resolved_at: at, read_at: i.read_at || at }), -fresh);
     const r = await call(actions.done, { ids: [...set] });
-    if (!r.success) { setD((x) => ({ ...x, items: before })); say(r.message, true); }
+    if (!r.success) { put((i) => was.get(i.id), fresh); setReveal(true); say(r.message, true); }
   };
   const doneItems = (d?.items || []).filter((i) => i.resolved_at);
   const viewItems = groupMessages(view === 'action' ? waiting : view === 'done' ? doneItems : d?.items || []);
@@ -162,7 +175,13 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
   );
   if (rows) return (
     <MessageRows T={T} d={d} waiting={waiting} due={due} actionAnchor={actionAnchor} onAction={onAction} onRead={read} onToggle={toggle} busy={busy}
-      note={<Notice note={note} onClose={() => say(null)} />} prefNote={prefNote} prefsRef={prefsRef} focus={focus} onBack={onBack} backLabel={backLabel} />
+      onDone={centre ? markDone : null}
+      delivery={centre && d.delivery?.active ? (
+        <Row id="delivery" title={T.deliveryRow || DQ_UI.title} value={d.delivery.modes.find((m) => m.key === d.delivery.mode)?.label}>
+          <Delivery v={d.delivery} busy={busy} onSave={saveDelivery} note={prefNote} row />
+        </Row>
+      ) : null}
+      note={<Notice note={note} onClose={() => say(null)} reveal={centre && reveal} />} prefNote={prefNote} prefsRef={prefsRef} focus={focus} onBack={onBack} backLabel={backLabel} />
   );
   return (
     <div className="page narrow stack msgs">

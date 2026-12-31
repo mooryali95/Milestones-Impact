@@ -12,7 +12,8 @@ import { mailButton, mailShell, mailText, messageBrief } from '../../supabase/fu
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root, host;
-afterEach(() => { act(() => root?.unmount()); host?.remove(); });
+afterEach(() => { act(() => root?.unmount()); host?.remove(); delete window.matchMedia; });
+const phone = () => { window.matchMedia = (q) => ({ matches: q.includes('620px'), addEventListener() {}, removeEventListener() {} }); };
 const mount = async (ui) => { host = document.createElement('div'); document.body.append(host); root = createRoot(host); await act(async () => root.render(ui)); return host; };
 const future = new Date(Date.now() + 3 * 864e5).toISOString();
 const ITEMS = [
@@ -65,6 +66,50 @@ describe('مركز الإشعارات', () => {
     const h = await mount(<MessageCenter call={fake()} actions={{ list: 'xp.messages', read: 'xp.messages-read', prefs: 'xp.mail-prefs' }} />);
     expect(h.querySelector('[data-testid="notify-centre"]')).toBeNull();
     expect(h.querySelectorAll('[role="tab"]').length).toBe(0);
+  });
+  it('على الهاتف: ما ينتظره أولًا، ثم المنجز وبريد القرار وأنواع البريد أسطرًا مطوية بقيمها، وكل رسالة مرة واحدة', async () => {
+    phone();
+    const read = { id: 'n3', category: 'panel', title: 'قبلت نورة موعدك', excerpt: '', ref: null, action_until: null, resolved_at: null, read_at: '2026-12-04T00:00:00Z', emailed: true, created_at: '2026-12-03T00:00:00Z' };
+    const delivery = { active: true, mode: 'daily', quiet_from: 22, quiet_to: 7, digest: 'off', modes: [{ key: 'grouped', label: 'مجمّع' }, { key: 'daily', label: 'مرة يوميًا' }], digests: [{ key: 'off', label: 'لا يصلني' }] };
+    const call = fake({ items: [...ITEMS.map((i) => ({ ...i })), read], delivery });
+    const onUnread = vi.fn();
+    const h = await mount(<MessageCenter call={call} actions={ACT} text={{ waitingGo: 'افتحه في لوحتك' }} actionAnchor={xpActionAnchor} onAction={() => {}} onUnread={onUnread} />);
+    expect(h.querySelector('[data-testid="notify-centre"]')).toBeNull();
+    expect(h.textContent).not.toContain(MESSAGES_TEXT.muted);   // بريده مؤجل إلى رسالته المجمّعة لا موقوف
+    for (const i of ['سارة', 'هند', 'نورة']) expect(h.textContent.split(i).length - 1, i).toBe(1);
+    const rows = [...h.querySelectorAll('.stp-rows > details, .stp-rows > div > details')];
+    expect(rows.map((r) => r.querySelector('summary').textContent)).toEqual([`${MESSAGES_TEXT.views.done}1`, 'ما ينتظر قراركمرة يوميًا', `${MESSAGES_TEXT.prefs}كل الأنواع`]);
+    expect(rows.some((r) => r.open)).toBe(false);
+    const done = [...h.querySelectorAll('button')].find((b) => b.textContent === MESSAGES_TEXT.markDone);
+    await act(async () => done.click());
+    expect(call).toHaveBeenCalledWith('xp.messages-done', { ids: ['n1'] });
+    expect(h.querySelectorAll('[data-testid="msg-wait"]').length).toBe(0);
+    expect(h.textContent).toContain(MESSAGES_TEXT.actionEmpty);
+    expect(h.querySelector('[data-row="done"] summary small').textContent).toBe('2');
+    // «تم» يقرؤه، فيخرج من عدد غير المقروء هنا وفي الترويسة
+    expect(onUnread).toHaveBeenLastCalledWith(0);
+    expect(h.textContent).not.toContain(MESSAGES_TEXT.markAll);
+  });
+  it('شكل الهاتف للخبير وحده: بريد الجهة قسم واحد كما كان، ورسائل المشارك بلا «تم» ولا سطر منجز', async () => {
+    phone();
+    const org = await mount(<MessageCenter call={vi.fn(async () => ({ success: true, muted: [], categories: [{ key: 'a', label: 'أ', hint: '' }] }))} actions={{ list: 'coord.mail-prefs', prefs: 'coord.mail-prefs' }} inbox={false} />);
+    expect(org.querySelector('section#prefs.card h2#prefs-h')).toBeTruthy();
+    expect(org.querySelectorAll('details, .stp, .msgs-xp').length).toBe(0);
+    act(() => root.unmount()); host.remove();
+    const me = await mount(<MessageCenter call={vi.fn(async () => ({ success: true, unread: 1, items: ITEMS.map((i) => ({ ...i })) }))} actions={{ list: 'me.messages', read: 'me.messages-read', prefs: 'me.mail-prefs' }} />);
+    expect(me.querySelector('.msgs-xp, [data-row="done"], [data-row="delivery"]')).toBeNull();
+    expect([...me.querySelectorAll('button')].some((b) => b.textContent === MESSAGES_TEXT.markDone)).toBe(false);
+    expect(me.textContent).toContain(MESSAGES_TEXT.muted);
+  });
+  it('على الهاتف: «تم» المرفوض يعيد العنصر ويقول السبب', async () => {
+    phone();
+    const call = vi.fn(async (a) => (a === 'xp.messages' ? { success: true, items: ITEMS.map((i) => ({ ...i })), unread: 1 } : { success: false, message: 'تعذّر' }));
+    const onUnread = vi.fn();
+    const h = await mount(<MessageCenter call={call} actions={ACT} onUnread={onUnread} />);
+    await act(async () => [...h.querySelectorAll('button')].find((b) => b.textContent === MESSAGES_TEXT.markDone).click());
+    expect(h.querySelectorAll('[data-testid="msg-wait"]').length).toBe(1);
+    expect(h.querySelector('[role="alert"]').textContent).toContain('تعذّر');
+    expect(onUnread).toHaveBeenLastCalledWith(1);
   });
   it('مرجع اللجنة يفتح «تحكيمي» في اللوحة', () => {
     expect([xpActionAnchor('panel:a:1'), xpActionAnchor('panel:s:v'), xpActionAnchor('panel:m:c')]).toEqual(['xp-panel', 'xp-panel', 'xp-panel']);

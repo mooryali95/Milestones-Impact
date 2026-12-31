@@ -56,6 +56,9 @@ export const XP_FILE_AR = Object.freeze({
   nudges: (n) => countAr(n, 'تذكير واحد', 'تذكيران', 'تذكيرات', 'تذكيرًا'),
   notes: (n) => (n ? countAr(n, 'ملاحظة واحدة', 'ملاحظتان', 'ملاحظات', 'ملاحظة') : null),
 });
+// رسائل الخبير على الهاتف (MessageCenter.jsx)
+export const XP_MSGS_AR = Object.freeze({ deliveryRow: 'بريد ما ينتظر قرارك' });
+
 // «الإشراف» على الهاتف
 export const XP_SUP_PHONE_AR = Object.freeze({
   filter: 'تصفية',
