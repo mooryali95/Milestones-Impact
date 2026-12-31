@@ -1249,8 +1249,7 @@ html:has(.ws-bar) { scroll-padding-bottom: calc(var(--ws-bar-h, 120px) + 16px); 
   /* رابط داخل نص يبقى بارتفاع سطره، ومساحة لمسه أوسع منه */
   :where(button.link, a.link):where(:not(.small)) { position: relative; }
   :where(button.link, a.link):where(:not(.small))::after { content: ""; position: absolute; inset: -10px 0; }
-  .hall-admin select.input, .hall-stage-bar .step, .gap-filter { min-height: 44px; }
-  .hall-stage-bar .step { box-sizing: border-box; align-items: center; }
+  .gap-filter { min-height: 44px; }
   * { -webkit-tap-highlight-color: transparent; }
 }
 
@@ -1531,7 +1530,6 @@ body.entering main { animation: mi-enter .45s ease-out both; }
 
 /* القاعة من الجوال */
 .hall-me{border-inline-start:4px solid var(--line)}
-.hall-pick{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .hall-mini summary{cursor:pointer;color:var(--muted);font-size:var(--fs-md);min-height:44px;display:flex;align-items:center;gap:6px}
 /* الخروج ورابط الخصوصية في كل شاشة: هدف لمس كامل على أي جهاز، لا على pointer: coarse وحده */
 button.link.small.logout, a.link.small{min-height:44px;display:inline-flex;align-items:center}
@@ -1675,29 +1673,8 @@ body:has(.tour) main{padding-bottom:260px}
 .survey-q { display: grid; gap: 4px; }
 
 /* ── تحكم القاعة من بوابة الخبير (المكوّن المشترك shared/hall/HallControl) ── */
-.hall-admin { display: grid; gap: 12px; }
-.hall-code { font-size: var(--fs-sm); }
-.hall-code b { font-size: var(--fs-title); letter-spacing: .15em; color: var(--accent); }
-.hall-stage-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.hall-stage-bar .step { all: unset; cursor: pointer; padding: 7px 14px; border-radius: var(--r-md); border: 1px solid var(--line); font-size: var(--fs-sm); display: inline-flex; gap: 6px; }
-.hall-stage-bar .step.on { border-color: var(--accent); background: var(--brand-cream); font-weight: 600; }
-.hall-stage-bar .step:disabled { opacity: .45; cursor: default; }
-.hall-stage-bar .step:focus-visible { outline: 2px solid var(--accent); }
-.hall-screen { background: var(--graphite); border-radius: var(--r-lg); }
-.hall-screen:fullscreen { display: grid; place-items: center; padding: 2vh 2vw; }
-/* يملأ المنظور ما تسعه الشاشة بنسبته، كما في لوحة الإدارة (hall-stage.css) */
-.hall-screen:fullscreen .hv-wrap { width: min(96vw, calc(96vh * 16 / 9)); }
-.hall-need { margin-top: 8px; color: var(--bad); }
 .hall-again { margin: 8px 0 20px; }
 .hall-again p { margin: 0 0 10px; }
-.hall-before { margin: 12px 0; }
-.hall-before p { margin: 0 0 8px; }
-.hall-person:focus { outline: none; }
-.hall-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 10px; }
-.hall-controls h4 { margin: 0 0 6px; font-size: var(--fs-sm); }
-.hall-teams { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: var(--fs-sm); margin-bottom: 8px; }
-.hall-teams i { display: inline-block; width: 10px; height: 10px; border-radius: var(--r-round); margin-inline-end: 4px; }
-.hall-person { border-inline-start: 3px solid var(--accent); }
 /* ── ملف المشارك للخبير ── */
 .xf-needs { padding: 12px 14px; border-radius: var(--r-md); background: var(--brand-cream-pale); border: 1px solid var(--line); }
 .xf-needs ul { margin: 6px 0 0; padding-inline-start: 18px; font-size: var(--fs-sm); }
@@ -1750,14 +1727,6 @@ body:has(.tour) main{padding-bottom:260px}
 }
 
 /* قائمة المشاركين في تحكم القاعة: بحث وتصفية، وصف يُلمس بسهولة على الجوال (بديل عن دوائر المنظور الصغيرة) */
-.hall-list h4 { margin: 0; }
-.hall-search { flex: 1 1 180px; min-width: 0; max-width: 100%; box-sizing: border-box; min-height: 44px; }
-.hall-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 6px; max-height: 340px; overflow: auto; }
-.hall-row { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; min-height: 44px; padding: 6px 10px; border-radius: var(--r-md); border: 1px solid var(--line); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.hall-row.on { border-color: var(--accent); background: var(--brand-cream); }
-.hall-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.hall-row i { width: 10px; height: 10px; border-radius: var(--r-round); flex: none; border: 1px solid var(--line); }
-.hall-stage-bar .step { min-height: 44px; align-items: center; box-sizing: border-box; }
 .hall-table { margin: 4px 0 0; }
 
 /* مؤقت القاعة وتأكيد الاستلام */

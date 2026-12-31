@@ -7,6 +7,8 @@
 //   /x/g/<معرف التسليم>      قرار بطاقة المبادرة (CardLink): رابط بريد البطاقة والبريد اليومي، يفتح لوحة قرارها نفسها
 //   /x/l/<معرف المشارك>      قراءة إثبات مستواه (LevelProofs)
 //   /x/q/<معرف السؤال>       سؤال مشارك من مقطع في الكتاب (BookQuestions): رابط بريد «سؤال من الكتاب»
+//   /x/h/<معرف الدفعة>       غرفة تحكم القاعة الحية (HallRoom)
+//   /x/s/<معرف الدفعة>       شاشة العرض المستقلة: ما يراه الحضور وحده، بلا رأس ولا لوحة (HallDisplay)
 //   ?view=people|sessions|supervision  العرض المفتوح في /x نفسها (XP_VIEWS)، وغيابه «صندوقك». «الإشراف» للمشرف العام وحده
 //   ?item=<نوع>:<معرف>       بند «الإشراف» المفتوح للقرار فيها
 //   ?k=<نوع>                 شريحة «صندوقك» (INBOX_KINDS في xp-inbox.js)، وغيابه «الكل»
@@ -39,11 +41,11 @@ function legacyView(s) {
   return ref.includes('mine') || s.has('q') || s.has('needs') || s.has('col') ? 'people' : '';
 }
 
-/** @returns {{ file: string|null, decide: string|null, card: string|null, read: 'model'|null, col: string|null, q: string, needs: boolean, k: string, cohort: string, org: string, view: string, item: string|null, proof?: string, question?: string }} */
+/** @returns {{ file: string|null, decide: string|null, card: string|null, read: 'model'|null, col: string|null, q: string, needs: boolean, k: string, cohort: string, org: string, view: string, item: string|null, proof?: string, question?: string, hall?: string, screen?: string }} */
 export function parseXpRoute(pathname = '/x', search = '') {
-  const m = /^\/x\/([pcglq])\/([^/]+)\/?$/.exec(pathname || '');
-  let file = null, decide = null, card = null, proof = null, question = null;
-  if (m) { try { const id = decodeURIComponent(m[2]); if (ID_RE.test(id)) { if (m[1] === 'p') file = id; else if (m[1] === 'g') card = id; else if (m[1] === 'l') proof = id; else if (m[1] === 'q') question = id; else decide = id; } } catch { /* معرف مشوه: اللوحة */ } }
+  const m = /^\/x\/([pcglqhs])\/([^/]+)\/?$/.exec(pathname || '');
+  let file = null, decide = null, card = null, proof = null, question = null, hall = null, screen = null;
+  if (m) { try { const id = decodeURIComponent(m[2]); if (ID_RE.test(id)) { if (m[1] === 'p') file = id; else if (m[1] === 'g') card = id; else if (m[1] === 'l') proof = id; else if (m[1] === 'q') question = id; else if (m[1] === 'h') hall = id; else if (m[1] === 's') screen = id; else decide = id; } } catch { /* معرف مشوه: اللوحة */ } }
   const s = new URLSearchParams(search || '');
   const col = s.get('col');
   const asked = s.get('view');
@@ -63,6 +65,8 @@ export function parseXpRoute(pathname = '/x', search = '') {
     item: view === 'supervision' && ITEM_RE.test(s.get('item') || '') ? s.get('item') : null,
     ...(proof ? { proof } : {}),
     ...(question ? { question } : {}),
+    ...(hall ? { hall } : {}),
+    ...(screen ? { screen } : {}),
   };
 }
 
@@ -111,3 +115,6 @@ export function xpUrl(pathname, search) {
 }
 /** مسار سؤال من الكتاب */
 export const xpQuestionPath = (id) => `${XP_BASE}/q/${encodeURIComponent(id)}`;
+/** غرفة تحكم قاعة الدفعة، وشاشة عرضها */
+export const xpHallPath = (cohort) => `${XP_BASE}/h/${encodeURIComponent(cohort)}`;
+export const xpScreenPath = (cohort) => `${XP_BASE}/s/${encodeURIComponent(cohort)}`;

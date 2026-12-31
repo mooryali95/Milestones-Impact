@@ -7,7 +7,8 @@ import { decisionQueue } from './xp-queue.js';
 import { changeLate, inboxTally, panelLate, queueExtras, secondLate, sectionCount, splitOffers } from './xp-inbox.js';
 import { todayLine } from './xp-today.js';
 import { SectionBoundary } from './ErrorBoundary.jsx';
-import HallControl, { POLL_MS } from '../../shared/hall/HallControl.jsx';
+import HallControl from '../../shared/hall/HallControl.jsx';
+import { POLL_MS } from '../../shared/hall/useHall.js';
 import { XP_TODAY_AR } from '../../supabase/functions/leaders-api/labels.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

@@ -130,11 +130,11 @@ describe('الحراس: المصدر الواحد لطلبات الأقران و
     expect(file).toMatch(/async function finalDeciderOf\([\s\S]*?await requireAdvisorOf\(e, pid\)/);
     expect(file).toMatch(/const d = await requireFinalEdit\(e, b\); return F\.vote/);
     expect(read('supabase/functions/leaders-api/peer.ts')).toMatch(/audit\('system', e\.email, `peer\.\$\{status\}`/);
-    // القاعة من مكوّن واحد في اللوحة والبوابة
+    // القاعة بمنطق واحد في اللوحة والبوابة وشاشة العرض (useHall.js)، فحراسها واحدة
+    for (const f of ['shared/hall/HallControl.jsx', 'leaders-app/src/screens/HallRoom.jsx', 'leaders-app/src/screens/HallDisplay.jsx']) expect(read(f), f).toMatch(/import \{[^}]*useHall[^}]*\} from '[./a-z]*\/useHall\.js'/);
     expect(read('admin-app/src/screens/Hall.jsx')).toContain("import HallControl from '../../../shared/hall/HallControl.jsx'");
-    // في البوابة يُحمَّل كسولًا (تقسيم حزمة الخبير)، وأصنافه من ملفها الصغير
-    expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toContain("const HallControl = lazyRetry(() => import('../../../shared/hall/HallControl.jsx'));");
-    expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toContain("import { HALL_UI_APP } from '../../../shared/hall/hall-ui.js';");
+    // في البوابة تُحمَّل كسولة (تقسيم حزمة الخبير)
+    expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toContain("const HallRoom = lazyRetry(() => import('./HallRoom.jsx'));");
     // وعد «كاتون» صار حقيقيًا: الملاحظة تُرفع طلب توجيه
     expect(read('leaders-app/src/KatonAnswer.jsx')).not.toContain('ليراها خبيرك وفريقك');
     expect(read('leaders-app/src/KatonAnswer.jsx')).toMatch(/onAsk\(note\.trim\(\)\)/);

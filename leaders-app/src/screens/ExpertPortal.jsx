@@ -53,7 +53,7 @@ const SupervisorOverview = lazyRetry(() => import('./SupervisorOverview.jsx'));
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { SessionForm } from './ContactActions.jsx';
 import { CONTACT_AR } from '../../../supabase/functions/leaders-api/contact.js';
-import { mergeXpSearch, parseXpRoute, replaceXpQuery, scopeOfRoute, scopePatch, viewPatch, xpCardPath, xpDecidePath, xpPath, xpProofPath, xpQuestionPath, xpUrl, XP_VIEWS } from '../xp-route.js';
+import { mergeXpSearch, parseXpRoute, replaceXpQuery, scopeOfRoute, scopePatch, viewPatch, xpCardPath, xpDecidePath, xpHallPath, xpPath, xpProofPath, xpQuestionPath, xpScreenPath, xpUrl, XP_VIEWS } from '../xp-route.js';
 import { useTopbarHeight } from '../topbar-height.js';
 import PortalTabs from './PortalTabs.jsx';
 import XpStage, { BigGem } from './XpStage.jsx';
@@ -66,9 +66,11 @@ import Advisor360 from './Advisor360.jsx';
 import ResidueFlag from '../ResidueFlag.jsx';
 import { anchorView, xpActionAnchor } from './xp-anchors.js';
 import { flagsOf } from '../features.js';
-import { HALL_UI_APP } from '../../../shared/hall/hall-ui.js';
+import { HALL_ROOM_AR as XP_HALL_AR } from '../hall-room.js';
+import { HALL_STAGE_AR } from '../../../supabase/functions/leaders-api/hall.js';
 // القاعة والرمز وورقتا الحضور والجلسة الجماعية لا يحتاجها كل خبير ولا كل زيارة: تُحمَّل عند ظهورها (تقسيم حزمة الخبير)
-const HallControl = lazyRetry(() => import('../../../shared/hall/HallControl.jsx'));
+const HallRoom = lazyRetry(() => import('./HallRoom.jsx'));
+const HallDisplay = lazyRetry(() => import('./HallDisplay.jsx'));
 const PresenterQr = lazyRetry(() => import('../../../shared/ui/PresenterQr.jsx'));
 const AttendanceSheet = lazyRetry(() => import('../../../shared/ui/AttendanceSheet.jsx'));
 const GroupSessionSheet = lazyRetry(() => import('../../../shared/ui/GroupSessionSheet.jsx'));
@@ -1352,22 +1354,43 @@ function MyAssignments({ list }) {
 }
 
 // القاعة من البوابة (المرحلة 9): دفعات المستشار وحدها، بالمكوّن المشترك مع اللوحة
+const hallCall = (key, body) => xpCall(HALL_ACTION[key], body);
+// القاعة في «الجلسات والحضور» سطر حالها وبابها: تُقاد من غرفتها (HallRoom.jsx)، وتُعرض من شاشتها المستقلة (HallDisplay.jsx).
 // onLive: قاعة قائمة لدفعته (hallActive في xp-today.js)، فتتقدم في «الجلسات والحضور» ويقول شريط العروض إن فيه عملًا اليوم
-// liveId: الدفعة التي فيها قاعة قائمة (hall_live من اللوحة)، فتُختار أولًا
-function ExpertHall({ cohorts, onLive = null, liveId = null }) {
+// liveId: دفعته ذات القاعة القائمة من حمولة اللوحة (d.hall_live)، فتُختار عند الفتح بدل أولى دفعاته
+const HALL_LINE_MS = 15000;
+function ExpertHall({ cohorts, onLive = null, liveId = null, onOpen }) {
   const [cid, setCid] = useState(() => (cohorts.some((c) => c.id === liveId) ? liveId : cohorts[0]?.id || ''));
-  // ما تقوله القاعة (toast(نص، خطأ؟)) يُعرض في بطاقتها. بلا reveal: السؤال الدوري قد يبلّغ إخفاقًا والخبير في قسم آخر
-  const [note, say] = useNotice();
+  const [r, setR] = useState(null);
   const live = React.useRef(onLive);
   live.current = onLive;
-  const call = useCallback((key, body) => xpCall(HALL_ACTION[key], body).then((r) => { if (key === 'state' && hallActive(r)) live.current?.(); return r; }), []);
+  useEffect(() => {
+    if (!cid) return undefined;
+    let on = true;
+    setR(null);
+    const read = () => hallCall('state', { cohort_id: cid }).then((x) => {
+      if (!on) return;
+      if (hallActive(x)) live.current?.();
+      // إخفاق عابر بعد قراءة نجحت لا يمحو ما يُعرض
+      setR((was) => (x.success || !was?.success ? x : was));
+    });
+    read();
+    const t = setInterval(() => { if (!document.hidden) read(); }, HALL_LINE_MS);
+    return () => { on = false; clearInterval(t); };
+  }, [cid]);
   if (!cohorts.length) return null;
+  const open = hallActive(r), can = r?.can_control !== false;
   return (
     <section className="card stack" aria-labelledby="xp-hall">
-      <div className="row between"><h2 className="as-h3" id="xp-hall">القاعة الحية</h2>
-        <select className="input" aria-label="الدفعة" value={cid} onChange={(e) => setCid(e.target.value)}>{cohorts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-      <Notice note={note} onClose={() => say(null)} />
-      <Guard title="القاعة الحية"><React.Suspense fallback={<SectionSkeleton rows={2} />}><HallControl cohortId={cid} call={call} toast={say} confirm={askConfirm} ui={HALL_UI_APP} /></React.Suspense></Guard>
+      <h2 className="as-h3" id="xp-hall">القاعة الحية</h2>
+      {cohorts.length > 1 && <select className="input" aria-label="الدفعة" value={cid} onChange={(e) => setCid(e.target.value)}>{cohorts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
+      {!r ? <SectionSkeleton rows={1} /> : !r.success ? <p className="alert err small" role="alert">{r.message}</p> : <>
+        <p className="muted">{open ? XP_HALL_AR.running(HALL_STAGE_AR[r.session.stage] || '') : XP_HALL_AR.none}{!can && ` ${XP_HALL_AR.noControl}`}</p>
+        {(open || can) && <div className="row wrap">
+          <button type="button" className={open ? 'btn gold' : 'btn ghost'} onClick={() => onOpen(cid)}>{!open ? XP_HALL_AR.open : can ? XP_HALL_AR.enter : XP_HALL_AR.watch}</button>
+          {open && <a className="link xp-hall-screen" href={xpScreenPath(cid)} target="_blank" rel="noopener">{XP_HALL_AR.screenOpen}</a>}
+        </div>}
+      </>}
     </section>
   );
 }
@@ -1677,6 +1700,8 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const [proof, setProof] = useState(() => parseXpRoute(location.pathname, location.search).proof || null);
   // سؤال من الكتاب (/x/q/<السؤال>)
   const [question, setQuestion] = useState(() => parseXpRoute(location.pathname, location.search).question || null);
+  // غرفة تحكم القاعة (/x/h/<الدفعة>)
+  const [room, setRoom] = useState(() => parseXpRoute(location.pathname, location.search).hall || null);
   // المكتبة (?tab=library): دليله ومهام المحكّم والمبادرات المحلولة، والكتاب الأم لأعضاء اللجان. صفحة فوق ما هو مفتوح كالرسائل
   const [lib, setLib] = useState(() => tabOf() === 'library');
   // العرض المفتوح (?view=، XP_VIEWS) وبند «الإشراف» (?item=): من العنوان، فالتحديث والرجوع والرابط المنسوخ يعيدونه كما كان.
@@ -1693,11 +1718,11 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const [schedule, setSchedule] = useState(null);
   useEffect(() => {
     const on = () => {
-      const { file, decide: dc, card: cd, proof: pf, question: qn, view: vw, item } = parseXpRoute(location.pathname, location.search);
-      const page = file || dc || cd || pf || qn;
+      const { file, decide: dc, card: cd, proof: pf, question: qn, hall: hl, view: vw, item } = parseXpRoute(location.pathname, location.search);
+      const page = file || dc || cd || pf || qn || hl;
       // عودة إلى قائمة (من ملف أو قرار أو عرض آخر): موضعها المحفوظ في مدخلها. وإلى صفحة: من أعلاها لا من عمق القائمة
       if (page) { try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ } } else if (spotRef.current !== (vw || 'inbox')) setScrollBack(history.state?.xpScroll ?? 0);
-      setCard(cd); setView(file); setDecide(dc); setProof(pf || null); setQuestion(qn || null);
+      setCard(cd); setView(file); setDecide(dc); setProof(pf || null); setQuestion(qn || null); setRoom(hl || null);
       setPlace({ view: vw, item });
       setMsgs(tabOf() === 'messages'); setLib(tabOf() === 'library');
       setBook((b) => (history.state?.xpBook ? true : b && false));
@@ -1711,7 +1736,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     return () => { window.removeEventListener('popstate', on); try { if (prev) history.scrollRestoration = prev; } catch { /* لا شيء */ } };
   }, []);
   useEffect(() => {
-    if (view || decide || card || proof || lib || scrollBack == null) return undefined;
+    if (view || decide || card || proof || room || lib || scrollBack == null) return undefined;
     // الأقسام تُعاد جلبًا بعد الرجوع فيقصر طول الصفحة أولًا: يُعاد الموضع حتى يبلغه الطول أو تمضي ثانيتان
     const y = scrollBack;
     const start = Date.now();
@@ -1894,8 +1919,10 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const reading0 = !!d?.book_access && (book ?? (linked || !!d?.content_only));
   // «الإشراف» صفته من اللوحة وحدها (d.supervisor)، والخادم يرفض أفعالها لغيره؛ ورابطها عند غيره يقع على «صندوقك»
   const at = place.view === 'supervision' && d?.success && !d.supervisor ? '' : place.view;
+  // رابط غرفة لدفعة ليست له، أو والقاعة مخفية: القائمة كما هي
+  const hallOf = room && d?.success && flagsOf(d).hall && (d.advisor_cohorts || []).find((c) => c.id === room);
   // المعروض الآن: صفحة فوق القوائم، أو عرض القائمة نفسه
-  const spot = msgs ? 'msgs' : reading0 ? 'book' : lib ? 'library' : view ? 'file' : decide ? 'decide' : card ? 'card' : proof ? 'proof' : question ? 'question' : at || 'inbox';
+  const spot = msgs ? 'msgs' : reading0 ? 'book' : lib ? 'library' : view ? 'file' : decide ? 'decide' : card ? 'card' : proof ? 'proof' : question ? 'question' : hallOf ? 'hall' : at || 'inbox';
   spotRef.current = spot;
   const loaded = !!d?.success;
   useEffect(() => {
@@ -1939,13 +1966,13 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const goView = (v, { replace = false } = {}) => {
     moved.current = true;
     pushUrl(replace ? null : { xpView: v }, listUrl(v), { replace });
-    setView(null); setDecide(null); setCard(null); setProof(null); setQuestion(null); setLib(false);
+    setView(null); setDecide(null); setCard(null); setProof(null); setQuestion(null); setRoom(null); setLib(false);
     setPlace({ view: v, item: null });
     toTop();
   };
   // الرسائل فوق ما هو مفتوح (عرض أو ملف أو قرار): مدخل تاريخ، فزر الرجوع يغلقها ويعود إليه، والتحديث يبقيها
   // الرجوع من صفحة: إلى العرض الذي فُتحت منه (xpFrom في مدخلها)، وnull حين فُتحت من صفحة أخرى. والرابط المباشر إلى العرض في عنوانه
-  const fromHere = () => (view ? 'file' : decide || card || proof || question ? 'work' : at);
+  const fromHere = () => (view ? 'file' : decide || card || proof || question || room ? 'work' : at);
   const backFrom = () => { const f = history.state?.xpFromList ? history.state.xpFrom ?? at : at; return XP_VIEWS.includes(f) ? f : null; };
   const openMsgs = () => { pushUrl({ xpMsgs: true, xpOver: lib }, location.pathname + mergeXpSearch(location.search, { tab: 'messages', prefs: null })); setMsgs(true); setLib(false); toTop(); };
   const openLib = () => { if (lib) { if (history.state?.lib) history.back(); return; } pushUrl({ xpLib: true, xpOver: msgs }, location.pathname + mergeXpSearch(location.search, { tab: 'library', prefs: null })); setLib(true); setMsgs(false); toTop(); };
@@ -1987,6 +2014,13 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
     setView(null); setDecide(null); setCard(null); setProof(null); setQuestion(id);
     toTop();
   };
+  const openHall = (id) => {
+    pushUrl({ xpHall: id, xpFromList: true, xpFrom: fromHere() }, xpHallPath(id) + location.search);
+    setView(null); setDecide(null); setCard(null); setProof(null); setQuestion(null); setRoom(id);
+    toTop();
+  };
+  // من رابط الغرفة المباشر يكون الرجوع إلى «الجلسات والحضور» لا إلى «صندوقك»
+  const closeHall = () => { if (history.state?.xpFromList) history.back(); else goView('sessions', { replace: true }); };
   // الرجوع من ملف أو صفحة قرار: إن فُتحت من القائمة فزر الرجوع نفسه (history.back) فيعود الموضع، وإن دخل برابط مباشر فالقائمة مكانها
   const closePage = (m = null) => {
     if (m) say(m);
@@ -2023,7 +2057,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // بعد الموافقة أو التعهد تُعاد اللوحة كاملة من xp.dashboard (التكليفات وبطاقة الكتاب والأقسام المجمّعة)، لا ردّ الفعل وحده
   if (d.consent_needed) return <PortalConsent role="expert" onAccept={async () => { const r = await xpCall('xp.consent'); if (r.success) await load(); return r; }} />;
   if (d.onboarding) return <Onboarding expert={{ ...d.expert, switch_to: d.switch_to }} reviewer={!!d.content_only} onOut={onOut} reload={() => { setD(null); load(); }} />;
-  const center = msgs && <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel={XP_VIEW_AR.backTo(history.state?.xpOver || view || decide || card || proof || question ? null : at)} onUnread={setUnread}
+  const center = msgs && <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel={XP_VIEW_AR.backTo(history.state?.xpOver || view || decide || card || proof || question || room ? null : at)} onUnread={setUnread}
     actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); setInboxK(''); setCohortQ(''); replaceXpQuery({ k: null, cohort: null, by_org: null }); goView(anchorView(anchor), { replace: true }); }}
     onBack={() => { if (history.state?.xpMsgs) { history.back(); return; } setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); }} />;
   const service = !(d.content_only || d.no_service);
@@ -2215,9 +2249,10 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   );
   const said = note && <div className="page"><Notice note={note} onClose={() => say(null)} /></div>;
   if (center) return <>{headActions}{said}<div className="xpp xp-msgs">{center}</div></>;
-  if (lib) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<XpLibrary who={e} book={!!d.book_access} onBook={openBook} onBack={closeLib} backLabel={XP_VIEW_AR.backTo(history.state?.xpOver || view || decide || card || proof || question ? null : at)} /></React.Suspense>;
+  if (lib) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<XpLibrary who={e} book={!!d.book_access} onBook={openBook} onBack={closeLib} backLabel={XP_VIEW_AR.backTo(history.state?.xpOver || view || decide || card || proof || question || room ? null : at)} /></React.Suspense>;
   if (proof) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<LevelProofs key={proof} id={proof} onBack={() => closePage()} backLabel={XP_VIEW_AR.backTo(backFrom())} /></React.Suspense>;
   if (question) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<BookQuestions key={question} id={question} onBack={() => closePage()} backLabel={XP_VIEW_AR.backTo(backFrom())} /></React.Suspense>;
+  if (hallOf) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<HallRoom key={room} cohort={hallOf} call={hallCall} screen={xpScreenPath(room)} onExit={closeHall} backLabel={XP_VIEW_AR.backTo('sessions')} /></React.Suspense>;
   if (view || decide || card) {
     return (
       <React.Suspense fallback={<DashboardSkeleton />}>
@@ -2256,7 +2291,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   }
   // «الجلسات والحضور»: القاعة القائمة أولًا، ثم حضور اليوم ورمزه، ثم جلساته الفردية والجماعية، ثم تكليفاته
   if (at === 'sessions') {
-    const hall = flagsOf(d).hall && <Guard key="hall" title="القاعة الحية"><ExpertHall cohorts={d.advisor_cohorts || []} onLive={hallLive} liveId={d.hall_live || null} /></Guard>;
+    const hall = flagsOf(d).hall && <Guard key="hall" title="القاعة الحية"><ExpertHall cohorts={d.advisor_cohorts || []} onLive={hallLive} liveId={d.hall_live || null} onOpen={openHall} /></Guard>;
     // الهاتف: لا يُطبع قسم فارغ بجانب عمل قائم، وحين لا شيء إطلاقًا جملة واحدة. ولا يُقال «لا شيء» قبل أن تُقرأ ورش الدفعة أو بعد تعذّرها
     const nothing = !upcoming.length && days?.n === 0 && !hallOn && !d.sessions.some((s) => s.mark) && !groupsShown(d.groups).length;
     return shell(<>
@@ -2380,6 +2415,7 @@ export default function ExpertPortal() {
   const [theme, setTheme] = useThemePref();
   const invite = useAddressOnce(invited, dropInvite);
   const pending = invite && !invite.broken;
+  const [screen] = useState(() => parseXpRoute(location.pathname, location.search).screen || null);
   const [inside, setInside] = useState(() => !pending && !!xpSession.get());
   const [err, setErr] = useState(invite?.broken ? INVITE_BROKEN : '');
   useDevicesLink(inside, xpCall, 'xp');
@@ -2392,6 +2428,8 @@ export default function ExpertPortal() {
     });
   }, []);
   if (pending && !inside && !err) return <DashboardSkeleton />;
+  // شاشة العرض نافذة مستقلة بلا لوحة: لا يُحمَّل معها عمل الخبير ولا يظهر على الشاشة الكبيرة
+  if (inside && screen) return <React.Suspense fallback={null}><HallDisplay cohortId={screen} call={hallCall} /></React.Suspense>;
   // إن تعذّرت الدعوة يبقى بريدها معبّأً في نموذج الدخول، فيطلب الخبير رمزًا بضغطة
   return inside ? <Dashboard onOut={() => { forgetRoster(); setInside(false); }} theme={theme} onTheme={setTheme} /> : <>{err && <div className="page narrow"><div className="alert err" role="alert">{err}</div></div>}<SignIn onIn={() => { forgetRoster(); setInside(true); }} initialEmail={invite?.email} /></>;
 }
