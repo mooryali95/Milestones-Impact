@@ -90,6 +90,17 @@ describe('مركز الإشعارات', () => {
     expect(onUnread).toHaveBeenLastCalledWith(0);
     expect(h.textContent).not.toContain(MESSAGES_TEXT.markAll);
   });
+  it('شكل الهاتف للخبير وحده: بريد الجهة قسم واحد كما كان، ورسائل المشارك بلا «تم» ولا سطر منجز', async () => {
+    phone();
+    const org = await mount(<MessageCenter call={vi.fn(async () => ({ success: true, muted: [], categories: [{ key: 'a', label: 'أ', hint: '' }] }))} actions={{ list: 'coord.mail-prefs', prefs: 'coord.mail-prefs' }} inbox={false} />);
+    expect(org.querySelector('section#prefs.card h2#prefs-h')).toBeTruthy();
+    expect(org.querySelectorAll('details, .stp, .msgs-xp').length).toBe(0);
+    act(() => root.unmount()); host.remove();
+    const me = await mount(<MessageCenter call={vi.fn(async () => ({ success: true, unread: 1, items: ITEMS.map((i) => ({ ...i })) }))} actions={{ list: 'me.messages', read: 'me.messages-read', prefs: 'me.mail-prefs' }} />);
+    expect(me.querySelector('.msgs-xp, [data-row="done"], [data-row="delivery"]')).toBeNull();
+    expect([...me.querySelectorAll('button')].some((b) => b.textContent === MESSAGES_TEXT.markDone)).toBe(false);
+    expect(me.textContent).toContain(MESSAGES_TEXT.muted);
+  });
   it('على الهاتف: «تم» المرفوض يعيد العنصر ويقول السبب', async () => {
     phone();
     const call = vi.fn(async (a) => (a === 'xp.messages' ? { success: true, items: ITEMS.map((i) => ({ ...i })), unread: 1 } : { success: false, message: 'تعذّر' }));
