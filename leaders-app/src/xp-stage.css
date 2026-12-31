@@ -464,3 +464,13 @@
   .xs .xs-who { justify-self: start; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; } .xs .xs-row.on .xs-who { box-shadow: inset 0 -2px 0 var(--gold); }
   .xs .xs-remind .btn { flex: none; }
 }
+
+/* الرسائل على الهاتف (MessageRows.jsx): ما ينتظره أولًا، و«تم» بجانب زر الفتح، والإعدادان سطران بلا إطارات */
+.msgs-xp .msg-wait > h2 { font-size: var(--fs-md); font-weight: 600; } .msgs-xp .msg-wait > h2:focus { outline: none; }
+.msgs-xp .msg-do { display: flex; gap: var(--s-1); } .msgs-xp .msg-do > a.btn { flex: 1; min-width: 0; } .msgs-xp .msg-do > button.btn { flex: none; width: auto; min-width: 88px; }
+.msgs-xp .stp-row .msgs-delivery { display: grid; gap: var(--s-3); } .msgs-xp .stp-row .msgs-delivery p { margin: 0; }
+.msgs-xp .stp-row fieldset { min-width: 0; margin: 0; padding: 0; border: 0; } .msgs-xp .stp-row legend { padding: 0; }
+.msgs-xp .stp-row :is(label, select) { min-height: 44px; } .msgs-xp .stp-row :is(input[type="radio"], input[type="checkbox"]) { accent-color: var(--gold-text); }
+.msgs-xp .stp-row select { padding: 0 var(--s-1); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: inherit; font: inherit; }
+:root[data-theme="dark"] .msgs-xp .bad { color: color-mix(in oklab, var(--bad) 55%, var(--brand-white)); }
+.msgs-xp :is(.banner, #prefs) { scroll-margin-top: calc(var(--topbar-h, 64px) + var(--demo-h, 0px) + var(--s-1)); }

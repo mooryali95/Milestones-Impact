@@ -59,7 +59,7 @@ import PortalTabs from './PortalTabs.jsx';
 import XpStage, { BigGem } from './XpStage.jsx';
 import { stageFull, stageOrgs, stageTitle, STRIP_Q } from '../xp-stage.js';
 import { Moved, PhoneRow, PlainRow } from './PhoneRow.jsx';
-import { followList, isToday, personLine, sharedScope, XP_DAY_AR, XP_PEER_AR, XP_PEOPLE_AR } from '../xp-people-text.js';
+import { followList, isToday, personLine, sharedScope, XP_DAY_AR, XP_MSGS_AR, XP_PEER_AR, XP_PEOPLE_AR } from '../xp-people-text.js';
 import { countedIn } from '../../../supabase/functions/leaders-api/cohort-map.js';
 import { Scope, useCardDrafts, useWorkQueue, WorkBar, WorkList } from './WorkQueue.jsx';
 import Advisor360 from './Advisor360.jsx';
@@ -101,6 +101,7 @@ import { totalsReady } from '../../../supabase/functions/leaders-api/expert-coun
 // الكتاب الأم لأعضاء لجنتي المحتوى والقياس: القارئ المشترك مع اللوحة، يُحمَّل عند فتحه فقط
 // ملف الكتاب الأم بعد نشر أحدث: محاولة ثانية ثم إعادة تحميل واحدة (shared/ui/lazy-retry.js)
 const XP_MESSAGES = { list: 'xp.messages', read: 'xp.messages-read', prefs: 'xp.mail-prefs', done: 'xp.messages-done' };
+const XP_MSGS_T = { ...STAFF_MESSAGES_TEXT.expert, ...XP_MSGS_AR };
 const XpBook = lazyRetry(() => import('./XpBook.jsx'));
 const XpLibrary = lazyRetry(() => import('./XpLibrary.jsx'));
 
@@ -2057,7 +2058,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // بعد الموافقة أو التعهد تُعاد اللوحة كاملة من xp.dashboard (التكليفات وبطاقة الكتاب والأقسام المجمّعة)، لا ردّ الفعل وحده
   if (d.consent_needed) return <PortalConsent role="expert" onAccept={async () => { const r = await xpCall('xp.consent'); if (r.success) await load(); return r; }} />;
   if (d.onboarding) return <Onboarding expert={{ ...d.expert, switch_to: d.switch_to }} reviewer={!!d.content_only} onOut={onOut} reload={() => { setD(null); load(); }} />;
-  const center = msgs && <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel={XP_VIEW_AR.backTo(history.state?.xpOver || view || decide || card || proof || question || room ? null : at)} onUnread={setUnread}
+  const center = msgs && <MessageCenter call={xpCall} actions={XP_MESSAGES} text={XP_MSGS_T} backLabel={XP_VIEW_AR.backTo(history.state?.xpOver || view || decide || card || proof || question || room ? null : at)} onUnread={setUnread}
     actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); setInboxK(''); setCohortQ(''); replaceXpQuery({ k: null, cohort: null, by_org: null }); goView(anchorView(anchor), { replace: true }); }}
     onBack={() => { if (history.state?.xpMsgs) { history.back(); return; } setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); }} />;
   const service = !(d.content_only || d.no_service);

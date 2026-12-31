@@ -287,7 +287,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.goto(`${PORTAL}?cohort=cA`);
       await expect(page.locator('[data-xp-row="gate:g2"]')).toHaveCount(0);
       await page.goto(`${PORTAL}?cohort=cA&tab=messages`);
-      await page.getByTestId('notify-item').getByRole('link', { name: STAFF_MESSAGES_TEXT.expert.waitingGo }).click();
+      await page.getByTestId(/^(notify-item|msg-wait)$/).getByRole('link', { name: STAFF_MESSAGES_TEXT.expert.waitingGo }).click();
       await expect(page.locator('[data-xp-row="gate:g2"]')).toBeVisible();
       await expect(page).not.toHaveURL(/cohort=/);
       await openFilter(page);
