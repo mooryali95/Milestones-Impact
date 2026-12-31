@@ -12,7 +12,7 @@ import { orgView } from './org-journey.js';
 import { riyadhDay } from './labels.js';
 import { draftHidden } from './chapter-phase.js';
 import { blindJudgeDoc, blindReviewDoc, blindSubmission, hideDocLevels, hideFinalExam } from './blind-doc.js';
-import { hideSprintCount, hideSprintMilestones } from './sprint-veil.js';
+import { hideSprintCount, hideSprintMilestones, hideTrainingCount } from './sprint-veil.js';
 import { hiddenIds, isLevelHidden, orgRowOf, proofToRead, provisionalSet } from './level-view.ts';
 import { blindNamesFor, isBlindKey, pidOfKey } from './blind-name.ts';
 import { blindScope, independentPids } from './panel-judge.ts';
@@ -242,6 +242,7 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     base.journey = cut.journey;
     base.milestones = hideSprintMilestones(base.milestones, cut.keep);
     base.milestone_summary = milestoneSummary(base.milestones);
+    base.pass_checklist = hideTrainingCount(base.pass_checklist);
   }
   const cohort = base.program?.cohort || null;
   const extra = await around(base.participant, cohort?.id || null, opts.viewer || null, audience);
@@ -670,8 +671,8 @@ export async function participant(e: any, b: Body) {
   const manager_rating = f?.success && scope.advisor.has(id) ? await managerItemsFor(id).catch(() => null) : null;
   // حالة بطاقة المبادرة في «أين هو» للمستشار وحده، مراجعها (تصور البطاقة والوثيقة، المرحلة 4). تعذّرها لا يحجب الملف
   const card = f?.success && scope.advisor.has(id) ? await cardStatusFor(id).catch(() => null) : null;
-  // دليل وصل ولم يُقرأ: أول المطلوب من مستشاره، وبه تظهر بقية الرحلة ومراجعة عددها
-  if (f?.level_hidden && scope.advisor.has(id) && await proofToRead(id)) f.needs = [{ key: 'proof', n: 1, text: 'اقرأ دليل مستواه أولًا' }, ...(f.needs || [])];
+  // دليل وصل ولم يُقرأ: أول المطلوب من مستشاره، وبه تظهر بقية الرحلة ومراجعة عددها. تعذّره يُسقط سطره وحده، والحجب باقٍ
+  if (f?.level_hidden && scope.advisor.has(id) && await proofToRead(id).catch((err) => { console.error('proof to read:', id, err?.message || err); return false; })) f.needs = [{ key: 'proof', n: 1, text: 'اقرأ دليل مستواه أولًا' }, ...(f.needs || [])];
   // مراجعة عدد سبرنتاته لمستشار دفعته في نهاية الثاني (التصور 5.2)، بعد قراءة دليله. تعذّرها لا يحجب الملف
   const sprint_review = f?.success && !f.level_hidden && scope.advisor.has(id) && (f.profile?.opened ?? f.profile?.approved) !== false
     ? await sprintReviewOf(id, f.journey).catch((err) => { console.error('sprint review:', id, (err as Error)?.message || err); return null; }) : null;

@@ -10,7 +10,9 @@ export const LOCKED_MILESTONE_AR = 'مَعلم مرحلة لم تُفتح';
 export function hideSprintCount(journey) {
   const all = Array.isArray(journey) ? journey : [];
   const cut = (/** @type {any} */ s) => !!s?.sprint && s.status === 'locked';
-  const out = all.filter((s) => !cut(s)).map(({ lock: _l, ...s }) => ({ ...s, lock_reason: null, ...(s.sprint ? { sprint: { ...s.sprint, of: null } } : {}) }));
+  // folded_from يسمّي سبرنتًا ليس من رحلته
+  const items = (/** @type {any} */ s) => (Array.isArray(s.items) ? { items: s.items.map(({ folded_from: _f, ...i }) => i) } : {});
+  const out = all.filter((s) => !cut(s)).map(({ lock: _l, ...s }) => ({ ...s, ...items(s), lock_reason: null, ...(s.sprint ? { sprint: { ...s.sprint, of: null } } : {}) }));
   const keys = new Set(out.map((s) => s.key));
   const wait = cut(currentStages(all).stage), at = stageNow(all);
   const now = wait ? { ...at, stage: NEXT_WAIT_AR, stages: [NEXT_WAIT_AR], together: false, label: `المرحلة الحالية: ${NEXT_WAIT_AR}` } : at;
@@ -19,4 +21,7 @@ export function hideSprintCount(journey) {
 /** معالمه معها: المنجز يبقى (قد ينتظر تقييمه)، والمتأخر يبقى تأخره بلا اسم مرحلته، وما سواهما من مرحلة مقطوعة يسقط
  * @param {any[]} list @param {(key: any) => boolean} keep @returns {any[]} */
 export const hideSprintMilestones = (list, keep) => (list || []).filter((m) => m.done || m.status === 'late' || keep(m.stage_key))
-  .map((m) => (m.done || keep(m.stage_key) ? m : { ...m, stage_key: null, title_ar: LOCKED_MILESTONE_AR, approve_block: m.approve_block ? 'مرحلته لم تُفتح للمشارك بعد' : null }));
+  .map((m) => (m.done || keep(m.stage_key) ? m : { ...m, stage_key: null, title_ar: LOCKED_MILESTONE_AR, description_ar: null, approve_block: m.approve_block ? 'مرحلته لم تُفتح للمشارك بعد' : null }));
+/** شروط شهادته معها: شرط التدريب يبقى بلا «كم من كم»، فالورش الخاصة بسبرنت لم يُفتح تزيد مجموعه
+ * @param {any} list ناتج passChecklist @returns {any} */
+export const hideTrainingCount = (list) => (list ? { ...list, items: (list.items || []).map((/** @type {any} */ i) => (i.key === 'training' ? { ...i, label: i.label.replace(/ \([^)]*\)$/, '') } : i)) } : list);

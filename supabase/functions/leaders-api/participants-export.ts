@@ -91,8 +91,10 @@ export async function load(ps: any[], groups: string[], admin = false, org = fal
         js[p.id] = j;
         // الجهة: المرحلة والنسبة والحضور بمحطاتها (orgView)، فلا يكشف عدد أيام الحضور ولا النسبة مستوى الموظف
         const v: any = org ? orgView(j, { joined: p.is_demo ? null : p.joined_at || p.created_at || null }) : null;
-        out.journeys[p.id] = { stage: v ? v.stage : veiled?.has(p.id) ? hideSprintCount(j.journey).now.stage : stageNow(j.journey || []).stage, progress: (v ? v.progress : j.progress) ?? null, pass: null };
-        out.attendance[p.id] = attendanceOf(v ? v.attended : j.journey || []);
+        // ومن لم يُقرأ دليل مستواه: موضعه وحضوره فيما فُتح له وحده، فورش ما بعده تقول عدد سبرنتاته
+        const veil = !v && veiled?.has(p.id) ? hideSprintCount(j.journey) : null;
+        out.journeys[p.id] = { stage: v ? v.stage : veil ? veil.now.stage : stageNow(j.journey || []).stage, progress: (v ? v.progress : j.progress) ?? null, pass: null };
+        out.attendance[p.id] = attendanceOf(v ? v.attended : veil ? veil.journey : j.journey || []);
       }
     })));
     // شروط الشهادة من passChecklist نفسها التي يراها المشارك (توحيد التقدم، المرحلة 5)، بقراءات مجمّعة لا لكل صف
