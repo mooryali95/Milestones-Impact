@@ -4,7 +4,7 @@
 // يظهر في رئيسية كاتبه يوم موعده، ويراه بقية الإدارة في ملف المشارك باسم كاتبه. لا يصل المشارك ولا الخبير ولا الجهة، ولا يرسل بريدًا.
 // كاتبه وحده يعدّله ويؤجله وينجزه. الإنجاز يحذف الصف، والسجل يحفظ الواقعة بلا نصها، ولا يعود النص في رد أي كتابة
 // (الرد يُحفظ يومًا لمنع التكرار). قبل الترحيل: ready=false فلا يظهر شيء.
-import { audit, db, Fail, must } from './core.ts';
+import { audit, db, Fail, must, publicDb } from './core.ts';
 import { requireWrite, writerRole } from './admin.ts';
 import type { Admin } from './admin.ts';
 import { listed } from './counting.ts';
@@ -20,6 +20,13 @@ const LIMIT = 200;
 const notReady = () => new Fail('مواعيد المتابعة غير متاحة بعد، تُتاح بعد تطبيق ترحيلها', 503, 'not_ready');
 const ok = (r: any) => { if (missingTable(r.error)) throw notReady(); return must(r); };
 
+// من بين هؤلاء من ما زال يكتب في اللوحة. تعذّر القراءة: null، فلا يُعدّ أحد غائبًا بلا دليل
+async function writersOf(emails: string[]): Promise<Set<string> | null> {
+  if (!emails.length) return new Set();
+  const { data, error } = await publicDb.from('admin_users').select('email, role_id, is_active').in('email', emails).then((r: any) => r, () => ({ data: null, error: true }));
+  return error || !data ? null : new Set((data as any[]).filter((x) => x.is_active !== false && writerRole({ role: x.role_id } as Admin)).map((x) => String(x.email).toLowerCase()));
+}
+
 /** admin.followups: مواعيد صاحب الجلسة لرئيسيته، أو مواعيد مشارك واحد بأسماء كاتبيها (participant_id) */
 export async function list(a: Admin, b: Body = {}) {
   const pid = b.participant_id ? String(b.participant_id) : null;
@@ -33,14 +40,16 @@ export async function list(a: Admin, b: Body = {}) {
   if (missingTable(r.error)) return { ...base, ready: false, items: [] };
   const rows = must(r) as any[];
   if (!pid) return { ...base, items: rows.map((x) => ({ id: x.id, participant_id: x.participant_id, name: x.participants?.full_name || null, body: x.body, due_on: x.due_on })) };
-  const people = await staffPeople([...new Set(rows.map((x) => String(x.author)).filter((e) => e !== who(a)))]);
-  return { ...base, items: rows.map((x) => (x.author === who(a) ? { id: x.id, body: x.body, due_on: x.due_on, mine: true } : { id: x.id, body: x.body, due_on: x.due_on, mine: false, by: people.get(x.author)?.name || null })) };
+  const others = [...new Set(rows.map((x) => String(x.author)).filter((e) => e !== who(a)))];
+  const [people, writers] = await Promise.all([staffPeople(others), writersOf(others)]);
+  return { ...base, items: rows.map((x) => (x.author === who(a) ? { id: x.id, body: x.body, due_on: x.due_on, mine: true } : { id: x.id, body: x.body, due_on: x.due_on, mine: false, by: people.get(x.author)?.name || null, ...(writers && !writers.has(x.author) ? { orphan: true } : {}) })) };
 }
 
-async function own(a: Admin, id: string) {
+async function own(a: Admin, id: string, closing = false) {
   if (!isUuid(id)) throw new Fail('بيانات ناقصة');
   const row = ok(await db.from('participant_followups').select('id, participant_id, author').eq('id', id).maybeSingle()) as any;
-  if (row && row.author !== who(a)) throw new Fail('هذا الموعد لغيرك، ولا يغيّره إلا كاتبه', 403, 'not_author');
+  // كاتب فقد صلاحية الكتابة أو أُزيل حسابه لا يستطيع إنجازه: يغلقه أي مدير، ولا يعدّله أحد
+  if (row && row.author !== who(a) && !(closing && (await writersOf([row.author]))?.has(row.author) === false)) throw new Fail('هذا الموعد لغيرك، ولا يغيّره إلا كاتبه', 403, 'not_author');
   return row;
 }
 
@@ -73,9 +82,9 @@ export async function save(a: Admin, b: Body) {
 /** admin.followup-done: يُحذف الصف. ما أُنجز من قبل نجاح لا خطأ، فإعادة الطلب آمنة */
 export async function done(a: Admin, b: Body) {
   requireWrite(a);
-  const row = await own(a, String(b.id || ''));
+  const row = await own(a, String(b.id || ''), true);
   if (!row) return { success: true };
-  const gone = ok(await db.from('participant_followups').delete().eq('id', row.id).eq('author', who(a)).select('id')) as any[];
+  const gone = ok(await db.from('participant_followups').delete().eq('id', row.id).eq('author', row.author).select('id')) as any[];
   if (gone?.length) await audit('admin', a.email, 'participant.followup-done', 'participants', row.participant_id, null, { id: row.id });
   return { success: true };
 }

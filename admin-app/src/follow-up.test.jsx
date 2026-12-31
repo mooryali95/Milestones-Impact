@@ -16,7 +16,7 @@ const server = (action, b) => {
 vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: vi.fn((action, b) => { calls.push([action, b]); return Promise.resolve(server(action, b)); }) }));
 const { UIProvider } = await import('./ui.jsx');
 const { FileFollow, HomeFollow } = await import('./screens/FollowUp.jsx');
-const { lateAr, quickDays, useFollows } = await import('./follow-up.js');
+const { lateAr, quickDays, saveFollow, useFollows } = await import('./follow-up.js');
 const { riyadhDay } = await import('./dates.js');
 const { shiftDay } = await import('../../supabase/functions/leaders-api/followups.js');
 
@@ -32,6 +32,8 @@ const btn = (t, at = host) => [...at.querySelectorAll('button, a')].find((b) => 
 const click = async (el) => { await act(async () => { el.click(); }); await settle(); };
 const row = (id) => host.querySelector(`[data-fu="${id}"]`);
 const sent = (a) => calls.filter(([x]) => x === a).map(([, b]) => b);
+
+function File({ pid, phone, masked, start = false }) { const x = useFollows(pid); const [open, setOpen] = React.useState(start); return <FileFollow participantId={pid} follows={x} phone={phone} masked={masked} open={open} onOpen={setOpen} />; }
 
 describe('الأيام', () => {
   it('أقرب ثلاثة أيام عمل بأسمائها، ثم بعد أسبوع، ولا جمعة ولا سبت', () => {
@@ -65,6 +67,30 @@ describe('متابعاتك في الرئيسية', () => {
     await click(btn('تراجع', row(id)));
     expect(sent('admin.followup-save')).toEqual([{ participant_id: `p-${id}`, body: `عمل ${id}`, due_on: due, undo: true }]);
     expect([row(id), host.querySelectorAll('[data-fu]').length]).toEqual([null, 1]);
+  });
+  it('المنجز لا يأخذ مكان القائم ولا يُعد معه، ولا يظهر في ملف صاحبه كأنه قائم', async () => {
+    const ids = [1, 2, 3, 4].map((k) => `s${k}${stem}`);
+    rows = [...ids.map((id, k) => f(id, shiftDay(TODAY, k - 4))), f(`z${stem}`, shiftDay(TODAY, 3))];
+    await show(<HomeFollow />);
+    await click(btn('تم', row(ids[0])));
+    expect(ids.map((id) => !!row(id))).toEqual([true, true, true, true]);
+    expect(document.activeElement).toBe(btn('أضف ملاحظة في ملفه', row(ids[0])));
+    await act(async () => root.render(null)); await show(<File pid={`p-${ids[0]}`} />);
+    expect(host.textContent).toBe('');
+    vi.setSystemTime(Date.now() + 6 * 6e4);
+    await act(async () => root.render(null)); await show(<HomeFollow />);
+    vi.useRealTimers();
+    expect([!!row(ids[0]), !!row(ids[3])]).toEqual([false, true]);
+  });
+  it('أُعيد رسم الشاشة بعد تأكيد الهوية ثم رُفض الفعل: يُقال في الشريط', async () => {
+    const id = `h${stem}`;
+    rows = [f(id, TODAY)];
+    let answer; over['admin.followup-done'] = new Promise((r) => { answer = r; });
+    await show(<HomeFollow key="r" />);
+    await click(btn('تم', row(id)));
+    await show(<HomeFollow key="w" />);
+    await act(async () => answer({ success: false, message: 'انقطع الاتصال' })); await settle();
+    expect(document.body.textContent).toContain('انقطع الاتصال');
   });
   it('أجّله ليوم سريع بضغطة، وليوم آخر بعد اختياره', async () => {
     const id = `m${stem}`;
@@ -103,7 +129,24 @@ describe('متابعاتك في الرئيسية', () => {
 });
 
 describe('موعد متابعة في الملف', () => {
-  function File({ pid, phone, masked, start = false }) { const x = useFollows(pid); const [open, setOpen] = React.useState(start); return <FileFollow participantId={pid} follows={x} phone={phone} masked={masked} open={open} onOpen={setOpen} />; }
+  it('أُنجز موعدان متتاليان في الملف: التراجع يعيد آخرهما', async () => {
+    const pid = `t${stem}`;
+    rows = [f('A', TODAY, { participant_id: pid })];
+    await show(<File pid={pid} />);
+    await click(btn('تم'));
+    await act(async () => { await saveFollow({ participant_id: pid, body: 'الثاني', due_on: shiftDay(TODAY, 2) }); }); await settle();
+    await click(btn('تم'));
+    expect(host.querySelector('.fu-lead').textContent).toBe('الثاني');
+    await click(btn('تراجع'));
+    expect(rows.map((r) => r.body)).toEqual(['الثاني']);
+  });
+  it('موعد من لم يعد يكتب في اللوحة يُغلق من هنا', async () => {
+    const pid = `o${stem}`;
+    rows = [f('Q', TODAY, { participant_id: pid, mine: false, by: 'هند', orphan: true })];
+    await show(<File pid={pid} />);
+    await click(btn('أغلق الموعد'));
+    expect([sent('admin.followup-done'), host.querySelector('section')]).toEqual([[{ id: 'Q' }], null]);
+  });
   it('أكتبه فيُحفظ بأقرب يوم عمل، ثم أعدّله', async () => {
     const pid = `f${stem}`;
     await show(<File pid={pid} phone="+966 50 000 0000" start />);

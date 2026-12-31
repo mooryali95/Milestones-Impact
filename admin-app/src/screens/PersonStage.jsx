@@ -83,7 +83,7 @@ export function PersonHead({ r, org, tab, onTab, onStage, primary, onPrimary, me
       nav={<QueueNav pos={pos} onBack={onBack} onNav={onNav} skin={STG_NAV} outside="" backLabel={listLabel || 'المشاركون'} allLabel={listLabel || 'المشاركون'} />}
       links={<>
         {p.email && <a href={`mailto:${p.email}`} title={p.email} aria-label={`أرسل رسالة إلى ${p.email}`}>أرسل رسالة</a>}
-        {onFollow && <button type="button" onClick={onFollow}>موعد متابعة</button>}
+        {onFollow && <button type="button" id="fu-open" onClick={onFollow}>موعد متابعة</button>}
         {canWrite && <button type="button" onClick={onPreview}>عاين بعين الخبير</button>}
         {menu}
       </>}

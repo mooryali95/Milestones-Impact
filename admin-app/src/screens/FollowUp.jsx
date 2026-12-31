@@ -5,7 +5,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import '../follow-up.css';
 import { riyadhDay, weekDay } from '../dates.js';
-import { dropDone, finishFollow, lateAr, quickDays, saveFollow, undoFollow, useFollows } from '../follow-up.js';
+import { aimFocus, closeFollow, dropDone, finishFollow, lateAr, quickDays, saveFollow, takeFocus, undoFollow, useFollows } from '../follow-up.js';
 import { askIdentity } from '../identity.js';
 import { useSessionDraft } from '../session-draft.js';
 import { ActionError, useUI } from '../ui.jsx';
@@ -54,45 +54,64 @@ export function FollowForm({ participantId, f, onClose }) {
       <DayPick day={v.due_on} onDay={(due_on) => setV((x) => ({ ...x, due_on }))} today={today} />
       {v.due_on && <p className="stg-m">يظهر في رئيسيتك {weekDay(v.due_on)}، ويبقى حتى تنجزه. لا يراه المشارك.</p>}
       <ActionError message={err} />
-      <p className="stg-line-acts"><button className="stg-do" disabled={busy || v.body.trim().length < FOLLOW_MIN || !v.due_on}>{busy ? 'لحظة…' : 'احفظ الموعد'}</button><button type="button" className="stg-act quiet" onClick={() => { clear(); onClose(); }}>إلغاء</button></p>
+      <p className="stg-line-acts"><button className="stg-do" disabled={busy || v.body.trim().length < FOLLOW_MIN || !v.due_on}>{busy ? 'لحظة…' : 'احفظ الموعد'}</button><button type="button" className="stg-act quiet" onClick={() => { clear(); aimFocus(f?.id); onClose(); if (!f) setTimeout(() => document.getElementById('fu-open')?.focus(), 0); }}>إلغاء</button></p>
     </form>
   );
 }
 
 /** أفعال الموعد لكاتبه: تم وأجّله، وبعد الإنجاز ملاحظة أو تراجع. before وafter: ما تضيفه الشاشة بجانبها */
-function Acts({ f, before, after, onNote }) {
+function Acts({ f, place = 'home', before, after, onNote }) {
   const { toast } = useUI();
   const [later, setLater] = useState(false);
   const [day, setDay] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const here = useRef(true), box = useRef(null), was = useRef(null);
+  const state = f.done ? 'done' : later ? 'later' : 'open';
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  // تبدّلت الأزرار بفعله: يبقى التركيز في السطر نفسه. ولا يُنتزع من موضع آخر انتقل إليه
+  useEffect(() => {
+    const moved = was.current !== null && was.current !== state;
+    was.current = state;
+    if ((moved || takeFocus(f.id)) && [document.body, null].includes(document.activeElement)) box.current?.querySelector('button, a')?.focus();
+  }, [state, f.id]);
   const run = async (job, said) => {
     if (busy) return;
     setBusy(true); setErr('');
     const r = await job();
     setBusy(false);
-    if (!r.success) setErr(r.message);
-    else { setLater(false); if (said) toast(said); }
+    if (r.success) { setLater(false); if (said) toast(said); }
+    // أعاد تأكيد الهوية رسم الشاشة: يُقال الخطأ في شريطها لا في سطر زال
+    else if (here.current) setErr(r.message);
+    else toast(r.message, 'error');
   };
   const move = (due_on) => run(() => saveFollow({ id: f.id, due_on }), `أُجّل إلى ${weekDay(due_on)}`);
   if (f.done) return (
-    <><p className="stg-m" role="status">تم.</p>
+    <div ref={box}><p className="stg-m" role="status">تم.</p>
       <p className="stg-line-acts"><a className="stg-act" href={noteHref(f.participant_id)} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; dropDone(f); if (onNote) { e.preventDefault(); onNote(); } }}>أضف ملاحظة في ملفه</a>
         <button type="button" className="stg-act quiet" disabled={busy} onClick={() => run(() => undoFollow(f))}>تراجع</button></p>
-      <ActionError message={err} /></>
+      <ActionError message={err} /></div>
   );
   return (
-    <>{later
+    <div ref={box}>{later
       ? <><DayPick legend="أجّله إلى" day={day} today={now()} busy={busy} onDay={(d, go) => { setDay(d); if (go) move(d); }}><button type="button" className="stg-act" disabled={busy || !day} onClick={() => move(day)}>أجّله</button></DayPick>
         <p className="stg-line-acts"><button type="button" className="stg-act quiet" onClick={() => setLater(false)}>إلغاء</button></p></>
       : <p className="stg-line-acts">{before}
-        <button type="button" className="stg-act" disabled={busy} onClick={() => run(() => finishFollow(f))}>تم</button>
+        <button type="button" className="stg-act" disabled={busy} onClick={() => run(() => finishFollow(f, place))}>تم</button>
         <button type="button" className="stg-act quiet" disabled={busy} onClick={() => { setDay(''); setLater(true); }}>أجّله</button>{after}</p>}
-      <ActionError message={err} /></>
+      <ActionError message={err} /></div>
   );
 }
 
 const When = ({ f }) => { const t = now(); return <span className={f.due_on < t ? 'stg-late' : undefined}>{f.due_on === t ? 'اليوم' : weekDay(f.due_on)}</span>; };
+
+/** موعد كتبه من لم يعد يكتب في اللوحة: لا أحد غيرنا يغلقه */
+function CloseOther({ f }) {
+  const { toast } = useUI();
+  const [busy, setBusy] = useState(false);
+  const close = async () => { setBusy(true); const r = await closeFollow(f); setBusy(false); toast(r.success ? 'أُغلق الموعد' : r.message, !r.success && 'error'); };
+  return <p className="stg-line-acts"><button type="button" className="stg-act quiet" disabled={busy} onClick={close}>أغلق الموعد</button></p>;
+}
 
 /** في ملف المشارك: موعدي وأفعاله ورقم الاتصال، ثم مواعيد غيري باسم كاتبها. follows من useFollows(pid) في صاحب الشاشة */
 export function FileFollow({ participantId, follows, phone, masked, open, onOpen, onNote }) {
@@ -111,13 +130,13 @@ export function FileFollow({ participantId, follows, phone, masked, open, onOpen
             <h2 id={h}>موعد متابعة</h2>
             <p className="fu-lead">{mine.body}</p>
             {!mine.done && <p className="stg-m"><When f={mine} /></p>}
-            {canAct && <Acts f={{ ...mine, participant_id: participantId }} onNote={onNote} before={call} after={<button type="button" className="stg-act quiet" onClick={() => onOpen(true)}>عدّله</button>} />}
+            {canAct && <Acts f={{ ...mine, participant_id: participantId }} place="file" onNote={onNote} before={call} after={<button type="button" className="stg-act quiet" onClick={() => onOpen(true)}>عدّله</button>} />}
           </section>
         )}
       {others.length > 0 && (
         <section className="fu-now" aria-labelledby={`${h}o`}>
           <h2 id={`${h}o`}>{mine || open ? 'متابعة من غيرك' : 'موعد متابعة'}</h2>
-          <ul role="list">{others.map((x) => <li key={x.id}><p className="fu-lead">{x.body}</p><p className="stg-m"><When f={x} />، من {x.by || 'الإدارة'}</p></li>)}</ul>
+          <ul role="list">{others.map((x) => <li key={x.id}><p className="fu-lead">{x.body}</p><p className="stg-m"><When f={x} />، من {x.by || 'الإدارة'}</p>{x.orphan && canAct && <CloseOther f={x} />}</li>)}</ul>
         </section>
       )}
     </>
@@ -131,8 +150,11 @@ export function HomeFollow() {
   const [next, setNext] = useState(false);
   if (!ready || (!failed && !items.length)) return null;
   const today = now();
-  const due = items.filter((x) => x.due_on <= today), later = items.filter((x) => x.due_on > today);
+  // المنجز قبل قليل يبقى في موضعه للتراجع، ولا يأخذ مكان قائم ولا يُعد معه
+  const live = items.filter((x) => !x.done);
+  const due = live.filter((x) => x.due_on <= today), later = live.filter((x) => x.due_on > today);
   const shown = all ? due : due.slice(0, HOME_ROWS);
+  const rows = items.filter((x) => (x.done ? x.due_on <= today || !next : shown.includes(x)));
   const row = (x) => (
     <li key={x.id} data-fu={x.id}>
       <div className="fu-who"><a href={`#/leaders/participants/${encodeURIComponent(x.participant_id)}`}>{x.name || 'ملف المشارك'}</a>
@@ -145,9 +167,9 @@ export function HomeFollow() {
     <section className="fu-home" aria-labelledby="fu-home-h">
       <h2 id="fu-home-h">متابعاتك</h2>
       {failed ? <p className="stg-m" role="alert">تعذّر عرضها الآن. <button type="button" className="stg-act" onClick={retry}>حاول مرة أخرى</button></p>
-        : due.length ? <ul role="list">{shown.map(row)}</ul> : <p className="stg-m">لا متابعة اليوم.</p>}
+        : rows.length ? <ul role="list">{rows.map(row)}</ul> : <p className="stg-m">لا متابعة اليوم.</p>}
       {due.length > shown.length && <button type="button" className="stg-act" onClick={() => setAll(true)}>اعرض الباقي ({due.length - shown.length})</button>}
-      {next && <ul role="list">{later.map(row)}</ul>}
+      {next && <ul role="list">{items.filter((x) => x.due_on > today).map(row)}</ul>}
       {later.length > 0 && !next && <button type="button" className="stg-act quiet" onClick={() => setNext(true)}>القادمة {later.length}، أقربها {weekDay(later[0].due_on)}</button>}
     </section>
   );

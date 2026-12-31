@@ -14,11 +14,13 @@ const OTHER = admin({ email: 'nora@x.sa' });
 const TODAY = riyadhDay();
 const TEXT = 'أتصل لأسأل عن موعد البطاقة';
 type T = Record<string, any[]>;
+let staff: any[] = [];
 async function world(fn: (t: T, writes: any[]) => Promise<void>, opts: any = {}) {
   const t: T = { participant_followups: [], audit_log: [], experts: [], participants: [{ id: P1, full_name: 'سارة', is_demo: false }, { id: P2, full_name: 'خالد', is_demo: false }, { id: DEMO, full_name: 'عرض', is_demo: true }] };
   const fake = installFake(t, { embed: (table: string, row: any, all: T) => (table === 'participant_followups' ? { ...row, participants: all.participants.find((p) => p.id === row.participant_id) } : row), ...opts });
+  staff = [{ email: 'hind@x.sa', name: 'هند', role_id: 'admin', is_active: true }, { email: 'nora@x.sa', name: 'نورة', role_id: 'admin', is_active: true }];
   const real = publicDb.from;
-  (publicDb as any).from = (table: string) => ({ select: () => ({ in: () => Promise.resolve({ data: table === 'admin_users' ? [{ email: 'hind@x.sa', name: 'هند', role_id: 'admin' }] : [], error: null }) }) });
+  (publicDb as any).from = (table: string) => ({ select: () => ({ in: (_: string, list: string[]) => Promise.resolve(opts.staffDown ? { data: null, error: { message: 'x' } } : { data: table === 'admin_users' ? staff.filter((u) => list.includes(u.email)) : [], error: null }) }) });
   try { await withNet(() => fn(t, fake.writes)); } finally { (publicDb as any).from = real; fake.restore(); }
 }
 const add = (a = admin(), o = {}) => F.save(a, { participant_id: P1, body: TEXT, due_on: TODAY, ...o }) as Promise<any>;
@@ -91,3 +93,22 @@ Deno.test('ما نُسي يُحذف بعد 30 يومًا من موعده، ود�
   await F.followMerged(P2, P1);
   assertEquals(t.participant_followups.map((x) => [x.id, x.participant_id]), [['edge', P1], ['now', P1]]);
 }));
+
+Deno.test('من لم يعد يكتب في اللوحة: موعده يغلقه أي مدير، ولا يعدّله أحد، ولا يُعد غائبًا إن تعذّرت القراءة', async () => {
+  for (const gone of [() => { staff[0].role_id = 'viewer'; }, () => { staff[0].is_active = false; }, () => { staff = staff.slice(1); }]) await world(async (t) => {
+    const { id } = await add();
+    assertEquals((await F.list(OTHER, { participant_id: P1 }) as any).items[0].orphan, undefined);
+    gone();
+    assertEquals((await F.list(OTHER, { participant_id: P1 }) as any).items[0].orphan, true);
+    assertEquals((await assertRejects(() => F.save(OTHER, { id, due_on: TODAY })) as any).code, 'not_author');
+    await F.done(OTHER, { id });
+    assertEquals([t.participant_followups.length, t.audit_log.at(-1).actor], [0, 'nora@x.sa']);
+  });
+  const down: any = { staffDown: true };
+  await world(async (t) => {
+    const { id } = await add();
+    assertEquals((await F.list(OTHER, { participant_id: P1 }) as any).items[0].orphan, undefined);
+    assertEquals((await assertRejects(() => F.done(OTHER, { id })) as any).code, 'not_author');
+    assertEquals(t.participant_followups.length, 1);
+  }, down);
+});

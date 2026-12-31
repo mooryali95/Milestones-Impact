@@ -7,27 +7,36 @@ import { daysAr, weekName } from './dates.js';
 import { shiftDay } from '../../supabase/functions/leaders-api/followups.js';
 
 const EVENT = 'mi:followups';
-let done = [], owner = null;
+// ما أُنجز قبل قليل: يبقى للتراجع حيث أُنجز (home أو file) خمس دقائق، ولا يُعدّ من القائم في أي مكان
+const KEEP_MS = 5 * 6e4;
+let done = [], owner = null, target = null;
 const me = () => session.load()?.user?.email || '';
-const doneNow = () => { if (owner !== me()) { done = []; owner = me(); } return done; };
+const doneNow = () => { if (owner !== me()) { done = []; owner = me(); } done = done.filter((x) => Date.now() - x.at < KEEP_MS); return done; };
 const tell = () => window.dispatchEvent(new Event(EVENT));
 const undone = (id) => { done = doneNow().filter((x) => x.id !== id); };
 
 const NET = 'تعذّر الاتصال، حاول مرة أخرى';
 const send = (action, body) => L(action, body).catch(() => null).then((r) => r || { success: false, message: NET });
 
+// الزر المضغوط يختفي مع الفعل: السطر الذي حلّ محله يأخذ التركيز حين يُرسم، فلا يعود قارئ لوحة المفاتيح إلى أول الصفحة
+export const aimFocus = (id) => { target = id; };
+export const takeFocus = (id) => { if (!id || target !== id) return false; target = null; return true; };
+
 /** يحفظ ثم يحدّث كل ما يعرض المواعيد. تأكيد الهوية قد يعيد رسم الشاشة، فالخبر يصلها أينما كانت */
-export async function saveFollow(body) { const r = await send('admin.followup-save', body); if (r.success) tell(); return r; }
-export async function finishFollow(f) {
+export async function saveFollow(body) {
+  const r = await send('admin.followup-save', body);
+  // موعد جديد على المشارك: ما أُنجز قبله انتهى أمره
+  if (r.success) { if (body.participant_id) done = doneNow().filter((x) => x.participant_id !== body.participant_id); aimFocus(r.id); tell(); }
+  return r;
+}
+export async function finishFollow(f, place) {
   const r = await send('admin.followup-done', { id: f.id });
-  if (r.success) { done = [...doneNow().filter((x) => x.id !== f.id), { ...f, done: true }]; tell(); }
+  if (r.success) { done = [...doneNow().filter((x) => x.id !== f.id), { ...f, mine: true, done: true, place, at: Date.now() }]; tell(); }
   return r;
 }
-export async function undoFollow(f) {
-  const r = await send('admin.followup-save', { participant_id: f.participant_id, body: f.body, due_on: f.due_on, undo: true });
-  if (r.success) { undone(f.id); tell(); }
-  return r;
-}
+/** إغلاق موعد من لم يعد يكتب في اللوحة: لا تراجع له، فصاحبه غير من أغلقه */
+export async function closeFollow(f) { const r = await send('admin.followup-done', { id: f.id }); if (r.success) tell(); return r; }
+export const undoFollow = (f) => saveFollow({ participant_id: f.participant_id, body: f.body, due_on: f.due_on, undo: true });
 /** «أضف ملاحظة» بعد الإنجاز: فُتح الملف، فلا يبقى السطر المنجز */
 export const dropDone = (f) => { undone(f.id); tell(); };
 
@@ -45,7 +54,8 @@ export function useFollows(pid = null) {
   // انتقل إلى ملف آخر وردّ الأول ما زال محفوظًا: لا يُعرض موعد شخص في ملف غيره
   const r = d?.pid === pid ? d.r : null;
   const items = Array.isArray(r?.items) ? r.items : [];
-  const past = pid ? doneNow().filter((x) => x.participant_id === pid && !items.some((i) => i.mine)) : doneNow().filter((x) => !items.some((i) => i.id === x.id));
+  // في الملف آخر ما أُنجز فيه وحده، ما لم يُكتب بعده موعد. وفي الرئيسية ما أُنجز فيها
+  const past = pid ? (items.some((i) => i.mine) ? [] : doneNow().filter((x) => x.place === 'file' && x.participant_id === pid).slice(-1)) : doneNow().filter((x) => x.place === 'home' && !items.some((i) => i.id === x.id));
   // خادم لم يصله الأمر بعد (نشر جارٍ) كترحيل لم يُطبَّق: لا يظهر شيء، ولا يُقال تعذّر
   const ready = !!r && (r.success ? r.ready !== false : r.code !== 'unknown_action');
   return { loaded: !!r, ready, failed: ready && !r.success, message: r?.message, canAct: !!(r?.success && r.can_act), items: [...items, ...past].sort((a, b) => a.due_on.localeCompare(b.due_on)), retry: tell };
