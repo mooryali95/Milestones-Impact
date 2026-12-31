@@ -11,6 +11,8 @@ export const PROOF_LEVELS = Object.freeze(['beginner', 'intermediate', 'advanced
 export const PROOF_AR = Object.freeze({
   title: 'إثبات المستوى',
   lead: 'اقرأ كل إجابة واختر الوصف الأقرب إليها. تظهر نتيجة قياسه بعد قراءة الأطر كلها.',
+  after: 'تظهر نتيجة قياسه بعد قراءة الأطر كلها.',
+  yours: 'ينتظر قراءتك',
   going: 'رحلته مستمرة ولا تتوقف على هذا.',
   initiative: 'مبادرته',
   ask: 'السؤال',
@@ -93,3 +95,15 @@ export function proofFacts(d) {
   if (d.talk_level) out.push([PROOF_AR.talkLevel, levelAr(d.talk_level)]);
   return out;
 }
+
+// ── إطار واحد ظاهر في الشاشة، وحال كل إطار بجوار اسمه: للإدارة وللخبير على الهاتف ──
+/** حال الإطار في تبويبه. ما ينتظر قراءة لا يحتاج كلمة */
+export const STEP_AR = Object.freeze({ open: PROOF_AR.waiting, saved: 'قُرئت', talk: 'حديث', offer: 'ينتظر رده', objection: 'اعتراض', done: 'ثبت' });
+/** أول إطار ينتظر فعلًا: قراءة ثم حديث أو اعتراض. except: ما هو مفتوح الآن، وafter: ما يفعله هذا الدور بعد القراءة (الاعتراض للإدارة وحدها) */
+export function nextDim(dims, except = null, after = ['talk', 'objection']) {
+  const left = (dims || []).filter((d) => d.dimension !== except);
+  return left.find((d) => proofStep(d) === 'read') || left.find((d) => after.includes(proofStep(d))) || null;
+}
+/** الإطار الذي تُفتح عليه القراءة: ما فُتح السطر لأجله في قائمته، وإلا أول ما ينتظر فعلًا، وإلا الأول */
+const STEP_OF = { waiting_offer: 'offer', waiting_answer: 'open' };
+export const firstDim = (dims, want = null, after = undefined) => (dims || []).find((d) => want && proofStep(d) === (STEP_OF[want] || want)) || nextDim(dims, null, after) || dims?.[0] || null;

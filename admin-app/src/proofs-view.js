@@ -1,5 +1,4 @@
 // قائمة «إثبات المستوى» بلا واجهة: التبويبات، والترتيب بالانتظار، وما يقوله المشهد والصف. الشاشة في screens/LevelProofs.jsx
-import { PROOF_AR, proofStep } from '../../shared/ui/proof-reading.js';
 import { countAr, DIM_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { daysAr, daysSince } from './dates.js';
 
@@ -60,14 +59,5 @@ export function dimsOf(x, tab) {
   };
 }
 
-// ── شاشة القراءة: إطار واحد ظاهر، وحال كل إطار بجوار اسمه ──
-/** حال الإطار في تبويبه. ما ينتظر قراءة لا يحتاج كلمة */
-export const STEP_AR = Object.freeze({ open: PROOF_AR.waiting, saved: 'قُرئت', talk: 'حديث', offer: 'ينتظر رده', objection: 'اعتراض', done: 'ثبت' });
-/** أول إطار ينتظر فعلًا: قراءة ثم حديث أو اعتراض. except: ما هو مفتوح الآن */
-export function nextDim(dims, except = null) {
-  const left = (dims || []).filter((d) => d.dimension !== except);
-  return left.find((d) => proofStep(d) === 'read') || left.find((d) => ['talk', 'objection'].includes(proofStep(d))) || null;
-}
-/** الإطار الذي تُفتح عليه القراءة: ما فُتح السطر لأجله في قائمته، وإلا أول ما ينتظر فعلًا، وإلا الأول */
-const STEP_OF = { waiting_offer: 'offer', waiting_answer: 'open' };
-export const firstDim = (dims, want) => (dims || []).find((d) => want && proofStep(d) === (STEP_OF[want] || want)) || nextDim(dims) || dims?.[0] || null;
+// شاشة القراءة: حال الإطار في تبويبه وأي إطار يُفتح، من المصدر المشترك مع بوابة الخبير
+export { firstDim, nextDim, STEP_AR } from '../../shared/ui/proof-reading.js';

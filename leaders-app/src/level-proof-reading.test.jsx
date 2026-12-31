@@ -103,6 +103,80 @@ describe('صفحة القراءة /x/l/<مشارك>', () => {
   });
 });
 
+describe('صفحة القراءة على الهاتف: إطار واحد في كل مرة', () => {
+  const screen = { phone: true, on: new Set() };
+  const turn = (phone) => act(async () => { screen.phone = phone; screen.on.forEach((f) => f()); });
+  beforeEach(() => { screen.phone = true; screen.on.clear(); globalThis.requestAnimationFrame = (f) => f();
+    window.matchMedia = (q) => ({ get matches() { return q.includes('620') && screen.phone; }, addEventListener: (_, f) => screen.on.add(f), removeEventListener: (_, f) => screen.on.delete(f) }); });
+  afterEach(() => { delete window.matchMedia; });
+  const three = (a = {}, b = {}, c = {}) => ({ ...view(row(a)), dims: [row(a), row({ id: 'd2', dimension: 'impact', ...b }), row({ id: 'd3', dimension: 'leadership', ...c })] });
+  const tabs = () => [...host.querySelectorAll('[role=tab]')];
+  const on = () => host.querySelector('[role=tab][aria-selected=true]').id;
+  const page = (p = {}) => mount(<LevelProofs id="p1" onBack={() => {}} backLabel="رجوع" {...p} />);
+  const next = () => host.querySelector('[data-testid=proof-next]');
+
+  it('يفتح أول ما ينتظر قراءته بحال كل إطار تحت اسمه، والأطر كلها مركّبة', async () => {
+    reply['xp.proof'] = three({ status: 'saved', read_level: 'beginner' });
+    await page();
+    expect(tabs().map((t) => t.textContent)).toEqual(['المشروعات قُرئت', 'الأثر ينتظر قراءتك', 'القيادة ينتظر قراءتك']);
+    expect(on()).toBe('lpx-tab-impact');
+    expect(host.querySelector('[role=tabpanel]').dataset.now).toBe('impact');
+    expect(host.querySelectorAll('.pfr-card')).toHaveLength(3);
+    // نموذج القراءة أمامه، فلا زر ذهبي ثانٍ ينافسه
+    expect(next()).toBeNull();
+  });
+  it('الحفظ ثم زر يفتح التالي، ثم لا شيء ينتظره', async () => {
+    reply['xp.proof'] = three({}, { status: 'open', answer: null });
+    await page();
+    reply['xp.proof-read'] = three({ status: 'saved', read_level: 'intermediate' }, { status: 'open', answer: null });
+    await click(host.querySelector('[data-testid=proof-card-milestone] input[value=intermediate]'));
+    await click(host.querySelector('[data-testid=proof-card-milestone] [type=submit]'));
+    expect(on()).toBe('lpx-tab-milestone');
+    expect(next().textContent).toBe('افتح تمكين القائد');
+    await click(next());
+    await act(async () => { await new Promise((ok) => setTimeout(ok, 5)); });
+    expect(on()).toBe('lpx-tab-leadership');
+    expect(document.activeElement.id).toBe('lpx-tab-leadership');
+    reply['xp.proof-read'] = three({ status: 'confirmed', final_level: 'intermediate' }, { status: 'open', answer: null }, { status: 'confirmed', final_level: 'beginner' });
+    await click(host.querySelector('[data-testid=proof-card-leadership] input[value=beginner]'));
+    await click(host.querySelector('[data-testid=proof-card-leadership] [type=submit]'));
+    expect(next()).toBeNull();
+    expect(host.querySelector('[data-testid=proof-none]')).toBeTruthy();
+  });
+  it('اعتراض تحسمه الإدارة لا يُعرض فعلًا على الخبير', async () => {
+    reply['xp.proof'] = three({ status: 'confirmed', final_level: 'beginner' }, { status: 'confirmed', final_level: 'beginner', objection: 'اعتراضي', objected_at: '2026-12-22' }, { status: 'confirmed', final_level: 'beginner' });
+    await page();
+    expect(next()).toBeNull();
+    expect(host.querySelector('[data-testid=proof-none]')).toBeTruthy();
+  });
+  it('ما يُكتب فيه والأطر كلها ظاهرة هو الذي يبقى أمامه حين يعود الهاتف قائمًا', async () => {
+    reply['xp.proof'] = three();
+    screen.phone = false;
+    await page();
+    const field = host.querySelector('[data-testid=proof-card-leadership] textarea');
+    await act(async () => field.focus());
+    await turn(true);
+    expect(on()).toBe('lpx-tab-leadership'); expect(document.activeElement).toBe(field);
+  });
+  it('مسودة إطار تبقى مع الانتقال وتدوير الجهاز، والخروج يسأل عنها ولو كان إطارها مخفيًا', async () => {
+    reply['xp.proof'] = three();
+    const onBack = vi.fn();
+    askConfirm.mockClear();
+    await page({ onBack });
+    await click(host.querySelector('[data-testid=proof-card-milestone] input[value=advanced]'));
+    await click(tabs()[2]);
+    const kept = () => host.querySelector('[data-testid=proof-card-milestone] input[value=advanced]').checked;
+    expect(kept()).toBe(true);
+    await turn(false);
+    expect(tabs()).toHaveLength(0); expect(host.querySelector('.page').className).toBe('page wide stack xpf'); expect(kept()).toBe(true);
+    await turn(true);
+    expect(on()).toBe('lpx-tab-leadership'); expect(kept()).toBe(true);
+    expect(calls.filter(([a]) => a === 'xp.proof')).toHaveLength(1);
+    await click(btn('رجوع'));
+    expect(askConfirm).toHaveBeenCalledTimes(1); expect(onBack).not.toHaveBeenCalled();
+  });
+});
+
 describe('قبل القراءة لا يُقال «بلا قياس» بل «يظهر بعد قراءة دليله»', () => {
   it('ملفه وصفه وعرض الإسناد', () => {
     expect(read('./screens/ExpertFile.jsx')).toMatch(/d\.level_hidden \? <p[^>]*>مستواه \{LEVEL_HIDDEN_AR\}/);

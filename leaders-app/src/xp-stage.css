@@ -474,3 +474,32 @@
 .msgs-xp .stp-row select { padding: 0 var(--s-1); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: inherit; font: inherit; }
 :root[data-theme="dark"] .msgs-xp .bad { color: color-mix(in oklab, var(--bad) 55%, var(--brand-white)); }
 .msgs-xp :is(.banner, #prefs) { scroll-margin-top: calc(var(--topbar-h, 64px) + var(--demo-h, 0px) + var(--s-1)); }
+
+/* ── إثبات المستوى على الهاتف (screens/LevelProofs.jsx): إطار واحد ظاهر بلا بطاقة، وحال كل إطار تحت اسمه. مكوّن القراءة مشترك
+   مع الإدارة، فشكله هنا محصور في ‎.lpx‎ ولا يُمس ملفه ── */
+@media (max-width: 620px) {
+  .lpx-head { display: grid; gap: var(--s-1); } .lpx-head > * { margin: 0; overflow-wrap: anywhere; } .lpx-head h1 { font-size: var(--fs-h1); line-height: 1.45; }
+  .lpx-fine { margin: 0; color: var(--muted); font-size: var(--fs-md); }
+  .lpx-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-bottom: 1px solid var(--line); }
+  .lpx-tabs button { scroll-margin-top: calc(var(--topbar-h, 64px) + var(--demo-h, 0px) + var(--s-2)); min-height: var(--s-touch); padding: var(--s-1) 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-body); text-align: start; cursor: pointer; }
+  .lpx-tabs button[aria-selected="true"] { border-color: var(--gold); color: var(--fg); font-weight: 600; }
+  .lpx-tabs small { display: block; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; } .lpx-tabs [data-step="read"] small, .lpx-tabs [data-step="talk"] small { color: var(--gold-text); }
+  .lpx .pfr { gap: var(--s-3); } .lpx .pfr-head { display: none; }
+  .lpx[data-now="milestone"] .pfr-card:not([data-testid$="milestone"]), .lpx[data-now="impact"] .pfr-card:not([data-testid$="impact"]), .lpx[data-now="leadership"] .pfr-card:not([data-testid$="leadership"]) { display: none; }
+  .lpx .pfr-card { position: relative; gap: var(--s-3); padding: 0; border: 0; border-radius: 0; background: none; color: inherit; }
+  .lpx .pfr-card > h3 { font-size: var(--fs-title); line-height: 1.6; scroll-margin-top: calc(var(--topbar-h, 64px) + var(--demo-h, 0px) + var(--s-touch) + var(--s-4) + var(--s-3)); }
+  .lpx .pfr-ask p { font-size: var(--fs-lead); }
+  .lpx .pfr-answer { padding: 0; padding-inline-start: var(--s-3); border-inline-start-width: 2px; border-radius: 0; background: none; }
+  .lpx .pfr-rubric { gap: 0; } .lpx .pfr-rubric legend { padding: 0 0 var(--s-1); font-size: var(--fs-lead); }
+  .lpx .pfr-level { gap: var(--s-2); padding: var(--s-2) 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; } .lpx .pfr-level.on { background: none; }
+  .lpx .pfr-level input { appearance: none; box-sizing: border-box; width: 14px; height: 14px; margin: var(--s-1) var(--c-nudge) 0; border: 2px solid var(--gold-text); background: none; transform: rotate(45deg); } .lpx .pfr-level input:checked { background: var(--gold-text); }
+  .lpx .pfr-note textarea { border: 1px solid var(--line); border-radius: 0; }
+  .lpx .pfr-kept, .lpx .pfr-confirm { padding: 0; border: 0; border-radius: 0; }
+  .lpx .pfr-facts { display: grid; gap: 0; } .lpx .pfr-facts > div { display: flex; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+  .lpx .pfr-talk { gap: var(--s-2); padding-top: 0; border: 0; } .lpx .pfr-talk h4 { font-size: var(--fs-lead); }
+  .lpx + .lpx-fine { margin-top: var(--s-2); }
+  .lpx .pfr-btn.primary { min-height: 52px; border: 0; border-radius: var(--r-md); background: var(--gold); font-size: var(--fs-body); }
+  /* الداكن: البطاقة البيضاء زالت، فألوان المكوّن المشترك تتبع لون الصفحة */
+  :root[data-theme="dark"] .lpx .pfr { --brand-muted: var(--muted); --brand-ink-text: var(--fg); --brand-white: var(--surface); --brand-line: var(--line); --brand-line-strong: var(--line); --st-bad: var(--st-bad-dark); --st-ok-text: var(--st-ok-dark); }
+  :root[data-theme="dark"] .lpx .pfr-btn.primary { background: var(--brand-copper); color: var(--brand-ink); }
+}
