@@ -37,7 +37,8 @@ export function lastStep(rows) {
   return last ? { text: last.commitment, at: last.starts_at, session_id: last.id, expert_id: last.expert_id } : null;
 }
 
-/** أين هو قبل الجلسة: السبرنت الذي يقود (أو مرحلته) وسؤاله، وما بقي بيده بالاسم، وما ينتظر المراجعة @param {any[]} journey */
+/** أين هو قبل الجلسة: السبرنت الذي يقود (أو مرحلته) وسؤاله، وما بقي بيده بالاسم، وما ينتظر المراجعة.
+ * @param {any[]} journey */
 export function briefOf(journey, now = new Date()) {
   const active = (journey || []).filter((s) => s.sprint && s.status === 'active');
   const hand = (st) => countedItems(st.items).filter((i) => inHand(i, now));
@@ -45,7 +46,7 @@ export function briefOf(journey, now = new Date()) {
   const stage = active.find((s) => hand(s).length) || active.find((s) => !handedIn(s, now)) || active.at(-1) || currentStages(journey || []).stages?.[0] || null;
   if (!stage) return null;
   return {
-    title: stage.title_ar, no: stage.sprint ? `${stage.sprint.unit} ${stage.sprint.n} من ${stage.sprint.of}` : '', ask: stage.sprint?.ask || '',
+    title: stage.title_ar, no: stage.sprint ? `${stage.sprint.unit} ${stage.sprint.n}${stage.sprint.of ? ` من ${stage.sprint.of}` : ''}` : '', ask: stage.sprint?.ask || '',
     left: hand(stage).map((i) => i.title_ar), review: countedItems(stage.items).filter((i) => itemState(i, now) === 'review').map((i) => i.title_ar),
   };
 }
