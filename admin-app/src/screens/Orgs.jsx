@@ -18,6 +18,8 @@ import OrgForm from './OrgForm.jsx';
 import UnifiedExport from '../UnifiedExport.jsx';
 import { confirmFirst } from '../identity.js';
 import { CARD_FILTER_AR, CARD_STATE_AR, countAr, DOC_SUBMITTED_AR, markProvisional, participantsAr, participantStatusAr, PROVISIONAL_MARK_AR, PROVISIONAL_STATUS_AR, trackName } from '../../../supabase/functions/leaders-api/labels.js';
+import { backHere, seedAudience, seedBroadcast } from '../broadcast-seed.js';
+import { BROADCAST_MAX } from '../../../supabase/functions/leaders-api/broadcast.js';
 import CoordinatorPanel from './CoordinatorPanel.jsx';
 import OrgTeam from './OrgTeam.jsx';
 import OrgJourney from './OrgJourney.jsx';
@@ -323,6 +325,14 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
     if (movedAny(r)) load();
   };
 
+  // النموذج الواحد في «البريد»: لأهل الجهة كلهم من رأسها، وللمحددين من جدولهم، ومنه عودة إلى هنا
+  const back = () => backHere(isNone ? 'من لا جهة لهم' : o.name);
+  const notifyAll = () => { window.location.hash = seedAudience({ kind: 'org', id: o.id, label: o.name, note: `${countAr(all.length, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')} في الجهة الآن.` }, back()); };
+  const notifyPicked = () => {
+    const to = seedBroadcast(going.map((p) => p.id), back());
+    if (to) window.location.hash = to; else toast(`الحد ${BROADCAST_MAX} مستلم في الإرسال الواحد`);
+  };
+
   const row = orgs.find((x) => x.id === o.id);
   const editIt = () => onEdit(row || o);
   const ready = orgReadiness({ org: o, access: row?.access || null, journey: journey?.success ? journey : null, members: all.length, seatsUsed: row?.seats_used ?? null, pending: fn.pending_approval || 0 });
@@ -342,6 +352,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
             columns={memberCols} contact={canWrite} all={all} filtered={rows} selected={all.filter((p) => picked.has(p.id))} noun="مشارك" />
           {!isNone && <button type="button" onClick={() => setUx(true)}>تصدير المبادرات</button>}
           <button type="button" onClick={printReport}>تقرير الجهة</button>
+          {canWrite && !isNone && all.length > 0 && <button type="button" onClick={notifyAll}>أرسل تنبيهًا</button>}
           {canWrite && !isNone && <button type="button" onClick={editIt}>تحرير</button>}
         </>} />
       <StagePage className={`og-pg og-file is-${panel}`} sideLabel={panel === 'sponsor' ? 'رموز الرعاية ودفعة الاستقبال' : 'رابط الدعوة والحملات'}
@@ -365,8 +376,9 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
                   : !seen.length ? `${countAr(hidden, 'مشارك واحد محدد، لا يظهر', 'مشاركان محددان، لا يظهران', 'محددون، لا يظهرون', 'محددًا، لا يظهرون')} في هذا البحث`
                     : `${countAr(chosen.length, 'مشارك واحد محدد', 'مشاركان محددان', 'محددون', 'محددًا')}، منهم ${countAr(hidden, 'واحد لا يظهر', 'اثنان لا يظهران', 'لا يظهرون', 'لا يظهرون')} في هذا البحث`}</b>
                   <OrgSelect orgs={orgs} value={moveTo} onChange={setMoveTo} all="نقل إلى جهة…" label="نقل إلى جهة" />
-                  {hidden > 0 && <label className="og-hidden"><input type="checkbox" checked={withHidden} onChange={(e) => setWithHidden(e.target.checked)} /> انقل من لا يظهر أيضًا</label>}
+                  {hidden > 0 && <label className="og-hidden"><input type="checkbox" checked={withHidden} onChange={(e) => setWithHidden(e.target.checked)} /> ومعهم من لا يظهر</label>}
                   <button type="button" className="stg-act" disabled={!going.length} onClick={move}>نقل</button>
+                  <button type="button" className="stg-act" disabled={!going.length} onClick={notifyPicked}>أرسل تنبيهًا</button>
                   <button type="button" className="stg-act quiet" onClick={unpick}>ألغِ التحديد</button></div>
               )}
               <div className="table-wrap"><table className="data-table t24 og-mt">

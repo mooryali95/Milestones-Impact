@@ -14,7 +14,7 @@
 // تُدار من «الحضور والجلسات». لمجموعة جاهزة من مجموعات الدفعة: صفِّ بفلتر «المجموعات» ثم حدّد الكل.
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { date, L, STATUS, weekTime } from '../leaders.js';
-import { Empty, NoMatch, Spinner, useEscape, useWide } from '../ui.jsx';
+import { Empty, NoMatch, Spinner, useEscape, useUI, useWide } from '../ui.jsx';
 import { Dlg, PickBox, SelDock } from '../Daily.jsx';
 import { formatRoute } from '../route.js';
 import { REVIEW_TAB } from '../leaders-tabs.js';
@@ -34,6 +34,8 @@ import { membersAr } from '../cohort-journey.js';
 import {
   closedAr, consultAr, heldSessions, presetsShown, ROSTER_KEYS, ROSTER_PRESETS, ROSTER_SORTS, rosterExportCols, rosterOrder, rosterSorts, rosterSpec, rowOf, seenAr, wentAr,
 } from '../cohort-roster.js';
+import { backHere, seedBroadcast } from '../broadcast-seed.js';
+import { BROADCAST_MAX } from '../../../supabase/functions/leaders-api/broadcast.js';
 import CohortSince from './CohortSince.jsx';
 import '../cohort-journey.css';
 
@@ -116,6 +118,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
   // 'status' أو 'enroll': نافذة الإجراء على المحددين
   const [dlg, setDlg] = useState('');
   const wide = useWide();
+  const { toast } = useUI();
   const cohorts = useBulkCohorts(canWrite);
 
   useEffect(() => { setOnly(null); }, [r]);
@@ -180,6 +183,11 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
   const closed = closedAr(all);
   const dated = map?.cohort?.starts_on && !map?.cohort?.is_default;
   const over = picked.size > BULK_MAX;
+  // «ذكّر» رسالة جاهزة بخطوة كل واحد، وهذا نص يكتبه المدير في نموذج «البريد» نفسه
+  const notifyPicked = () => {
+    const to = seedBroadcast(pickedIds, backHere(c.name));
+    if (to) window.location.hash = to; else toast(`الحد ${BROADCAST_MAX} مستلم في الإرسال الواحد`);
+  };
   const remind = { key: 'remind', label: over ? `ذكّر أول ${BULK_MAX}` : 'ذكّر', onClick: () => setNudging({ ids: pickedIds.slice(0, BULK_MAX) }),
     title: over ? `التذكير ${BULK_MAX} في كل مرة: يُذكَّر أول ${BULK_MAX} من المحددين، ثم حدّد الباقين` : 'بريد يسمّي لكل واحد مرحلته وخطوته التالية، بمعاينة قبل الإرسال' };
   const remindBtn = <button type="button" className={pickedPending.length ? undefined : 'stg-go'} onClick={remind.onClick} title={remind.title}>{remind.label}</button>;
@@ -255,6 +263,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
             title="يُعتمد المتسق بمستواه المحسوب، ويُستبقى من عليه إشارة">{pickedPending.length === picked.size ? 'اعتمد الجاهز' : `اعتمد الجاهز (${pickedPending.length})`}</button> : remindBtn}
           more={[
             !wide && pickedPending.length > 0 && remind,
+            { key: 'notify', label: 'أرسل تنبيهًا', onClick: notifyPicked, title: 'رسالة تكتبها أنت للمحددين، بمعاينة قبل الإرسال' },
             { key: 'attend', label: over ? `سجّل حضور أول ${BULK_MAX} في جلسة` : 'سجّل حضورهم في جلسة', onClick: startAttend, title: over ? `${BULK_MAX} في كل مرة: يُفتح أول ${BULK_MAX} من المحددين في ورقة الحضور` : 'تختار جلسة منعقدة من جلسات الدفعة، ثم تراجع ورقة حضورها وتحفظ مرة واحدة' },
             { key: 'consult', label: over ? `جلسة مع مستشار لأول ${BULK_MAX}` : 'جلسة مع مستشار', onClick: () => setConsult(pickedIds.slice(0, BULK_MAX)), title: over ? `${BULK_MAX} في كل مرة: يُفتح أول ${BULK_MAX} من المحددين` : 'جلسة واحدة مع مستشار من خبراء الدفعة للمحددين، بمعاينة قبل الحفظ' },
             { key: 'status', label: 'غيّر الحالة', onClick: () => setDlg('status') },

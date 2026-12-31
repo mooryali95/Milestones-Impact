@@ -22,6 +22,7 @@ import CohortJourney, { JOURNEY_AUTO_MAX } from './CohortJourney.jsx';
 import CohortRoster from './CohortRoster.jsx';
 import CohortSetup from './CohortSetup.jsx';
 import CohortTeam from './CohortTeam.jsx';
+import { backHere, seedAudience } from '../broadcast-seed.js';
 import { NudgeSheet } from './Nudges.jsx';
 import { BULK_MAX } from '../BulkPeople.jsx';
 import { useLeaveGuard } from '../leave-guard.js';
@@ -284,6 +285,8 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, progra
   // «الفريق» و«الرحلة» و«الإعداد» لكل منها فعله الذهبي في ورقته، ففعل الرأس فيها نص. وفريق الدفعة المفتوحة لا يُضاف إليه
   const ownGold = tab === 'setup' || tab === 'journey' || (tab === 'team' && !c.is_default);
   const run = () => (act.key === 'setup' ? top('setup') : act.key === 'approve' ? leaving(on.approve)() : setNudge(act.ids));
+  // النموذج الواحد في «البريد» ومستلموه أهل هذه الدفعة، ومنه عودة إلى هذا التبويب
+  const notify = () => { window.location.hash = seedAudience({ kind: 'cohort', id: c.id, label: c.name, note: `${peopleAr(members)} في الدفعة الآن.` }, backHere(c.name)); };
   const org = c.is_default ? 'من ليس له جهة' : orgName(c.organization_id) || 'أفراد';
   const span = [dayOnly(c.starts_on), dayOnly(c.ends_on || c.line?.end)].filter(Boolean);
   const tabs = COHORT_TABS.map(([key, label]) => ({ key, label, ...(key === 'follow' ? { n: members } : key === 'setup' && missing ? { n: missing, hint: hubSummary(hub) } : {}) }));
@@ -299,6 +302,7 @@ export default function CohortPage({ c, hub, canWrite, orgName, progName, progra
         act2={act && ownGold && <button type="button" className="stg-go2" onClick={run}>{act.label}</button>}
         links={<>
           {link && <button type="button" onClick={() => copy(link, 'نُسخ رابط التسجيل')}>انسخ رابط التسجيل</button>}
+          {canWrite && members > 0 && <button type="button" onClick={leaving(notify)}>أرسل تنبيهًا</button>}
           {canWrite && <button type="button" onClick={on.edit}>حرّر الدفعة</button>}
           <button type="button" onClick={on.exports}>صدّر المبادرات</button>
           <a href={`#/leaders/insight?cohort=${encodeURIComponent(c.id)}`} onClick={followLink}>أين توقفوا</a>

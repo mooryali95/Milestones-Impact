@@ -47,7 +47,7 @@ import AssessmentAnswers from './AssessmentAnswers.jsx';
 import { NudgeLog, NudgeReport, NudgeSheet } from './Nudges.jsx';
 import BulkApprove from './BulkApprove.jsx';
 import DupCompare from './DupCompare.jsx';
-import { SEND_HREF, seedBroadcast } from '../broadcast-seed.js';
+import { backHere, SEND_HREF, seedBroadcast } from '../broadcast-seed.js';
 import { BROADCAST_MAX } from '../../../supabase/functions/leaders-api/broadcast.js';
 import { formatRoute, readQuery, writeQuery } from '../route.js';
 import { actOf, isProvisional, nowOf, stationOf, STATIONS, statusAr } from '../people-line.js';
@@ -367,7 +367,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const cohorts = useBulkCohorts(canWrite);
   // النموذج نفسه في مركز البريد: المعاينة والاستثناء والسجل هناك، فلا يُكتب إرسال ثانٍ هنا
   const notifyPicked = () => {
-    const href = seedBroadcast([...picked]);
+    const href = seedBroadcast([...picked], backHere('المشاركين'));
     if (href) window.location.hash = href; else toast(`الحد ${BROADCAST_MAX} مستلم في الإرسال الواحد`);
   };
   const clearPicked = () => setPicked(new Set());
@@ -879,7 +879,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
               <p className="la-muted">ما أُرسل إليه من بريد المنصة وحال وصوله في «البريد»، ومنه التنبيه الذي تكتبه أنت.</p>
               <p className="stg-line-acts">
                 {canWrite && p.email && <a className="stg-act" href={`#/leaders/mailcenter?who=${encodeURIComponent(p.id)}`}>لم يصله بريد؟</a>}
-                {canWrite && <a className="stg-act" href={SEND_HREF} onClick={(e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) seedBroadcast([p.id]); }}>أرسل تنبيهًا</a>}
+                {canWrite && <a className="stg-act" href={SEND_HREF} onClick={(e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) seedBroadcast([p.id], backHere(`ملف ${p.full_name || 'المشارك'}`)); }}>أرسل تنبيهًا</a>}
                 {p.email && <a className="stg-act" href={`mailto:${p.email}`}>راسله من بريدك</a>}
               </p>
             </section>

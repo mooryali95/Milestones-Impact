@@ -299,3 +299,14 @@ describe('تبويب الفريق والمجموعات', () => {
     expect(host.querySelector('[data-testid="work-modes"]')).toBeTruthy();
   });
 });
+
+it('«أرسل تنبيهًا» لأهل الدفعة، ولا يظهر لدفعة بلا أحد ولا لمن لا يكتب', async () => {
+  const { seeded } = await import('./broadcast-seed.js');
+  window.location.hash = '#/leaders/programs/c1';
+  await show();
+  await press(button('أرسل تنبيهًا'));
+  expect(seeded()).toMatchObject({ aim: { kind: 'cohort', id: 'c1', label: 'سفراء', note: 'مشارك واحد في الدفعة الآن.' }, back: { label: 'سفراء' } });
+  expect(window.location.hash).toBe('#/leaders/mailcenter/send');
+  await show({ canWrite: false }); expect(button('أرسل تنبيهًا')).toBeUndefined();
+  await show({ c: C({ members: 0 }) }); expect(button('أرسل تنبيهًا')).toBeUndefined();
+});

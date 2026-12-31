@@ -423,7 +423,7 @@ function InlineGroups({ onChanged, tabs, ...p }) {
   const [failed, setFailed] = useState(false);
   const saved = useRef(false);
   if (failed) return <Sheet tabs={tabs} tab="groups"><p className="tm-err" role="alert">تعذّرت قراءة المجموعات <button type="button" className="stg-act" onClick={() => setFailed(false)}>أعد المحاولة</button></p></Sheet>;
-  return <GroupsPanel {...p} tabs={tabs} onChanged={() => { saved.current = true; onChanged(); }} onFail={() => { if (!saved.current) setFailed(true); }} />;
+  return <GroupsPanel {...p} inPage tabs={tabs} onChanged={() => { saved.current = true; onChanged(); }} onFail={() => { if (!saved.current) setFailed(true); }} />;
 }
 
 // initialAdding: يُفتح منتقي المستشار مباشرة (زر «عيّن مستشارًا» في صفحة الجهة)

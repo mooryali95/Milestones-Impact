@@ -143,6 +143,16 @@
 .ml-pg .bc-row:last-child { border-bottom: 0; }
 .bc-tally { display: flex; flex-wrap: wrap; gap: 0 var(--s4); }
 
+/* مستلمون محددون: جملة تُقرأ لا حقل يُملأ، وتغييرهم بجانبها */
+.ml-pg .bc-aim { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s1) var(--s5); padding-bottom: var(--s4); border-bottom: 1px solid var(--s-hair); }
+.ml-pg .bc-aim p { margin: 0; font-size: var(--f-why); font-weight: 300; color: var(--ui-text-graphite); overflow-wrap: anywhere; }
+.ml-pg .bc-aim b { font-weight: 600; }
+.ml-pg .bc-aim small { display: block; font-size: var(--fs-body); font-weight: 400; color: var(--brand-muted); }
+.ml-pg .bc-form:focus { outline: none; }
+.ml-pg .bc-back { margin: 0; }
+.ml-pg .bc-acts { display: flex; flex-wrap: wrap; gap: 0 var(--s5); }
+.ml-pg .bc-read { margin: 0; font-weight: 600; color: var(--ui-text-graphite); }
+
 /* ── رحلة كل رسالة ── */
 .mj-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s7); border-bottom: 1px solid var(--s-rule); }
 .mj-top > .stg-act { margin-inline-start: auto; }

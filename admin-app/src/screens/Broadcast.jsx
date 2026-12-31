@@ -1,17 +1,19 @@
 // ════════════════════════════════════════════════════════════════
-// «أرسل تنبيهًا» (تصور التنبيهات، المرحلة ب): لمن، وبأي قناة، والنص، ثم معاينة، ثم الإرسال، وتحته السجل
+// «أرسل تنبيهًا» (تصور التنبيهات، المرحلة ب): لمن، والنص، وكيف يصل، ثم معاينة، ثم الإرسال، وبجانبه السجل
 // ════════════════════════════════════════════════════════════════
 // المستلمون والمستثنون والبريد كما سيصل من الخادم (broadcast.ts). وأي تعديل بعد المعاينة يلغيها: لا يُرسل ما لم يُرَ.
+// ومن صفحة دفعة أو مجموعة أو جهة يُفتح ومستلموه محددون (aim)، ومعه طريق العودة إليها (broadcast-seed.js).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dateTime, L } from '../leaders.js';
 import { Empty, Spinner, useUI } from '../ui.jsx';
 import { StagePage } from '../Stage.jsx';
-import { clearSeed, keepIds, keptIds, seededIds } from '../broadcast-seed.js';
+import { clearSeed, keepIds, keptForm, seeded as handed } from '../broadcast-seed.js';
 import { useSessionDraft } from '../session-draft.js';
 import { searchMatcher } from '../../../supabase/functions/leaders-api/search-text.js';
 import {
   BROADCAST_AUDIENCE, BROADCAST_BODY_MAX, BROADCAST_CHANNEL, BROADCAST_RESULT, BROADCAST_TARGET, BROADCAST_TITLE_MAX, cleanAudience, cleanMessageDraft,
 } from '../../../supabase/functions/leaders-api/broadcast.js';
+import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { deliveryAr } from '../../../supabase/functions/leaders-api/mail-center.js';
 
 // rid: مفتاح الإرسال، يبقى مع المسودة حتى يصل الرد، فإعادة الإرسال بعد انقطاع أو تحديث الصفحة لا ترسل مرتين
@@ -22,7 +24,7 @@ const SHOWN = 8;
 const CHIPS = 12;
 const POLL_MS = 4000;
 const TONE = { queued: 'warn', bounced: 'bad', failed: 'bad' };
-const payload = (f) => ({ audience: { kind: f.kind, id: f.id, ids: f.ids }, channel: f.channel, title: f.title, body: f.body, target: f.target || null });
+const payload = (f) => ({ audience: { kind: f.kind, id: f.id, ids: f.ids, ...(f.unread ? { unread_of: f.unread } : {}) }, channel: f.channel, title: f.title, body: f.body, target: f.target || null });
 
 // سبب المنع تحت حقله نفسه، والحقل يشير إليه
 const Miss = ({ err, at }) => (err?.at === at ? <small id={`bc-e-${at}`} className="la-err" role="alert">{err.text}</small> : null);
@@ -94,7 +96,11 @@ function Preview({ p, busy, onSend, onBack }) {
   );
 }
 
-function LogRow({ x }) {
+// مقروء عند الكل، أو عند بعضهم، أو لم يقرأه أحد بعد: من وصله في مركز رسائله وحده يُعدّ
+const readAr = ({ read, reached }) => (read === 0 ? 'لم يُقرأ في المنصة بعد' : read === reached ? 'مقروء في المنصة عند الكل' : `مقروء في المنصة عند ${read} من ${reached}`);
+
+// onCopy وonRest لمن يرسل وحده. onRest: لا يظهر قبل اكتمال الإرسال، ولا لما قرأه الجميع
+function LogRow({ x, busy, onCopy, onRest }) {
   const [d, setD] = useState(null);
   const open = async (e) => { if (e.currentTarget.open && !d) setD(await L('admin.broadcast-log', { id: x.id })); };
   const one = d?.items?.[0];
@@ -106,6 +112,13 @@ function LogRow({ x }) {
         {Object.entries(x.delivery || {}).map(([k, n]) => { const [l, tone] = deliveryAr(k); return <span key={`d-${k}`} data-delivery={k} className={tone === 'bad' || tone === 'warn' ? `is-${tone}` : ''}>{l} {n}</span>; })}
         {x.tally.pending > 0 && <span>قيد الإرسال {x.tally.pending}</span>}
       </div>
+      {x.finished_at && x.reached > 0 && <p className="bc-read">{readAr(x)}</p>}
+      {onCopy && (
+        <div className="bc-acts">
+          {x.finished_at && x.reached > x.read && <button type="button" className="stg-act" disabled={busy} onClick={() => onRest(x)}>أرسله لمن لم يقرأه</button>}
+          <button type="button" className="stg-act quiet" disabled={busy} onClick={() => onCopy(x)}>انسخه إلى تنبيه جديد</button>
+        </div>
+      )}
       <details onToggle={open}><summary>النص والمستلمون</summary>
         <p className="bc-body"><bdi>{x.body}</bdi></p>
         {!d ? <Spinner /> : !d.success ? <p className="la-err" role="alert">{d.message}</p>
@@ -116,19 +129,29 @@ function LogRow({ x }) {
 }
 
 export default function Broadcast({ canWrite }) {
-  const { toast } = useUI();
+  const { toast, confirm } = useUI();
   const [opt, setOpt] = useState(null);
   const [log, setLog] = useState(null);
   // ما كُتب يبقى حتى يُرسل: النص والقناة في مسودة الجلسة، والأشخاص في الذاكرة وحدها (broadcast-seed.js)
   const [text, setText, draft] = useSessionDraft('broadcast', EMPTY);
-  const [seeded] = useState(seededIds);
-  const [ids, setIds] = useState(() => (seeded.length ? seeded : keptIds()));
-  const f = { ...text, ids };
+  // ما سلّمته الصفحة التي جاء منها، وإلا ما تركه في نموذج لم يُرسل
+  const [from] = useState(() => { const s = handed(); return s.ids.length || s.aim ? { ...s, fresh: true } : keptForm(); });
+  const [ids, setIds] = useState(from.ids);
+  // مستلمون محددون باسمهم: دفعة أو مجموعة أو جهة، أو من لم يقرأ تنبيهًا سابقًا (unread)
+  const [aim, setAim] = useState(from.aim);
+  const [back] = useState(from.back);
+  const f = { ...text, ids, unread: aim?.unread || '' };
   const [pv, setPv] = useState(null);
   const [err, setErr] = useState(null);   // { at: الحقل، أو فارغ لرد الخادم, text }
   const [busy, setBusy] = useState(false);
-  useEffect(() => { clearSeed(); if (seeded.length) setText((o) => ({ ...o, kind: 'people', id: '' })); }, []); // eslint-disable-line
-  useEffect(() => { keepIds(ids); }, [ids]);
+  const form = useRef(null);
+  // ما في النموذج الآن: معاينة طُلبت لغيره لا تُعرض، فلا يُرسل ما لم يُرَ
+  const now = useRef('');
+  now.current = JSON.stringify(payload(f));
+  const whom = useRef(null);
+  const aimAt = (a) => setText((o) => ({ ...o, kind: a.kind, id: a.id || '' }));
+  useEffect(() => { clearSeed(); if (aim) aimAt(aim); else if (from.fresh) aimAt({ kind: 'people' }); }, []); // eslint-disable-line
+  useEffect(() => { keepIds(ids, { aim, back: aim || ids.length ? back : null }); }, [ids, aim, back]);
   const loadLog = useCallback(() => L('admin.broadcast-log').then(setLog), []);
   const loadOpt = useCallback(() => { setOpt(null); L('admin.broadcast-options').then(setOpt); }, []);
   useEffect(() => { loadLog(); if (canWrite) loadOpt(); }, [loadLog, loadOpt, canWrite]);
@@ -136,7 +159,25 @@ export default function Broadcast({ canWrite }) {
   const sending = !!log?.items?.some((x) => !x.finished_at && Date.now() - Date.parse(x.created_at) < 5 * 60_000);
   useEffect(() => { if (!sending) return undefined; const t = setTimeout(loadLog, POLL_MS); return () => clearTimeout(t); }, [sending, log, loadLog]);
   const set = ({ ids: people, ...x }) => { if (people) setIds(people); if (Object.keys(x).length) setText((o) => ({ ...o, ...x })); setPv(null); setErr(null); };
-  const reset = () => { draft.clear(); keepIds([]); setIds([]); setPv(null); setErr(null); };
+  const reset = () => { draft.clear(); setAim(null); setIds([]); setPv(null); setErr(null); };
+  // «ابدأ من جديد» يمسح المكتوب، ولا ينسى من جاء ليراسلهم
+  const restart = () => { const a = aim, picked = back ? ids : []; reset(); if (a && !a.unread) { setAim(a); aimAt(a); } else if (picked.length) { setIds(picked); aimAt({ kind: 'people' }); } };
+  // «غيّر المستلمين»: تُفتح القائمة على ما كان محددًا، والتركيز ينتقل إليها لأن زره يغيب
+  const change = () => { setAim(null); set({}); whom.current = true; };
+  useEffect(() => { if (whom.current && !aim) { whom.current = null; document.getElementById('bc-who')?.focus(); } }, [aim]);
+  // نص تنبيه سابق في النموذج: يُسأل قبل أن يحل محل ما كُتب ولم يُرسل، وبمفتاح إرسال جديد
+  const reuse = async (x, to) => {
+    const wrote = (f.title.trim() || f.body.trim()) && (f.title !== x.title || f.body !== x.body);
+    if (wrote && !(await confirm('في النموذج تنبيه لم يُرسل. يحل محله نص هذا التنبيه؟', { ok: 'ضع نصه' }))) return;
+    if (to) { setAim(to); setIds([]); } else if (aim?.unread) setAim(null);
+    set({ title: x.title, body: x.body, target: x.target || '', channel: x.channel, rid: '', sent: '', ...(to ? { kind: to.kind, id: '' } : {}) });
+    // بعد أن يُغلق السؤال ويعيد التركيز إلى زره
+    setTimeout(() => { form.current?.scrollIntoView?.({ block: 'start' }); form.current?.focus({ preventScroll: true }); }, 0);
+  };
+  const rest = (x) => reuse(x, {
+    kind: 'people', unread: x.id, label: `من لم يقرأ «${x.title}»`,
+    note: `${countAr(x.reached - x.read, 'واحد', 'اثنان', 'أشخاص', 'شخصًا')} حتى الآن${x.channel === 'both' ? '، وقد يكون بعضهم قرأه في بريده' : ''}. أسماؤهم في المعاينة.`,
+  });
 
   const look = async () => {
     const who = cleanAudience(payload(f).audience).error, title = cleanMessageDraft({ ...f, body: '.' }).error, body = cleanMessageDraft(f).error;
@@ -146,20 +187,22 @@ export default function Broadcast({ canWrite }) {
       document.getElementById(`bc-${at}`)?.focus();
       return;
     }
+    const asked = now.current;
     setBusy(true);
     const r = await L('admin.broadcast-preview', payload(f));
     setBusy(false);
+    if (now.current !== asked) return;
     if (r.success) { setErr(null); setPv(r); } else setErr({ text: r.message });
   };
   const send = async () => {
     setBusy(true);
-    const rid = f.rid || crypto.randomUUID(), now = mark(f);
-    if (!f.rid) setText((o) => ({ ...o, rid, sent: now }));
+    const rid = f.rid || crypto.randomUUID(), sum = mark(f);
+    if (!f.rid) setText((o) => ({ ...o, rid, sent: sum }));
     const r = await L('admin.broadcast-send', { ...payload(f), expect: pv.count, request_id: rid });
     setBusy(false);
     if (!r.success) { setErr({ text: r.message }); if (r.code === 'changed') setPv(null); return; }
     // المحاولة السابقة وصلت وانقطع ردها، ثم عُدّل النص: ما خرج هو الأول، والنص الجديد يبقى لمن أراد إرساله
-    if (r.repeated && f.rid && f.sent !== now) {
+    if (r.repeated && f.rid && f.sent !== sum) {
       setText((o) => ({ ...o, rid: '', sent: '' })); setPv(null); loadLog();
       setErr({ text: 'أُرسل هذا التنبيه في المحاولة السابقة بنصه الأول، وتجده في «ما أُرسل». لإرسال النص الجديد راجعه ثم أرسل.' });
       return;
@@ -175,17 +218,21 @@ export default function Broadcast({ canWrite }) {
         <h2 id="bc-log-h">ما أُرسل</h2>
         {!log ? <Spinner /> : !log.success ? <p className="la-err" role="alert">{log.message}</p>
           : !log.items.length ? <Empty>لم يُرسل تنبيه بعد.</Empty>
-            : <ul className="bc-log">{log.items.map((x) => <LogRow key={x.id} x={x} />)}</ul>}
+            : <ul className="bc-log">{log.items.map((x) => <LogRow key={x.id} x={x} busy={busy} onCopy={canWrite ? (y) => reuse(y) : null} onRest={rest} />)}</ul>}
       </section>
   );
   return (
     <div className="bc" data-section="broadcast">
     <StagePage className="ml-pg" side={canWrite ? sent : null} sideLabel="ما أُرسل">
+      {back && <p className="bc-back"><a className="stg-act quiet" href={back.href}>عُد إلى {back.label}</a></p>}
       {canWrite && log?.ready === false && <p className="la-err" role="alert">الإرسال ينتظر تطبيق ترحيل سجله في قاعدة البيانات.</p>}
       {canWrite && (!opt ? <Spinner /> : !opt.success ? <p className="la-err" role="alert">{opt.message} <button type="button" className="stg-act" onClick={loadOpt}>حاول مرة أخرى</button></p> : (
-        <section className="bc-form" aria-label="تنبيه جديد">
-          {draft.restored && <p className="stg-m" role="status">استعدنا مسودتك. <button type="button" className="stg-act" onClick={reset}>ابدأ من جديد</button></p>}
-          <fieldset className="bc-set"><legend>لمن؟</legend>
+        <section className="bc-form" aria-label="تنبيه جديد" ref={form} tabIndex={-1}>
+          {draft.restored && (f.title || f.body) && <p className="stg-m" role="status">استعدنا مسودتك. <button type="button" className="stg-act" onClick={restart}>ابدأ من جديد</button></p>}
+          {aim ? (
+            <div className="bc-aim"><p>إلى <b><bdi>{aim.label}</bdi></b><small>{aim.note}</small></p>
+              <button type="button" className="stg-act quiet" onClick={change}>غيّر المستلمين</button></div>
+          ) : <fieldset className="bc-set"><legend>لمن؟</legend>
             <div className="bc-kinds">{Object.entries(BROADCAST_AUDIENCE).map(([k, l]) => (
               <label key={k} className="bc-radio"><input type="radio" name="bc-kind" checked={f.kind === k} onChange={() => set({ kind: k, id: '', ids: [] })} /> {l}</label>
             ))}</div>
@@ -196,17 +243,17 @@ export default function Broadcast({ canWrite }) {
                   {(list || []).map((x) => <option key={x.id} value={x.id}>{x.cohort ? `${x.name}، ${x.cohort}` : x.name}</option>)}
                 </select><Miss err={err} at="who" /></label>
             )}
-          </fieldset>
-          <fieldset className="bc-set"><legend>كيف يصل؟</legend>
-            {Object.entries(BROADCAST_CHANNEL).map(([k, c]) => (
-              <label key={k} className="bc-radio"><input type="radio" name="bc-channel" checked={f.channel === k} onChange={() => set({ channel: k })} />
-                <span>{c.label} <small>{c.hint}</small></span></label>
-            ))}
-          </fieldset>
+          </fieldset>}
           <label className="bc-field"><span>العنوان</span>
             <input id="bc-title" value={f.title} maxLength={BROADCAST_TITLE_MAX} {...missing(err, 'title')} onChange={(e) => set({ title: e.target.value })} /><Miss err={err} at="title" /></label>
           <label className="bc-field"><span>النص <small>{f.body.length} من {BROADCAST_BODY_MAX}</small></span>
             <textarea id="bc-body" rows={5} value={f.body} maxLength={BROADCAST_BODY_MAX} {...missing(err, 'body')} onChange={(e) => set({ body: e.target.value })} /><Miss err={err} at="body" /></label>
+          <fieldset className="bc-set"><legend>كيف يصل؟</legend>
+            <div className="bc-kinds">{Object.entries(BROADCAST_CHANNEL).map(([k, c]) => (
+              <label key={k} className="bc-radio"><input type="radio" name="bc-channel" checked={f.channel === k} aria-describedby={f.channel === k ? 'bc-how' : undefined} onChange={() => set({ channel: k })} /> {c.label}</label>
+            ))}</div>
+            <p className="stg-m" id="bc-how">{BROADCAST_CHANNEL[f.channel].hint}</p>
+          </fieldset>
           <label className="bc-field"><span>زر يفتح في المنصة</span>
             <select value={f.target} onChange={(e) => set({ target: e.target.value })}>
               <option value="">بلا زر</option>

@@ -8,6 +8,8 @@ import { L, LVL } from '../leaders.js';
 import { Spinner, useUI } from '../ui.jsx';
 import { PickList } from '../Daily.jsx';
 import { Lead, Marks, MARKS_MAX, Sheet } from '../team-parts.jsx';
+import { backHere, seedAudience } from '../broadcast-seed.js';
+import { allowLeave } from '../leave-guard.js';
 import { groupsSay, levelParts, peopleAr, themAr } from '../team.js';
 import { overallLevel, WORK_MODE_AR, WORK_MODE_EFFECT_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
@@ -24,7 +26,7 @@ const levelOf = (m) => overallLevel(m.levels);
 export const modesKey = (m) => JSON.stringify(Object.keys(m || {}).filter((k) => m[k]).sort().map((k) => [k, m[k]]));
 
 // سطر المجموعة: عددها واسمها، وعلامة لكل عضو بلون مستواه، وخبيرها، والأعضاء وتسميتها وحذفها خلف زرها
-function GroupRow({ g, ms, d, solid, share, ro, busy, onExpert, onMove, onRename, onRemove }) {
+function GroupRow({ g, ms, d, solid, share, ro, busy, onExpert, onMove, onNotify, onRename, onRemove }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const parts = levelParts(ms, levelOf);
@@ -64,14 +66,14 @@ function GroupRow({ g, ms, d, solid, share, ro, busy, onExpert, onMove, onRename
               )}</li>
           ))}</ul>
         )}
-        {g.id && !ro && <div className="stg-line-acts"><button type="button" className="stg-act" onClick={() => onRename(g)}>غيّر الاسم</button><button type="button" className="stg-act quiet" onClick={() => onRemove(g)}>احذف المجموعة</button></div>}
+        {g.id && !ro && <div className="stg-line-acts">{ms.length > 0 && <button type="button" className="stg-act" aria-label={`أرسل تنبيهًا إلى ${g.name}`} onClick={() => onNotify(g, ms.length)}>أرسل تنبيهًا</button>}<button type="button" className="stg-act" onClick={() => onRename(g)}>غيّر الاسم</button><button type="button" className="stg-act quiet" onClick={() => onRemove(g)}>احذف المجموعة</button></div>}
       </div>
     </li>
   );
 }
 
 // onDirty(تغيّر نمط العمل ولم يُحفظ؟): النافذة الأم تسأل قبل الإغلاق. onChanged: حُفظ شيء، فتُحدَّث قائمة الدفعات بعد الإغلاق
-export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFail, tabs, quiet = false }) {
+export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFail, tabs, quiet = false, inPage = false }) {
   const { toast, prompt, confirm } = useUI();
   const [d, setD] = useState(null);
   const [modes, setModes] = useState({});
@@ -124,6 +126,14 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
   const add = async () => {
     const name = await prompt('اسم المجموعة', `المجموعة ${(d.groups.length || 0) + 1}`);
     if (name) run('admin.cohort-group-save', { name }, 'أُضيفت المجموعة');
+  };
+  // إلى نموذج «البريد» ومستلموه أهل المجموعة. نمط عمل لم يُحفظ يُسأل عنه هنا مرة واحدة، في الصفحة وفي النافذة
+  const notify = async (g, n) => {
+    if (dirty && !(await confirm('لديك تعديلات لم تُحفظ في نمط العمل. المتابعة دون حفظ؟', { danger: true, ok: 'متابعة دون حفظ' }))) return;
+    const to = seedAudience({ kind: 'group', id: g.id, label: cohort.name ? `${g.name}، ${cohort.name}` : g.name, note: `${peopleAr(n)} في المجموعة الآن.` }, backHere(cohort.name && window.location.hash.includes(cohort.id) ? cohort.name : 'حيث كنت'));
+    // في الصفحة يسأل حارسها عن هذا التعديل نفسه، وقد أُجيب. وفي النافذة يبقى للصفحة تحتها سؤالها عن تعديلها هي
+    if (dirty && inPage) allowLeave();
+    window.location.hash = to;
   };
   const rename = async (g) => {
     const name = await prompt('اسم المجموعة', g.name);
@@ -209,7 +219,7 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
           <ul className="tm-groups">{rows.map(({ g, ms }) => (
             <GroupRow key={g.id || 'none'} g={g} ms={ms} d={d} ro={ro} busy={busy} solid={top > MARKS_MAX / 2} share={ms.length / top}
               onExpert={(x, v) => run('admin.cohort-group-save', { id: x.id, advisor_expert_id: v || null }, v ? 'عُيّن خبير المجموعة' : 'عاد أعضاؤها لمستشار الدفعة')}
-              onMove={(m, v) => run('admin.cohort-group-assign', { participant_id: m.id, group_id: v || null })} onRename={rename} onRemove={remove} />
+              onMove={(m, v) => run('admin.cohort-group-assign', { participant_id: m.id, group_id: v || null })} onNotify={notify} onRename={rename} onRemove={remove} />
           ))}</ul>
         </section>
       )}
