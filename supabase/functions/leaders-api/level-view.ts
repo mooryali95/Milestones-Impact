@@ -5,7 +5,7 @@
 // والحجب عن القراء قبل حفظ القراءة من hiddenFor (level-proofs.ts)، لا من هنا
 import { allFor, db } from './core.ts';
 import { coordParticipant } from './logic.js';
-import { PROVISIONAL } from './level-proof.js';
+import { proofWork, PROVISIONAL } from './level-proof.js';
 
 /** من مستواه مبدئي من هؤلاء، أو من الجميع بـnull. قراءة واحدة لا يعود منها إلا صفوف المبدئيين */
 export async function provisionalSet(ids: string[] | null): Promise<Set<string>> {
@@ -25,6 +25,8 @@ export const hiddenIds = async (ids: string[]): Promise<Set<string>> => (ids.len
 export const openedDates = async (ids: string[]): Promise<Record<string, string>> =>
   (ids.length ? await (await import('./level-proofs.ts')).openedDates(ids).catch((e) => { console.error('opened dates:', e?.message || e); return {}; }) : {});
 export const isLevelHidden = async (id: string) => (await hiddenIds([id])).has(id);
+/** وصل دليله وينتظر من يقرؤه (proofWork): ما يُطلب من مستشاره الآن. ومن لم يرسل بعد لا شيء عنده يُقرأ */
+export const proofToRead = async (id: string) => ((await (await import('./level-proofs.ts')).proofRows([id]))[id] || []).some((r: any) => proofWork(r) === 'read');
 
 /** صف المشارك كما يخرج إلى الجهة (coordParticipant بصلاحياتها) ومعه علامة المبدئي */
 export function orgRowOf(p: any, perms: any) {

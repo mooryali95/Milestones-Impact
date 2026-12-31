@@ -202,9 +202,9 @@ describe('stageNow وjourneyBlocks: currentStages نفسها', () => {
     expect(filterRows(rows, { stage: 'م b' }).map((r) => r.id)).toEqual(['p', 'q']);
   });
   it('الخبير: قائمة مشاركيه وملف المشارك من الدالتين نفسيهما', () => {
-    expect(read('supabase/functions/leaders-api/file.ts')).toContain('const now = stageNow(st.journey);');
+    expect(read('supabase/functions/leaders-api/file.ts')).toContain('const now = veil ? veil.now : stageNow(st.journey);');
     const f = read('leaders-app/src/screens/ExpertFile.jsx');
-    expect(f).toContain('const now = stageNow(d.journey);');
+    expect(f).toContain('const now = d.stage_now || stageNow(d.journey);');
     expect(f).toContain('const shape = journeyBlocks(d.journey);');
   });
 });

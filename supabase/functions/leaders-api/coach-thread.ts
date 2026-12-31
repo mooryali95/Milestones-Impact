@@ -4,6 +4,8 @@ import { audit, db, Fail, must } from './core.ts';
 import { cleanStep, briefOf, lastStep, markState, STEP_DAYS, THREAD_AR } from './coach-thread.js';
 import { groupCols } from './coaching-groups.ts';
 import { expertScope } from './file.ts';
+import { hideSprintCount, NEXT_WAIT_AR } from './sprint-veil.js';
+import { isLevelHidden } from './level-view.ts';
 import { journeyFor } from './participant.ts';
 import { RULES } from './notice-rules.js';
 import * as OB from './observations.ts';
@@ -35,8 +37,10 @@ export async function brief(e: any, b: Body) {
   const last = step && { text: step.text, at: step.at, mine: step.expert_id === e.id };
   if (!advisor && !scope.assigned.has(s.participant_id)) return { success: true, file: false, last, now: null };
   const p = must(await db.from('participants').select('*').eq('id', s.participant_id).maybeSingle()) as any;
-  const j = p ? await journeyFor(p, { lite: true }) : null;
-  return { success: true, file: true, last, now: j?.opened ? briefOf(j.journey) : null };
+  // عدد سبرنتاته يتبع مستواه: قبل قراءة دليله لا يُقال «من كم» ولا يُسمّى ما لم يُفتح
+  const [j, hidden] = p ? await Promise.all([journeyFor(p, { lite: true }), isLevelHidden(p.id)]) : [null, false];
+  const veil = j && hidden ? hideSprintCount(j.journey) : null;
+  return { success: true, file: true, last, now: j?.opened ? (veil?.wait ? { title: NEXT_WAIT_AR, no: '', ask: '', left: [], review: [] } : briefOf(veil ? veil.journey : j.journey)) : null };
 }
 
 /** تأكيد الخبير (xp.coaching-mark): حضر أو لم يحضر، والخطوة مع الحضور */

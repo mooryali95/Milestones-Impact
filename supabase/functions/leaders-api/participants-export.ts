@@ -16,6 +16,7 @@ import { orgView } from './org-journey.js';
 import { advisorSeesInitiatives, attendanceOf, chunkIdsOf, onlyIdsOf, deniedAll, statusOverMessage, exportColumns, exportFormatOf, exportPolicy, exportRows, needs, pickGroups, PEXPORT_STATUS_CONCURRENCY, PEXPORT_STATUS_MAX, readScope } from './participants-export.js';
 import type { Admin } from './admin.ts';
 import { displayTitles } from './profiles.ts';
+import { hideSprintCount } from './sprint-veil.js';
 
 type Body = Record<string, any>;
 export type Who = { kind: 'admin' | 'coordinator' | 'advisor'; actor: string | null; role?: string; perms?: any; orgId?: string | null; expertId?: string | null; initiatives?: boolean; initiativeCohorts?: Set<string> };
@@ -39,7 +40,7 @@ async function people({ ids, orgId }: { ids: string[] | null; orgId: string | nu
 const advisorCohorts = (expertId: string) => import('./advisor.ts').then((m) => m.advisorCohorts(expertId));
 
 // المصادر بقدر المجموعات المختارة: لا يُقرأ ما لن يُكتب
-export async function load(ps: any[], groups: string[], admin = false, org = false) {
+export async function load(ps: any[], groups: string[], admin = false, org = false, veiled: Set<string> | null = null) {
   const ids = ps.map((p) => p.id);
   const n = needs(groups);
   const out: any = { placements: [], baseline: {}, compare: {}, finals: {}, capstones: {}, journeys: {}, attendance: {}, active: {}, cohortOf: {}, initiatives: {}, trackTitles: {} };
@@ -90,7 +91,7 @@ export async function load(ps: any[], groups: string[], admin = false, org = fal
         js[p.id] = j;
         // الجهة: المرحلة والنسبة والحضور بمحطاتها (orgView)، فلا يكشف عدد أيام الحضور ولا النسبة مستوى الموظف
         const v: any = org ? orgView(j, { joined: p.is_demo ? null : p.joined_at || p.created_at || null }) : null;
-        out.journeys[p.id] = { stage: v ? v.stage : stageNow(j.journey || []).stage, progress: (v ? v.progress : j.progress) ?? null, pass: null };
+        out.journeys[p.id] = { stage: v ? v.stage : veiled?.has(p.id) ? hideSprintCount(j.journey).now.stage : stageNow(j.journey || []).stage, progress: (v ? v.progress : j.progress) ?? null, pass: null };
         out.attendance[p.id] = attendanceOf(v ? v.attended : j.journey || []);
       }
     })));
@@ -202,13 +203,14 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   if (b.preview === true) return { success: true, preview: true, count: ps.length, groups, over, limit: PEXPORT_STATUS_MAX, ...(over ? { ids: ps.map((p: any) => p.id) } : {}) };
   if (over) throw new Fail(statusOverMessage(), 413, 'too_many');
   const columns = exportColumns(groups, policy);
-  const data = await deps.load(ps, groups, who.kind === 'admin', who.kind === 'coordinator');
+  // المستشار قد يقرأ الدليل: مسار ومستوى من لم تُحفظ قراءته لا يصلان ملفه، ولا اسم سبرنت لم يُفتح له
+  const veiled = who.kind === 'advisor' && deps.levelHidden && (groups.includes('levels') || groups.includes('status')) ? await deps.levelHidden(ps.map((p: any) => p.id)) : null;
+  const data = await deps.load(ps, groups, who.kind === 'admin', who.kind === 'coordinator', veiled);
   if (who.kind === 'advisor' && data?.initiatives) {
     const g: Set<string> = (r as any).granted || new Set();
     data.initiatives = Object.fromEntries(Object.entries(data.initiatives).filter(([pid]) => g.has(pid)));
   }
-  // المستشار قد يقرأ الدليل: مسار ومستوى من لم تُحفظ قراءته لا يصلان ملفه
-  if (who.kind === 'advisor' && groups.includes('levels') && deps.levelHidden) data.levelHidden = await deps.levelHidden(ps.map((p: any) => p.id));
+  if (veiled && groups.includes('levels')) data.levelHidden = veiled;
   // اسم مبادرة من بطاقة لم تُرسل لا يصل الجهة (coord_drafts، قرار المالك 2026-12-21)، وتبقى حالتها
   if (who.kind === 'coordinator' && data?.initiatives) {
     const named = Object.entries(data.initiatives as Record<string, any>).filter(([, x]) => x?.initiative).map(([id]) => id);
