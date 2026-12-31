@@ -32,7 +32,7 @@ async function send(action, body, token, origin) {
 }
 const short = (r) => JSON.stringify(r).slice(0, 300);
 
-// ── البذرة: مشارك بجلسة وتسكين معتمد ووثيقة مقدَّمة، ومدير أعلى بمفتاح مرور (كما في hall-load.mjs) ──
+// ── البذرة: مشارك بجلسة وتسكين معتمد ووثيقة مقدَّمة، ومدير عام بمفتاح مرور (كما في hall-load.mjs) ──
 const run = `crit-${Date.now()}`;
 const NAME = 'مشارك المسار الحرج';
 const pid = sql(`insert into leaders.participants (email, full_name, name_confirmed_at) values (${q(`${run}@demo.milestone-impact.org`)}, ${q(NAME)}, now()) returning id`);

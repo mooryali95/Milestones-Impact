@@ -26,7 +26,7 @@ function world(value: unknown = null) {
 }
 const savedRow = (t: Record<string, any[]>) => t.app_settings.filter((r) => r.key === 'notifications').at(-1)?.value;
 
-Deno.test('التوجيه: غير المالك لا يحفظ ولو كان مديرًا أعلى، ودور العرض لا يحفظ', async () => {
+Deno.test('التوجيه: غير المالك لا يحفظ ولو كان مديرًا عامًا، ودور العرض لا يحفظ', async () => {
   const w = world();
   try {
     await assertRejects(() => adminSave(SUPER, { group: 'notifications', values: { preset: 'quiet' } }), Fail, 'المالك وحده');

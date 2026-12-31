@@ -73,7 +73,7 @@ async function loadIndex() {
   return { items, failed, partial: !!p.capped || p.success === false, at: Date.now() };
 }
 
-// owner: المدير الأعلى أو المالك. غيرهما لا يرى تبويبات المالك (ai) فلا يختارها ليصل بصمت إلى «نظرة عامة»
+// owner: المدير العام أو المالك. غيرهما لا يرى تبويبات المالك (ai) فلا يختارها ليصل بصمت إلى «نظرة عامة»
 // canWrite: من يقرأ وحده لا يرى «دفعة جديدة» و«أضف مشاركين»
 export default function Palette({ owner = false, canWrite = true }) {
   const [open, setOpen] = useState(false);

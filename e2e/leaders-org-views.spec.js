@@ -354,6 +354,29 @@ test('المطلوب من جهتك: ما تفعله الجهة هذا الأسب
   await expect(card).not.toContainText('فرّغ مشاركيك');
 });
 
+for (const [name, width, height] of [['phone', 390, 844], ['desktop', 1440, 900]]) {
+  test(`المطلوب من جهتك تعذّرت قراءته (${name}): يُقال في مكانه، و«أعد المحاولة» تأتي به وحده`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const me = orgMe({});
+    const c1 = me.preload.dashboard.participants.map((p) => p.cohort_id).find(Boolean);
+    const need = 'أتح لهم وقتًا في أسبوع العمل لإنهاء ما عليهم.';
+    Object.assign(me.preload.dashboard, { asks: null, asks_failed: [c1] });
+    await open(page, '/org', { me });
+    await page.route(/functions\/v1\/leaders-api/, (route) => (route.request().postData()?.includes('coord.dashboard')
+      ? route.fulfill({ json: { ...me.preload.dashboard, asks: [{ cohort_id: c1, cohort: 'دفعة', state: 'now', title: 'البناء', ask: '', from: '2026-12-20', to: '2027-01-02', day: null, need }], asks_failed: [] } }) : route.fallback()));
+    const card = page.getByTestId('org-ask');
+    await expect(card.getByRole('alert')).toHaveText('تعذّرت قراءة المطلوب من جهتك الآن.');
+    await expect(page.getByTestId('org-calm')).toHaveCount(0);
+    const again = card.getByRole('button', { name: 'أعد المحاولة' });
+    expect((await again.boundingBox()).height).toBeGreaterThanOrEqual(name === 'phone' ? 44 : 32);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/ask-failed-${name}.png` });
+    await again.click();
+    await expect(card).toContainText(need);
+    await expect(page.getByTestId('org-ask-failed')).toHaveCount(0);
+    await expect(page.getByTestId('org-kpis')).toBeVisible();
+  });
+}
+
 test('دليل مسؤول الجهة: يفتح من الترويسة، والتحديث يبقيه، والرجوع إلى العرض نفسه، ولا طلب للخادم', async ({ page }) => {
   const { calls } = await open(page, '/org?view=people');
   await expect(h1(page)).toHaveText('المشاركون');

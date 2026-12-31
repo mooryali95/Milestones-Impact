@@ -135,7 +135,7 @@ Deno.test('البريد اليومي: العلم يوقف ملخصي الخبي�
 Deno.test('البريد اليومي: السقف اليومي يحكم، فما زاد ينتظر الطابور ولا يخرج', async () => {
   setEnv({ mailDailyCap: 5 }); ED.resetExpertDaily();
   const w = world();
-  w.tables.mail_events = Array.from({ length: 5 }, () => ({ id: crypto.randomUUID(), kind: 'notify', status: 'sent', source: 'leaders-api', created_at: new Date(Date.now() - 6e4).toISOString() }));
+  w.tables.mail_events = Array.from({ length: 5 }, () => ({ id: crypto.randomUUID(), kind: 'notify', status: 'sent', source: 'leaders-api', created_at: new Date().toISOString() }));
   try {
     await withNet(async (calls) => {
       const r = await ED.expertDaily(NOW, src([{ expert: EXA, items: scopeA() }]));

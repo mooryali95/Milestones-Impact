@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════
 // «التوجيه والإرشاد» H3: سجل المحادثات لتتبع أي مشكلة (قرار المالك v8)
 // ════════════════════════════════════════════════════════════════
-// من يقرأ النص: المالك دائمًا، والمدير الأعلى بمنح من المالك (guidance_transcript_grants)، ولا أحد غيرهما: لا مستشار
+// من يقرأ النص: المالك دائمًا، والمدير العام بمنح من المالك (guidance_transcript_grants)، ولا أحد غيرهما: لا مستشار
 // الدفعة ولا المنسق ولا مدير بدور آخر. والصلاحية تُقرأ حية في كل طلب، فالسحب يسري فورًا.
 // العامل الثاني لازم: الدخول برمز البريد وحده لا يقرأ نصًا، كما لا يعدّل (needsSecondFactor).
 // كل فتح لمحادثة يُسجَّل في audit_log باسم القارئ والمشارك وعدد الرسائل، بلا النص. والقائمة أعداد بلا نص.
@@ -34,7 +34,7 @@ export const GT = {
   },
 };
 
-// هل يقرأ هذا المدير النص الآن؟ المالك دائمًا، والمدير الأعلى بمنح قائم. ويعيد السبب للواجهة
+// هل يقرأ هذا المدير النص الآن؟ المالك دائمًا، والمدير العام بمنح قائم. ويعيد السبب للواجهة
 export async function access(a: Admin): Promise<{ can_read: boolean; reason: string | null; owner: boolean; ready: boolean }> {
   if (a.owner) return { can_read: !needsSecondFactor(a), reason: needsSecondFactor(a) ? 'mfa' : null, owner: true, ready: true };
   if (a.role !== 'super_admin') return { can_read: false, reason: 'role', owner: false, ready: true };
@@ -46,7 +46,7 @@ export async function access(a: Admin): Promise<{ can_read: boolean; reason: str
 }
 
 export const ACCESS_AR: Record<string, string> = {
-  role: 'سجل المحادثات للمالك، وللمدير الأعلى بصلاحية يمنحها المالك.',
+  role: 'سجل المحادثات للمالك، وللمدير العام بصلاحية يمنحها المالك.',
   no_grant: 'لم يمنحك المالك صلاحية الاطلاع على المحادثات.',
   mfa: 'الاطلاع على المحادثات يتطلب الدخول بمفتاح المرور أو تطبيق المصادقة.',
   not_migrated: 'سجل المحادثات لم يُرحَّل بعد.',
@@ -152,7 +152,7 @@ export async function grantSet(a: Admin, b: Body) {
   const id = String(b.admin_id || '');
   if (!UUID.test(id)) throw new Fail('معرّف غير صحيح', 400, 'bad_id');
   const target = (await GT.superAdmins()).find((x) => x.id === id);
-  if (!target) throw new Fail('ليس مديرًا أعلى نشطًا', 404, 'not_super');
+  if (!target) throw new Fail('ليس مديرًا عامًا نشطًا', 404, 'not_super');
   if (target.owner) throw new Fail('المالك يطّلع دائمًا ولا يحتاج منحًا', 400, 'is_owner');
   const on = b.on === true;
   if (on) {
@@ -167,7 +167,7 @@ export async function grantSet(a: Admin, b: Body) {
 }
 
 // ── H4: «رد غير دقيق» يصير حالة في مجموعة التقييم ──
-// لمن يقرأ النص (المالك، والمدير الأعلى بمنحه) وبغلاف superWriter. السؤال يكتبه القارئ أو يعدّله قبل الحفظ، ويُزال منه
+// لمن يقرأ النص (المالك، والمدير العام بمنحه) وبغلاف superWriter. السؤال يكتبه القارئ أو يعدّله قبل الحفظ، ويُزال منه
 // ما يدل على صاحبه (scrubQuestion وredactInput)، ولا يُحفظ في المجموعة معرّف المشارك ولا اسمه، بل رقم الرسالة في السجل.
 // الحالة تدخل مسودة المجموعة (أو مسودة جديدة من المعتمدة)، فتُسقط نجاح التقييم حتى يُعتمد ويُشغَّل من جديد.
 export async function flagReply(a: Admin, b: Body) {

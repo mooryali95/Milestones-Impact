@@ -66,7 +66,7 @@ describe('شاشة 360', () => {
     await click(all('[role=tab]').find((t) => t.textContent.includes('الكل')));
     for (const t of ['أغلق الآن: مفتوح', 'سلّم التقرير: مغلق', 'إجراءات أخرى: مغلق', 'تقرير مسلّم']) expect(named(t), t).toBeTruthy();
   });
-  it('محو مقيّم للمدير الأعلى وحده: يُقال أثره بالأعداد قبل التنفيذ، والإلغاء لا يحذف', async () => {
+  it('محو مقيّم للمدير العام وحده: يُقال أثره بالأعداد قبل التنفيذ، والإلغاء لا يحذف', async () => {
     const as = (role_id) => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { role_id, email: 'a@x.sa' }, ts: Date.now() }));
     const type = async (v) => { const f = document.querySelector('.mid-in'); await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, v); f.dispatchEvent(new Event('input', { bubbles: true })); }); await click(btn('ابحث')); };
     reply = { 'admin.f360': server(CYCLES), 'admin.f360-rater-find': { success: true, email: 'm@x.sa', cycles: 2, reported: 1, archived: 1, manager: true, impact: 1, agreements: 1 }, 'admin.f360-rater-erase': { success: true, erased: 2 } };

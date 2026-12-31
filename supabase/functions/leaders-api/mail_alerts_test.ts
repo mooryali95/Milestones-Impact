@@ -1,5 +1,5 @@
 // P1-12 على قاعدة مزيفة بلا شبكة: تنبيه الطابور المتأخر مرة لكل رسالة، وأرقام البريد في تقرير الأسبوع،
-// وتجربة قناة التنبيه للمدير الأعلى وحده بلا كشف قيم القناتين.
+// وتجربة قناة التنبيه للمدير العام وحده بلا كشف قيم القناتين.
 import './_test_env.ts';
 import { assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 const { CONFIG, db, QUEUE_ALERT_HOURS, raiseAlert, stuckQueueAlert } = await import('./core.ts');
@@ -237,7 +237,7 @@ Deno.test('P1-12: تعذّر قراءة الطابور في تقرير الأس�
   } finally { restore(); Object.assign(CONFIG, saved); }
 });
 
-Deno.test('P1-12: admin.alert-test للمدير الأعلى وحده، يرسل تنبيهًا عبر القناتين ويعيد ما ضُبط بلا قيمه', async () => {
+Deno.test('P1-12: admin.alert-test للمدير العام وحده، يرسل تنبيهًا عبر القناتين ويعيد ما ضُبط بلا قيمه', async () => {
   const saved = { alertEmail: CONFIG.alertEmail, resendKey: CONFIG.resendKey };
   Object.assign(CONFIG, { alertEmail: 'owner-secret@x.sa', resendKey: 're_test' });
   Deno.env.set('LEADERS_ALERT_WEBHOOK', 'https://hooks.example/secret-path');

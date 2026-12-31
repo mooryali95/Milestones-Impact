@@ -67,7 +67,7 @@ function setup(over: { tables?: Record<string, Row[]>; fails?: boolean; fail?: R
   return { tables, d };
 }
 
-Deno.test('الحراس: المدير الأعلى وحده، وجلسة رمز البريد ترد reauth_second_factor، والغرض مقيد', async () => {
+Deno.test('الحراس: المدير العام وحده، وجلسة رمز البريد ترد reauth_second_factor، والغرض مقيد', async () => {
   const { d } = setup();
   assertEquals((await stepUp('step-up-totp', { purpose: 'agent_key', code: '123456' }, { ...SESSION, role: 'admin' }, d)).body.code, 'super_required');
   assertEquals((await stepUp('step-up-totp', { purpose: 'agent_key', code: '123456' }, { ...SESSION, method: 'email' }, d)).body.code, 'reauth_second_factor');

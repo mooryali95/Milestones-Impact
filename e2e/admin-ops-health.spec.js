@@ -1,5 +1,5 @@
 // صحة البريد والتنبيه: بطاقة مركز البريد (مكانها الوحيد منذ تصور تبويبات الإدارة 2026-11-24) بالأخضر والكهرماني والأحمر، والشريط الأحمر أعلى كل صفحة يفتح البطاقة،
-// والتنبيه التجريبي للمدير الأعلى، ولا شيء للمراقب. الخلفية مُحاكاة.
+// والتنبيه التجريبي للمدير العام، ولا شيء للمراقب. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -125,7 +125,7 @@ test('الشريط من أي صفحة يفتح قسم «البريد» على ا
   await expect(card(page)).toBeFocused();
 });
 
-test('التنبيه التجريبي للمدير الأعلى: يستدعي admin.alert-test ويقول أين وصل', async ({ page }) => {
+test('التنبيه التجريبي للمدير العام: يستدعي admin.alert-test ويقول أين وصل', async ({ page }) => {
   const calls = await setup(page, { state: 'green' });
   await card(page).getByRole('button', { name: 'أرسل تنبيهًا تجريبيًا' }).click();
   await expect(card(page).getByRole('status').filter({ hasText: 'وصل التنبيه' })).toContainText('وصل التنبيه التجريبي عبر: رابط التنبيه');

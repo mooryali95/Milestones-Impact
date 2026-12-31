@@ -178,7 +178,7 @@ export async function queueCancel(a: Admin, b: Body) {
   return { success: true };
 }
 
-// ── 4. رابط دخول يدوي: حين لا يصل البريد، يُنشئه المدير الأعلى ويرسله بواتساب. مرة واحدة ولمدة الرمز نفسها ──
+// ── 4. رابط دخول يدوي: حين لا يصل البريد، يُنشئه المدير العام ويرسله بواتساب. مرة واحدة ولمدة الرمز نفسها ──
 export async function loginLink(a: Admin, b: Body) {
   requireSuper(a);
   if (!isId(b.participant_id)) throw new Fail('بيانات ناقصة');

@@ -1,4 +1,4 @@
-// قرار طلب الحذف من ملف المشارك (erasure.ts): القراءة لكل مدير، والتنفيذ والرفض والسحب للمدير الأعلى وحده بعامل ثانٍ،
+// قرار طلب الحذف من ملف المشارك (erasure.ts): القراءة لكل مدير، والتنفيذ والرفض والسحب للمدير العام وحده بعامل ثانٍ،
 // ورسالة لكل قرار إلى المشارك، وتذكير المالك قبل 10 أيام وقبل 3 ويوم المهلة ثم يوميًا بعد التأخر.
 import './_test_env.ts';
 import { assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
@@ -40,7 +40,7 @@ function withMail<T>(fn: () => Promise<T>, alertEmail = '') {
 const failOf = async (fn: () => Promise<unknown>) => (await assertRejects(fn, Fail)) as InstanceType<typeof Fail>;
 
 // ── الصلاحيات ──
-Deno.test('القرار للمدير الأعلى وحده: المدير والمراقب ومن دخل برمز البريد يُرفضون في المسارات الثلاثة ولا يتغير شيء', async () => {
+Deno.test('القرار للمدير العام وحده: المدير والمراقب ومن دخل برمز البريد يُرفضون في المسارات الثلاثة ولا يتغير شيء', async () => {
   const w = installFake(seed(), { onDelete: setNull });
   try {
     const bodies = { execute: { request_id: RID, confirm_name: 'سارة أحمد الأحمد' }, decline: { request_id: RID, ground: 'repeat' }, withdrawn: { request_id: RID, via: 'email', note: 'طلب السحب بالبريد' } };

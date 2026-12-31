@@ -78,7 +78,7 @@ export default function KeyTab({ s, reload, writable, ask, focus }) {
             <button type="button" className="stg-act" disabled={busy || k.source !== 'db'} onClick={() => { setMsg(null); ask({ title: 'تأكيد الرجوع إلى سر الخادم', done: clear }); }}>ارجع إلى سر الخادم</button>
           </p>
         </form>
-      ) : <p className="ags-nil">تغيير المفتاح للمدير الأعلى بجلسة مفتاح مرور أو تطبيق مصادقة.</p>}
+      ) : <p className="ags-nil">تغيير المفتاح للمدير العام بجلسة مفتاح مرور أو تطبيق مصادقة.</p>}
       {msg && <p className={msg.bad ? 'ags-err' : 'ags-ok'} role={msg.bad ? 'alert' : 'status'}>{msg.text}</p>}
     </>
   );

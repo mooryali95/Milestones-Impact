@@ -155,9 +155,9 @@ export async function adminSave(a: Admin, b: Body) {
   const group = String(b.group || '');
   if (!(group in SETTINGS)) throw new Fail('مجموعة إعدادات غير معروفة', 400, 'unknown_group');
   const def = (SETTINGS as any)[group];
-  // مجموعة ضابط مالي (super في التعريف): للمدير الأعلى والمالك وحدهما
-  if (def.super && a.role !== 'super_admin' && !a.owner) throw new Fail('هذه الإعدادات للمدير الأعلى والمالك وحدهما', 403, 'super_required');
-  // مجموعة المالك (owner في التعريف، توجيه الإشعارات): للمالك وحده، ولا يكفي دور المدير الأعلى
+  // مجموعة ضابط مالي (super في التعريف): للمدير العام والمالك وحدهما
+  if (def.super && a.role !== 'super_admin' && !a.owner) throw new Fail('هذه الإعدادات للمدير العام والمالك وحدهما', 403, 'super_required');
+  // مجموعة المالك (owner في التعريف، توجيه الإشعارات): للمالك وحده، ولا يكفي دور المدير العام
   if (def.owner && !a.owner) throw new Fail('توجيه الإشعارات يحفظه المالك وحده', 403, 'owner_required');
   // صف مقفل لا يُطفأ بريده: رفض صريح قبل أي قراءة، ولو أرسله عميل غير اللوحة
   if (group === 'notifications') {

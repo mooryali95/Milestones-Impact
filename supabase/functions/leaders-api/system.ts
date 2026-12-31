@@ -414,7 +414,7 @@ export async function weeklyHealth({ sponsorExpired = 0 }: { sponsorExpired?: nu
   return { sent: email || slack, slack, email, issues: issues.length, mail };
 }
 
-// تجربة قناة التنبيه (للمدير الأعلى): تنبيه واحد عبر alertOps بمساره الحقيقي (سلاك والرابط ثم البريد)، ويعيد أي القنوات
+// تجربة قناة التنبيه (للمدير العام): تنبيه واحد عبر alertOps بمساره الحقيقي (سلاك والرابط ثم البريد)، ويعيد أي القنوات
 // مضبوطة وما وصل منها، بلا قيمها (لا رابط ولا عنوان). مرة في الدقيقة
 export async function alertTest(a: Admin, _b: Record<string, any> = {}) {
   requireSuper(a);

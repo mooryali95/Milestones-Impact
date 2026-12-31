@@ -1,5 +1,5 @@
 // «التوجيه والإرشاد» H3: سجل المحادثات (قرار المالك v8)
-// يثبت: القراءة للمالك دائمًا وللمدير الأعلى بمنح المالك وحده وبالعامل الثاني، ولا أحد غيرهما؛ وكل فتح نص يُسجَّل بلا النص؛
+// يثبت: القراءة للمالك دائمًا وللمدير العام بمنح المالك وحده وبالعامل الثاني، ولا أحد غيرهما؛ وكل فتح نص يُسجَّل بلا النص؛
 // والمحادثة لمشارك واحد لا تختلط بغيره؛ والمخفي يظهر موسومًا؛ والمنح والسحب للمالك وحده ويسري فورًا.
 import './_test_env.ts';
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
@@ -37,7 +37,7 @@ const fakeSupers = () => {
   return () => { T.GT.superAdmins = prev; };
 };
 
-Deno.test('من يقرأ: المالك دائمًا، والمدير الأعلى بمنح وحده، ولا يقرأ غيرهما ولا الداخل برمز البريد', async () => {
+Deno.test('من يقرأ: المالك دائمًا، والمدير العام بمنح وحده، ولا يقرأ غيرهما ولا الداخل برمز البريد', async () => {
   resetSettingsCache();
   const w = installFake(seed());
   try {
@@ -89,7 +89,7 @@ Deno.test('القائمة: أعداد وكلفة واسم بلا نص، ولا �
   } finally { w.restore(); }
 });
 
-Deno.test('المنح: للمالك وحده، لمدير أعلى نشط غير المالك، والسحب يسري فورًا، وكلاهما يُسجَّل', async () => {
+Deno.test('المنح: للمالك وحده، لمدير عام نشط غير المالك، والسحب يسري فورًا، وكلاهما يُسجَّل', async () => {
   resetSettingsCache();
   const w = installFake(seed());
   const restore = fakeSupers();
@@ -97,7 +97,7 @@ Deno.test('المنح: للمالك وحده، لمدير أعلى نشط غير
     await assertRejects(() => T.grantSet(sup, { admin_id: SUPER, on: true }), Error, 'للمالك وحده');
     await assertRejects(() => T.grants(sup), Error, 'للمالك وحده');
     await assertRejects(() => T.grantSet(owner, { admin_id: OWNER, on: true }), Error, 'المالك يطّلع دائمًا');
-    await assertRejects(() => T.grantSet(owner, { admin_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', on: true }), Error, 'ليس مديرًا أعلى');
+    await assertRejects(() => T.grantSet(owner, { admin_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', on: true }), Error, 'ليس مديرًا عامًا');
     await T.grantSet(owner, { admin_id: SUPER, on: true });
     assertEquals((await T.access(sup)).can_read, true);
     const g = await T.grants(owner);

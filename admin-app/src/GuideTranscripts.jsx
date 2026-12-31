@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════
 // «التوجيه والإرشاد» H3: سجل المحادثات لتتبع أي مشكلة (قرار المالك v8)
 // ════════════════════════════════════════════════════════════════
-// القراءة للمالك دائمًا وللمدير الأعلى بمنح المالك، والخادم يفحص ذلك حيًا في كل طلب ويسجّل كل فتح (guide-transcripts.ts).
+// القراءة للمالك دائمًا وللمدير العام بمنح المالك، والخادم يفحص ذلك حيًا في كل طلب ويسجّل كل فتح (guide-transcripts.ts).
 // هنا: القائمة في تبويب «التوجيه والإرشاد»، وزر المحادثة في ملف المشارك، ومنح المالك في «الإتاحة» تحت «المساعد الذكي».
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { dateTime as date, L } from './leaders.js';
@@ -129,7 +129,7 @@ export function GuideConversations() {
   const load = () => { setList(null); L('admin.guide-transcripts').then(setList); };
   useEffect(() => { transcriptAccess().then((a) => { setAcc(a); if (a.can_read) load(); }); }, []);
   if (!acc) return <p className="gx-lead-p" role="status">لحظة…</p>;
-  if (!acc.can_read) return <p className="stg-m" data-transcripts-locked>{acc.message || 'سجل المحادثات للمالك، وللمدير الأعلى بصلاحية يمنحها المالك.'}</p>;
+  if (!acc.can_read) return <p className="stg-m" data-transcripts-locked>{acc.message || 'سجل المحادثات للمالك، وللمدير العام بصلاحية يمنحها المالك.'}</p>;
   if (!list) return <p className="gx-lead-p" role="status">لحظة…</p>;
   if (!list.success || !Array.isArray(list.conversations)) return <LoadError message={list.message || 'لم تصل المحادثات'} onRetry={load} />;
   const all = list.conversations, span = lastDaysAr(list.retention_days);
@@ -177,7 +177,7 @@ export function WeeklyReview({ onSuggest = null }) {
   const [openKey, setOpenKey] = useState(null);
   useEffect(() => { transcriptAccess().then(setAcc); }, []);
   if (!acc) return <p className="gx-lead-p" role="status">لحظة…</p>;
-  if (!acc.can_read) return <p className="stg-m" data-review-locked>{acc.message || 'مراجعة الأسبوع للمالك، وللمدير الأعلى بصلاحية يمنحها المالك.'}</p>;
+  if (!acc.can_read) return <p className="stg-m" data-review-locked>{acc.message || 'مراجعة الأسبوع للمالك، وللمدير العام بصلاحية يمنحها المالك.'}</p>;
   const load = () => { setR(false); L('admin.guide-week').then(setR); };
   if (!r) return (
     <section className="gx-start">

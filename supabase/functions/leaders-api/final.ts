@@ -376,12 +376,12 @@ export async function config(a: Actor, b: Body) {
   if (!isUuid(b.program_id)) throw new Fail('اختر البرنامج');
   const prev = (must(await db.from('programs').select('final_eval').eq('id', b.program_id).maybeSingle()) as any)?.final_eval;
   // D06 وD02: قواعد التقييم تُجمَّد في نسخة الدفعة، فتعديلها هنا مسودة تصل دفعة بدأت بالترقية وحدها (rulesLock في programs.ts:
-  // المدير الأعلى وتعليل مكتوب). ويبقى القفل هنا لما يصل دفعة جارية فورًا: من يعتمد التقييم، ودفعة بلا قواعد في نسختها
+  // المدير العام وتعليل مكتوب). ويبقى القفل هنا لما يصل دفعة جارية فورًا: من يعتمد التقييم، ودفعة بلا قواعد في نسختها
   const now = finalConfig(prev) as any, next = finalConfig(b.config) as any;
   const who = APPROVAL_KEYS.some((k) => JSON.stringify(now[k]) !== JSON.stringify(next[k]));
   const running = await runningCohort(String(b.program_id), { live: !who });
   if (running && ((a as any).role !== 'super_admin' || String(b.reason || '').trim().length < 10)) {
-    throw new Fail(`للبرنامج دفعة جارية (${running}). إعداد التقييم الختامي مقفل أثناءها إلا للمدير الأعلى بتعليل مكتوب`, 409, 'cohort_running');
+    throw new Fail(`للبرنامج دفعة جارية (${running}). إعداد التقييم الختامي مقفل أثناءها إلا للمدير العام بتعليل مكتوب`, 409, 'cohort_running');
   }
   let cfg;
   try { cfg = cleanFinalConfig(b.config, prev); } catch (err) { throw new Fail((err as Error).message); }

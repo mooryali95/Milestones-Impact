@@ -2,7 +2,7 @@
 // قرار طلب حذف البيانات من ملف المشارك (المراحل 1 إلى 3 من تصور معالجة الطلب، 2026-11-16)
 // ════════════════════════════════════════════════════════════════
 // admin.erasure-get: الطلب القائم وأثر تنفيذه وخطه الزمني، لكل مدير (قراءة).
-// admin.erasure-execute / -decline / -withdrawn: القرار للمدير الأعلى وحده بعامل ثانٍ (requireSuper، قرار المالك 2).
+// admin.erasure-execute / -decline / -withdrawn: القرار للمدير العام وحده بعامل ثانٍ (requireSuper، قرار المالك 2).
 // cron (كل ساعة، cron.expert-offers): تذكير المالك قبل 10 أيام وقبل 3 ويوم المهلة ثم يوميًا بعد التأخر (قرار المالك 5).
 // لا حالة جديدة: الرفض rejected، والسحب عن طريق المدير cancelled ويتميز بأن decided_by بريده.
 import { audit, db, ERASE_DECLINED_SUBJECT, ERASE_WITHDRAWN_SUBJECT, eraseDeclinedMail, erasureUrl, eraseWithdrawnMail, Fail, raiseAlert, sendMail } from './core.ts';

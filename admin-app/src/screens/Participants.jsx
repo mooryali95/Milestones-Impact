@@ -533,7 +533,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   );
 }
 
-// حذف مشارك بأثر: ما سيُمحى معه، وما يمنعه (شهادة سارية أو دفع مؤكد)؛ للمدير الأعلى بكتابة البريد
+// حذف مشارك بأثر: ما سيُمحى معه، وما يمنعه (شهادة سارية أو دفع مؤكد)؛ للمدير العام بكتابة البريد
 function PersonDanger({ p, onDeleted, erasurePending = false }) {
   const { toast, confirm } = useUI();
   const [open, setOpen] = useState(false);
@@ -552,7 +552,7 @@ function PersonDanger({ p, onDeleted, erasurePending = false }) {
   return (
     <section className="la-card of-danger">
       <div className="of-danger-head">
-        <div><b>منطقة الخطر</b><small>الإيقاف (تغيير الحالة) يحفظ البيانات. الحذف نهائي ويمحو ملفاته المرفوعة، وهو للمدير الأعلى.</small></div>
+        <div><b>منطقة الخطر</b><small>الإيقاف (تغيير الحالة) يحفظ البيانات. الحذف نهائي ويمحو ملفاته المرفوعة، وهو للمدير العام.</small></div>
         {!erasurePending && <button type="button" className="btn-sm danger" aria-expanded={open} onClick={() => setOpen(!open)}>حذف المشارك…</button>}
       </div>
       {/* للتنفيذ مسار واحد: من له طلب قائم يُنفَّذ طلبه من بطاقته فيُغلق ويُبلَّغ (التصور 4.9) */}

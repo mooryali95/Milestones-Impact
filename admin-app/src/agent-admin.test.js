@@ -32,7 +32,7 @@ describe('خلاصة الأقسام', () => {
   });
   it('سبب تعطيل التفعيل بالترتيب، والبوابة المفتوحة تسمح', () => {
     expect(enableBlock(base)).toBe('شغّل التقييم أولًا');
-    expect(enableBlock({ ...base, can_write: false })).toMatch(/للمدير الأعلى/);
+    expect(enableBlock({ ...base, can_write: false })).toMatch(/للمدير العام/);
     expect(enableBlock({ ...base, env_mode: 'off' })).toMatch(/off/);
     expect(enableBlock({ ...base, key: { source: null } })).toMatch(/لا مفتاح/);
     expect(enableBlock({ ...base, gate: { ok: true } })).toBe(null);
@@ -109,7 +109,7 @@ describe('مفتاح المرافق في نموذج الجهة وتبويب ال
     expect(companionKnown(null, false)).toBe(false);
     expect(companionKnown(null, true)).toBe(true);
   });
-  it('«المساعد الذكي» قسم واحد بثلاثة تبويبات داخلية، مقصور على المدير الأعلى والمالك، والروابط القديمة تصل إلى تبويبها', () => {
+  it('«المساعد الذكي» قسم واحد بثلاثة تبويبات داخلية، مقصور على المدير العام والمالك، والروابط القديمة تصل إلى تبويبها', () => {
     expect(TABS.find(([k]) => k === 'ai')?.[1]).toBe('المساعد الذكي');
     for (const k of ['agent', 'guidance', 'guidance-access']) expect(TABS.some(([x]) => x === k), k).toBe(false);
     expect([...OWNER_TABS]).toEqual(['ai']);

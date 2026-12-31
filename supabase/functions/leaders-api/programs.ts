@@ -657,7 +657,7 @@ export async function finalEvalMany(ps: any[]): Promise<(participantId: string, 
   };
 }
 
-// قواعد التقييم على دفعة بدأت (D06): لا تتغير أثناءها إلا بقرار المدير الأعلى وسبب مكتوب، أيًّا كان الباب
+// قواعد التقييم على دفعة بدأت (D06): لا تتغير أثناءها إلا بقرار المدير العام وسبب مكتوب، أيًّا كان الباب
 export const RULES_REASON_MIN = 10;
 export function rulesLock(a: { role?: string }, reason: unknown, name = '') {
   const why = String(reason || '').trim();
@@ -1264,7 +1264,7 @@ export async function cohortUpgrade(a: Admin, b: Body) {
     try { lock = rubricLockCheck({ locked: true, before: rubricBefore, after: rubricAfter, reason: b.rubric_reason }); }
     catch (e) { throw new Fail((e as Error).message, 409, 'rubric_locked'); }
   }
-  // قواعد التقييم تتغير على دفعة بدأت: قرار المدير الأعلى بسبب مكتوب، ولا تنتقل وحدها
+  // قواعد التقييم تتغير على دفعة بدأت: قرار المدير العام بسبب مكتوب، ولا تنتقل وحدها
   let rulesWhy: string | null = null;
   if (out.rules_locked) rulesWhy = rulesLock(a, b.rules_reason, c.name);
   const fromN = c.program_version_id ? (await db.from('program_versions').select('number').eq('id', c.program_version_id).maybeSingle()).data?.number ?? null : null;

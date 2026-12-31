@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════
 // مساعد الموقع: مشهد يقول الحال وسببه وفعلًا يزيله، وتحته خمسة ألسنة (الحالة، المحادثات، التقييم، الإنفاق، المفتاح)
 // ════════════════════════════════════════════════════════════════
-// للمدير الأعلى والمالك (المالك بدور آخر يرى بلا كتابة). الحقائق من admin.agent-* والحكم في agent-admin.js، وجملة الصدر في agent-view.js.
+// للمدير العام والمالك (المالك بدور آخر يرى بلا كتابة). الحقائق من admin.agent-* والحكم في agent-admin.js، وجملة الصدر في agent-view.js.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import StepUp from '../StepUp.jsx';
 import { useUI } from '../ui.jsx';
@@ -91,7 +91,7 @@ export default function Agent({ isSuper = false, nav }) {
   return (
     <>
       <Stage title={TITLE} nav={nav} className={`ags on-${view}`} aria="ag" brief={view !== 'state'} say={<>{say.say}</>} sub={say.sub}
-        more={<>{s.lost.length > 0 && <p className="ags-ro"><button type="button" className="stg-in-link ags-see" onClick={() => load()}>أعد القراءة</button></p>}{!writable && <p className="ags-ro"><b>عرض فقط.</b> {isSuper ? 'الكتابة تتطلب الدخول بمفتاح المرور أو تطبيق المصادقة.' : 'الكتابة للمدير الأعلى وحده، وأنت ترى كل شيء للاطلاع.'}</p>}</>}
+        more={<>{s.lost.length > 0 && <p className="ags-ro"><button type="button" className="stg-in-link ags-see" onClick={() => load()}>أعد القراءة</button></p>}{!writable && <p className="ags-ro"><b>عرض فقط.</b> {isSuper ? 'الكتابة تتطلب الدخول بمفتاح المرور أو تطبيق المصادقة.' : 'الكتابة للمدير العام وحده، وأنت ترى كل شيء للاطلاع.'}</p>}</>}
         act={gold && <button type="button" className="stg-go" disabled={busy || ev.starting} onClick={DO[gold]}>{say.label}</button>}
         fig={u.success && spendChart(u.days, cap) && <SpendBars u={u} cap={cap} split={view === 'spend'} />}
         tabs={VIEWS.map(([k, label]) => ({ key: k, label, n: k === 'conversations' && u.success && u.conversations != null ? u.conversations : undefined, hint: k === 'conversations' ? `${u.conversations} في 30 يومًا` : undefined }))}

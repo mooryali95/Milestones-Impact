@@ -21,7 +21,7 @@ const KEYS = AI_TABS.map(([k]) => k);
 // تبويب داخلي غير معروف أو غائب: «مساعد الموقع»
 export const aiSub = (id) => (KEYS.includes(id) ? id : 'site');
 
-// canSet: من يحفظ إعدادات التوجيه في الخادم (المدير الأعلى أو المالك، والكتابة مفعّلة)
+// canSet: من يحفظ إعدادات التوجيه في الخادم (المدير العام أو المالك، والكتابة مفعّلة)
 // كل شاشة ترسم مشهدها، وتنقل القسم سطره الأول (nav)
 export default function AiHub({ sub, isSuper = false, canSet = false }) {
   const cur = aiSub(sub);

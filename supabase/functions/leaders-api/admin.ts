@@ -141,10 +141,10 @@ export function requireConfirmed(a: Admin) {
 export const confirmed = <T>(a: Admin, fn: (a: Admin, b: Body) => Promise<T>, b: Body) => { requireConfirmed(a); return fn(a, b); };
 export const writer = <T>(a: Admin, fn: (a: Admin, b: Body) => Promise<T>, b: Body) => { requireWrite(a); return fn(a, b); };
 // الإجراءات الخطرة (حذف جهة أو مشارك أو منسق، استرجاع برنامج، إعدادات الدفع، إعادة إصدار
-// شهادات جهة، إعادة ضبط العرض) للمدير الأعلى وحده، بالعامل الثاني نفسه
+// شهادات جهة، إعادة ضبط العرض) للمدير العام وحده، بالعامل الثاني نفسه
 export function requireSuper(a: Admin) {
   requireWrite(a);
-  if (a.role !== 'super_admin') throw new Fail('هذا الإجراء للمدير الأعلى وحده', 403, 'super_required');
+  if (a.role !== 'super_admin') throw new Fail('هذا الإجراء للمدير العام وحده', 403, 'super_required');
 }
 export const superWriter = <T>(a: Admin, fn: (a: Admin, b: Body) => Promise<T>, b: Body) => { requireWrite(a); requireSuper(a); return fn(a, b); };
 
@@ -875,7 +875,7 @@ export async function participantSave(a: Admin, b: Body) {
 
 // ── حذف مشارك بأثر (طلب محو، أو تسجيل مكرر) ──
 // يُعرض أولًا ما سيُمحى وما يمنع الحذف: شهادة سارية يتحقق منها الناس برقمها، أو دفع مؤكد.
-// الحذف للمدير الأعلى، بكتابة البريد للتأكيد، ويمحو ملفاته من المخزن الخاص، ويترك في السجل
+// الحذف للمدير العام، بكتابة البريد للتأكيد، ويمحو ملفاته من المخزن الخاص، ويترك في السجل
 // المعرّف وبصمة البريد والأعداد دون أي بيانات شخصية.
 async function countRows(t: string, id: string, extra?: (q: any) => any) {
   let q: any = db.from(t).select('*', { count: 'exact', head: true }).eq('participant_id', id);
@@ -2130,13 +2130,13 @@ export async function reviewBulk(a: Admin, b: Body) {
 
 
 
-// D07: معيار التسكين لا يُعدَّل ولا يُحذف أثناء دفعة جارية إلا للمدير الأعلى بتعليل مكتوب (ويُثبَّت في لقطة الدفعة).
+// D07: معيار التسكين لا يُعدَّل ولا يُحذف أثناء دفعة جارية إلا للمدير العام بتعليل مكتوب (ويُثبَّت في لقطة الدفعة).
 // مصدر واحد للقاعدة في الحفظ والحذف: يرمي إن مُنع، ويرجع سبب التغيير الجاري ليُسجَّل، أو null إن لا دفعة جارية
 async function placementRunningLock(a: Admin, b: Body): Promise<string | null> {
   const running = await runningCohort(null);
   if (!running) return null;
   if (a.role !== 'super_admin' || String(b.reason || '').trim().length < 10) {
-    throw new Fail(`دفعة «${running}» جارية. معيار التسكين مقفل أثناءها إلا للمدير الأعلى بتعليل مكتوب`, 409, 'cohort_running');
+    throw new Fail(`دفعة «${running}» جارية. معيار التسكين مقفل أثناءها إلا للمدير العام بتعليل مكتوب`, 409, 'cohort_running');
   }
   return `${running}: ${String(b.reason).trim().slice(0, 500)}`;
 }
@@ -2395,7 +2395,7 @@ export async function remove(a: Admin, b: Body) {
     if (count) throw new Fail('لهذه المادة تقدم مشاركين؛ أوقفها بدل حذفها حتى لا يضيع', 409);
   }
   if (b.entity === 'organizations') {
-    requireSuper(a);   // حذف جهة نهائي: للمدير الأعلى وحده
+    requireSuper(a);   // حذف جهة نهائي: للمدير العام وحده
     const [{ count: ps }, { count: rs }] = await Promise.all([
       // counting-exempt: حارس حذف الجهة لا عدّ: أي صف مرتبط بها يمنع الحذف
       db.from('participants').select('id', { count: 'exact', head: true }).eq('organization_id', b.id),

@@ -48,9 +48,9 @@ describe('الشريط يقول ماذا تفعل', () => {
     expect(bannerAr([])).toBe(null);
     // من لا يقرر لا يُقال له «قرر الآن» ثم تُعطَّل أزراره
     const off = { decide: false };
-    expect(bannerAr([{ name: 'سارة الأحمد', days_left: 24 }], off).text).toBe('طلب حذف بيانات ينتظر قرار المدير الأعلى: سارة الأحمد، بقي 24 يومًا. لك أن تقرأه وتراسل صاحبه.');
-    expect(bannerAr([{ name: 'سارة الأحمد', days_left: -2 }], off).text).toBe('تجاوز طلب حذف بيانات سارة الأحمد المهلة النظامية بيومين. القرار للمدير الأعلى، فذكّره به.');
-    expect(bannerAr([{ name: 'أ', days_left: 20 }, { name: 'ب', days_left: 4 }], off).text).toBe('طلبا حذف بيانات ينتظران قرار المدير الأعلى، أقربها ينتهي بعد 4 أيام.');
+    expect(bannerAr([{ name: 'سارة الأحمد', days_left: 24 }], off).text).toBe('طلب حذف بيانات ينتظر قرار المدير العام: سارة الأحمد، بقي 24 يومًا. لك أن تقرأه وتراسل صاحبه.');
+    expect(bannerAr([{ name: 'سارة الأحمد', days_left: -2 }], off).text).toBe('تجاوز طلب حذف بيانات سارة الأحمد المهلة النظامية بيومين. القرار للمدير العام، فذكّره به.');
+    expect(bannerAr([{ name: 'أ', days_left: 20 }, { name: 'ب', days_left: 4 }], off).text).toBe('طلبا حذف بيانات ينتظران قرار المدير العام، أقربها ينتهي بعد 4 أيام.');
     for (const b of [[{ days_left: 24 }], [{ days_left: -2 }], [{ days_left: 1 }, { days_left: 2 }]]) expect(bannerAr(b, off).text).not.toMatch(/قرارك|قرر الآن|لتنفّذه/);
   });
 });

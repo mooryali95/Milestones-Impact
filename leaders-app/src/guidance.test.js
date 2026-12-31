@@ -40,7 +40,7 @@ describe('سقوف التوجيه في الإعدادات العامة', () => {
   it('صف تالف في المخزن يعود إلى الافتراضي', () => {
     expect(resolveSettings([{ key: 'guidance', value: { daily_questions: 40, monthly_questions: 10 } }]).guidance).toEqual(DEFAULTS.guidance);
   });
-  it('الخادم يحصر حفظ المجموعة المالية في المدير الأعلى والمالك، واللوحة كذلك', () => {
+  it('الخادم يحصر حفظ المجموعة المالية في المدير العام والمالك، واللوحة كذلك', () => {
     expect(read('supabase/functions/leaders-api/settings.ts')).toMatch(/\.super && a\.role !== 'super_admin' && !a\.owner\) throw new Fail/);
     expect(read('admin-app/src/screens/AppSettings.jsx')).toMatch(/\(!SETTINGS\[g\]\.super \|\| isSuper\)/);
   });

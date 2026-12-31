@@ -2,7 +2,7 @@
 // التحقق الإضافي (step-up) قبل العمليات الأخطر: تغيير مفتاح المساعد الآلي من اللوحة
 // ════════════════════════════════════════════════════════════════
 // هنا لا في leaders-api لأن مفاتيح مرور الإدارة وسر TOTP ودالة التحقق كلها في admin-api؛ نسخها يكرر منطقًا أمنيًا.
-// الحراس: جلسة صالحة لمدير أعلى بعامل ثانٍ (مفتاح مرور أو TOTP؛ جلسة رمز البريد ترد reauth_second_factor). لا يُشترط
+// الحراس: جلسة صالحة لمدير عام بعامل ثانٍ (مفتاح مرور أو TOTP؛ جلسة رمز البريد ترد reauth_second_factor). لا يُشترط
 // الدخول الحديث لأن التحقق نفسه حديث. النجاح صف في public.admin_step_ups مربوط بهاش الجلسة، صالح 5 دقائق ولمرة
 // واحدة، وتستهلكه leaders-api ذريًا (admin_step_up_consume). كل نجاح وفشل في admin_audit_log.
 // والغرض «write» (فعّل الكتابة، المرحلة 2 من تصور لوحة الإدارة) يرفع جلسة رمز البريد نفسها إلى عامل ثانٍ: لمدير أو مدير
@@ -74,7 +74,7 @@ export async function stepUp(action: string, body: Record<string, unknown>, sess
     // جلسة بعامل ثانٍ تكتب أصلًا: لا تحقق ولا كتابة
     if (hasSecondFactor(session.method) && !remember && body.fresh !== true) return out({ success: true, already: true, method: session.method });
   } else {
-    if (session.role !== 'super_admin') return out({ success: false, code: 'super_required', message: 'التحقق الإضافي للمدير الأعلى وحده' }, 403);
+    if (session.role !== 'super_admin') return out({ success: false, code: 'super_required', message: 'التحقق الإضافي للمدير العام وحده' }, 403);
     if (!hasSecondFactor(session.method)) {
       return out({ success: false, code: 'reauth_second_factor', message: 'هذه العملية تتطلب دخولًا بمفتاح مرور أو تطبيق مصادقة، سجّل خروجك وادخل بأحدهما' }, 403);
     }

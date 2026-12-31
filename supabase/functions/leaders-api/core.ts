@@ -1307,7 +1307,7 @@ export function eraseOwnerMail(kind: string, detail: Record<string, unknown>) {
     mailText(lead)
     + mailRows([...(detail.reason ? [['سببه', String(detail.reason)] as [string, string]] : []), ['رقم الطلب', String(detail.request || ''), true]])
     + mailButton(String(detail.url || `${SITES.admin}/#/leaders/participants`), 'افتح الطلب')
-    + mailNote('من الورقة تنفّذ الحذف، أو ترفضه بسبب نظامي، أو تغلقه إن سحبه صاحبه. القرار للمدير الأعلى.'),
+    + mailNote('من الورقة تنفّذ الحذف، أو ترفضه بسبب نظامي، أو تغلقه إن سحبه صاحبه. القرار للمدير العام.'),
     `${who} · ${leftAr(left)}`, 'يصلك هذا لأن بريدك مضبوط في LEADERS_ALERT_EMAIL.');
 }
 
@@ -1389,10 +1389,10 @@ function weeklyRatersBlock(raters: { participant?: string | null; relation_ar?: 
 // سطران لكل دفعة (دفعتان على الأكثر، والأقرب موعدًا أولًا): أين البرنامج، والطلب الواحد. بلا اسم ولا عدد (org-ask.js)
 const weeklyAsks = (asks: any[] = []) => [...(asks || [])].sort((a, b) => String(a.day || a.to).localeCompare(String(b.day || b.to))).slice(0, 2).map((a) => mailText(`<b>${ORG_ASK_AR.title}${asks.length > 1 && a.cohort ? `، ${bdi(a.cohort)}` : ''}</b><br>${esc(askLine(a))}${a.ask ? ` ${esc(a.ask)}` : ''}<br>${esc(a.need)}`)).join('') + (asks?.length > 2 ? mailText('ودفعات أخرى في لوحة الجهة.') : '');
 
-export function coordinatorWeeklyMail(name: string | null, org: string, k: Record<string, number>, raters: { participant?: string | null; relation_ar?: string | null }[] = [], asks: any[] = []) {
+export function coordinatorWeeklyMail(name: string | null, org: string, k: Record<string, number>, raters: { participant?: string | null; relation_ar?: string | null }[] = [], asks: any[] | null = []) {
   return shell('organization', mailTitle`ملخص ${org} الأسبوعي`,
     mailText(`${hello(name)} هذا ملخص مشاركي جهتك في برنامج القادة.`)
-    + weeklyAsks(asks)
+    + weeklyAsks(asks || [])
     + mailRows([['المشاركون', k.total], ['انضموا هذا الأسبوع', k.joined_week], ['نشطون هذا الأسبوع', k.active_week],
       ['اعتُمد مسارهم', k.approved], ['أنهوا البرنامج', k.completed], ['متوسط الإنجاز', `${k.avg_progress}%`],
       ...(k.seats ? [['مقاعد العقد', `${k.seats_used} من ${k.seats}`] as [string, unknown]] : []),
