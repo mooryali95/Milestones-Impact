@@ -191,3 +191,28 @@ describe('«نظرة عامة» على الهاتف', () => {
     }
   });
 });
+
+describe('بقية العروض على الهاتف: لا خطأ يُطوى', () => {
+  const to = async (v) => { await click(q(`org-tab-${v}`)); await act(async () => {}); };
+  const row = (t) => [...el.querySelectorAll('.stp-row')].find((r) => r.querySelector('summary')?.textContent.includes(t));
+
+  it('تعذّرت نتائج الدفعات أو فريق البرنامج: سطرها مفتوح وعليه أنها تعذّرت', async () => {
+    await open((d, p) => { d.program_team = { error: 'تعذر عرض الفريق' }; p.scorecard = { success: false, message: 'تعذّرت النتائج' }; });
+    await to('impact');
+    for (const [t, say] of [['نتائج دفعات جهتك', 'تعذّرت النتائج'], [V.phone.team, 'تعذر عرض الفريق']]) {
+      expect(row(t).open, t).toBe(true); expect(row(t).textContent).toContain(V.phone.failed); expect(row(t).textContent).toContain(say);
+    }
+    // إعادة محاولة ناجحة: يبقى السطر مفتوحًا على نتيجته
+    me.preload.scorecard = NONE;
+    await click(row('نتائج دفعات جهتك').querySelector('.stp-body button'));
+    expect(row('نتائج دفعات جهتك').open).toBe(true); expect(row('نتائج دفعات جهتك').textContent).not.toContain('تعذّر');
+  });
+
+  it('لا بيانات فلا سطر: بلا 360 ولا فريق ولا مسارات، وبلا مبادرات تبقى الجملة وحدها', async () => {
+    await open((d) => { d.feedback360 = null; d.program_team = []; d.permissions = { ...d.permissions, scores: false }; d.initiatives = []; });
+    await to('impact');
+    for (const t of [V.phone.f360, V.phone.team, V.phone.tracks]) expect(row(t), t).toBeUndefined();
+    await to('initiatives');
+    expect(q('org-no-initiatives')).toBeTruthy(); expect(q('org-initiatives')).toBeNull();
+  });
+});

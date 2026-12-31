@@ -98,6 +98,9 @@ test('org-2: مرشّح المرحلة يجمع من لم يكمل القياس 
   await mock(page, { 'coord.me': ME, 'coord.dashboard': dashboard([]) });
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
   await page.goto(APP + 'org?view=people&stage=%40pre');
+  // التصفية مطوية على الهاتف، وقيمتها مكتوبة على سطرها
+  await expect(page.getByTestId('org-filter').locator('summary')).toContainText('لم يكملوا القياس المبدئي');
+  await page.getByTestId('org-filter').locator('summary').click();
   await expect(page.getByLabel('المرحلة')).toHaveValue('@pre');
   const people = page.locator('table.op-people').last();
   await expect(people.locator('tbody tr')).toHaveCount(2);
@@ -109,24 +112,26 @@ test('org-2: مرشّح المرحلة يجمع من لم يكمل القياس 
   // كل خيار مرحلة يعرض صفوفًا بعنوانه وحده
   await page.getByLabel('المرحلة').selectOption('التأهيل');
   await expect(people.locator('tbody tr')).toHaveCount(2);
-  for (const t of await people.locator('tbody .chip').allTextContents()) expect(t).toBe('التأهيل');
+  await expect(people.getByTestId('org-person-state')).toHaveText(['التأهيل، 30٪', 'التأهيل، 5٪']);
 });
 
-test('org-8: جدول المبادرات بطاقات على الجوال، بلا تمرير أفقي وزر الوثيقة ظاهر', async ({ page }) => {
+test('org-8: كل مبادرة سطر على الجوال يفتح على وثيقتها وأرقامها، بلا تمرير أفقي', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mock(page, { 'coord.me': ME, 'coord.dashboard': dashboard([]) });
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
   await page.goto(APP + 'org?view=initiatives');
   const sec = page.locator('section', { has: page.getByRole('heading', { name: 'سجل مبادرات الجهة' }) });
-  const scroll = sec.locator('.op-scroll');
-  await scroll.scrollIntoViewIfNeeded();
-  const { sw, cw } = await scroll.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
-  expect(sw).toBeLessThanOrEqual(cw);
+  const row = sec.getByTestId('org-initiative');
+  await expect(row.locator('summary')).toContainText('سارة الأحمد، معتمدة');
+  await expect(sec.getByRole('button', { name: 'الوثيقة' })).toBeHidden();
+  await row.locator('summary').click();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   const btn = sec.getByRole('button', { name: 'الوثيقة' });
   const box = await btn.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
-  await expect(sec.getByText('تحقق المنافع')).toBeVisible();
+  await expect(row.getByText('تحقق المنافع')).toBeVisible();
+  await expect(row).toContainText('تقليل زمن الإصدار');
 });
 
 test('org-6: رابط تسجيل الموظفين من رسالة الدعوة ظاهر في اللوحة، وطلب المقاعد يدل على بريد التواصل', async ({ page }) => {
@@ -195,6 +200,7 @@ test('المبادرات بكل حالاتها بوسمها، والتحميل �
   await page.goto(APP + 'org?view=initiatives');
   const stages = page.getByTestId('org-stage');
   await expect(stages).toHaveText(['معتمدة', 'قيد المراجعة']);
+  for (const s of await page.getByTestId('org-initiative').locator('summary').all()) await s.click();
   await expect(page.getByRole('button', { name: 'الوثيقة' })).toHaveCount(2);
   await expect(page.getByTestId('org-clean')).toHaveCount(0);
   await page.getByTestId('org-pdf').nth(1).click();
@@ -225,10 +231,11 @@ test('التنزيل والتقارير: كل زر في عرضه بحسب الص
   await mock(page, { 'coord.me': ME, 'coord.dashboard': d });
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
   await page.goto(APP + 'org?view=impact');
-  await expect(page.getByTestId('org-downloads').getByRole('button', { name: 'تقرير الجهة' })).toBeVisible();
+  await expect(page.getByTestId('org-impact-lines').getByRole('button', { name: 'تقرير الجهة' })).toBeVisible();
   await page.getByTestId('org-tab-people').click();
   await expect(page.getByRole('button', { name: 'تنزيل القائمة' })).toBeVisible();
   await page.getByTestId('org-tab-initiatives').click();
+  await page.getByTestId('org-initiative').locator('summary').click();
   const pdf = page.getByTestId('org-pdf');
   await expect(pdf).toHaveText('تحميل');
   await expect(pdf).toHaveAccessibleName(/^تحميل PDF: /);

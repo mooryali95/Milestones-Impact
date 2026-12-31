@@ -179,10 +179,10 @@ test('الهاتف: الشارات داخل خلاياها في المبادرا
     return [...(box.scrollWidth > box.clientWidth ? [`scroll ${box.scrollWidth}>${box.clientWidth}`] : []),
       ...[...t.querySelectorAll('td .chip')].filter((c) => { const r = c.getBoundingClientRect(), d = c.closest('td').getBoundingClientRect(); return r.left < d.left - 0.5 || r.right > d.right + 0.5; }).map((c) => c.textContent)];
   }));
-  await expect(page.locator('.op-inits .chip').first()).toBeVisible();
-  expect(await look()).toEqual([]);
+  await expect(page.getByTestId('org-initiative').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   await page.getByTestId('org-tab-people').click();
-  await expect(page.locator('.op-people .chip').first()).toBeVisible();
+  await expect(page.locator('.op-people tbody tr').first()).toBeVisible();
   expect(await look()).toEqual([]);
   await shot(page, 'org-phone');
 });
@@ -192,8 +192,12 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await page.setViewportSize({ width, height });
     for (const [url, id] of [['org?view=impact#op-f360', 'op-f360'], ['org?view=initiatives#op-init-h', 'op-init-h']]) {
       await openOrg(page, url);
-      await expect(page.locator(`#${id}`)).toBeFocused();
-      await expect.poll(() => page.evaluate((h) => { const top = document.getElementById(h).getBoundingClientRect().top; const bar = document.querySelector('.topbar').getBoundingClientRect(), nav = document.querySelector('.xs-tabs').getBoundingClientRect(); const phone = window.innerWidth < 1024; return top >= (phone ? bar.bottom : 0) && top < (phone ? nav.top : window.innerHeight); }, id)).toBe(true);
+      // على الهاتف قسم 360 سطر مطوي: الرابط يفتحه ويقف على عنوان السطر
+      const row = page.locator('details', { has: page.locator(`#${id}`) });
+      const at = width < 500 && id === 'op-f360' ? row.locator('summary') : page.locator(`#${id}`);
+      await expect(at).toBeFocused();
+      if (width < 500 && id === 'op-f360') await expect(row).toHaveAttribute('open', '');
+      await expect.poll(() => at.evaluate((h) => { const top = h.getBoundingClientRect().top; const bar = document.querySelector('.topbar').getBoundingClientRect(), nav = document.querySelector('.xs-tabs').getBoundingClientRect(); const phone = window.innerWidth < 1024; return top >= (phone ? bar.bottom : 0) && top < (phone ? nav.top : window.innerHeight); })).toBe(true);
     }
   });
 }

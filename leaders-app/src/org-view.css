@@ -267,6 +267,18 @@ button.ob-p { cursor: pointer; } button.ob-p:hover .od { transform: rotate(45deg
   .ov-side .cc-remind > .btn, .op .btn.gold { width: 100%; min-height: 52px; font-size: var(--fs-body); } .op .btn.gold { background: var(--copper); color: var(--brand-ink); text-decoration: none; }
   .op .ov-lines > details > summary::before { content: none; } .ov-main > .ob > .ov-lines { margin-top: var(--o-12); } .op .op-h.op-calm { font-size: var(--fs-h2); line-height: 1.5; margin: 0; }
   .op .op-privacy { margin-top: var(--o-24); }
+  /* «المشاركون» و«المبادرات» و«الأثر»: اسم وسطر واحد، وما عداهما في سطور تُفتح. واسم القسم يقوله سطره فلا يُعاد في داخله */
+  /* وبين 641 و760 (هاتف مائل) كذلك: styles.css يجعل القائمة بطاقات حتى 640 وحدها */
+  .op .op-people.is-lean, .op .op-people.is-lean tbody { display: block; } .op .op-people.is-lean tr { display: grid; border-bottom: 1px solid var(--line); } .op .op-table .op-people.is-lean td { padding: 0; border: 0; }
+  .op .op-people.is-lean thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .op .op-table .op-people.is-lean td.op-name { grid-column: 1; } .op .op-people.is-lean tr { padding-block: var(--o-8) var(--o-12); gap: 0 var(--o-16); }
+  .op .op-table .op-people.is-lean td[data-k="line"] { display: block; grid-column: 1; color: var(--muted); } .op .op-table .op-people.is-lean td.op-one { grid-row: 1 / span 2; }
+  .op .op-folds .stp-body .card { padding: 0; margin: 0; border: 0; background: none; box-shadow: none; } .op-folds .stp-body > .card > .op-h, .op-folds .stp-body > .card > .ov-hd { display: none; }
+  .op-folds summary > small > b { display: block; font-weight: 400; } .op .op-folds .op-act-row { gap: 0 var(--o-24); } .op-folds .op-act-row > .btn { flex: 0 0 auto; } .op-folds .ov-ls > :last-child { border-bottom: 0; }
+  .op [data-testid="org-initiative"] > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--o-12); padding-block: var(--o-12); } .op [data-testid="org-initiative"] > summary > small { grid-column: 1; grid-row: 2; text-align: start; margin: 0; max-width: none; }
+  .op [data-testid="org-initiative"] > summary::after { grid-column: 2; grid-row: 1 / span 2; align-self: center; } .op .op-panel > .op-folds { margin-bottom: var(--o-20); }
+  .op-picks { display: grid; gap: var(--o-12); } .op-picks .input { width: 100%; min-height: 44px; background: transparent; border: 0; border-bottom: 1px solid var(--o-hair); }
+  .op-dl-end { margin-top: var(--o-16); } .op .op-reg > .ov-lines + .ov-lines { margin-top: var(--o-28); }
 }
 @media (prefers-reduced-motion: reduce) { .op .op-panel { animation: none; } .ob-p .od { transition: none; } }
 @media print { .op .op-panel { position: static; box-shadow: none; } }

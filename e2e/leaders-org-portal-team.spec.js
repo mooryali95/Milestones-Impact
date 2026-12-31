@@ -31,6 +31,7 @@ for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 90
   test(`فريق البرنامج (${vp.name}): المستشار ونبذته، والفريق بأدواره، والمجموعات، بلا وسائل تواصل`, async ({ page }) => {
     await page.setViewportSize(vp.size);
     await mount(page, { ...base, program_team: team });
+    if (vp.size.width < 760) await page.locator('.stp-row > summary', { hasText: 'فريق البرنامج' }).click();
     const sec = page.getByRole('region', { name: 'فريق البرنامج' });
     await expect(sec).toBeVisible();
     await expect(sec).toContainText('مستشار الدفعة');
