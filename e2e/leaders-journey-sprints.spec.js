@@ -4,9 +4,10 @@ import { expect, test } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 import { moments, program, scene, TRACKS } from './support/sprint-scene.js';
 import { applyWindow } from '../leaders-app/src/sprint-view.js';
+import { NEXT_WAIT_AR } from '../supabase/functions/leaders-api/sprint-veil.js';
 import { subscribeLinks } from '../supabase/functions/leaders-api/calendar-feed.js';
 import { openRow } from './doc-rows.js';
-import { openFileBtn } from './support/xp-rows.js';
+import { openFileBtn, openRow as openXpRow } from './support/xp-rows.js';
 
 const AXE = require.resolve('axe-core/axe.min.js');
 const URL = 'http://localhost:4304/';
@@ -263,7 +264,7 @@ test('نافذة التطبيق: من أنهى سبرنتاته قبل الخت�
   }
 });
 
-async function expertFile(page, { review = null, width = 1200 } = {}) {
+async function expertFile(page, { review = null, width = 1200, unread = false } = {}) {
   const calls = [];
   const sc = M[TRACKS.five].two;
   await page.clock.setFixedTime(sc.now);
@@ -275,6 +276,9 @@ async function expertFile(page, { review = null, width = 1200 } = {}) {
       continuous: { index: null, components: [] }, program: { id: 'pr1' }, assessments: [], models: [], book: [], sessions: [], expert_requests: [], peer: { requests: [], pending_answers: [], given: [] }, needs: [], cohort: { id: 'c1', name: 'دفعة يناير' }, observations: [] },
   };
   if (review) answers['xp.participant'].sprint_review = review;
+  // كما يرسلها الخادم قبل قراءة دليله (sprint-veil.js): بلا عدد ولا ما لم يُفتح
+  if (unread) Object.assign(answers['xp.participant'], { ...(unread === 'wait' ? { stage_now: { stage: NEXT_WAIT_AR, stages: [NEXT_WAIT_AR], together: false, tracks: [], label: `المرحلة الحالية: ${NEXT_WAIT_AR}` } } : {}), profile: null, level_hidden: true, journey_cut: true, needs: [{ key: 'proof', n: 1, text: 'اقرأ دليل مستواه أولًا' }],
+    journey: sc.journey.filter((s) => !(s.sprint && s.status === 'locked')).map((s) => ({ ...s, lock_reason: null, ...(s.sprint ? { sprint: { ...s.sprint, of: null } } : {}) })) });
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b);
@@ -293,6 +297,30 @@ test('ملف المشارك عند مستشاره: الموضع بالرقم ا�
   await expect(page.getByTestId('xf-sprint')).toHaveText('سبرنت 1 من 5، الجدوى');
   await expect(page.locator('.xf-journey').first()).toContainText('البناء سبرنت 2');
   await expect(page.getByTestId('sprint-review')).toHaveCount(0);
+});
+
+for (const width of [390, 1200]) {
+  test(`قبل قراءة دليل المستوى (${width}): رقم سبرنته بلا عدد، وسطر يقول متى تظهر البقية، والمطلوب يفتح الدليل`, async ({ page }) => {
+    await expertFile(page, { unread: true, width });
+    const cut = page.getByTestId('xf-journey-cut');
+    if (width < 620) await openXpRow(page, 'journey');
+    await expect(cut).toHaveText('تظهر بقية رحلته بعد قراءة دليله.');
+    await expect(page.getByTestId('xf-sprint')).toHaveText('سبرنت 1، الجدوى');
+    await expect(page.locator('main, .xf').first()).not.toContainText(/من null|من 5/);
+    await expect(page.getByTestId('sprint-review')).toHaveCount(0);
+    await noOverflow(page);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/unread-${width}.png`, fullPage: true });
+    await page.locator('.xf-needs').getByRole('button', { name: 'اقرأ دليل مستواه أولًا' }).click();
+    await expect(page).toHaveURL(/\/l\/p1/);
+  });
+}
+
+test('أنهى ما فُتح له ولم يُقرأ دليله: موضعه «انتظار ما يُفتح له» على الهاتف والحاسوب، لا المرحلة التي تلي', async ({ page }) => {
+  await expertFile(page, { unread: 'wait', width: 390 });
+  await expect(page.getByTestId('xf-at')).toContainText('في انتظار ما يُفتح له، أنجز');
+  await page.setViewportSize({ width: 1200, height: 1000 });
+  await expect(page.locator('.xf')).toContainText('المرحلة الحالية: انتظار ما يُفتح له');
+  await expect(page.getByTestId('xf-sprint')).toHaveCount(0);
 });
 
 for (const width of [390, 1200]) {

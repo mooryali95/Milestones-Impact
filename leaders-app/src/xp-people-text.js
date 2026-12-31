@@ -48,6 +48,7 @@ export const XP_FILE_AR = Object.freeze({
   milestones: (m) => `المنجز ${m?.done ?? 0} من ${m?.total ?? 0}`,
   models: (list = []) => { const w = list.filter((m) => m.status === 'submitted').length; return w ? countAr(w, 'واحد ينتظر التقييم', 'اثنان ينتظران التقييم', 'تنتظر التقييم', 'ينتظر التقييم') : list.length || 'لا شيء بعد'; },
   levelHidden: `مستواه ${LEVEL_HIDDEN_AR}`,
+  journeyCut: 'تظهر بقية رحلته بعد قراءة دليله.',
   trend: (v, dir) => [v, { up: 'يتحسن', down: 'يتراجع', flat: 'مستقر' }[dir]].filter(Boolean).join('، '),
   requests: (n) => countAr(n, 'طلب واحد', 'طلبان', 'طلبات', 'طلبًا'),
   asked: (n) => `سأل ${timesObjAr(n)}`,

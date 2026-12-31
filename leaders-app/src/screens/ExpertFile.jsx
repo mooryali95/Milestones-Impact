@@ -507,9 +507,10 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
     </div>
   );
   // المرحلة الحالية والرحلة كتلًا من الدالتين نفسيهما اللتين تقرأ منهما رحلة المشارك (currentStages وwithGroups)
-  const now = stageNow(d.journey);
+  // stage_now: ما يليه سبرنت لم يُفتح، ولم يُقرأ دليل مستواه بعد (hideSprintCount)
+  const now = d.stage_now || stageNow(d.journey);
   // رحلة سبرنتات: موضعه بالرقم الذي يراه هو، «سبرنت 2 من 5، البناء». والعدد من مساره، فيُعرض هنا لمستشاره ولا يصل إلى الجهة (journey-map.js)
-  const at = currentStages(d.journey).stage;
+  const at = d.stage_now ? null : currentStages(d.journey).stage;
   const sprintAt = at?.sprint && at.status === 'active' ? at : null;
   const shape = journeyBlocks(d.journey);
   const c = d.continuous;
@@ -525,6 +526,7 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
     if (r.success) { setRub(null); changed(); }
   };
   const goNeed = (key) => {
+    if (key === 'proof') return onProof(p.id);
     // بطاقة المبادرة يقرّرها مستشار الدفعة في صفحتها، ولغيره تُفتح هنا للقراءة
     const card = key === 'card' && advisor ? d.models.find((m) => m.gate && m.status === 'submitted') : null;
     if (card && onCard) return onCard(card.id);
@@ -534,7 +536,7 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
     setJump({ at: NEED_AT[key], sel: NEED_AT[key] === 'models' ? `[data-waiting="${key}"]` : m ? '.xf-rubric' : null });
   };
   // رابط حين يكون لموضعه ما يُعرض لهذا الناظر: التسليمات قد يحجبها إعداد البرنامج، والوثيقة لمستشاره وحده
-  const canGo = (key) => !!NEED_AT[key] && (NEED_AT[key] !== 'models' || d.models.length > 0) && (key !== 'capstone' || (advisor && d.capstone?.status === 'submitted'));
+  const canGo = (key) => (key === 'proof' ? !!onProof : !!NEED_AT[key]) && (NEED_AT[key] !== 'models' || d.models.length > 0) && (key !== 'capstone' || (advisor && d.capstone?.status === 'submitted'));
   return (
     <div className="page wide stack xf" ref={root}>
       <button className="link small" onClick={onBack}>{backLabel}</button>
@@ -605,6 +607,7 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
           <h3 className="xf-dup">أين هو</h3>
           <p className="small">التقدم <b>{d.progress}٪</b>{now.label ? <> · {sprintAt ? <b data-testid="xf-sprint">{sprintName(sprintAt)}، {sprintAt.title_ar}</b> : now.together ? now.label : <>المرحلة الحالية: <b>{now.stage}</b></>}</> : ''}</p>
           <JourneyShape shape={shape} />
+          {d.journey_cut && <p className="muted small" data-testid="xf-journey-cut">{T.journeyCut}</p>}
           {/* سجل الرحلة بنطاق الخبير (ملف الرحلة الموحد، المرحلة 5): اسمه فيما فعله وصفة غيره، للقراءة وحدها. الأفعال في مواضعها */}
           {Array.isArray(d.journey_ledger) && d.journey_ledger.length > 0 && <XpLedger list={d.journey_ledger} />}
           {/* حالة بطاقة المبادرة للمستشار (تصور البطاقة والوثيقة، المرحلة 4): معتمدة في تاريخها ومن اعتمدها بصفته، وإلا حالتها */}

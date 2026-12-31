@@ -15,6 +15,11 @@ const { sprintLayout, isSprint, isSprintReading, sprintRule } = await import('./
 const { stageWindows } = await import('./stage-windows.js');
 const { journeyFor } = await import('./participant.ts');
 const FL = await import('./file.ts');
+const CTH = await import('./coach-thread.ts');
+const { participantsExport } = await import('./participants-export.ts');
+const { hideSprintCount, hideSprintMilestones, hideTrainingCount, LOCKED_MILESTONE_AR } = await import('./sprint-veil.js');
+const { attendanceOf } = await import('./participants-export.js');
+const { passChecklist, trainingFacts } = await import('./pass.js') as any;
 
 type Row = Record<string, any>;
 const F = JSON.parse(await Deno.readTextFile(new URL('../../../leaders-app/src/sprint.fixture.json', import.meta.url)));
@@ -462,6 +467,121 @@ Deno.test('قائمة المستشار: مراجعة العدد بند لمن ح
     assert(!JSON.stringify(seen()).includes('أكبر من مستواه'));
     assert(id);
   } finally { w.restore(); }
+});
+Deno.test('قبل قراءة دليل المستوى: لا عدد ولا سبرنت لم يُفتح ولا مراجعة عدد عند مستشاره، وتعود كلها بعد القراءة', async () => {
+  const { w, id, mine, act } = await enrolled('2030-01-06');
+  try {
+    const p = w.tables.participants[0], c = w.tables.cohorts.find((r) => r.id === U(901))!, ADV = U(78);
+    c.advisor_expert_id = ADV;
+    const me = { id: ADV, email: 'advisor2@example.com', full_name: 'مستشار', status: 'active', roles: ['advisor'] };
+    w.tables.experts = [...(w.tables.experts || []), me];
+    const base = await mine(), all = liveSprints(w, id);
+    const title = (k: string) => all.find((s) => s.key === k)!.title_ar as string;
+    // معلم على آخر سبرنت، وتدخل بسبب على سبرنت خارج عدده: كلاهما يدل على ما بعد المفتوح
+    w.tables.program_milestones.push({ id: U(777), program_id: id, stage_key: base.at(-1), title_ar: 'معلم آخر سبرنت', anchor: 'stage_end', offset_days: 0, complete: 'stage', active: true, sort: 9, created_at: T0, updated_at: T0 });
+    const extra = all.map((s) => s.key).find((k) => !base.includes(k))!;
+    await act(extra, 'include', 'طلب جهته سبرنتًا إضافيًا');
+    const total = (await mine()).length;
+    const win = stageWindows(((await PG.journeyDefinition(p)) as any).stages, c) as Record<string, { from: string; to: string }>;
+    const shift = Math.round((Date.parse(new Date().toISOString().slice(0, 10)) + 2 * 864e5 - Date.parse(win[base[1]].to)) / 864e5);
+    c.starts_on = new Date(Date.parse(c.starts_on) + shift * 864e5).toISOString().slice(0, 10);
+    p.joined_at = p.created_at = `${c.starts_on}T00:00:00Z`;
+    w.tables.placements.forEach((x) => Object.assign(x, { source: 'provisional', approved_at: null }));
+    const proofs = (x: Row) => { w.tables.level_proofs = ['milestone', 'impact', 'leadership'].map((dimension, i) => ({ id: U(780 + i), participant_id: P, dimension, status: 'submitted', submitted_at: T0, created_at: T0, read_at: null, answer: 'إجابة', ...x })); };
+    // دليل الفريق يُقرأ من مخطط آخر لا تحاكيه القاعدة هنا، فلا يُطلب
+    w.tables.participant_stage_overrides.forEach((o) => { o.by_email = null; });
+    w.tables.coaching_sessions = [{ id: U(790), participant_id: P, expert_id: ADV, group_id: null, status: 'booked', starts_at: T0, ends_at: T0, commitment: null }];
+    const look = async () => { FL.invalidateQueue(); return { f: await FL.participant(me, { id: P }) as any, r: await FL.participants(me) as any, b: await CTH.brief(me, { id: U(790) }) as any }; };
+    const sprints = (f: any) => f.journey.filter((s: any) => s.sprint);
+
+    proofs({});
+    const no = await look();
+    assertEquals([no.f.level_hidden, no.f.journey_cut, 'sprint_review' in no.f], [true, true, false]);
+    assert(sprints(no.f).length > 0 && sprints(no.f).length < total, `${sprints(no.f).length} ${total}`);
+    assert(sprints(no.f).every((s: any) => s.sprint.of === null && s.status !== 'locked' && s.sprint.n > 0));
+    const text = JSON.stringify(no.f);
+    for (const x of [title(base.at(-1)!), title(extra), 'معلم آخر سبرنت', base.at(-1)!, extra]) assert(!text.includes(`"${x}`) && !text.includes(`«${x}`), x);
+    assertEquals(no.f.milestone_summary.total, no.f.milestones.length);
+    assertEquals(no.f.needs.map((n: any) => n.key).filter((k: string) => ['proof', 'sprint_review'].includes(k)), ['proof']);
+    assertEquals([no.r.items[0].sprint_review, no.r.items[0].sprint?.of ?? null, JSON.stringify(no.r.queue).includes('sprint_review')], [undefined, null, false]);
+    assert(no.b.now.no && !no.b.now.no.includes('من'), no.b.now.no);
+    await refused(FL.sprintReview(me, { participant_id: P, choice: 'keep' }), 'level_hidden');
+    assertEquals(w.tables.audit_log.filter((x) => x.action === 'sprint.review'), []);
+
+    // تعذّر قراءة أدلته: الموجز بلا سطر رحلته. وتعذّر سؤال «هل وصل دليله» وحده: يغيب سطره، والملف محجوب كما هو
+    const { db } = await import('./core.ts');
+    const from = db.from;
+    let reads = 0, bad = (_n: number) => false;
+    (db as any).from = (t: string) => { if (t === 'level_proofs' && bad(++reads)) throw new Error('انقطع'); return (from as any).call(db, t); };
+    try {
+      await FL.participant(me, { id: P });
+      const last = reads;
+      reads = 0; bad = (n) => n === last;
+      const f = await FL.participant(me, { id: P }) as any;
+      assertEquals([f.level_hidden, f.journey_cut, f.needs.some((n: any) => n.key === 'proof'), JSON.stringify(f.journey)], [true, true, false, JSON.stringify(no.f.journey)]);
+      bad = () => true;
+      const b = await CTH.brief(me, { id: U(790) }) as any;
+      assertEquals([b.success, b.file, b.now], [true, true, null]);
+    } finally { (db as any).from = from; }
+
+    // أنهى ما فُتح له وما يليه لم يُفتح: موضعه بلا اسمه في الملف والقائمة والموجز والتنزيل، ولا يُقال إنه في مرحلة بعده
+    const WAIT = 'انتظار ما يُفتح له', day = c.starts_on;
+    c.starts_on = new Date(Date.parse(day) + (Date.parse(win[base[1]].from) + shift * 864e5 < Date.now() ? 14 : 0) * 864e5).toISOString().slice(0, 10);
+    p.joined_at = p.created_at = `${c.starts_on}T00:00:00Z`;
+    const first = sprints(await FL.participantFile(P, 'admin', { viewer: { email: 'm@x.sa' } }))[0];
+    const before = w.tables.participant_requirements;
+    w.tables.participant_requirements = w.tables.stage_requirements.filter((x) => x.program_id === id && (x.stage_key === first.key || !all.some((k) => k.key === x.stage_key))).map((x, i) => ({ id: U(8000 + i), participant_id: P, requirement_id: x.id, status: 'done', completed_at: T0, reviewed_at: T0 }));
+    const gap = await look();
+    assertEquals([gap.f.stage_now.stage, gap.f.stage_now.label, gap.r.items[0].stage, 'sprint' in gap.r.items[0]], [WAIT, `المرحلة الحالية: ${WAIT}`, WAIT, false]);
+    assertEquals([sprints(gap.f).map((s: any) => s.status), gap.b.now], [['done'], { title: WAIT, no: '', ask: '', left: [], review: [] }]);
+    for (const x of [gap.f, gap.r, gap.b]) for (const k of base.slice(1)) assert(!JSON.stringify(x).includes(title(k)), title(k));
+    const cell = async (key = 'stage') => { const x: any = await participantsExport({ kind: 'advisor', actor: me.email, expertId: ADV } as any, { scope: 'cohort', cohort_id: U(901), groups: ['identity', 'status'] }); return x.rows[0][x.columns.findIndex((k: any) => k.key === key)]; };
+    const att = (f: any) => { const a = attendanceOf(f.journey); return `حضر ${a.count} من ${a.total}`; };
+    const early = await cell('attendance');
+    assertEquals([await cell(), early], [WAIT, att(gap.f)]);
+    proofs({ status: 'talk', read_at: T0 });
+    const full = (await look()).f;
+    assertEquals([await cell(), full.stage_now, await cell('attendance')], [title(base[1]), undefined, att(full)]);
+    assert(early !== att(full), early);
+    w.tables.participant_requirements = before; c.starts_on = day; p.joined_at = p.created_at = `${day}T00:00:00Z`;
+
+    // لم يرسل دليله بعد: محجوب كذلك، ولا يُطلب من المستشار قراءة ما لم يصل
+    proofs({ status: 'open', submitted_at: null });
+    const wait = (await look()).f;
+    assertEquals([wait.level_hidden, wait.needs.some((n: any) => n.key === 'proof'), 'sprint_review' in wait], [true, false, false]);
+
+    proofs({ status: 'talk', read_at: T0 });
+    const yes = await look();
+    assertEquals(['level_hidden' in yes.f, 'journey_cut' in yes.f, sprints(yes.f).length, sprints(yes.f)[0].sprint.of], [false, false, total, total]);
+    assert(yes.f.milestones.some((m: any) => m.title_ar === 'معلم آخر سبرنت'));
+    assertEquals([yes.f.sprint_review.count, yes.f.needs.map((n: any) => n.key).includes('sprint_review'), yes.r.items[0].sprint_review], [total, true, true]);
+    assert(JSON.stringify(yes.r.queue).includes('sprint_review'));
+    assert(yes.b.now.no.includes(`من ${total}`), yes.b.now.no);
+    assertEquals((await FL.sprintReview(me, { participant_id: P, choice: 'keep' })).success, true);
+
+    // الإدارة ترى الرحلة كلها قبل القراءة وبعدها
+    proofs({});
+    const adm: any = await FL.participantFile(P, 'admin', { viewer: { email: 'm@x.sa' } });
+    assertEquals([sprints(adm).length, sprints(adm)[0].sprint.of, 'journey_cut' in adm], [total, total, false]);
+  } finally { w.restore(); }
+});
+Deno.test('معالم رحلته قبل القراءة: المنجز كما هو، والمتأخر من مرحلة مقفلة يبقى تأخره بلا اسمها، والقادم منها يسقط', () => {
+  const m = (id: string, stage_key: string, status: string) => ({ id, stage_key, status, done: status === 'done', late_days: status === 'late' ? 9 : 0, title_ar: `معلم ${id}`, description_ar: `عرض ${id} في الصمود`, approve_block: status === 'late' ? 'مرحلته «الصمود» لم تُفتح للمشارك بعد' : null });
+  const out = hideSprintMilestones([m('1', 's1', 'on_time'), m('2', 's4', 'done'), m('3', 's4', 'late'), m('4', 's5', 'not_open')], (k: string) => k === 's1');
+  assertEquals(out.map((x: any) => [x.id, x.title_ar, x.late_days]), [['1', 'معلم 1', 0], ['2', 'معلم 2', 0], ['3', LOCKED_MILESTONE_AR, 9]]);
+  assertEquals([out[0].description_ar, out[2].description_ar], ['عرض 1 في الصمود', null]);
+  assert(!JSON.stringify(out[2]).includes('الصمود') && !JSON.stringify(out[2]).includes('s4'));
+});
+Deno.test('ما بقي من رحلته قبل القراءة: بنوده بلا اسم السبرنت الذي انطوت منه، وحضوره مما فُتح له، وشرط التدريب بلا عدد', () => {
+  const day = (id: string, extra: Row = {}) => ({ id, kind: 'workshop', required: true, status: 'pending', activity: { type: 'workshop', count: 0, total: 1 }, ...extra });
+  const j = [{ key: 's1', sprint: { n: 1, of: 2 }, status: 'active', items: [day('a', { folded_from: 's3' })] }, { key: 's2', sprint: { n: 2, of: 2 }, status: 'locked', items: [day('b'), day('c')] }];
+  const v = hideSprintCount(j);
+  assertEquals([v.journey.map((s: any) => s.key), 'folded_from' in v.journey[0].items[0], v.journey[0].items[0].id], [['s1'], false, 'a']);
+  assertEquals([attendanceOf(j).total, attendanceOf(v.journey).total], [3, 1]);
+  const list = passChecklist({ formula: 2, days: 60, training: trainingFacts(j), document: { enabled: true, status: 'draft', score: null, threshold: 70 } });
+  const out = hideTrainingCount(list);
+  assertEquals([list.items[0].label, out.items[0].label], ['أتممت التدريب المطلوب (0 من 3)', 'أتممت التدريب المطلوب']);
+  assertEquals([out.items.slice(1), out.done, out.total, hideTrainingCount(null)], [list.items.slice(1), list.done, list.total, null]);
 });
 Deno.test('مراجعة العدد لمستشار دفعته وحده', async () => {
   const { w } = await enrolled('2030-01-06');
