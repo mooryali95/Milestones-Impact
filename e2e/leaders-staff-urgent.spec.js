@@ -140,14 +140,14 @@ const row = (i, o) => ({ participant_id: `p${i}`, full_name: `قائد المب�
   status_title: 'قُدّمت', stage: { key: 'submitted', label: 'بانتظار المراجع', tone: 'warn', download: 'تحميل للاطلاع' }, readiness: 88, waiting: wait(10), ...o });
 const inits = [row(1), row(2, { waiting: wait(1) }), row(3, { status: 'approved', status_title: 'معتمدة', waiting: null, cost: 250000, fully_complete: true, stage: { key: 'approved', label: 'معتمدة', tone: 'ok', download: 'تحميل' }, tracking: { health: 'amber', health_title: 'يحتاج انتباهًا', benefits: { realization: 40 } } }),
   row(4, { initiative: null, objective: null, draft_hidden: true, status: 'draft', stage: { key: 'card', label: 'البطاقة: مسودة', tone: '' }, waiting: null, readiness: 5 })];
-const org = () => ({
-  success: true, org: { name: 'وزارة التجربة', seats: 20 }, permissions: { list: true, scores: true, contact: true, export: true, activity: true, initiatives: true, clean_download: true },
+const org = (perms = {}) => ({
+  success: true, org: { name: 'وزارة التجربة', seats: 20 }, permissions: { list: true, scores: true, contact: true, export: true, activity: true, initiatives: true, clean_download: true, ...perms },
   kpis: { total: 12, joined_week: 0, active_week: 1, approved: 2, completed: 0, avg_progress: 20 }, funnel: { registered: 4, approved: 2 }, by_track: {}, by_via: {}, impact: null, feedback360: { reports: 0, submitted: 0, invited: 0, response_pct: null, min: 5, dims: null }, outcomes: null, raters_pending: [], export_cohorts: [],
   participants: Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, full_name: `سارة عبدالرحمن الأحمد ${i}`, status: 'enrolled', stage: 'التوجيه على رأس العمل والتدريب', progress: 40, last_login_at: ago(1), email: `person${i}@example.test`, phone: '0500000000' })),
   initiatives: inits,
 });
-const openOrg = async (page, url = 'org?view=initiatives') => {
-  const calls = await mock(page, { 'coord.me': { success: true, consent_needed: false, coordinator: { full_name: 'منسقة' }, org: { name: 'وزارة التجربة' } }, 'coord.dashboard': org(), 'coord.scorecard': { success: true, cohorts: [], stuck: [], stuck_total: 0 } }, COORD);
+const openOrg = async (page, url = 'org?view=initiatives', perms = {}) => {
+  const calls = await mock(page, { 'coord.me': { success: true, consent_needed: false, coordinator: { full_name: 'منسقة' }, org: { name: 'وزارة التجربة' } }, 'coord.dashboard': org(perms), 'coord.scorecard': { success: true, cohorts: [], stuck: [], stuck_total: 0 } }, COORD);
   await page.goto('about:blank'); await page.goto(APP + url);
   await expect(page.getByTestId('org-tabs')).toBeVisible();
   return calls;
@@ -171,20 +171,37 @@ test('سجل المبادرات عند 1440: لا تمرير أفقيًا مخف
   await shot(page, 'org-register');
 });
 
-test('الهاتف: الشارات داخل خلاياها في المبادرات والمشاركين، بلا تمرير أفقي', async ({ page }) => {
+test('الهاتف: المبادرات بلا تمرير أفقي، والشارات داخل خلاياها في بطاقات من لا يفتح صفحة المشارك', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  const wide = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   await openOrg(page);
-  const look = () => page.evaluate(() => [...document.querySelectorAll('.op-people')].flatMap((t) => {
-    const box = t.closest('.op-scroll');
-    return [...(box.scrollWidth > box.clientWidth ? [`scroll ${box.scrollWidth}>${box.clientWidth}`] : []),
-      ...[...t.querySelectorAll('td .chip')].filter((c) => { const r = c.getBoundingClientRect(), d = c.closest('td').getBoundingClientRect(); return r.left < d.left - 0.5 || r.right > d.right + 0.5; }).map((c) => c.textContent)];
-  }));
   await expect(page.getByTestId('org-initiative').first()).toBeVisible();
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await expect.poll(wide).toBe(0);
   await page.getByTestId('org-tab-people').click();
-  await expect(page.locator('.op-people tbody tr').first()).toBeVisible();
-  expect(await look()).toEqual([]);
+  await expect(page.locator('.op-people.is-lean tbody tr').first()).toBeVisible();
+  await expect.poll(wide).toBe(0);
   await shot(page, 'org-phone');
+  // بلا إذن «النشاط» لا صفحة تُفتح، فبيانات المشارك كاملة في بطاقته وعليها شارة مرحلته
+  await openOrg(page, 'org?view=people', { activity: false });
+  const cards = page.locator('.op-people:not(.is-lean) tbody tr');
+  await expect(cards.first().locator('td .chip')).toBeVisible();
+  const look = await page.evaluate(() => { const t = document.querySelector('.op-people'); const box = t.closest('.op-scroll'); const chips = [...t.querySelectorAll('td .chip')];
+    return { chips: chips.length, over: box.scrollWidth - box.clientWidth,
+      out: chips.filter((c) => { const r = c.getBoundingClientRect(), d = c.closest('td').getBoundingClientRect(); return r.left < d.left - 0.5 || r.right > d.right + 0.5; }).map((c) => c.textContent) }; });
+  expect(look).toEqual({ chips: 12, over: 0, out: [] });
+});
+
+test('الهاتف: مرساتا المؤشرات والتقارير تقفان على ما يقابلهما', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openOrg(page, 'org?view=impact#op-ind-h');
+  const row = page.locator('details', { has: page.locator('#op-ind-h') });
+  await expect(row).toHaveAttribute('open', '');
+  await expect(row.locator('summary')).toBeFocused();
+  await openOrg(page, 'org?view=impact#op-dl-h');
+  await expect(page.locator('#op-dl-h')).toBeFocused();
+  await expect(page.locator('#op-dl-h')).toBeInViewport();
+  await openOrg(page, 'org?view=impact#op-dl-h', { export: false });
+  await expect(page.getByTestId('org-dl-grant')).toBeFocused();
 });
 
 for (const [width, height] of [[1440, 900], [390, 844]]) {

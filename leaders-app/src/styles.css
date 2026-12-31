@@ -2500,7 +2500,7 @@ html:has(.next-bar) { scroll-padding-bottom: var(--next-bar-h); }
 .op .btn, .op .input { min-height: 44px; }
 .op-dl { margin-top: var(--op-s3); display: grid; gap: var(--op-s3); }
 .op-dl-btns, .op-dl-fields, .op-act-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--op-s2); }
-.op-dl-btns > .pdl { flex: 1 1 100%; margin: 0; }
+:where(.op-dl-btns > .xi-moved > .xi-moved) > .pdl, .op-dl-btns > .pdl { flex: 1 1 100%; margin: 0; }
 .op-acts { min-width: 190px; }
 .op-act-row { justify-content: flex-start; }
 .op-act-row > .btn { flex: 0 1 auto; min-width: 0; }

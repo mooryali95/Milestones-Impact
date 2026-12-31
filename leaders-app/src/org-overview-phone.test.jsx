@@ -215,4 +215,28 @@ describe('بقية العروض على الهاتف: لا خطأ يُطوى', ()
     await to('initiatives');
     expect(q('org-no-initiatives')).toBeTruthy(); expect(q('org-initiatives')).toBeNull();
   });
+
+  it('تدوير الجهاز لا يغلق لوحة تنزيل القائمة ولا يمحو ما اختير فيها، وموضعها تحت القائمة على الهاتف وبجانب العدد على الحاسوب', async () => {
+    await open(); await to('people');
+    await vi.waitFor(async () => { await act(async () => {}); expect(btn('تنزيل القائمة')).toBeTruthy(); });
+    await click(btn('تنزيل القائمة'));
+    const boxes = () => [...el.querySelectorAll('.pdl fieldset input')].map((x) => x.checked);
+    const free = [...el.querySelectorAll('.pdl fieldset input')].find((x) => !x.disabled);
+    const before = boxes(); await click(free); const chosen = boxes();
+    expect(chosen).not.toEqual(before);
+    expect(el.querySelector('.op-dl-end .pdl')).toBeTruthy();
+    const panel = el.querySelector('.pdl');
+    await turn(false);
+    expect(el.querySelector('.op-people-acts .pdl')).toBe(panel); expect(boxes()).toEqual(chosen);
+    await turn(true);
+    expect(el.querySelector('.op-dl-end .pdl')).toBe(panel); expect(boxes()).toEqual(chosen);
+  });
+
+  it('من لا يرى الأسماء: سطر المبادرة يبدأ بحالها لا بفاصلة', async () => {
+    await open((d) => { d.initiatives = d.initiatives.map((x) => ({ ...x, full_name: null })); });
+    await to('initiatives');
+    const said = [...el.querySelectorAll('[data-testid="org-initiative"] summary small')].map((x) => x.textContent);
+    expect(said.length).toBeGreaterThan(0);
+    for (const t of said) expect(t).not.toMatch(/^\s*،/);
+  });
 });

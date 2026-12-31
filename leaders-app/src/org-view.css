@@ -223,6 +223,8 @@ button.ob-p { cursor: pointer; } button.ob-p:hover .od { transform: rotate(45deg
   :root:has(.os-org) .foot { padding-bottom: calc(var(--o-56) + var(--o-36) + env(safe-area-inset-bottom)); }
   .topbar-end .op-seats { color: inherit; place-items: start; text-align: start; } .topbar-end .op-seats b { font-size: var(--fs-title); } .topbar-end .op-seats .op-kpi-bar { width: 100%; }
 }
+/* ما يُنقل بين موضعين (Moved في PhoneRow.jsx): صندوقه بلا أثر في التخطيط */
+.op .xi-moved { display: contents; }
 @media (max-width: 760px) {
   .op-people .op-person, .ov-side .cc-people .op-person { min-height: 44px; }
   .op > .op-top { margin-bottom: var(--o-12); } .op-top > h1 { flex: 1; } .op-top > .op-report { flex: 0 0 auto; } .op-top .op-scope { order: 3; flex: 1 1 100%; margin: 0; } .op-top .op-seg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }

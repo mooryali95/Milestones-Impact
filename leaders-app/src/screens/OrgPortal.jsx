@@ -35,6 +35,7 @@ import { lazyView } from '../reload-view.js';
 import CohortResults, { OrgStuck, RemindOne } from './CoordCohorts.jsx';
 import { BeforeAfter, BeforeAfterKey, BriefLines, Dm, ImpactBrief, InitiativesBrief, OrgAsks, StageBoard, useNarrow } from './OrgBoard.jsx';
 import { openFolds, Row, RowLink } from '../step.jsx';
+import { Moved } from './PhoneRow.jsx';
 import '../org-view.css';
 import JourneyLedgerList from '../../../shared/ui/JourneyLedgerList.jsx';
 import { JOURNEY_SCOPE_AR as JS_AR, PROVISIONAL_MARK_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -291,7 +292,7 @@ function Initiatives({ list, outcomes, perms = {}, narrow = false, children = nu
         <div className="stp ov-lines op-folds" data-testid="org-initiatives">
           {first.map((x, i) => (
             <Row key={x.archive_id || x.participant_id || x.initiative || i} h={3} title={titleOf(x) || (x.stage?.key === 'card' ? ORG_CARD_UNNAMED_AR : ORG_CARD_DRAFT_AR)} data-testid="org-initiative"
-              value={<>{[x.full_name, x.archive_id && INITIATIVE_MOVE_AR.previousTag].filter(Boolean).join('، ')}، <span data-testid="org-stage">{x.stage?.label || x.status_title}</span>{[x.fully_complete && FULLY_COMPLETE_AR, readinessShown(x.status) && x.readiness != null && fmtPct(x.readiness)].filter(Boolean).map((t) => `، ${t}`)}
+              value={<>{[x.full_name, x.archive_id && INITIATIVE_MOVE_AR.previousTag].filter(Boolean).map((t) => `${t}، `)}<span data-testid="org-stage">{x.stage?.label || x.status_title}</span>{[x.fully_complete && FULLY_COMPLETE_AR, readinessShown(x.status) && x.readiness != null && fmtPct(x.readiness)].filter(Boolean).map((t) => `، ${t}`)}
                 {x.stage?.appeal_label && <b className="op-bad">{x.stage.appeal_label}</b>}
                 {x.waiting && <b className={x.waiting.over ? 'op-bad' : undefined} data-testid="org-waiting">{waitingAr(x.waiting)}{x.waiting.over ? `، ${I.lateOne}` : ''}</b>}</>}>
               {readable(x) ? <div className="op-acts">{docOf(x)}</div> : x.participant_id && !x.archive_id && <p className="small muted">وثيقتها تتاح بعد الاعتماد.</p>}
@@ -659,7 +660,7 @@ function Dashboard({ me, onLogout }) {
       const el = /^(ra-h|op-[a-z0-9-]+)$/.test(id) ? document.getElementById(id) : null;
       // وما كان داخل سطر مطوي على الهاتف يُفتح سطره، وعنوان السطر مكان عنوان القسم المخفي فيه
       openFolds(el);
-      const at = el && !el.offsetParent ? el.closest('details')?.querySelector('summary') || el : el;
+      const at = el?.closest('summary') || (el && !el.offsetParent ? el.closest('details')?.querySelector('summary') || el : el);
       if (at) { at.scrollIntoView({ block: 'start' }); at.focus({ preventScroll: true }); } else if (history.state?.orgScroll) { try { window.scrollTo(0, history.state.orgScroll); } catch { /* بيئة بلا تمرير */ } }
     });
   }, [ready]);
@@ -821,6 +822,8 @@ const trackInfo = (d, perms) => {
 // narrow: الهاتف. لكل مشارك اسمه وسطر واحد: سبب توقفه، أو مرحلته وإنجازه؛ وبقية بياناته في صفحته. ومن لا تُفتح له صفحة (بلا إذن «النشاط») تبقى بياناته في سطوره
 function People({ d, perms, scope, sc, route, set, go, close, onReminded, narrow }) {
   const lean = narrow && perms.activity;
+  // التنزيل عنصر واحد يُنقل: بجانب العدد على الحاسوب وتحت القائمة على الهاتف، فتدوير الجهاز لا يغلق لوحته ولا يمحو ما اختير فيها
+  const [end, setEnd] = useState(/** @type {HTMLElement | null} */ (null));
   const { org, kpis } = d;
   const { q, state, stage, track, sort } = route;
   const stuck = useMemo(() => stuckById(sc), [sc]);
@@ -880,7 +883,7 @@ function People({ d, perms, scope, sc, route, set, go, close, onReminded, narrow
         <div className="op-dl-btns op-people-acts">
           {/* الهاتف: العدد مع «الكل» أعلاه، فلا يُكتب إلا وقد ضاقت القائمة */}
           <p className={narrow && rows.length === d.participants.length ? 'sr-only' : 'small muted'} aria-live="polite">{rows.length} من {kpis.total}</p>
-          {narrow ? null : download}
+          <Moved to={narrow ? end : null}>{download}</Moved>
         </div>
         {/* على الجوال يصير كل مشارك بطاقة (styles.css: .op-people)، فلا جدول يُمرَّر أفقيًا ولا عمود مقصوص */}
         <div className="op-scroll"><table className={`op-people${lean ? ' is-lean' : ''}`}>
@@ -908,7 +911,7 @@ function People({ d, perms, scope, sc, route, set, go, close, onReminded, narrow
             </tr>
           )) : <tr><td colSpan={11} className="muted">لا نتائج لهذا البحث.</td></tr>}</tbody>
         </table></div>
-        {narrow && <div className="op-dl-end">{download}</div>}
+        {narrow && <div className="op-dl-end" ref={setEnd} />}
       </section>
     </>
   );
@@ -971,25 +974,28 @@ function ImpactView({ d, all, perms, scope, sc, sees, onStuck, onRetry, onReport
   // يظهر هنا مسار مشاركيك متى تحددت مستوياتهم (V.tracksNone)
   const trackList = tracks.length ? <Bars obj={trackBars} total={kpis.total} /> : <p className="small muted">{V.tracksNone}</p>;
   const joined = <Bars obj={d.by_via} label={(k) => VIA[k] || k} total={kpis.total} />;
-  const grant = <p className="small muted" data-testid="org-dl-grant">التنزيل يتيحه فريق البرنامج لمن يحتاجه من مسؤولي الجهة.</p>;
+  const grant = (at = {}) => <p className="small muted" data-testid="org-dl-grant" {...at}>التنزيل يتيحه فريق البرنامج لمن يحتاجه من مسؤولي الجهة.</p>;
   // الهاتف: التحسّن أولًا، ثم التقريران، ثم كل قسم سطر بقيمته يُفتح. وما تعذّرت قراءته يُفتح ابتداءً فلا يُخفى خطؤه
   if (narrow) {
     const team = Array.isArray(d.program_team) ? d.program_team : null;
+    // مرساة «التقارير» القديمة تقف على أول ما يخصها هنا
+    const first = !perms.export ? 'grant' : sees ? 'report' : canImpact ? 'impact' : 'none';
+    const dl = (k) => (k === first ? { id: 'op-dl-h', ...(k === 'grant' || k === 'none' ? { tabIndex: -1 } : {}) } : {});
     return (
       <>
         <div className="ov-co is-first"><ImpactCard im={d.impact} whole={!!scope} /></div>
-        {!perms.export && grant}
+        {!perms.export && grant(dl('grant'))}
         <div className="stp ov-lines op-folds" data-testid="org-impact-lines">
-          {perms.export && sees && <RowLink title={scope ? V.reportCohort : V.report} onClick={onReport} />}
-          {canImpact && <RowLink title={V.impactReport} onClick={onImpactReport} />}
-          <Row title={V.indicators} value={`متوسط الإنجاز ${fmtPct(kpis.avg_progress ?? 0)}`}>{indicators}</Row>
+          {perms.export && sees && <RowLink title={scope ? V.reportCohort : V.report} onClick={onReport} {...dl('report')} />}
+          {canImpact && <RowLink title={V.impactReport} onClick={onImpactReport} {...dl('impact')} />}
+          <Row title={<span id="op-ind-h">{V.indicators}</span>} value={`متوسط الإنجاز ${fmtPct(kpis.avg_progress ?? 0)}`}>{indicators}</Row>
           {sees && <Row title={COORD_COHORTS_AR.title} value={bad ? P.failed : null} open={failed.current}><CohortResults sc={sc} cohort={scope?.id || null} onStuck={onStuck} onRetry={onRetry} /></Row>}
           {d.feedback360 && <Row title={P.f360} value={`تقارير مكتملة: ${d.feedback360.reports}`}><Feedback360Card f={d.feedback360} whole={!!scope} /></Row>}
           {perms.scores && <Row title={P.tracks}>{trackList}</Row>}
           <Row title={P.joined}>{joined}</Row>
           {d.program_team && (!team || team.length > 0) && <Row title={P.team} value={team ? (team.length === 1 && team[0].advisor?.full_name) || null : P.failed} open={!team}><ProgramTeam team={d.program_team} /></Row>}
         </div>
-        {perms.export && !canImpact && <p className="small muted">{V.reportNone}</p>}
+        {perms.export && !canImpact && <p className="small muted" {...dl('none')}>{V.reportNone}</p>}
       </>
     );
   }
@@ -1001,7 +1007,7 @@ function ImpactView({ d, all, perms, scope, sc, sees, onStuck, onRetry, onReport
           {/* تقارير الجهة وتنزيلاتها: التقريران هنا، وبيانات المشاركين ووثائق المبادرات كل منها في عرضه */}
           <section className="card" aria-labelledby="op-dl-h" data-testid="org-downloads">
             <h2 id="op-dl-h" className="op-h" tabIndex={-1}>{V.reports}</h2>
-            {!perms.export ? grant : <>
+            {!perms.export ? grant() : <>
               <ul className="ov-ls">
                 {sees && <li><button type="button" className="link" title={V.reportHint} onClick={onReport}>{scope ? V.reportCohort : V.report}</button></li>}
                 {canImpact && <li><button type="button" className="link" onClick={onImpactReport}>{V.impactReport}</button></li>}
