@@ -111,3 +111,41 @@ Deno.test('المجموعة: عضو نُقل إلى دفعة أخرى لا يص�
   const r = await BC.preview(ADMIN, draft({ audience: { kind: 'group', id: G } })) as Row;
   assertEquals([r.names, r.label, r.skipped.map((x: Row) => x.why)], [['شخص 1'], 'أ، الأولى', ['حساب اختبار']]);
 }));
+
+Deno.test('السجل يعدّ من قرأه في المنصة، و«من لم يقرأه» يحسبه الخادم وحده بلا أسمائهم في السجل', () => world(async (t) => {
+  const r = await BC.send(ADMIN, draft({ expect: 2 })) as Row; await mailsIdle();
+  const row = async () => ((await BC.log(ADMIN, {})) as Row).items.find((x: Row) => x.id === r.id);
+  assertEquals([(await row()).read, (await row()).reached], [0, 2]);
+  t.participant_notifications.find((n) => n.participant_id === id(1))!.read_at = new Date().toISOString();
+  assertEquals([(await row()).read, (await row()).reached], [1, 2]);
+  assert(!JSON.stringify(await row()).includes(id(2)));
+  const again = draft({ audience: { kind: 'people', unread_of: r.id }, title: 'تذكير', request_id: id(502) });
+  const pv = await BC.preview(ADMIN, again) as Row;
+  assertEquals([pv.count, pv.names, pv.label], [1, ['شخص 2'], 'من لم يقرأ «تغيّر الموعد»']);
+  // قرأه بين المعاينة والإرسال: لا يُرسل بلا معاينة جديدة، ولا يصله ما قرأه
+  t.participant_notifications.find((n) => n.participant_id === id(2))!.read_at = new Date().toISOString();
+  await assertRejects(() => BC.send(ADMIN, { ...again, expect: 1 }), Error, 'لا مستلم');
+  t.participant_notifications.find((n) => n.participant_id === id(2))!.read_at = null;
+  await BC.send(ADMIN, { ...again, expect: 1 }); await mailsIdle();
+  assertEquals([t.admin_broadcasts[1].audience_kind, t.admin_broadcasts[1].audience_label, t.admin_broadcast_recipients.filter((x) => x.broadcast_id === t.admin_broadcasts[1].id).map((x) => x.participant_id)], ['people', 'من لم يقرأ «تغيّر الموعد»', [id(2)]]);
+}));
+
+Deno.test('من لم يقرأ: موقوف الآن يُستثنى بسببه، والبريد وحده وما لم يكتمل والمحذوف يُرفض', () => world(async (t) => {
+  const r = await BC.send(ADMIN, draft({ expect: 2 })) as Row; await mailsIdle();
+  const ask = (of: unknown) => BC.preview(ADMIN, draft({ audience: { kind: 'people', unread_of: of } })) as Promise<Row>;
+  t.participants[0].status = 'suspended';
+  assertEquals([(await ask(r.id)).names, (await ask(r.id)).skipped], [['شخص 2'], [{ name: 'شخص 1', why: 'موقوف أو منسحب' }]]);
+  t.admin_broadcasts[0].finished_at = null;
+  await assertRejects(() => ask(r.id), Error, 'ما زال');
+  Object.assign(t.admin_broadcasts[0], { finished_at: '2026-12-31', channel: 'email' });
+  await assertRejects(() => ask(r.id), Error, 'بالبريد وحده');
+  assert(!('read' in ((await BC.log(ADMIN, {})) as Row).items[0]));
+  await assertRejects(() => ask(id(999)), Error, 'لم يعد في السجل');
+  await assertRejects(() => ask('x'), Error, 'غير معروف');
+}));
+
+Deno.test('تعذّر قراءة من قرأ: السجل باقٍ بلا عدد، ولا يُقال صفر', () => world(async (t) => {
+  t.admin_broadcasts.push({ id: id(700), created_at: new Date().toISOString(), finished_at: new Date().toISOString(), sent_by: 'boss@x.test', audience_kind: 'org', audience_label: 'جهة', channel: 'both', title: 'ع', body: 'ن', target: null, recipients: 1 });
+  const x = ((await BC.log(ADMIN, {})) as Row).items[0];
+  assertEquals([x.title, 'read' in x], ['ع', false]);
+}, { fail: (table: string) => (table === 'participant_notifications' ? { code: '500', message: 'down' } : null) }));

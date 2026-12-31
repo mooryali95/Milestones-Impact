@@ -29,10 +29,11 @@ export const BROADCAST_SKIP = Object.freeze({
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const has = (o, k) => Object.hasOwn(o, String(k ?? ''));
 
-/** الجمهور من جسم الطلب: { kind, id, ids } أو { error } */
+/** الجمهور من جسم الطلب: { kind, id, ids } أو { error }. unread_of: من لم يقرأ تنبيهًا سابقًا، والخادم وحده يعرفهم */
 export function cleanAudience(v) {
   const kind = String(v?.kind || '');
   if (!has(BROADCAST_AUDIENCE, kind)) return { error: 'اختر لمن يُرسل التنبيه' };
+  if (kind === 'people' && v.unread_of) return UUID.test(String(v.unread_of)) ? { kind, id: null, ids: [], unread_of: String(v.unread_of) } : { error: 'التنبيه السابق غير معروف' };
   if (kind !== 'people') return UUID.test(String(v.id || '')) ? { kind, id: String(v.id), ids: [] } : { error: `اختر ال${BROADCAST_AUDIENCE[kind]}` };
   const ids = [...new Set((Array.isArray(v.ids) ? v.ids : []).map(String).filter((x) => UUID.test(x)))];
   if (!ids.length) return { error: 'اختر شخصًا واحدًا على الأقل' };

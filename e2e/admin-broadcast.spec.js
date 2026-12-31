@@ -83,3 +83,35 @@ test('المراقب يرى السجل ولا يرى نموذج الإرسال',
   await expect(page.locator('.bc-form')).toHaveCount(0);
   expect(calls.some((c) => c.action === 'admin.broadcast-options')).toBe(false);
 });
+
+test('من صفحة الدفعة على الهاتف: المستلمون محددون، والعودة إلى الصفحة نفسها، ومن لم يقرأ يُراسَل بمعاينة', async ({ page }) => {
+  const calls = await setup(page, { size: { width: 390, height: 844 } });
+  const OLD = { ...ITEM, id: P(8), title: 'اقرؤوا الفصل الثالث', who: 'سفراء', reached: 24, read: 15 };
+  const c = { id: P(5), name: 'سفراء', is_default: false, members: 24, status: 'running', starts_on: '2026-12-01', delivery: {}, schedule: {} };
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action === 'admin.programs') return route.fulfill({ json: { success: true, programs: [], organizations: [], cohorts: [c] } });
+    if (b.action === 'admin.broadcast-log') return route.fulfill({ json: { success: true, ready: true, items: [OLD] } });
+    return route.fallback();
+  });
+  await page.goto(`${BASE}#/leaders/programs/${P(5)}`);
+  await page.reload();
+  await page.locator('.co-stage .stg-more').click();
+  await page.getByRole('button', { name: 'أرسل تنبيهًا' }).click();
+  await expect(page.locator('.bc-aim')).toContainText('إلى سفراء');
+  await expect(page.locator('.bc-aim')).toContainText('24 مشاركًا في الدفعة الآن');
+  await expect(page.getByRole('radio', { name: 'دفعة' })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  for (const el of await page.locator('.bc-back a, .bc-aim button, .bc-acts button').all()) expect((await el.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await expect(page.locator('.bc-row .bc-read')).toHaveText('مقروء في المنصة عند 15 من 24');
+  await page.getByRole('button', { name: 'أرسله لمن لم يقرأه' }).click();
+  await expect(page.locator('.bc-aim')).toContainText('من لم يقرأ «اقرؤوا الفصل الثالث»');
+  await expect(page.getByLabel('العنوان')).toHaveValue('اقرؤوا الفصل الثالث');
+  await page.getByRole('button', { name: 'عاين قبل الإرسال' }).click();
+  await expect(page.getByTestId('bc-preview')).toBeVisible();
+  expect(calls.find((x) => x.action === 'admin.broadcast-preview').audience).toEqual({ kind: 'people', id: '', ids: [], unread_of: P(8) });
+  expect(calls.some((x) => x.action === 'admin.broadcast-send')).toBe(false);
+  await page.getByRole('link', { name: 'عُد إلى سفراء' }).click();
+  await expect(page).toHaveURL(new RegExp(`#/leaders/programs/${P(5)}`));
+  await expect(page.locator('.co-stage')).toBeVisible();
+});

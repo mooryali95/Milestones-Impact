@@ -15,7 +15,7 @@ import { BROADCAST_AUDIENCE, BROADCAST_MAX, BROADCAST_SKIP, BROADCAST_TARGET, cl
 
 // deno-lint-ignore no-explicit-any
 type Row = Record<string, any>;
-type Audience = { kind: string; id: string | null; ids: string[] };
+type Audience = { kind: string; id: string | null; ids: string[]; unread_of?: string };
 type Draft = { title: string; body: string; channel: 'both' | 'platform' | 'email'; target: string | null };
 const LOG_LIMIT = 50;
 const STALE_MS = 15 * 60_000;   // أطول من عمر الدالة: ما بقي بعدها انقطع ولا يُرسله أحد الآن
@@ -45,7 +45,31 @@ export async function options(_a: Admin, _b: Row = {}) {
   };
 }
 
+/**
+ * من وصله كل تنبيه في مركز رسائله ومن قرأه منهم: من إشعاره نفسه (noteRef في deliverOne)، فلا يُجمع شيء جديد.
+ * «قرأه» فتحُ الرسالة أو تعليم رسائله كلها مقروءة. ومن قرأ البريد ولم يدخل المنصة لا يُعرف
+ */
+const noteRef = (id: string) => `broadcast:${id}`;
+async function readers(ids: string[]) {
+  // resolved_at فارغ دائمًا لهذه الإشعارات (لا عنصر «ينتظرك»)، وبه تُقرأ من فهرس المرجع
+  const rows = await allFor(ids.map(noteRef), () => db.from('participant_notifications').select('id, ref, participant_id, read_at').is('resolved_at', null).order('id'), 'ref') as Row[];
+  const of = new Map<string, Map<string, boolean>>(ids.map((id) => [id, new Map()]));
+  for (const r of rows) { const m = of.get(String(r.ref).slice(noteRef('').length)); if (m && r.participant_id) m.set(r.participant_id, !!r.read_at || !!m.get(r.participant_id)); }
+  return of;
+}
+
+/** من لم يقرأ تنبيهًا سابقًا، بحاله الآن */
+async function unreadOf(id: string) {
+  const row = must(await db.from('admin_broadcasts').select('id, title, channel, finished_at').eq('id', id).maybeSingle()) as Row | null;
+  if (!row) throw new Fail('التنبيه السابق لم يعد في السجل', 404);
+  if (row.channel === 'email') throw new Fail('خرج هذا التنبيه بالبريد وحده، فلا يُعرف من قرأه');
+  if (!row.finished_at) throw new Fail('ما زال هذا التنبيه يُرسل، حاول بعد اكتماله', 409, 'busy');
+  const ids = [...(await readers([id])).get(id)!].filter(([, read]) => !read).map(([pid]) => pid);
+  return { ids, label: `من لم يقرأ «${row.title}»` };
+}
+
 async function audienceOf(a: Audience): Promise<{ ids: string[]; label: string | null }> {
+  if (a.unread_of) return await unreadOf(a.unread_of);
   if (a.kind === 'people') return { ids: a.ids, label: null };   // الأسماء تُقرأ من المستلمين، ولا تُكتب في السجل
   if (a.kind === 'org') {
     const org = must(await db.from('organizations').select('id, name').eq('id', a.id).maybeSingle()) as Row | null;
@@ -157,7 +181,7 @@ async function deliverOne(row: Row, p: Row | null) {
   const platform = row.channel === 'platform';
   try {
     const r = await sendMail(p.email, row.title, mailFor(p.full_name, row as Draft), [], {
-      kind: 'bulk', category: 'journey', ref: `participant:${p.id}`, noteRef: `broadcast:${row.id}`,
+      kind: 'bulk', category: 'journey', ref: `participant:${p.id}`, noteRef: noteRef(row.id),
       topic: platform ? 'broadcast-platform' : 'broadcast', note: row.channel !== 'email',
     });
     return platform ? 'platform' : r === 'queued' ? 'queued' : r === 'muted' || r === 'bounced' || r === 'capped' ? r : 'sent';
@@ -184,6 +208,8 @@ export async function log(_a: Admin, b: Row) {
   const items = must(got) as Row[];
   const rec = await allFor(items.map((x) => x.id), () => db.from('admin_broadcast_recipients').select('broadcast_id, participant_id, result').order('broadcast_id').order('participant_id'), 'broadcast_id') as Row[];
   const deliveryOf = await broadcastDelivery(items);
+  // تعذّر قراءته لا يُسقط السجل: يغيب السطر، ولا يُقال «لم يقرأه أحد»
+  const seen = await readers(items.filter((x) => x.channel !== 'email').map((x) => x.id)).catch((e) => { console.error('broadcast readers:', (e as Error)?.message || e); return new Map<string, Map<string, boolean>>(); });
   const of = new Map<string, Row[]>();
   for (const r of rec) of.set(r.broadcast_id, [...(of.get(r.broadcast_id) || []), r]);
   // الاسم لمن أُرسل إليه وحده، ولمستلمي التنبيه المفتوح. من حُذف حسابه لا يظهر
@@ -198,7 +224,8 @@ export async function log(_a: Admin, b: Row) {
       const states = l.map((r) => (r.result === 'sent' || r.result === 'queued' ? deliveryOf(x, r.participant_id) : null));
       const delivery: Record<string, number> = {};
       for (const s of states) if (s) delivery[s] = (delivery[s] || 0) + 1;
-      return { ...x, who, tally: tallyResults(l), delivery, ...(b.id ? { people: l.map((r, i) => ({ name: names.get(r.participant_id) || 'بلا اسم', result: r.result, delivery: states[i] ? deliveryAr(states[i]) : null })) } : {}) };
+      const got = [...(seen.get(x.id)?.values() || [])];
+      return { ...x, who, ...(got.length ? { reached: got.length, read: got.filter(Boolean).length } : {}), tally: tallyResults(l), delivery, ...(b.id ? { people: l.map((r, i) => ({ name: names.get(r.participant_id) || 'بلا اسم', result: r.result, delivery: states[i] ? deliveryAr(states[i]) : null })) } : {}) };
     }),
   };
 }
