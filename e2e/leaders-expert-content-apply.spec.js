@@ -103,6 +103,40 @@ test.describe('iPhone 13', () => {
     await expect(page.getByText('الإطار الذي تراجعه *', { exact: true })).toBeVisible();
     expect(await noScrollX(page)).toBe(true);
     if (SHOT) await page.screenshot({ path: `${SHOT}/apply-content-iphone13.png`, fullPage: true });
+    // التعريف أسطر تُفتح، والسرية ظاهرة لأنها شرط
+    await expect(page.getByText('وكل نسخة منه تحمل علامة مائية باسمك وبريدك.')).toBeVisible();
+    await expect(page.getByText('خبير من خارج الإطار')).toBeHidden();
+    await page.locator('summary', { hasText: 'كيف يُنسب تعليقك' }).click();
+    await expect(page.getByText('خبير من خارج الإطار')).toBeVisible();
+  });
+  test('خبير الرحلة: الاختياري مطوي، وخطأ في حقل منه يفتحه، والخطأ فوق الزر الثابت', async ({ page }) => {
+    const applies = await mock(page);
+    await page.goto(`${APP}/expert?track=journey`);
+    await expect(page.getByRole('button', { name: 'أرسل طلب الانضمام' })).toBeInViewport({ ratio: 1 });
+    await page.getByLabel('الاسم الكامل *').fill('ليلى سعد');
+    await page.getByLabel('البريد الإلكتروني *').fill('l@example.sa');
+    await page.locator('.xp-opt', { hasText: 'مستشار' }).first().click();
+    await page.locator('.xp-opt', { hasText: 'تمكين القائد' }).click();
+    await page.getByLabel('عرّف بخبرتك *').fill(BIO);
+    await expect(page.getByLabel('LinkedIn')).toBeHidden();
+    const fold = page.locator('summary', { hasText: 'تفاصيل تساعدنا على المطابقة' });
+    await fold.click();
+    await page.getByLabel('LinkedIn').fill('ليلى');
+    await fold.click();
+    await expect(page.getByLabel('LinkedIn')).toBeHidden();
+    await page.unrouteAll();
+    await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: { success: false, message: 'رابط LinkedIn غير صحيح، انسخه من صفحتك مثل linkedin.com/in/…' } }));
+    await page.getByRole('button', { name: 'أرسل طلب الانضمام' }).click();
+    await expect(page.getByRole('alert')).toContainText('رابط LinkedIn غير صحيح');
+    await expect(page.getByLabel('LinkedIn')).toHaveValue('ليلى');
+    await expect(page.getByLabel('LinkedIn')).toBeFocused();
+    // آخر حقل في السطر المطوي: يصل إليه ولا يبقى تحت الزر الثابت
+    await page.unrouteAll();
+    await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: { success: false, message: 'الساعات المتاحة أسبوعيًا رقم صحيح بين 0 و60' } }));
+    await page.getByRole('button', { name: 'أرسل طلب الانضمام' }).click();
+    await expect(page.getByLabel('الساعات المتاحة أسبوعيًا')).toBeFocused();
+    await expect(page.getByLabel('الساعات المتاحة أسبوعيًا')).toBeInViewport({ ratio: 1 });
+    expect(applies).toEqual([]);
   });
 });
 

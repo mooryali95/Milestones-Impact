@@ -6,10 +6,12 @@
 // فيُشارك رابطه، وزر الرجوع في المتصفح يعيد إلى البطاقتين. الطلب يدخل قائمة «طلبات بانتظار المراجعة» في لوحة
 // الإدارة، ولا يُسند إلى صاحبه شيء قبل اعتماده. الخادم يطلب التحقق البشري قبل
 // قبول الطلب: تظهر الأداة، ويُعاد الإرسال وحده حين تكتمل (كما في بوابات الدخول).
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { call } from '../api.js';
 import Captcha from '../Captcha.jsx';
 import { useUnsavedGuard } from '../unsaved.js';
+import { Row, revealIn } from '../step.jsx';
+import { useLinkPage } from '../link-page.js';
 import { captchaGate } from '../captcha.js';
 import { DIM_AR, EXPERT_ROLE_AR, LEVEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { APPLY_TRACKS, COMMITTEE_AR, CONTENT_DIM_AR, COMMITTEE_NEEDED_AR } from '../../../supabase/functions/leaders-api/committees.js';
@@ -61,12 +63,22 @@ function useSubmit({ send, save = null, onSaved = null, onSent = null, check = n
     {error && <div className="alert err" role="alert">{error}</div>}
     {captchaKey && <Captcha key={captchaKey.n} siteKey={captchaKey.site} onToken={(t) => submit(null, t)} />}
   </>;
-  return { busy, done, saved, submit, gate };
+  return { busy, done, saved, submit, gate, error };
+}
+
+// زر الإرسال وما يلزم قوله معه. على الهاتف ثابت أسفل الشاشة والخطأ فوقه مباشرة، فلا يظهر بعيدًا عن عين من ضغطه
+function Send({ phone, gate, busy, label, note }) {
+  return <>
+    {phone && note}
+    <div className={phone ? 'stp-act' : 'stack'}>{gate}<button className={phone ? 'btn gold' : 'btn'} disabled={busy}>{busy ? 'جارٍ الإرسال…' : label}</button></div>
+    {!phone && note}
+  </>;
 }
 
 function Received({ title, text }) {
+  const [, page] = useLinkPage();
   return (
-    <div className="page narrow">
+    <div className={page('page narrow')}>
       <div className="card milestone-card stack">
         <div className="badge"><span>✓</span></div>
         <h1 className="as-h2">{title}</h1>
@@ -122,8 +134,9 @@ const TRACKS = [
   { key: 'content', title: 'خبير محتوى', lead: 'يراجع الكتاب الأم ومحتوى البرنامج ضمن لجنة المحتوى أو لجنة القياس.', more: 'تقرأ الكتاب الأم قبل أن يصل إلى القادة، وتعلّق على أي قسم باسمك وصفتك.' },
 ];
 function Tracks({ onPick }) {
+  const [, page] = useLinkPage();
   return (
-    <div className="page narrow">
+    <div className={page('page narrow')}>
       <section className="card stack xp">
         <p className="eyebrow">خبراء البرنامج</p>
         <h1 className="as-h2">انضم إلى خبراء برنامج القادة</h1>
@@ -156,6 +169,7 @@ const WHY = [
 function ContentForm({ onBack, kept, onKeep }) {
   const { v, setV } = useForm(CONTENT_EMPTY, kept, onKeep);
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
+  const [phone, page] = useLinkPage();
   const needsDim = v.committees.includes('content');
   const { busy, done, submit, gate } = useSubmit({
     send: (captcha) => call('expert.apply', { ...v, track: 'content', captcha }),
@@ -164,13 +178,17 @@ function ContentForm({ onBack, kept, onKeep }) {
   });
   if (done) return <Received title="وصل طلب عضويتك" text="نراجع طلبات العضوية خلال 5 أيام عمل، ونراسلك بالنتيجة على بريدك. وإن اعتُمدت فُتح لك الكتاب الأم في بوابة الخبير." />;
   return (
-    <div className="page narrow">
+    <div className={page('page narrow')}>
       <form className="card stack xp xp-content" onSubmit={submit}>
         <BackToTracks onBack={onBack} />
         <p className="eyebrow">لجنتا المحتوى والقياس</p>
         <h1 className="as-h2">انضم كخبير محتوى</h1>
         <p className="muted">يراجع خبير المحتوى الكتاب الأم لبرنامج القادة ومحتواه قبل أن يصل إلى القادة، عضوًا في لجنة المحتوى أو لجنة القياس.</p>
-        <dl className="xp-why">{WHY.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl>
+        {/* على الهاتف: التعريف أسطر تُفتح، والسرية شرط لا تعريف فتبقى ظاهرة بنصها */}
+        {phone
+          ? <><div className="stp-rows">{WHY.slice(0, -1).map(([t, d]) => <Row key={t} title={t}><p className="muted">{d}</p></Row>)}</div>
+            {WHY.slice(-1).map(([t, d]) => <div key={t} className="xp-must"><h2>{t}</h2><p className="muted">{d}</p></div>)}</>
+          : <dl className="xp-why">{WHY.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl>}
 
         <div className="xp-grid">
           <label className="field"><span>الاسم الكامل *</span><input className="input" required value={v.full_name} onChange={set('full_name')} maxLength={120} autoComplete="name" /></label>
@@ -187,13 +205,14 @@ function ContentForm({ onBack, kept, onKeep }) {
           <small className="muted">{v.bio.length < 80 ? `${80 - v.bio.length} حرفًا على الأقل بعد` : 'ممتاز'}</small></label>
         <label className="field"><span>رابط لأعمالك أو سيرتك</span><input className="input" dir="ltr" type="text" inputMode="url" autoComplete="url" value={v.work_url} onChange={set('work_url')} maxLength={300} placeholder="https://…" /><small className="muted">اختياري: صفحة أعمال، أو سيرة، أو LinkedIn.</small></label>
 
-        {gate}
-        <button className="btn" disabled={busy}>{busy ? 'جارٍ الإرسال…' : 'أرسل طلب العضوية'}</button>
-        <p className="small muted">نستخدم بياناتك لمراجعة طلب عضويتك ونسبة تعليقك إليك فقط، ولا تُشارك مع أي جهة.</p>
+        <Send phone={phone} gate={gate} busy={busy} label="أرسل طلب العضوية" note={<p className="small muted">نستخدم بياناتك لمراجعة طلب عضويتك ونسبة تعليقك إليك فقط، ولا تُشارك مع أي جهة.</p>} />
       </form>
     </div>
   );
 }
+
+// رسائل الخادم عن الحقول الاختيارية (expertFieldError في logic.js، والجوال في experts.ts)
+const OPTIONAL_ERR = [[/سنوات الخبرة/, 'years'], [/الساعات المتاحة/, 'hours'], [/LinkedIn/, 'linkedin'], [/الجوال/, 'phone']];
 
 // ── خبير الرحلة: النموذج نفسه للطلب المفتوح، ولاستكمال المدعو ملفه في لوحة الخبير (expert + onSaved) ──
 // reviewer: عضو لجنة مدعو بلا دور في الرحلة، يُطلب منه الاسم والنبذة والإطار وحدها بلا حقول المطابقة (portalProfileSave)
@@ -201,12 +220,34 @@ function JourneyForm({ expert = null, save = null, onSaved = null, reviewer = fa
   const needsDim = !reviewer || (expert?.committees || []).includes('content');
   const { v, setV, dirty } = useForm(() => (expert ? fromExpert(expert) : EMPTY), kept, onKeep);
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
-  const { busy, done, saved, submit, gate } = useSubmit({ send: (captcha) => call('expert.apply', { ...v, captcha }), save: save && (() => save(v)), onSaved, onSent: () => onKeep?.(null) });
+  const [phone, page] = useLinkPage();
+  const { busy, done, saved, submit, gate, error } = useSubmit({ send: (captcha) => call('expert.apply', { ...v, captcha }), save: save && (() => save(v)), onSaved, onSent: () => onKeep?.(null) });
   useUnsavedGuard(!onKeep && dirty && !saved);
+  // الاختياري مطوي على الهاتف: خطأ في حقل منه يفتحه ويصل إليه
+  const more = useRef(null);
+  useEffect(() => { 
+    const field = error && OPTIONAL_ERR.find(([re]) => re.test(error))?.[1];
+    const el = field && more.current?.querySelector(`[data-f="${field}"]`);
+    if (el) { revealIn(el, { block: 'center' }); el.focus({ preventScroll: true }); }
+  }, [error]);
 
   if (done) return <Received title="وصل طلبك" text="نراجع طلبات الانضمام خلال 5 أيام عمل، ونراسلك بالنتيجة على بريدك." />;
+  // غير المطلوب: في مكانه على الحاسوب، وفي سطر واحد يُفتح على الهاتف
+  const reach = <>
+    <label className="field"><span>الجوال</span><input className="input" dir="ltr" data-f="phone" value={v.phone} onChange={set('phone')} autoComplete="tel" /></label>
+    <label className="field"><span>LinkedIn</span><input className="input" dir="ltr" data-f="linkedin" value={v.linkedin_url} onChange={set('linkedin_url')} placeholder="https://www.linkedin.com/in/…" /></label>
+    <label className="field"><span>سنوات الخبرة</span><input className="input" inputMode="numeric" data-f="years" value={v.years_experience} onChange={set('years_experience')} /></label>
+  </>;
+  const match = <>
+    {!reviewer && <Pick legend="مستويات القادة التي تناسبك" options={Object.entries(LEVEL_AR).map(([k, l]) => [k, l])} value={v.levels} onChange={(levels) => setV({ ...v, levels })} />}
+    <Pick legend="لغات العمل" options={Object.entries(LANG)} value={v.languages} onChange={(languages) => setV({ ...v, languages })} />
+    {!reviewer && <div className="xp-grid">
+      <label className="field"><span>القطاعات التي عملت فيها</span><input className="input" value={v.sectors} onChange={set('sectors')} placeholder="حكومي، طاقة، صحة" /></label>
+      <label className="field"><span>الساعات المتاحة أسبوعيًا</span><input className="input" inputMode="numeric" data-f="hours" value={v.weekly_hours} onChange={set('weekly_hours')} /></label>
+    </div>}
+  </>;
   return (
-    <div className="page narrow">
+    <div className={page('page narrow')}>
       <form className="card stack xp" onSubmit={submit}>
         <BackToTracks onBack={onBack} />
         <p className="eyebrow">شبكة الخبراء</p>
@@ -217,27 +258,19 @@ function JourneyForm({ expert = null, save = null, onSaved = null, reviewer = fa
           <label className="field"><span>الاسم الكامل *</span><input className="input" required value={v.full_name} onChange={set('full_name')} maxLength={120} autoComplete="name" /></label>
           <label className="field"><span>البريد الإلكتروني *</span><EmailInput className="input" dir="ltr" type="email" required readOnly={!!expert} value={v.email} onChange={set('email')} autoComplete="email" /></label>
           <label className="field"><span>المسمى المهني</span><input className="input" value={v.title} onChange={set('title')} maxLength={160} placeholder="مثل: مستشار إدارة محافظ، PMP" /></label>
-          <label className="field"><span>الجوال</span><input className="input" dir="ltr" value={v.phone} onChange={set('phone')} autoComplete="tel" /></label>
-          <label className="field"><span>LinkedIn</span><input className="input" dir="ltr" value={v.linkedin_url} onChange={set('linkedin_url')} placeholder="https://www.linkedin.com/in/…" /></label>
-          <label className="field"><span>سنوات الخبرة</span><input className="input" inputMode="numeric" value={v.years_experience} onChange={set('years_experience')} /></label>
+          {!phone && reach}
         </div>
 
         {!reviewer && <Pick legend="كيف تحب أن تخدم؟ *" options={Object.entries(EXPERT_ROLE_AR).map(([k, [l, h]]) => [k, l, h])} value={v.roles} onChange={(roles) => setV({ ...v, roles })} />}
         <Pick legend={reviewer ? `الإطار الذي تراجعه${needsDim ? ' *' : ''}` : 'أبعاد البرنامج التي تتقنها *'} options={Object.entries(DIM_AR).map(([k, l]) => [k, l])} value={v.dimensions} onChange={(dimensions) => setV({ ...v, dimensions })} />
-        {!reviewer && <Pick legend="مستويات القادة التي تناسبك" options={Object.entries(LEVEL_AR).map(([k, l]) => [k, l])} value={v.levels} onChange={(levels) => setV({ ...v, levels })} />}
-        <Pick legend="لغات العمل" options={Object.entries(LANG)} value={v.languages} onChange={(languages) => setV({ ...v, languages })} />
-
-        {!reviewer && <div className="xp-grid">
-          <label className="field"><span>القطاعات التي عملت فيها</span><input className="input" value={v.sectors} onChange={set('sectors')} placeholder="حكومي، طاقة، صحة" /></label>
-          <label className="field"><span>الساعات المتاحة أسبوعيًا</span><input className="input" inputMode="numeric" value={v.weekly_hours} onChange={set('weekly_hours')} /></label>
-        </div>}
+        {!phone && match}
         <label className="field"><span>عرّف بخبرتك *</span>
           <textarea className="input" rows={5} required minLength={80} maxLength={3000} value={v.bio} onChange={set('bio')} placeholder="مشاريع قدتها أو أشرفت عليها، والمنهجيات التي تعمل بها، وما تضيفه للقادة" />
           <small className="muted">{v.bio.length < 80 ? `${80 - v.bio.length} حرفًا على الأقل بعد` : 'ممتاز'}</small></label>
+        {phone && <div className="stp-rows" ref={more}><Row id="xp-optional" title={reviewer ? 'تفاصيل أخرى' : 'تفاصيل تساعدنا على المطابقة'} value="اختيارية"><div className="xp-grid">{reach}</div>{match}</Row></div>}
 
-        {gate}
-        <button className="btn" disabled={busy}>{busy ? 'جارٍ الإرسال…' : expert ? 'احفظ الملف وأرسله للمراجعة' : 'أرسل طلب الانضمام'}</button>
-        <p className="small muted">{reviewer ? 'نستخدم بياناتك لعضويتك في اللجنة ونسبة تعليقك إليك فقط، ولا تُشارك مع أي جهة.' : 'نستخدم بياناتك لمراجعة طلبك وإسناد الخدمات إليك فقط، ولا تُشارك مع أي جهة.'}</p>
+        <Send phone={phone} gate={gate} busy={busy} label={expert ? 'احفظ الملف وأرسله للمراجعة' : 'أرسل طلب الانضمام'}
+          note={<p className="small muted">{reviewer ? 'نستخدم بياناتك لعضويتك في اللجنة ونسبة تعليقك إليك فقط، ولا تُشارك مع أي جهة.' : 'نستخدم بياناتك لمراجعة طلبك وإسناد الخدمات إليك فقط، ولا تُشارك مع أي جهة.'}</p>} />
       </form>
     </div>
   );

@@ -47,7 +47,55 @@ test('تأكيد الأثر على الجوال: «الآن» و«التحقق»
   await expect(page.getByText('تأخر ربط النظام المالي.')).toBeVisible();
   expect(await readable(page)).toEqual({ hscroll: false, tiny: [] });
   await page.getByRole('button', { name: 'أؤكد الأرقام' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أؤكد الأرقام' }).click();
   await expect(page.getByRole('alert')).toContainText('تعذّر الحفظ');
+});
+
+test('تأكيد الأثر على الهاتف: القرار ثابت في الشاشة، ويُسأل عنه بأرقامه، والاعتراض تلزمه ملاحظة', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sent = [];
+  await mock(page, { 'outcome.get': outcome, 'outcome.submit': (b) => { sent.push(b); return { success: true, decision: b.decision === 'confirm' ? 'confirmed' : 'disputed' }; } });
+  await page.goto(`${BASE}/outcome?t=${T}`);
+  const yes = page.getByRole('button', { name: 'أؤكد الأرقام' });
+  await expect(yes).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+  await yes.click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('زمن إغلاق الطلب: 7 أيام');
+  await ask.getByRole('button', { name: 'تراجع' }).click();
+  expect(sent).toEqual([]);
+  await page.getByRole('button', { name: 'لا تطابق ما أراه' }).click();
+  await expect(page.getByRole('textbox')).toBeFocused();
+  await page.getByRole('button', { name: 'أرسل ملاحظتي' }).click();
+  await expect(page.getByRole('alert')).toContainText('اكتب ما الذي لا يطابق');
+  await page.getByRole('textbox').fill('الزمن ما زال 9 أيام');
+  // ما كُتب يبقى ظاهرًا بعد التراجع، فلا يُرسل مع التأكيد وهو مخفي
+  await page.getByRole('button', { name: 'تراجع' }).click();
+  await expect(page.getByRole('textbox')).toHaveValue('الزمن ما زال 9 أيام');
+  await page.getByRole('button', { name: 'لا تطابق ما أراه' }).click();
+  await page.getByRole('button', { name: 'أرسل ملاحظتي' }).click();
+  await expect(ask).toContainText('الزمن ما زال 9 أيام');
+  await ask.getByRole('button', { name: 'أرسل ملاحظتي' }).click();
+  await expect(page.locator('[data-next]')).toContainText('يصلك رابط جديد');
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ decision: 'dispute', note: 'الزمن ما زال 9 أيام' });
+});
+
+test('تأييد الراعي على الهاتف: زر واحد ثابت، وطلب التعديل يبدله بإرساله', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sent = [];
+  const doc = { meta: { initiative: 'رقمنة الخدمات', participant: { name: 'سارة الأحمد' }, org: { name: 'جهة الاختبار' }, scope_title: 'مشروع', start: '2026-01-01', end: '2026-06-30' }, cost: { withContingency: 440000 }, sections: [{}] };
+  await mock(page, { 'sponsor.get': { success: true, sponsor: 'د. خالد', doc }, 'sponsor.submit': (b) => { sent.push(b); return { success: true, decision: 'endorsed' }; } });
+  await page.goto(`${BASE}/sponsor?t=${T}`);
+  await expect(page.getByRole('button', { name: 'أؤيد المبادرة' })).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'اطلب تعديلًا' }).click();
+  await expect(page.getByRole('button', { name: 'أؤيد المبادرة' })).toHaveCount(0);
+  await page.getByRole('textbox').fill('وضّح المؤشر');
+  await page.getByRole('button', { name: 'تراجع' }).click();
+  await page.getByRole('button', { name: 'أؤيد المبادرة' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أؤيد المبادرة' }).click();
+  await expect(page.getByText('سُجّل تأييدك، واعتُمدت الوثيقة.')).toBeVisible();
+  expect(sent[0]).toMatchObject({ decision: 'endorse', note: '' });
 });
 
 test('المقيّم: كل مجموعة تقدير مسمّاة بالعبارة ووقتها، والخطأ يُعلن', async ({ page }) => {

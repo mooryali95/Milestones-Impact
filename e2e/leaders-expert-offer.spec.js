@@ -75,3 +75,16 @@ test('انقطاع الاتصال ليس رابطًا منتهيًا: يُقال
   await page.getByRole('button', { name: 'حاول مرة أخرى' }).click();
   await expect(page.getByRole('button', { name: 'أقبل الطلب' })).toBeVisible();
 });
+
+test('على الهاتف: المهلة أولًا، والقبول ثابت في الشاشة، والاعتذار تحته', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  const calls = await serve(page, { note: 'تريد مراجعة خطة المبادرة قبل عرضها على راعيها.' });
+  await page.goto(OFFER);
+  await expect(page.getByRole('button', { name: 'أقبل الطلب' })).toBeInViewport({ ratio: 1 });
+  const due = await page.locator('.xo-due').boundingBox();
+  const first = await page.locator('.xo-facts > div').first().boundingBox();
+  expect(due.y).toBeLessThan(first.y);
+  await page.getByRole('button', { name: 'أعتذر هذه المرة' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'شكرًا لك' })).toBeVisible();
+  expect(calls.find((c) => c.action === 'offer.respond')).toMatchObject({ accept: false });
+});

@@ -108,9 +108,12 @@ test('الراعي: أربع بطاقات في صف واحد على الحاسو
 
 test.describe('على iPhone 14', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
-  test('الراعي: بطاقتان في كل صف، فلا تبقى بطاقة وحدها', async ({ page }) => {
+  // بلا بطاقات على الهاتف (تصور شاشات الخبير والجهة، 2026-12-29): كل حقيقة سطر بعرض الصفحة
+  test('الراعي: كل حقيقة سطر كامل، فلا تبقى واحدة بجانب فراغ', async ({ page }) => {
     await sponsorRoute(page);
-    expect(await rows(page)).toBe(2);
+    expect(await rows(page)).toBe(4);
+    const [list, line] = await Promise.all([page.locator('.sp-meta').boundingBox(), page.locator('.sp-meta > div').first().boundingBox()]);
+    expect(Math.abs(list.width - line.width)).toBeLessThan(2);
     await shot(page, 'after-p4-phone-sponsor');
   });
 });
