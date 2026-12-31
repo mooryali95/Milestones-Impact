@@ -205,7 +205,7 @@ Deno.test('حصة البريد: الدعوة عند الحفظ لا تتجاوز
   const w = world();
   try {
     // السقف 80 ونصيب غير الرموز 40، وأُرسل منه 39: تمر رسالة واحدة
-    w.tables.mail_events = Array.from({ length: 39 }, () => ({ id: crypto.randomUUID(), kind: 'notify', status: 'sent', source: 'leaders-api', created_at: new Date(Date.now() - 6e4).toISOString() }));
+    w.tables.mail_events = Array.from({ length: 39 }, () => ({ id: crypto.randomUUID(), kind: 'notify', status: 'sent', source: 'leaders-api', created_at: new Date().toISOString() }));
     await withMail(async (calls) => {
       const r: any = await V.workshopSave(ADMIN, { row: newDay(), invite: true });
       assertEquals([r.invite, resendCalls(calls).length], [{ sent: 1, failed: 0, total: 2, queued: 1 }, 1]);
