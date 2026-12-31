@@ -1,0 +1,1 @@
+import{aw as n,ax as o,j as u,t as e,ay as l,az as r}from"./index-BGOCusPJ.js";function p({from:s}){const t=n(),a=o();return t?u.jsx(e,{title:l.entry.button,value:a,"aria-haspopup":"dialog","data-consult-entry":s,onClick:()=>r()}):null}export{p as C};
