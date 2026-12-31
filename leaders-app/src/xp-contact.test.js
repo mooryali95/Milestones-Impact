@@ -57,7 +57,7 @@ dR('مراجعة التواصل', () => {
     eR(offer).toMatch(/r\.next === 'session'/);
     eR(offer).toMatch(/xpPath\(nextPid\)/);
     const file = readR('leaders-app/src/screens/ExpertFile.jsx', 'utf8');
-    eR(file).toMatch(/<h3>التواصل<\/h3><p className="small muted">وسائل التواصل محجوبة/);
+    eR(file).toMatch(/<h3 className="xf-dup">التواصل<\/h3><p className="small muted">وسائل التواصل محجوبة/);
   });
 });
 

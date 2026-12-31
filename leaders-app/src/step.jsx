@@ -38,11 +38,16 @@ export function RowLink({ title, value = null, ...rest }) {
   return <button type="button" className="stp-row stp-go" {...rest}><span>{title}</span>{value ? <small>{value}</small> : null}</button>;
 }
 
+/** يفتح السطر الذي فيه العنصر ومن فوقه من الأسطر */
+export function openFolds(el) {
+  for (let d = el?.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])')) d.open = true;
+}
+
 /** يفتح السطر ومن فوقه من الأسطر ثم يصل إلى العنصر، فلا يُمرَّر إلى ما هو مطوي */
 export function revealIn(target, { focus = null, block = 'start' } = {}) {
   const el = typeof target === 'string' ? document.querySelector(target) : target;
   if (!el) return null;
-  for (let d = el.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])')) d.open = true;
+  openFolds(el);
   el.scrollIntoView?.({ behavior: 'smooth', block });
   (focus ? document.querySelector(focus) : null)?.focus?.({ preventScroll: true });
   return el;

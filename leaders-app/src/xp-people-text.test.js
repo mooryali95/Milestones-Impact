@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { followList, isToday, personLine, sharedScope, XP_DAY_AR, XP_PEER_AR, XP_PEOPLE_AR } from './xp-people-text.js';
+import { followList, isToday, personLine, sharedScope, XP_DAY_AR, XP_FILE_AR, XP_PEER_AR, XP_PEOPLE_AR, XP_SUP_PHONE_AR } from './xp-people-text.js';
 
 const p = (over = {}) => ({ participant_id: 'p1', name: 'نورة', org_id: 'o1', org_name: 'هيئة الأفق', org: 'هيئة الأفق', cohort: 'دفعة الرياض', advisor: true, stage: 'التطبيق', progress: 45, level_ar: 'متوسط', approved: true, ...over });
 
@@ -49,6 +49,29 @@ describe('تحتاج متابعتك', () => {
     expect(l[0].mentor).toBe(true);
   });
   it('لا أحد: قائمة فارغة', () => expect(followList()).toEqual([]));
+});
+
+describe('قيم سطور ملف المشارك و«الإشراف» على الهاتف', () => {
+  const m = (...st) => st.map((status) => ({ status }));
+  it('النماذج: ما ينتظر التقييم بعدده الصحيح لغويًا، وإلا عددها، وإلا لا شيء بعد', () => {
+    expect(XP_FILE_AR.models(m('submitted', 'reviewed'))).toBe('واحد ينتظر التقييم');
+    expect(XP_FILE_AR.models(m('submitted', 'submitted'))).toBe('اثنان ينتظران التقييم');
+    expect(XP_FILE_AR.models(m('submitted', 'submitted', 'submitted'))).toBe('3 تنتظر التقييم');
+    expect(XP_FILE_AR.models(m('reviewed', 'reviewed'))).toBe(2);
+    expect(XP_FILE_AR.models()).toBe('لا شيء بعد');
+  });
+  it('موضعه: المرحلة والإنجاز، وما لم يصل لا يُخترع له صفر', () => {
+    expect(XP_FILE_AR.at('التدريب', null)).toBe('في التدريب');
+    expect(XP_FILE_AR.at('', 0)).toMatch(/^أنجز /);
+    expect(XP_FILE_AR.at('', null)).toBe('');
+  });
+  it('المراجع: بند واحد بلا «أقدمها»، وأكثر من بند بأقدمها، ومن لا بند عنده بمن يتابعهم', () => {
+    expect(XP_SUP_PHONE_AR.judge({ pending: 1 }, 'منذ يوم')).toBe('ينتظر قراره بند واحد، منذ يوم');
+    expect(XP_SUP_PHONE_AR.judge({ pending: 2 }, 'منذ 9 أيام')).toBe('ينتظر قراره بندان، أقدمهما منذ 9 أيام');
+    expect(XP_SUP_PHONE_AR.judge({ pending: 3 }, 'منذ 9 أيام', true)).toBe('ينتظر قرارك 3 بنود، أقدمها منذ 9 أيام');
+    expect(XP_SUP_PHONE_AR.judge({ pending: 1 }, '')).toBe('ينتظر قراره بند واحد');
+    expect(XP_SUP_PHONE_AR.judge({ pending: 0, participants: 2 }, '')).toBe('مشاركان');
+  });
 });
 
 describe('جلسة اليوم بتوقيت الرياض', () => {

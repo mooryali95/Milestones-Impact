@@ -1,5 +1,5 @@
 // نصوص «مشاركوك» و«الجلسات والحضور» وطلبات الأقران و«تصفية» على الهاتف. خارج labels.js: تصل مع شاشة الخبير لا مع أول فتح للمنصة
-import { cohortAr, countAr, daysObjAr, fmtPct, LEVEL_HIDDEN_AR, riyadhDay, ROLE_AR, TERM_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { cohortAr, countAr, daysObjAr, fmtPct, LEVEL_HIDDEN_AR, riyadhDay, ROLE_AR, TERM_AR, timesObjAr } from '../../supabase/functions/leaders-api/labels.js';
 import { orgLabel } from '../../supabase/functions/leaders-api/person-scope.js';
 
 export const XP_PEOPLE_AR = Object.freeze({
@@ -34,6 +34,41 @@ export const XP_DAY_AR = Object.freeze({
   help: 'كيف يُسجَّل الحضور؟',
   assignments: (n) => countAr(n, 'دفعة واحدة', 'دفعتان', 'دفعات', 'دفعة'),
   groups: (n) => countAr(n, 'جلسة واحدة', 'جلستان', 'جلسات', 'جلسة'),
+});
+// ملف المشارك على الهاتف: سطر لكل قسم بقيمته
+export const XP_FILE_AR = Object.freeze({
+  at: (stage, pct) => [stage ? `في ${stage}` : '', pct != null ? `أنجز ${fmtPct(pct)}` : ''].filter(Boolean).join('، '),
+  journey: 'رحلته',
+  doc: 'وثيقته',
+  contact: 'بريده وجواله',
+  mail: 'بريده',
+  hidden: 'محجوب',
+  none: 'لا شيء بعد',
+  unmeasured: 'بلا قياس بعد',
+  milestones: (m) => `المنجز ${m?.done ?? 0} من ${m?.total ?? 0}`,
+  models: (list = []) => { const w = list.filter((m) => m.status === 'submitted').length; return w ? countAr(w, 'واحد ينتظر التقييم', 'اثنان ينتظران التقييم', 'تنتظر التقييم', 'ينتظر التقييم') : list.length || 'لا شيء بعد'; },
+  levelHidden: `مستواه ${LEVEL_HIDDEN_AR}`,
+  trend: (v, dir) => [v, { up: 'يتحسن', down: 'يتراجع', flat: 'مستقر' }[dir]].filter(Boolean).join('، '),
+  requests: (n) => countAr(n, 'طلب واحد', 'طلبان', 'طلبات', 'طلبًا'),
+  asked: (n) => `سأل ${timesObjAr(n)}`,
+  applied: (n, all) => `طبّق ${n} من ${all}`,
+  phases: (list = []) => (list.includes('pre') && list.includes('post') ? 'قبل البرنامج وبعده' : list.includes('post') ? 'بعد البرنامج' : 'قبل البرنامج'),
+  nudges: (n) => countAr(n, 'تذكير واحد', 'تذكيران', 'تذكيرات', 'تذكيرًا'),
+  notes: (n) => (n ? countAr(n, 'ملاحظة واحدة', 'ملاحظتان', 'ملاحظات', 'ملاحظة') : null),
+});
+// «الإشراف» على الهاتف
+export const XP_SUP_PHONE_AR = Object.freeze({
+  filter: 'تصفية',
+  shown: (n) => `المعروض ${n}`,
+  help: 'ما معنى هذه الأقسام؟',
+  free: 'بلا بنود تنتظرهم',
+  asRole: `ما تتخذه هنا يُسجَّل باسم «${ROLE_AR.supervisor}».`,
+  judge: (j, oldest, mine = false) => {
+    if (!j.pending) return countAr(j.participants || 0, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا');
+    const n = countAr(j.pending, 'بند واحد', 'بندان', 'بنود', 'بندًا');
+    return `ينتظر ${mine ? 'قرارك' : 'قراره'} ${n}${oldest ? `، ${j.pending === 1 ? '' : j.pending === 2 ? 'أقدمهما ' : 'أقدمها '}${oldest}` : ''}`;
+  },
+  late: (n) => countAr(n, 'واحد تجاوز المهلة', 'اثنان تجاوزا المهلة', 'تجاوزت المهلة', 'تجاوز المهلة'),
 });
 export const XP_PEER_AR = Object.freeze({
   own: 'أجب أنت أو أغلق الطلب',

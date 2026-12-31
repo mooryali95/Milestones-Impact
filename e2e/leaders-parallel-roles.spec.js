@@ -2,7 +2,7 @@
 // تسيران معًا تُسميان معًا وتظهران كتلة «تسير معًا»، والمسار المستمر والخدمات بجانبهما. وخريطة الجهة تعرض الموقوفة والتوازي
 // والمسار كملف الدفعة (map.lanes). الخلفية مُحاكاة. SHOTS_DIR: لقطات 390 و1440.
 import { test, expect } from '@playwright/test';
-import { openFileBtn } from './support/xp-rows.js';
+import { openFileBtn, openRow } from './support/xp-rows.js';
 
 const PORTAL = 'http://localhost:4304/x';
 const APP = 'http://localhost:4304/';
@@ -97,7 +97,9 @@ for (const width of [1440, 390]) {
     const mine = page.getByRole('region', { name: /كل المشاركين/ });
     await expect(mine).toContainText(width > 620 ? 'المرحلة: التدريب والتوجيه على رأس العمل معًا' : 'في التدريب والتوجيه على رأس العمل معًا');
     await openFileBtn(page, 'سارة الأحمد').click();
-    const where = page.getByRole('region', { name: 'أين هو' });
+    // «أين هو» على الحاسوب، وسطر «رحلته» على الهاتف
+    const where = page.getByRole('region', { name: /^(أين هو|رحلته)$/ });
+    await openRow(page, 'journey');
     await expect(where).toContainText('المرحلتان الحاليتان تسيران معًا: التدريب والتوجيه على رأس العمل');
     const block = where.getByRole('listitem', { name: 'تسير معًا: التدريب والتوجيه على رأس العمل' });
     await expect(block).toContainText('التدريب');

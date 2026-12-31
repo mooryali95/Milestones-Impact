@@ -2,6 +2,7 @@
 // والبند بعد التحديث وزر الرجوع، والخبير العادي لا يرى منه شيئًا. الأعداد من منطق الخادم نفسه (overviewOf)، والخلفية مُحاكاة
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { openRow } from './support/xp-rows.js';
 import { OVERVIEW_KINDS, overviewOf, slimPeople } from '../supabase/functions/leaders-api/supervisor-view.js';
 import { XP_COUNTS_AR, XP_SUP_AR as T, XP_VIEW_AR } from '../supabase/functions/leaders-api/labels.js';
 
@@ -126,6 +127,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
   test(`${w}: نموذج القراءة «علّمه مقروءًا» بلا اعتماد ولا إعادة`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     const calls = await open(page);
+    await openRow(page, 'reading');
     await row(page, 'model:m1').getByTestId('xs-open').click();
     const panel = page.getByTestId('xs-panel');
     await expect(panel.getByTestId('xs-read')).toHaveText(T.read);
@@ -172,6 +174,27 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
   });
 }
 
+test('الهاتف: بند فُتح من رابطه وقسمه مطوي، صفه بعد القرار ظاهر بعدّاد التراجع، ونطاق بلا بنود سطر واحد', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, { url: `${SUP}&item=model:m1` });
+  const panel = page.getByTestId('xs-panel');
+  await expect(page.locator('details.xi-row[data-row="reading"]')).not.toHaveAttribute('open', '');
+  await panel.getByTestId('xs-read').click();
+  await expect(row(page, 'model:m1').getByTestId('undo-toast')).toBeVisible();
+  // من لا بند عنده مطوي بعدده، ومن تأخر عنده بند «ذكّره» في سطره
+  await expect(page.getByTestId('xs-judge').filter({ hasText: 'منى' }).getByRole('button', { name: T.remind })).toBeVisible();
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    if (JSON.parse(route.request().postData() || '{}').action !== 'xp.overview') return route.fallback();
+    const o = overviewOf({ items: [], people: PEOPLE.slice(1), cohorts: [{ id: 'c1', name: 'دفعة الخريف' }] });
+    return route.fulfill({ json: { success: true, supervisor: true, me: 'fb', ...o, people: slimPeople(PEOPLE.slice(1)) } });
+  });
+  await page.goto(SUP);
+  await expect(page.getByTestId('xs-empty')).toHaveText(T.empty);
+  await expect(page.getByTestId('xs-filter-row')).toHaveCount(0);
+  await expect(page.getByTestId('xs-total')).toHaveCount(0);
+  await noHScroll(page);
+});
+
 // تباين نص عنصر مع أقرب خلفية معتمة تحته، من الألوان المحسوبة
 const contrast = (loc) => loc.evaluate((el) => {
   // اللون كما يُرسم: color-mix يعود oklab فلا تُقرأ أرقامه قنواتٍ
@@ -188,7 +211,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     await page.setViewportSize({ width: w, height: h });
     await open(page, { dark: true });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    expect(await contrast(page.locator('.xs-table td.bad').first())).toBeGreaterThan(4.5);
+    expect(await contrast(page.locator(w > 620 ? '.xs-table td.bad' : '.xs-row b.bad').first())).toBeGreaterThan(4.5);
     expect(await contrast(page.getByTestId('xs-late').first())).toBeGreaterThan(4.5);
     await shot(page, 'dark-view', true);
     await row(page, 'model_gate:g2').getByTestId('xs-open').click();

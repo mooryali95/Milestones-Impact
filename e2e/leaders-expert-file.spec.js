@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { readable } from './readable.js';
 import { guardDesign } from './support/design-guard.js';
-import { openFileBtn } from './support/xp-rows.js';
+import { openFileBtn, openRow } from './support/xp-rows.js';
 
 guardDesign(test);
 
@@ -222,6 +222,7 @@ test('رفض الخادم في ملف المشارك يُعرض خطأً في ق
   await expect(page.getByRole('heading', { name: 'سارة الأحمد' })).toBeVisible();
 
   const fin = page.getByRole('region', { name: 'التقييم الختامي' });
+  await openRow(page, 'final');
   await fin.getByLabel('قيمة معدلة لـالقياس النهائي').fill('80');
   await fin.getByRole('button', { name: 'حفظ مسودة' }).click();
   await expect.poll(() => s.calls.filter((c) => c.action === 'xp.final-eval-save').length).toBe(1);
@@ -232,14 +233,16 @@ test('رفض الخادم في ملف المشارك يُعرض خطأً في ق
   await noSuccessWith(page, 'اكتب تعليلًا');
 
   const peer = page.getByRole('region', { name: 'طلبات التوجيه' });
+  await openRow(page, 'peer');
   await peer.locator('.xf-answer').first().getByRole('button', { name: 'أكّد' }).click();
   const peerErr = peer.getByRole('alert');
   await expect(peerErr).toContainText('تعذّر الحفظ، حاول مرة أخرى');
   await expect(peerErr).toBeInViewport();
   await noSuccessWith(page, 'تعذّر الحفظ');
 
-  // والنجاح بعدها يبقى نجاحًا في قسمه: تقييم المعلم يُعلن «حُفظ» في «أين هو» لا تحذيرًا موروثًا من رفض سابق
-  const where = page.getByRole('region', { name: 'أين هو' });
+  // والنجاح بعدها يبقى نجاحًا في قسمه: تقييم المعلم يُعلن «حُفظ» في «رحلته» لا تحذيرًا موروثًا من رفض سابق
+  const where = page.getByRole('region', { name: 'رحلته' });
+  await openRow(page, 'journey');
   await where.getByRole('button', { name: 'قيّم بالمعيار' }).click();
   for (const k of ['الفهم', 'الهيكلة', 'التنفيذ', 'الأثر', 'العرض']) await where.locator('.xf-rubric').getByLabel(k).selectOption('3');
   await where.getByRole('button', { name: 'احفظ التقييم' }).click();
@@ -409,6 +412,38 @@ test('«المطلوب منك الآن» يُضغط فيصل إلى موضعه: 
   await expect(page.getByRole('region', { name: 'التقييم الختامي' })).toBeInViewport();
   await need('peer').click();
   await expect(page.getByRole('region', { name: 'طلبات التوجيه' })).toBeInViewport();
+});
+
+test('الملف على الهاتف: سطر لكل قسم بقيمته، والمطلوب يفتح قسمه، وتدوير الجهاز لا يضيع ما كُتب', async ({ page }) => {
+  const s = server();
+  await page.route(/functions\/v1\/leaders-api/, s.route);
+  await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${PORTAL}/p/p1`);
+  const row = (id) => page.locator(`details.xi-row[data-row="${id}"]`);
+  await expect(row('final')).toBeVisible();
+  await expect(page.locator('.page.xf details.xi-row[open]')).toHaveCount(0);
+  await expect(page.getByTestId('xf-at')).toHaveText(/^في التوجيه على رأس العمل/);
+  await expect(row('who').locator('summary small')).toHaveText('القيادة من خلال الآخرين');
+  await expect(row('final').locator('summary small')).toContainText('78');
+  await expect(row('peer').locator('summary small')).toContainText('إجابتان');
+  // التواصل فوق الأقسام، وعنوان القسم لا يتكرر تحت سطره
+  const y = async (l) => (await l.boundingBox()).y;
+  expect(await y(page.locator('.xf-acts').getByRole('button').first())).toBeLessThan(await y(row('who')));
+  await openRow(page, 'notes');
+  await expect(page.getByRole('heading', { name: 'ملاحظات الملف' })).toHaveCount(1);
+  await page.getByLabel('نص الملاحظة').fill('يحتاج مثالًا على التفويض');
+  await page.locator('[data-need="peer"]').click();
+  await expect(row('peer')).toHaveAttribute('open', '');
+  await expect(row('final')).not.toHaveAttribute('open', '');
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await expect(page.getByLabel('نص الملاحظة')).toHaveValue('يحتاج مثالًا على التفويض');
+  await expect(row('final').locator('summary').first()).toBeHidden();
+  await expect(page.getByRole('region', { name: 'التقييم الختامي' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByLabel('نص الملاحظة')).toHaveValue('يحتاج مثالًا على التفويض');
+  await expect(row('final')).not.toHaveAttribute('open', '');
+  expect(await readable(page)).toEqual({ hscroll: false, tiny: [] });
 });
 
 // ردّ الملف نفسه بما يخص الاختبار: patch على نتيجة الخادم المحاكى

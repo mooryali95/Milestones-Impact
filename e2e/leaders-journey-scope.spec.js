@@ -1,7 +1,7 @@
 // ملف الرحلة الموحد، المرحلة 5: سجل الرحلة للخبير (في ملف المشارك) وللمنسق (في صفحة المشارك، بطلب صريح)، على سطح المكتب و390px.
 // الخلفية مُحاكاة بما يرسله الخادم بعد نطاقه (journey-scope.js): اسم الخبير فيما فعله وصفة غيره، وللمنسق الصفة وحدها.
 import { test, expect } from '@playwright/test';
-import { openFileBtn } from './support/xp-rows.js';
+import { openFileBtn, openRow } from './support/xp-rows.js';
 
 const SIZES = [{ name: 'desktop', width: 1200, height: 1400 }, { name: 'mobile', width: 390, height: 844 }];
 const noHScroll = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
@@ -34,7 +34,9 @@ for (const size of SIZES) {
     await page.setViewportSize({ width: size.width, height: size.height });
     await page.goto('http://localhost:4304/x?view=people');
     await openFileBtn(page, 'سارة الأحمد').click();
-    const where = page.getByRole('region', { name: 'أين هو' });
+    // «أين هو» على الحاسوب، وسطر «رحلته» على الهاتف
+    const where = page.getByRole('region', { name: /^(أين هو|رحلته)$/ });
+    await openRow(page, 'journey');
     await where.getByTestId('xf-ledger-open').click();
     const box = page.getByTestId('xf-ledger');
     await expect(box).toContainText('أُعيدت الوثيقة للتحسين');
