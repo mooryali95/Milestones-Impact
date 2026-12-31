@@ -16,6 +16,10 @@ import Scope from '../Scope.jsx';
 import { Skel } from '../ui.jsx';
 import { RowMsg, SegRadio } from './ExpertPortal.jsx';
 import SupervisorDecision, { holderText } from './SupervisorDecision.jsx';
+import { PhoneRow, PlainRow } from './PhoneRow.jsx';
+import { openFolds } from '../step.jsx';
+import { usePhone } from '../xp-sheet.js';
+import { XP_SUP_PHONE_AR as P } from '../xp-people-text.js';
 
 const CAP = 10;
 const GONE_MS = 6000;
@@ -94,6 +98,31 @@ function Judges({ list, me, picked, onPick, reminds, onRemind }) {
   );
 }
 
+// المراجعون على الهاتف: سطر لكل مراجع بما عنده، و«ذكّره» آخر سطر من تأخر، ومن لا بند عنده مطوي
+function JudgeRows({ list, me, picked, onPick, reminds, onRemind }) {
+  const line = (j) => {
+    const mine = j.id === me;
+    const name = mine ? T.you : j.name || T.unnamed;
+    return (
+      <li key={j.id} className={`xs-row${picked === j.id ? ' on' : ''}`} data-testid="xs-judge">
+        <div className="xs-main">
+          <button type="button" className="xs-who" aria-pressed={picked === j.id} aria-label={T.filterBy(name)} onClick={() => onPick(picked === j.id ? '' : j.id)}><b><bdi>{name}</bdi></b></button>
+          <small className="muted">{P.judge(j, j.pending ? waitingAr(j.oldest_days) : '', mine)}{j.late > 0 && <>، <b className="bad">{P.late(j.late)}</b></>}</small>
+        </div>
+        {!mine && <Remind j={j} st={reminds[j.id]} onRemind={onRemind} />}
+      </li>
+    );
+  };
+  const free = list.filter((j) => !j.pending && !j.reading && !reminds[j.id]);
+  return (
+    <section className="card stack" aria-labelledby="xs-judges" data-testid="xs-judges">
+      <h2 className="as-h3" id="xs-judges">{T.judges}</h2>
+      <ul className="plain xs-items">{list.filter((j) => !free.includes(j)).map(line)}</ul>
+      {free.length > 0 && <PlainRow id="free" title={P.free} value={free.length}><ul className="plain xs-items">{free.map(line)}</ul></PlainRow>}
+    </section>
+  );
+}
+
 export default function SupervisorOverview({ openKey = null, onOpen, onClose, onDecision, onFile, onLost }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
@@ -109,6 +138,7 @@ export default function SupervisorOverview({ openKey = null, onOpen, onClose, on
   lost.current = onLost;
   const timers = useRef([]);
   const head = useRef(null);
+  const phone = usePhone();
   // تحديث القائمة يبقيها معروضة حتى يصل الجديد، وتعذّره لا يمسحها
   const load = useCallback(async () => {
     setErr('');
@@ -132,7 +162,8 @@ export default function SupervisorOverview({ openKey = null, onOpen, onClose, on
 
   const setRow = (k, v) => { if (live.current) setRows((m) => { const n = { ...m }; if (v) n[k] = v; else delete n[k]; return n; }); };
   // بعد إغلاق اللوحة يعود التركيز إلى صف البند، وبعد القرار إلى الصف الذي يليه
-  const focusRow = (k) => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`[data-xs-row="${CSS.escape(k)}"] button`)?.focus()));
+  const openRow = (k, then) => requestAnimationFrame(() => requestAnimationFrame(() => { const el = document.querySelector(`[data-xs-row="${CSS.escape(k)}"]`); openFolds(el); then?.(el); }));
+  const focusRow = (k) => openRow(k, (el) => el?.querySelector('button')?.focus());
   const nextOf = (k) => { const l = [...document.querySelectorAll('[data-xs-row]')].map((el) => el.getAttribute('data-xs-row')); return l[l.indexOf(k) + 1] || l[l.indexOf(k) - 1] || null; };
 
   const item = openKey ? (d?.items || []).find((x) => itemKey(x) === openKey) || null : null;
@@ -159,6 +190,7 @@ export default function SupervisorOverview({ openKey = null, onOpen, onClose, on
     pending.current = p;
     p.start();
     onClose();
+    openRow(k); // بند فُتح من رابطه وقسمه مطوي: صفه بعدّاد التراجع ظاهر
     if (next) focusRow(next);
   };
   const undo = (k) => { if (pending.current?.cancel()) { pending.current = null; setRow(k, null); focusRow(k); } };
@@ -174,47 +206,53 @@ export default function SupervisorOverview({ openKey = null, onOpen, onClose, on
   const supervised = (d?.people || []).filter((p) => !p.judge_id || p.judge_fallback).length;
   const on = { rows, me: d?.me, onOpen, onUndo: undo, onNow: () => pending.current?.flush() };
   const filtered = Object.values(f).some(Boolean);
+  // نطاق لا بند فيه على الهاتف: سطر واحد يقول ذلك بدل عدد صفر وتصفية بلا ما يُصفّى
+  const nothing = phone && !filtered && !shown.items.length;
   const sel = (k, label, opts) => opts?.length > 1 && (
     <label className="stack small">{label}
       <select value={f[k]} onChange={(e) => setF((v) => ({ ...v, [k]: e.target.value }))} data-testid={`xs-f-${k}`}>
         <option value="">{T.all}</option>{opts.map((o) => <option key={o.id} value={o.id}>{o.name || T.unnamed}</option>)}
       </select></label>
   );
+  const Reviewers = phone ? JudgeRows : Judges;
   const part = (items, label) => <List items={items} label={label} {...on} />;
   return (
     <div className="xs" data-testid="xp-supervision">
       <header>
         <h1 className="as-h2" ref={head} tabIndex={-1}>{T.title}</h1>
-        <p className="muted">{T.hint}</p>
+        {!phone && <p className="muted">{T.hint}</p>}
         {/* «للعلم» هنا بنوده المعروضة وحدها: من بلا محكّم معدودون في قسمهم أدناه */}
-        {d && <p className="small" data-testid="xs-total"><b>{XP_COUNTS_AR.blocking(counted.blocking, counted.blocking_late)}</b> <span className="muted">· {XP_COUNTS_AR.reading(counted.reading)} · {XP_COUNTS_AR.fyi(counted.fyi - (counted.fyi_by?.supervised || 0))}</span></p>}
+        {d && nothing && <p className="xpp-clear" data-testid="xs-empty"><b>{T.empty}</b></p>}
+        {d && !nothing && <p className="small" data-testid="xs-total"><b>{XP_COUNTS_AR.blocking(counted.blocking, counted.blocking_late)}</b>{phone && '.'} <span className={phone ? 'sr-only' : 'muted'}>· {XP_COUNTS_AR.reading(counted.reading)} · {XP_COUNTS_AR.fyi(counted.fyi - (counted.fyi_by?.supervised || 0))}</span></p>}
+        {phone && d && !nothing && <p className="small muted">{P.asRole}</p>}
       </header>
       {err && <div className="alert err" role="alert">{err} <button type="button" className="btn ghost sm" onClick={load}>{T.retry}</button></div>}
       {!d && !err && <div className="card" role="status" aria-busy="true"><span className="sr-only">{T.loading}</span><Skel h={14} w="40%" /><Skel h={12} style={{ marginTop: 10 }} /><Skel h={12} style={{ marginTop: 10 }} /></div>}
       {d && (
         <>
-          <section className="card stack xs-none" aria-labelledby="xs-none" data-testid="xs-none">
+          {(!phone || none.length > 0 || supervised > 0) && <section className="card stack xs-none" aria-labelledby="xs-none" data-testid="xs-none">
             <h2 className="as-h3" id="xs-none">{T.noJudge} <span className={`xpp-count${left(none) ? '' : ' quiet'}`}><bdi>{left(none)}</bdi></span></h2>
             <p className="small muted">{T.noJudgeHint(supervised)}{supervised && !none.length ? ` ${T.noJudgeEmpty}` : ''}</p>
             {none.length > 0 && part(none, T.noJudge)}
-          </section>
-          {counted.judges.some((j) => j.id) && <Judges list={counted.judges.filter((j) => j.id)} me={d.me} picked={f.judge} onPick={(judge) => setF((v) => ({ ...v, judge }))} reminds={reminds} onRemind={remind} />}
-          <section className="xs-filters" aria-label={T.filters}>
+          </section>}
+          {counted.judges.some((j) => j.id) && <Reviewers list={counted.judges.filter((j) => j.id)} me={d.me} picked={f.judge} onPick={(judge) => setF((v) => ({ ...v, judge }))} reminds={reminds} onRemind={remind} />}
+          {!nothing && <PhoneRow id="filters" title={P.filter} open={filtered} value={filtered ? P.shown(shown.items.length) : T.all} data-testid="xs-filter-row"><section className="xs-filters" aria-label={T.filters}>
             {chips.length > 2 && <SegRadio label={T.kind} testid="xs-kinds" className="xpp-seg xs-kinds" value={f.kind} options={chips} onChange={(kind) => setF((v) => ({ ...v, kind }))} />}
             <details className="xs-more-f">
               <summary>{T.more}</summary>
               <div className="xs-selects">{sel('judge', T.judge, d.options.judges)}{sel('cohort', T.cohort, d.options.cohorts)}{sel('org', T.org, d.options.orgs)}</div>
             </details>
             {filtered && <button type="button" className="link small" onClick={() => setF(BLANK)} data-testid="xs-clear">{T.clear}</button>}
-          </section>
+          </section></PhoneRow>}
           {groups.map(([b, items]) => items.length > 0 && (
-            <section key={b} className="card stack" aria-labelledby={`xs-g-${b}`} data-testid={`xs-g-${b}`}>
-              <h2 className="as-h3" id={`xs-g-${b}`}>{T.groups[b]} <span className="xpp-count quiet"><bdi>{left(items)}</bdi></span></h2>
-              <p className="small muted">{DEFS[b]()}</p>
+            <PhoneRow key={b} id={b} title={T.groups[b]} value={left(items)} open={b === 'blocking' || filtered || items.some((x) => rows[itemKey(x)])}><section className="card stack" aria-labelledby={`xs-g-${b}`} data-testid={`xs-g-${b}`}>
+              <h2 className="as-h3 xf-dup" id={`xs-g-${b}`}>{T.groups[b]} <span className="xpp-count quiet"><bdi>{left(items)}</bdi></span></h2>
+              {!phone && <p className="small muted">{DEFS[b]()}</p>}
               {part(items, T.groups[b])}
-            </section>
+            </section></PhoneRow>
           ))}
-          {!shown.items.length && <p className="xpp-clear" data-testid="xs-empty"><b>{filtered ? T.emptyFilter : T.empty}</b></p>}
+          {!shown.items.length && !nothing && <p className="xpp-clear" data-testid="xs-empty"><b>{filtered ? T.emptyFilter : T.empty}</b></p>}
+          {phone && shown.items.length > 0 && <PlainRow id="sup-defs" title={P.help}>{groups.filter(([, items]) => items.length).map(([b]) => <p key={b} className="small muted">{DEFS[b]()}</p>)}</PlainRow>}
         </>
       )}
       {item && <SupervisorDecision item={item} onClose={close} onDecide={decide} onDecision={onDecision} onFile={onFile} onGone={() => { onClose(); load(); }} />}

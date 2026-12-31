@@ -344,15 +344,15 @@
   .xpp-cohorts .xpp-seg { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
   .xpp-cohorts .xpp-seg [role="radio"] { flex: none; white-space: nowrap; }
   .xpp[data-view="inbox"] > .xpp-rv.is-bare:not(:has(> .xpp-seg)), .xpp[data-view="inbox"] > div > .xpp-rv.is-bare:not(:has(> .xpp-seg)) { margin-block: 0; }
-  .xpp .xi-row { border-bottom: 1px solid var(--line); }
-  .xpp .xi-row > summary, .xpp .xpp-bar > .link { display: flex; align-items: center; justify-content: space-between; gap: var(--xq-3); width: 100%; min-height: 52px; list-style: none; cursor: pointer; color: var(--fg); font-size: var(--fs-body); font-weight: 400; text-align: start; text-decoration: none; }
-  .xpp .xi-row > summary::-webkit-details-marker { display: none; }
-  .xpp .xi-row > summary > :first-child { flex: 1; min-width: 0; font: inherit; }
-  .xpp .xi-row > summary > small { flex: 0 1 auto; max-width: 60%; color: var(--muted); font-size: var(--fs-md); text-align: end; }
-  .xpp .xi-row > summary::after, .xpp .xpp-bar > .link::after { content: '+'; flex: none; color: var(--gold-text); font-size: var(--fs-title); }
-  .xpp .xi-row[open] > summary::after { content: '−'; }
-  .xpp .xi-row > summary:focus-visible { outline: 2px solid var(--gold-text); outline-offset: -2px; }
-  .xpp .xi-row > .stp-body, .xpp .xi-row.is-own[open] { padding-bottom: var(--xq-4); }
+  :is(.xpp, .xf) .xi-row { border-bottom: 1px solid var(--line); }
+  :is(.xpp, .xf) .xi-row > summary, .xpp .xpp-bar > .link { display: flex; align-items: center; justify-content: space-between; gap: var(--xq-3); width: 100%; min-height: 52px; list-style: none; cursor: pointer; color: var(--fg); font-size: var(--fs-body); font-weight: 400; text-align: start; text-decoration: none; }
+  :is(.xpp, .xf) .xi-row > summary::-webkit-details-marker { display: none; }
+  :is(.xpp, .xf) .xi-row > summary > :first-child { flex: 1; min-width: 0; font: inherit; }
+  :is(.xpp, .xf) .xi-row > summary > small { flex: 0 1 auto; max-width: 60%; color: var(--muted); font-size: var(--fs-md); text-align: end; }
+  :is(.xpp, .xf) .xi-row > summary::after, .xpp .xpp-bar > .link::after { content: '+'; flex: none; color: var(--gold-text); font-size: var(--fs-title); }
+  :is(.xpp, .xf) .xi-row[open] > summary::after { content: '−'; }
+  :is(.xpp, .xf) .xi-row > summary:focus-visible { outline: 2px solid var(--gold-text); outline-offset: -2px; }
+  :is(.xpp, .xf) .xi-row > .stp-body, .xpp .xi-row.is-own[open] { padding-bottom: var(--xq-4); }
   .xpp[data-view] .xi-row .card, .xpp[data-view] .xi-row .xpp-sub { margin: 0; padding: 0; border: 0; }
   .xpp[data-view] > div:not([hidden]) > .card:has(> .xi-row), .xpp[data-view] > div:not([hidden]) + div:not([hidden]) > .card:has(> .xi-row) { margin: 0; }
   .xpp-bar > .link { border-bottom: 1px solid var(--line); }
@@ -419,4 +419,48 @@
   .xpp-sess > small, .xpp-sess .xpp-scope { font-size: var(--fs-md); font-weight: 400; }
   .xpp-sess > .xpp-qmain { flex: 1 1 60%; } .xpp-sess > small { flex: 1 1 100%; order: 1; } .xpp-sess > .xpp-brief { order: 2; }
   .xpp .xi-row .xpp-assign-list { gap: 0; }
+}
+
+/* الداكن: حدود القوائم بلون الخط الهادئ، ونوع الملاحظة مقروء */
+:root[data-theme="dark"] .page.xf .ca-list li { border-bottom-color: var(--line); }
+:root[data-theme="dark"] .page.xf .xf-notes .chip.chip:not(.warn) { color: var(--fg); }
+
+/* ── ملف المشارك على الهاتف: الاسم والمطلوب في لوح قصير، ثم التواصل، ثم سطر لكل قسم بقيمته. والحاسوب كما هو ── */
+.page.xf > .card:first-of-type > .xf-needs ~ .xi-moved > .xi-moved { display: grid; gap: var(--xq-5); }
+.page.xf > .card:first-of-type > .xf-needs ~ .xi-moved:has(> .xi-moved:empty) { display: none; }
+@media (max-width: 620px) {
+  .page.xf { gap: 0; }
+  .page.xf > .link { min-height: 44px; }
+  .page.xf > .card:first-of-type { padding-top: var(--xq-5); }
+  .page.xf > .card:first-of-type h1 { font-size: var(--fs-h1); font-weight: 600; }
+  .page.xf > .card:first-of-type > .row:first-child :is(h1, p) { margin: 0; } .page.xf > .card:first-of-type > .row:first-child p { margin-top: var(--xq-1); }
+  .page.xf > .card:first-of-type > .xf-needs { padding-block: var(--xq-5) var(--xq-4); }
+  .page.xf > .card:first-of-type .xf-needs > b { font-size: var(--fs-body); font-weight: 600; }
+  .page.xf .xf-needs ul { list-style: none; margin: var(--xq-1) 0 0; padding: 0; }
+  .page.xf .xf-needs li { border-bottom: 1px solid rgba(var(--rgb-brand-mist), .2); } .page.xf .xf-needs li:last-child { border-bottom: 0; }
+  .page.xf .xf-need { display: flex; align-items: center; justify-content: space-between; gap: var(--xq-3); width: 100%; min-height: 48px; text-decoration: none; }
+  .page.xf .xf-need::after { content: '‹'; flex: none; color: var(--brand-gold-light); font-size: var(--fs-title); }
+  .page.xf .xf-needs li:not(:has(.xf-need)) { padding-block: var(--xq-3); }
+  .page.xf > .card:first-of-type .xf-need b { font-weight: 600; }
+  .page.xf .xf-acts { padding-block: var(--xq-3); } .page.xf .xf-acts:empty { display: none; }
+  .page.xf .xf-acts .row { gap: var(--xq-5); }
+  .page.xf .xf-dup, .page.xf .xf-past > .xf-dup { display: none; }
+  .page.xf :is(.xf-main, .xf-aside), .page.xf .xf-grid, .page.xf .xf-past, .page.xf .xpp-cols { display: block; }
+  .page.xf :is(.xf-main, .xf-aside, .xf-past, .xpp-cols) > *, .page.xf .xf-past > * > .xi-row { margin-block: 0; }
+  .page.xf .xi-row { scroll-margin-top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px) + var(--xq-1)); }
+  .page.xf .xf-note-acts { display: flex; gap: var(--xq-5); margin-inline-start: 0; }
+  .page.xf .xi-row > .stp-body > :first-child { margin-top: 0; }
+  /* «الإشراف»: من ينتظر، ثم المراجعون سطرًا سطرًا، والتصفية والقراءة والعلم مطوية */
+  .xs { gap: 0; }
+  .xs h1 { font-size: var(--fs-h1); font-weight: 600; margin: 0; } .xs > header p { margin: 0; }
+  .xs .xf-dup { display: none; }
+  .xpp[data-view] .xs > .card { margin: var(--xq-5) 0 0; gap: var(--xq-1); } .xpp[data-view] .xs .card > .as-h3 { font-size: var(--fs-lead); font-weight: 600; margin: 0; }
+  .xpp[data-view] .xs > .card:has(> .xi-row) { margin: 0; padding-top: var(--xq-5); }
+  .xs > .xi-row { margin: 0; } .xs > .card + .xi-row { margin-top: var(--xq-5); }
+  .xs .xi-row .card { margin: 0; }
+  .xs .xs-row { flex-wrap: nowrap; border-top: 0; border-bottom: 1px solid var(--line); } .xs .xs-row:is(.is-said, :has(.chip, [data-testid="xs-row-msg"])) { flex-wrap: wrap; }
+  .xs .xs-row b { font-size: var(--fs-body); font-weight: 600; } .xs .xs-row small b.bad { font-size: inherit; color: var(--bad); }
+  .xs .xi-row .xs-items > :last-child { border-bottom: 0; }
+  .xs .xs-who { justify-self: start; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; } .xs .xs-row.on .xs-who { box-shadow: inset 0 -2px 0 var(--gold); }
+  .xs .xs-remind .btn { flex: none; }
 }

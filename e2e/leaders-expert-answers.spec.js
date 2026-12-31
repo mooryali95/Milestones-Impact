@@ -2,7 +2,7 @@
 // الخلفية مُحاكاة، ورد الإجابات من reviewAnswers نفسها.
 import { test, expect } from '@playwright/test';
 import { answersReply } from './answers-fixture.js';
-import { openFileBtn } from './support/xp-rows.js';
+import { openFileBtn, openRow } from './support/xp-rows.js';
 
 const PORTAL = 'http://localhost:4304/x';
 const XP_TOKEN = 'x'.repeat(40);
@@ -45,6 +45,7 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1200, height: 900 } }
     await page.setViewportSize(vp.size);
     const s = await openFile(page, 'advisor');
     const opener = page.getByRole('region', { name: 'من هو' }).getByRole('button', { name: 'إجابات القياس' });
+    await openRow(page, 'who');
     await opener.focus();
     await page.keyboard.press('Enter');
     const d = page.getByRole('dialog', { name: /إجابات القياس · سارة الأحمد/ });

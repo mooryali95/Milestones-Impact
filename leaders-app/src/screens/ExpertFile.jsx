@@ -18,6 +18,10 @@ import ExpertAnswers from './ExpertAnswers.jsx';
 import PassChecklist, { checkMeta } from './PassChecklist.jsx';
 import { ModelAnswers } from './ModelAnswers.jsx';
 import PrevNote from './PrevNote.jsx';
+import { Moved, PhoneRow } from './PhoneRow.jsx';
+import { openFolds } from '../step.jsx';
+import { PHONE_SHEET_Q, usePhone } from '../xp-sheet.js';
+import { XP_DAY_AR, XP_FILE_AR as T } from '../xp-people-text.js';
 import ContactActions from './ContactActions.jsx';
 import { AnnexTimeline, CapstoneReviewForm, CoreUpdateReview, DocJourney, openInitiative } from './CapstoneReview.jsx';
 import CardReopenReview from './CardReopenReview.jsx';
@@ -29,7 +33,7 @@ import { DisabledWhy, ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 import { XP_VIEW_AR, XP_WHY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { currentStages, journeyBlocks, stageNow } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { sprintNo, sprintOf } from '../sprint-view.js';
-import { COACH_OPEN_AR, DIM_AR, LEVEL_AR, LEVEL_HIDDEN_AR, METRIC_TIP_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { DOC_STATE_AR, COACH_OPEN_AR, DIM_AR, LEVEL_AR, LEVEL_HIDDEN_AR, METRIC_TIP_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { planBasisAr, stageLineAr } from '../../../supabase/functions/leaders-api/stage-state.js';
 import { FINAL_APPROVAL_AR, FINAL_DECISION_AR, FINAL_STATUS_AR, finalApproveConfirm, finalWaitingAr, MILESTONE_STATUS_AR, finalFlowAr, NOTES_REQUIRED, scoreRangeError, SUPERVISION_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { RUBRIC_NA, RUBRIC_NA_AR, rubricScaleAr, rubricScoresAr } from '../../../supabase/functions/leaders-api/labels.js';
@@ -177,17 +181,18 @@ export function FileModels({ pid, models }) {
 // التواصل مع المشارك (M8): زر يفتح البريد مباشرة، والهاتف نصًا بلا رابط اتصال (حارس single-source)، بالمفتاح نفسه
 // الذي يكشف الوسيلة (adv_contact/asg_contact)
 // ذكّره وراسله واقترح جلسة (H13) تمر بالخادم فتُحد وتُسجل، ولا تكشف بريده لمن حُجب عنه
-export function ContactCard({ p }) {
-  if (!p.email && !p.phone) return <section className="card stack" aria-label="التواصل"><h3>التواصل</h3><p className="small muted">وسائل التواصل محجوبة بإعداد البرنامج.</p></section>;
+export function ContactCard({ p, actsAt = null }) {
+  if (!p.email && !p.phone) return <PhoneRow id="contact" title={T.contact} value={T.hidden}><section className="card stack" aria-label="التواصل"><h3 className="xf-dup">التواصل</h3><p className="small muted">وسائل التواصل محجوبة بإعداد البرنامج.</p></section></PhoneRow>;
+  // على الهاتف: أفعاله تحت الاسم (actsAt)، وبريده وجواله سطر في آخر الملف
   return (
-    <section className="card stack" aria-label="التواصل">
-      <h3>التواصل</h3>
-      <ContactActions pid={p.id} />
+    <PhoneRow id="contact" title={p.phone ? T.contact : T.mail} value={<bdi>{p.phone || p.email}</bdi>}><section className="card stack" aria-label="التواصل">
+      <h3 className="xf-dup">التواصل</h3>
+      <Moved to={actsAt}><ContactActions pid={p.id} /></Moved>
       <div className="row wrap">
         {p.email && <a className="btn ghost sm" href={`mailto:${p.email}`}>راسله بالبريد</a>}
       </div>
       <p className="small ltr muted">{[p.email, p.phone].filter(Boolean).join(' · ')}</p>
-    </section>
+    </section></PhoneRow>
   );
 }
 
@@ -206,8 +211,8 @@ function AdvisorNotes({ pid, flags, list, reload, canAdd = true }) {
     if (r.success) { setV({ kind: 'note', body: '', visible: false }); reload(); }
   };
   return (
-    <section className="card stack" aria-label="ملاحظات الملف">
-      <h3>ملاحظات الملف</h3>
+    <PhoneRow id="notes" title="ملاحظات الملف" value={flags?.find((f) => f.tone === 'bad' || f.tone === 'warn')?.label || T.notes(list?.length || 0)}><section className="card stack" aria-label="ملاحظات الملف">
+      <h3 className="xf-dup">ملاحظات الملف</h3>
       {flags?.length > 0 && <p className="chips">{flags.map((f, i) => <span key={i} className={`chip ${f.tone === 'bad' || f.tone === 'warn' ? 'warn' : ''}`} title={f.detail || undefined}>{f.label}</span>)}</p>}
       {canAdd && <form className="stack" onSubmit={save}>
         <div className="row">
@@ -226,7 +231,7 @@ function AdvisorNotes({ pid, flags, list, reload, canAdd = true }) {
           {list.length > NOTES_SHOWN && <button type="button" className="link small" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'اعرض الأحدث وحدها' : `اعرض كل الملاحظات (${list.length})`}</button>}
         </>
       )}
-    </section>
+    </section></PhoneRow>
   );
 }
 
@@ -241,7 +246,8 @@ function FinalEval({ pid, f, advisor, reload }) {
   useEffect(() => { setAdj(f?.record?.adjust || { components: {} }); }, [f?.record?.updated_at, f?.record?.status]);
   if (!f?.live) return null;
   const live = f.live, rec = f.record, status = rec?.status || 'draft';
-  if (!advisor) return <section className="card stack" aria-label="التقييم الختامي" data-need-at="final"><h3>التقييم الختامي</h3><p className="muted small">{FINAL_STATUS_AR[status]}{live.score != null ? ` · ${live.score}٪` : ''}{live.decision ? ` · ${FINAL_DECISION_AR[live.decision]}` : ''}{live.partial ? ` · ${METRIC_TIP_AR.partial}${live.partial_note ? ` (${live.partial_note})` : ''}` : ''}. الاعتماد للقائد أو نائبه المعتمد.</p></section>;
+  const line = [FINAL_STATUS_AR[status], !live.project_pending && live.score != null ? fmtPct(live.score) : null, live.partial ? METRIC_TIP_AR.partial : null].filter(Boolean).join('، ');
+  if (!advisor) return <PhoneRow id="final" title="التقييم الختامي" value={line}><section className="card stack" aria-label="التقييم الختامي" data-need-at="final"><h3 className="xf-dup">التقييم الختامي</h3><p className="muted small">{FINAL_STATUS_AR[status]}{live.score != null ? ` · ${live.score}٪` : ''}{live.decision ? ` · ${FINAL_DECISION_AR[live.decision]}` : ''}{live.partial ? ` · ${METRIC_TIP_AR.partial}${live.partial_note ? ` (${live.partial_note})` : ''}` : ''}. الاعتماد للقائد أو نائبه المعتمد.</p></section></PhoneRow>;
   const locked = status === 'approved' || status === 'pending';
   const setComp = (k, field, val) => setAdj({ ...adj, components: { ...adj.components, [k]: { ...(adj.components?.[k] || {}), [field]: val } } });
   const clearComp = (k) => { const c = { ...adj.components }; delete c[k]; setAdj({ ...adj, components: c }); };
@@ -259,9 +265,9 @@ function FinalEval({ pid, f, advisor, reload }) {
   const notesRequired = NOTES_REQUIRED.includes(effective);
   const rangeBad = live.components.some((c) => scoreRangeError(adj.components?.[c.key]?.value, c.label));
   return (
-    <section className="card stack" aria-label="التقييم الختامي" data-need-at="final">
+    <PhoneRow id="final" title="التقييم الختامي" value={line}><section className="card stack" aria-label="التقييم الختامي" data-need-at="final">
       <div className="row between">
-        <h3>التقييم الختامي <small className="muted">· {f.program?.name}</small></h3>
+        <h3 className="xf-dup">التقييم الختامي <small className="muted">· {f.program?.name}</small></h3>
         <span className="row"><span className={`chip ${status === 'approved' ? 'ok' : status === 'pending' ? 'warn' : status === 'returned' ? 'bad' : ''}`}>{FINAL_STATUS_AR[status]}</span>
           {live.partial && <span className="chip warn" title={live.partial_note || undefined} data-testid="final-partial">{METRIC_TIP_AR.partial}</span>}
           {live.project_pending ? <span className="chip warn" title={live.project_pending.reason}>معلّقة: وثيقة المبادرة {live.project_pending.state === 'review' ? 'بانتظار تقييمك' : `في مهلة إعادة الإرسال${live.project_pending.until_ar ? ` حتى ${live.project_pending.until_ar}` : ''}`}</span>
@@ -317,7 +323,7 @@ function FinalEval({ pid, f, advisor, reload }) {
       </div>
       <Notice note={note} onClose={() => say(null)} reveal />
       {(rec?.votes || []).length > 0 && <ul className="small muted">{rec.votes.map((v) => <li key={v.by}>{v.vote === 'approve' ? '✓ اعتمد' : '↩ أعاد'} · {v.by} · {when(v.at)}{v.note ? ` · «${v.note}»` : ''}</li>)}</ul>}
-    </section>
+    </section></PhoneRow>
   );
 }
 
@@ -335,8 +341,8 @@ function PeerPending({ peer, advisor, reload }) {
   };
   if (!peer?.requests?.length) return null;
   return (
-    <section className="card stack" aria-label="طلبات التوجيه" data-need-at="peer">
-      <h3>طلبات توجيهه <small className="muted">· {peer.requests.length}</small>{peer.pending_answers.length > 0 && <>{' '}<span className="chip warn">{peerPendingAr(peer.pending_answers.length)}</span></>}</h3>
+    <PhoneRow id="peer" title="طلبات توجيهه" value={peer.pending_answers.length > 0 ? peerPendingAr(peer.pending_answers.length) : T.requests(peer.requests.length)}><section className="card stack" aria-label="طلبات التوجيه" data-need-at="peer">
+      <h3 className="xf-dup">طلبات توجيهه <small className="muted">· {peer.requests.length}</small>{peer.pending_answers.length > 0 && <>{' '}<span className="chip warn">{peerPendingAr(peer.pending_answers.length)}</span></>}</h3>
       <Notice note={result} onClose={() => say(null)} reveal />
       <ul className="xf-peer">{peer.requests.map((r) => (
         <li key={r.id}><div><b>{r.source_ar}</b> ← {r.target_team_ar} · «{r.text}» <span className={`chip ${r.status === 'confirmed' ? 'ok' : r.status === 'answered' ? 'warn' : ''}`}>{r.status_ar}</span></div>
@@ -354,7 +360,7 @@ function PeerPending({ peer, advisor, reload }) {
           ))}
         </li>
       ))}</ul>
-    </section>
+    </section></PhoneRow>
   );
 }
 
@@ -369,7 +375,7 @@ function MentorNudge({ pid }) {
   const load = useCallback(() => xpCall('xp.nudge-ledger', { participant_id: pid }).then(setR), [pid]);
   useEffect(() => { load(); }, [load]);
   if (!r) return null;
-  if (!r.success) return <section className="card stack" aria-label="تذكيره"><h3>تذكيره</h3><p className="muted small">{r.message}</p></section>;
+  if (!r.success) return <PhoneRow id="nudge" title="تذكيره" open><section className="card stack" aria-label="تذكيره"><h3 className="xf-dup">تذكيره</h3><p className="muted small">{r.message}</p></section></PhoneRow>;
   const send = async () => {
     setBusy(true);
     const d = await xpCall('xp.nudge', { participant_ids: [pid] });
@@ -378,8 +384,8 @@ function MentorNudge({ pid }) {
     load();
   };
   return (
-    <section className="card stack xf-nudge" aria-label="تذكيره">
-      <div className="row between"><h3>تذكيره</h3>{r.total > 0 && <small className="muted">{r.total} تذكير · تقدّم بعد {r.progressed}</small>}</div>
+    <PhoneRow id="nudge" title="تذكيره" value={r.total > 0 ? T.nudges(r.total) : null}><section className="card stack xf-nudge" aria-label="تذكيره">
+      <div className="row between"><h3 className="xf-dup">تذكيره</h3>{r.total > 0 && <small className="muted">{r.total} تذكير · تقدّم بعد {r.progressed}</small>}</div>
       <Notice note={note} onClose={() => say(null)} />
       {r.now?.ok ? (
         <>
@@ -397,7 +403,7 @@ function MentorNudge({ pid }) {
           <li key={n.id}><span>{n.by} · {n.stage_title}</span><small className="muted">{day(n.created_at)} · <span className={`chip ${OUT_CHIP[n.outcome]}`}>{NUDGE_OUTCOME_AR[n.outcome]}</span>{n.seen_at ? ' · رآه' : ''}</small></li>
         ))}</ul>
       )}
-    </section>
+    </section></PhoneRow>
   );
 }
 
@@ -445,8 +451,13 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
   const [rub, setRub] = useState(null);
   const [capOpen, setCapOpen] = useState(false);
   const [docMsg, setDocMsg] = useState('');
+  const [docErr, setDocErr] = useState('');
   const [answers, setAnswers] = useState(false);
   const root = useRef(null);
+  // على الهاتف سطر لكل قسم بقيمته، والحاسوب كما هو. وموضعان ينتقل إليهما ما هو في غير مكانه على الهاتف: أفعال التواصل ومسيرة الوثيقة
+  const phone = usePhone();
+  const [actsAt, setActsAt] = useState(null);
+  const [docAt, setDocAt] = useState(null);
   const [jump, setJump] = useState(null);
   // بعد الرسم: ما فتحه الضغط (نموذج القرار أو المعيار) صار في الصفحة، فيُمرَّر إليه ويأخذ أول فعل فيه التركيز
   useEffect(() => {
@@ -455,10 +466,11 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
       const box = root.current?.querySelector(`[data-need-at="${jump.at}"]`);
       if (!box) return false;
       const el = (jump.sel && box.querySelector(jump.sel)) || box;
+      openFolds(el);
       const head = el.matches('.xf-model-head');
       if (head && el.getAttribute('aria-expanded') === 'false') el.click();
-      // المعيار نموذج أطول من الشاشة: يُمرَّر إلى رأس مَعلمه، فلا يقع اسمه وأول حقوله تحت الشريط العلوي
-      (el.closest('.ms-list > li') || el).scrollIntoView?.({ block: head ? 'center' : 'start' });
+      // المعيار نموذج أطول من الشاشة: يُمرَّر إلى رأس مَعلمه، فلا يقع اسمه وأول حقوله تحت الشريط العلوي. والقسم المطوي إلى سطره باسمه
+      (el.closest('.ms-list > li') || (el === box && window.matchMedia?.(PHONE_SHEET_Q).matches && box.closest('.xi-row')) || el).scrollIntoView?.({ block: head ? 'center' : 'start' });
       const to = head ? el : el.querySelector('button:not(:disabled), select, textarea, input, summary');
       to?.focus?.({ preventScroll: true });
       return true;
@@ -501,6 +513,12 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
   const sprintAt = at?.sprint && at.status === 'active' ? at : null;
   const shape = journeyBlocks(d.journey);
   const c = d.continuous;
+  // العدد الكلي للسبرنتات يتبع مستواه: لا يُقال لمن حُجب عنه المستوى حتى يقرأ دليله
+  const sprintName = (x) => sprintOf(x, !d.level_hidden) || sprintNo(x);
+  const aboutLine = [p.job_title, p.organization_name, d.cohort?.name ? cohortAr(d.cohort.name) : null, d.team_ar, d.cohort?.content_release ? `إصدار المحتوى ${d.cohort.content_release}` : null].filter(Boolean).join(' · ');
+  const approved = d.capstone?.status === 'approved';
+  // على الهاتف بند «المطلوب منك» هو باب المراجعة، فلا يُعاد تحته سطر «راجعها» حتى تُفتح
+  const docAsk = capOpen || !phone || !d.needs.some((n) => n.key === 'capstone');
   const rateMilestone = async (m, body) => {
     const r = await xpCall('xp.milestone', { participant_id: p.id, milestone_id: m.id, ...body });
     sayMs(r.success ? (r.message || (body.done === false ? 'أُلغي الاعتماد' : 'حُفظ')) : r.message, !r.success);
@@ -522,10 +540,11 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
       <button className="link small" onClick={onBack}>{backLabel}</button>
       <section className="card stack">
         <div className="row between">
-          <div><p className="eyebrow">ملف المشارك</p><h1>{p.full_name}{p.is_test && <span className="chip"> حساب اختبار</span>}</h1>
-            <p className="muted small">{[p.job_title, p.organization_name, d.cohort?.name ? cohortAr(d.cohort.name) : null, d.team_ar, d.cohort?.content_release ? `إصدار المحتوى ${d.cohort.content_release}` : null].filter(Boolean).join(' · ')}</p>
-</div>
-          <span className="chip gold">{advisor ? 'أنت مستشار دفعته' : 'مسند إليك بطلب خدمة'}</span>
+          <div>{!phone && <p className="eyebrow">ملف المشارك</p>}<h1>{p.full_name}{p.is_test && <span className="chip"> حساب اختبار</span>}</h1>
+            <p className="muted small">{phone ? [p.job_title, p.organization_name, d.cohort?.name ? cohortAr(d.cohort.name) : null].filter(Boolean).join('، ') : aboutLine}</p>
+            {phone && <p className="small" data-testid="xf-at">{T.at(sprintAt ? `${sprintName(sprintAt)}، ${sprintAt.title_ar}` : now.stage, d.progress)}</p>}
+          </div>
+          {!(phone && advisor) && <span className="chip gold">{advisor ? 'أنت مستشار دفعته' : 'مسند إليك بطلب خدمة'}</span>}
         </div>
         <div className="xf-needs" aria-label="المطلوب منك الآن">
           <b>المطلوب منك الآن</b>
@@ -534,7 +553,7 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
           {d.stuck && <p className="small"><span className="chip bad">عالق</span> في «{d.stuck.title}» متأخرًا {daysObjAr(d.stuck.days)}</p>}
         </div>
         {/* وثيقة المبادرة المسلّمة بوابة عند مستشاره (R2، القسم 11): يقرؤها ثم يقبلها بالمعيار أو يعيدها */}
-        {advisor && d.capstone?.status === 'submitted' && (
+        {advisor && d.capstone?.status === 'submitted' && docAsk && (
           <div className="stack" style={{ gap: 6 }} data-need-at="capstone" aria-label="وثيقة المبادرة بانتظار مراجعتك">
             <div className="row between"><b>وثيقة المبادرة بانتظار مراجعتك{d.capstone.revisions ? ` · بعد تحسين ${d.capstone.revisions}` : ''}</b>
               <span className="row"><button type="button" className="link small" onClick={async () => setDocMsg(await openInitiative(p.id))}>اقرأ الوثيقة ↗</button>
@@ -546,19 +565,23 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
         {/* طلب تعديل البطاقة المعتمدة (المرحلة ب): الخادم يرسل العلم لمن يقرّر المبادرة وحده */}
         {d.sprint_review && <SprintReview key={`${d.sprint_review.count}${d.sprint_review.reviewed?.at || ''}`} pid={p.id} r={d.sprint_review} onDone={changed} />}
         {d.card_reopen_pending && <CardReopenReview pid={p.id} onDone={changed} />}
-        {d.capstone?.status === 'approved' && <CoreUpdateReview pid={p.id} onDone={changed} />}
-        {d.capstone?.status === 'approved' && <AnnexTimeline pid={p.id} />}
-        {/* مسيرة الوثيقة (الوثيقة الحية، المرحلة الأولى): لمستشار الدفعة، تُفتح عند الطلب، والخادم يحسم من يراها */}
-        {advisor && <DocJourney pid={p.id} />}
+        {/* مسيرة الوثيقة (الوثيقة الحية، المرحلة الأولى): لمستشار الدفعة، تُفتح عند الطلب، والخادم يحسم من يراها.
+            وعلى الهاتف الثلاثة في سطر «وثيقته» */}
+        {(approved || advisor) && <Moved to={docAt}>
+          {d.capstone?.status === 'approved' && <CoreUpdateReview pid={p.id} onDone={changed} />}
+          {d.capstone?.status === 'approved' && <AnnexTimeline pid={p.id} />}
+          {advisor && <DocJourney pid={p.id} />}
+        </Moved>}
         {docMsg && <p className="small alert info" role="status">{docMsg}</p>}
       </section>
 
       {/* M8: عمودان على الشاشة العريضة. الأيمن الرحلة والمعالم والنماذج، والأيسر ثابت عند التمرير: التقييم بتغطية
           أوزانه، وملاحظات الملف، والتواصل. على الهاتف عمود واحد: المسار أولًا ثم الشريط */}
+      {phone && <div className="xf-acts" ref={setActsAt} />}
       <div className="xf-grid">
       <div className="xf-main stack">
-        <section className="card stack" aria-label="من هو">
-          <h3>من هو</h3>
+        <PhoneRow id="who" title="من هو" value={d.profile ? d.profile.track?.title || null : d.level_hidden ? T.levelHidden : advisor ? T.unmeasured : null}><section className="card stack" aria-label="من هو">
+          <h3 className="xf-dup">من هو</h3>
           {d.profile ? (
             <>
               <ul className="ca-list">{(d.profile.dimensions || []).map((x) => (
@@ -575,11 +598,12 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
           {advisor && d.can?.answers !== false && d.assessments?.length > 0 && <button type="button" className="link small" onClick={() => setAnswers(true)}>إجابات القياس</button>}
           {p.bio && <p className="small muted">{p.bio}</p>}
           <p className="small muted">{[p.sector, p.years_experience != null ? yearsExpAr(p.years_experience) : null].filter(Boolean).join(' · ')}</p>
-        </section>
+          {phone && (d.team_ar || d.cohort?.content_release) && <p className="small muted">{[d.team_ar, d.cohort?.content_release ? `إصدار المحتوى ${d.cohort.content_release}` : null].filter(Boolean).join(' · ')}</p>}
+        </section></PhoneRow>
 
-        <section className="card stack" aria-label="أين هو" data-need-at="milestones">
-          <h3>أين هو</h3>
-          <p className="small">التقدم <b>{d.progress}٪</b>{now.label ? <> · {sprintAt ? <b data-testid="xf-sprint">{sprintOf(sprintAt)}، {sprintAt.title_ar}</b> : now.together ? now.label : <>المرحلة الحالية: <b>{now.stage}</b></>}</> : ''}</p>
+        <PhoneRow id="journey" title={T.journey} value={d.milestones?.length ? T.milestones(d.milestone_summary) : fmtPct(d.progress)}><section className="card stack" aria-label={phone ? T.journey : 'أين هو'} data-need-at="milestones">
+          <h3 className="xf-dup">أين هو</h3>
+          <p className="small">التقدم <b>{d.progress}٪</b>{now.label ? <> · {sprintAt ? <b data-testid="xf-sprint">{sprintName(sprintAt)}، {sprintAt.title_ar}</b> : now.together ? now.label : <>المرحلة الحالية: <b>{now.stage}</b></>}</> : ''}</p>
           <JourneyShape shape={shape} />
           {/* سجل الرحلة بنطاق الخبير (ملف الرحلة الموحد، المرحلة 5): اسمه فيما فعله وصفة غيره، للقراءة وحدها. الأفعال في مواضعها */}
           {Array.isArray(d.journey_ledger) && d.journey_ledger.length > 0 && <XpLedger list={d.journey_ledger} />}
@@ -604,44 +628,49 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
               ))}</ol>
             </>
           )}
-        </section>
+        </section></PhoneRow>
 
-      <section className="card stack" aria-label="ما حدث">
-        <h3>ما حدث</h3>
+      <section className="card stack xf-past" aria-label="ما حدث">
+        <h3 className="xf-dup">ما حدث</h3>
         <div className="xpp-cols">
-          <div><b className="small">الجلسات</b>{d.sessions.length ? <ul className="small muted">{d.sessions.slice(0, 8).map((s) => <li key={s.id}>{when(s.starts_at)} · {SESSION_AR[s.status] || s.status}{s.expert ? ` · ${s.expert}` : ''}</li>)}{d.sessions.length > 8 && <li>و{d.sessions.length - 8} أقدم</li>}</ul> : <p className="muted small">لا جلسات.</p>}</div>
-          <div><b className="small">طلبات الخبراء</b>{d.expert_requests.length ? <ul className="small muted">{d.expert_requests.slice(0, 8).map((r) => <li key={r.id}>{r.role_ar}{r.expert ? ` · ${r.expert}` : ''} · {r.status_ar}</li>)}{d.expert_requests.length > 8 && <li>و{d.expert_requests.length - 8} أقدم</li>}</ul> : <p className="muted small">لا طلبات.</p>}</div>
+          <PhoneRow id="sessions" title="الجلسات" value={d.sessions.length ? XP_DAY_AR.groups(d.sessions.length) : T.none}><div><b className="small xf-dup">الجلسات</b>{d.sessions.length ? <ul className="small muted">{d.sessions.slice(0, 8).map((s) => <li key={s.id}>{when(s.starts_at)} · {SESSION_AR[s.status] || s.status}{s.expert ? ` · ${s.expert}` : ''}</li>)}{d.sessions.length > 8 && <li>و{d.sessions.length - 8} أقدم</li>}</ul> : <p className="muted small">لا جلسات.</p>}</div></PhoneRow>
+          <PhoneRow id="requests" title="طلبات الخبراء" value={d.expert_requests.length ? T.requests(d.expert_requests.length) : T.none}><div><b className="small xf-dup">طلبات الخبراء</b>{d.expert_requests.length ? <ul className="small muted">{d.expert_requests.slice(0, 8).map((r) => <li key={r.id}>{r.role_ar}{r.expert ? ` · ${r.expert}` : ''} · {r.status_ar}</li>)}{d.expert_requests.length > 8 && <li>و{d.expert_requests.length - 8} أقدم</li>}</ul> : <p className="muted small">لا طلبات.</p>}</div></PhoneRow>
         </div>
-        <div className="stack" data-need-at="models"><b className="small">النماذج المسلّمة{d.models.length ? ` · ${d.models.length}` : ''}</b><FileModels pid={p.id} models={d.models} />
+        <PhoneRow id="models" title="النماذج المسلّمة" value={advisor || d.models.length ? T.models(d.models) : null}><div className="stack" data-need-at="models"><b className="small xf-dup">النماذج المسلّمة{d.models.length ? ` · ${d.models.length}` : ''}</b><FileModels pid={p.id} models={d.models} />
             {/* وثيقة المبادرة للقراءة: يجيب الخبير سؤال المشارك عن فصل وهو يراه (مرافق بناء المبادرة 4د). الصلاحية نفسها التي تكشف النماذج */}
-            {d.models.length > 0 && <button type="button" className="link small" onClick={async () => setDocMsg(await openInitiative(d.participant.id))}>اقرأ وثيقة المبادرة ↗</button>}
-        </div>
+            {!phone && d.models.length > 0 && <button type="button" className="link small" onClick={async () => setDocMsg(await openInitiative(d.participant.id))}>اقرأ وثيقة المبادرة ↗</button>}
+        </div></PhoneRow>
+        {phone && (approved || advisor || d.models.length > 0) && <PhoneRow id="doc" title={T.doc} value={DOC_STATE_AR[d.capstone?.status] || null}>
+          {d.models.length > 0 && <button type="button" className="link small" onClick={async () => setDocErr(await openInitiative(d.participant.id))}>اقرأ وثيقة المبادرة ↗</button>}
+          {docErr && <p className="small alert info" role="status">{docErr}</p>}
+          <div className="stack" ref={setDocAt} />
+        </PhoneRow>}
       </section>
 
       {d.pass_checklist?.items?.length > 0 && (
-        <section className="card stack" aria-label="طريقه إلى الشهادة" data-testid="xf-pass">
-          <div className="row between"><h3>طريقه إلى الشهادة</h3><span className="small muted">{checkMeta(d.pass_checklist)}</span></div>
+        <PhoneRow id="pass" title="طريقه إلى الشهادة" value={checkMeta(d.pass_checklist)}><section className="card stack" aria-label="طريقه إلى الشهادة" data-testid="xf-pass">
+          <div className="row between xf-dup"><h3>طريقه إلى الشهادة</h3><span className="small muted">{checkMeta(d.pass_checklist)}</span></div>
           <PassChecklist c={d.pass_checklist} />
-        </section>
+        </section></PhoneRow>
       )}
       {c && (
-        <section className="card stack" aria-label="التقييم المستمر">
-          <div className="row between"><h3>التقييم المستمر</h3>{c.index != null ? <b className="ca-index">{fmtPct(c.index)}</b> : <span className="small muted">{NO_SCORE}</span>}</div>
+        <PhoneRow id="continuous" title="التقييم المستمر" value={c.index != null ? T.trend(fmtPct(c.index), c.trend?.dir) : NO_SCORE}><section className="card stack" aria-label="التقييم المستمر">
+          <div className="row between xf-dup"><h3>التقييم المستمر</h3>{c.index != null ? <b className="ca-index">{fmtPct(c.index)}</b> : <span className="small muted">{NO_SCORE}</span>}</div>
           {c.trend && <p className="small muted">{c.trend.dir === 'up' ? '↑ يتحسن' : c.trend.dir === 'down' ? '↓ يتراجع' : '→ مستقر'} ({c.trend.delta > 0 ? '+' : ''}{c.trend.delta})</p>}
           <ul className="ca-list">{c.components.map((x) => <li key={x.key}><span>{x.label}</span><small className="muted">{x.value != null ? `${x.value}٪ · ${x.reason}` : x.reason}</small></li>)}
             {c.engagement?.value != null && <li><span>{c.engagement.label}</span><small className="muted">{c.engagement.value}٪ · لا يدخل المؤشر</small></li>}</ul>
           {c.flags?.length > 0 && <p className="small">{c.flags.join(' · ')}</p>}
-        </section>
+        </section></PhoneRow>
       )}
 
       {/* «التوجيه والإرشاد» G3: لمستشار الدفعة أعداد وحدها، والمحادثة خاصة بالمشارك (قرار المالك) */}
       {d.guidance && d.guidance.asked > 0 && (
-        <section className="card stack" aria-label="التوجيه والإرشاد">
-          <h3>التوجيه والإرشاد</h3>
+        <PhoneRow id="guidance" title="التوجيه والإرشاد" value={T.asked(d.guidance.asked)}><section className="card stack" aria-label="التوجيه والإرشاد">
+          <h3 className="xf-dup">التوجيه والإرشاد</h3>
           <p className="small">في {lastDaysAr(d.guidance.days)}: سأل المساعد الذكي {timesObjAr(d.guidance.asked)}{d.guidance.unsure > 0 ? `، ولم يتأكد المساعد في ${countAr(d.guidance.unsure, 'إجابة واحدة', 'إجابتين', 'إجابات', 'إجابة')}` : ''}{d.guidance.confirmed > 0 ? `، وطلب التأكد من خبير ${timesObjAr(d.guidance.confirmed)}` : '، ولم يطلب التأكد من خبير'}.</p>
           {d.guidance.confirmed > 0 && <p className="small">طلب التأكد إشارة إلى أنه يحتاج متابعتك. ما يرسله إليك من أسئلته يصلك في طلب استشارة.</p>}
           <p className="muted small">المحادثة نفسها خاصة به ولا تظهر لك.</p>
-        </section>
+        </section></PhoneRow>
       )}
       {d.commitments && <CoachCommitments c={d.commitments} />}
       {d.manager_rating && <CoachManagerRating list={d.manager_rating} />}
@@ -652,7 +681,7 @@ export default function ExpertFile({ id, onBack, onChanged, onProof = null, onCa
         <FinalEval pid={p.id} f={d.final} advisor={'final_decider' in d ? !!d.final_decider && !!d.can?.final_edit : advisor && d.can?.final_edit !== false} reload={changed} />
         {/* ملف المشارك لمستشار دفعته: أعلامه وملاحظاته من المصدر نفسه الذي تقرؤه الإدارة، وله أن يضيف ملاحظته ويعدّلها */}
         {advisor && <AdvisorNotes pid={id} flags={d.flags} list={d.observations} reload={load} canAdd={d.can?.observe !== false} />}
-        <ContactCard p={p} />
+        <ContactCard p={p} actsAt={actsAt} />
       </aside>
       </div>
       {answers && advisor && <ExpertAnswers participant={p} onClose={() => setAnswers(false)} />}
@@ -665,8 +694,8 @@ function CoachCommitments({ c }) {
   const groups = [['طبّق', c.applied], ['لم يطبق', c.not_applied], ['ينتظر المراجعة', c.pending]].filter(([, l]) => l.length);
   if (!groups.length) return null;
   return (
-    <section className="card stack" aria-label="الالتزامات بعد الورش">
-      <h3>الالتزامات بعد الورش</h3>
+    <PhoneRow id="commitments" title="الالتزامات بعد الورش" value={T.applied(c.applied.length, groups.reduce((n, [, l]) => n + l.length, 0))}><section className="card stack" aria-label="الالتزامات بعد الورش">
+      <h3 className="xf-dup">الالتزامات بعد الورش</h3>
       {groups.map(([title, list]) => (
         <div key={title} className="stack">
           <b className="small">{title} ({list.length})</b>
@@ -675,15 +704,15 @@ function CoachCommitments({ c }) {
           </ul>
         </div>
       ))}
-    </section>
+    </section></PhoneRow>
   );
 }
 
 // فقرات تقدير خانة المدير بنصها وإجاباتها وما كتبه، للمستشار وحده (تصور المرحلة 3، القرار 4)
 function CoachManagerRating({ list }) {
   return (
-    <section className="card stack" aria-label="تقدير المدير">
-      <h3>تقدير المدير</h3>
+    <PhoneRow id="manager" title="تقدير المدير" value={T.phases(list.map((r) => r.phase))}><section className="card stack" aria-label="تقدير المدير">
+      <h3 className="xf-dup">تقدير المدير</h3>
       {list.map((r) => (
         <div key={r.phase} className="stack">
           <b className="small">{r.phase === 'pre' ? 'قبل البرنامج' : 'بعد البرنامج'}{r.contact_ar ? ` · يرى عمله ${r.contact_ar}` : ''}</b>
@@ -699,7 +728,7 @@ function CoachManagerRating({ list }) {
           )}
         </div>
       ))}
-    </section>
+    </section></PhoneRow>
   );
 }
 

@@ -27,3 +27,11 @@ export const openFileBtn = (page, name) => {
   const list = page.getByRole('region', { name: /كل المشاركين/ });
   return page.viewportSize().width > 620 ? list.getByRole('button', { name: 'افتح الملف' }) : list.getByRole('button', { name, exact: true });
 };
+
+/** قسم مطوي في ملف المشارك أو «الإشراف» بمعرّف سطره (data-row): يفتحه على الهاتف، ولا يفعل شيئًا على الحاسوب */
+export async function openRow(page, id) {
+  if (page.viewportSize().width > 620) return;
+  const row = page.locator(`details.xi-row[data-row="${id}"]`);
+  await row.waitFor();
+  if (!(await row.evaluate((d) => d.open))) await row.locator('summary').first().click();
+}
