@@ -124,7 +124,7 @@ describe('موعد متابعة في الملف', () => {
     const pid = `g${stem}`;
     rows = [f('o', TODAY, { participant_id: pid, mine: false, by: 'هند' })];
     await show(<File pid={pid} />);
-    expect(host.textContent).toContain('كتبه هند');
+    expect(host.textContent).toContain('، من هند');
     expect(host.querySelectorAll('button').length).toBe(0);
     rows.push(f('w', TODAY, { participant_id: pid }));
     await act(async () => root.render(null)); await show(<File pid={pid} masked />);
@@ -135,6 +135,6 @@ describe('موعد متابعة في الملف', () => {
     over['admin.followups'] = { success: true, ready: true, can_act: false, items: [{ id: 'z', body: 'عمل', due_on: TODAY, mine: false, by: null }] };
     await show(<File pid={`v${stem}`} start />);
     expect([host.querySelector('form'), host.querySelectorAll('button').length]).toEqual([null, 0]);
-    expect(host.textContent).toContain('كتبه أحد الإدارة');
+    expect(host.textContent).toContain('، من الإدارة');
   });
 });

@@ -117,7 +117,7 @@ export function FileFollow({ participantId, follows, phone, masked, open, onOpen
       {others.length > 0 && (
         <section className="fu-now" aria-labelledby={`${h}o`}>
           <h2 id={`${h}o`}>{mine || open ? 'متابعة من غيرك' : 'موعد متابعة'}</h2>
-          <ul role="list">{others.map((x) => <li key={x.id}><p className="fu-lead">{x.body}</p><p className="stg-m"><When f={x} />، كتبه {x.by || 'أحد الإدارة'}</p></li>)}</ul>
+          <ul role="list">{others.map((x) => <li key={x.id}><p className="fu-lead">{x.body}</p><p className="stg-m"><When f={x} />، من {x.by || 'الإدارة'}</p></li>)}</ul>
         </section>
       )}
     </>
