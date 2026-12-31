@@ -10,6 +10,7 @@ import { POPUP_BLOCKED } from '../ui.jsx';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { linkToken } from '../link-token.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
+import { useLinkPage } from '../link-page.js';
 import { doerAr, fmtNum, LEGAL_PATH, SPONSOR_PRIVACY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 export default function Sponsor() {
@@ -24,15 +25,16 @@ export default function Sponsor() {
   const [asking, setAsking] = useState(false);
   const [tries, setTries] = useState(0);
   const noteRef = useRef(null);
+  const [phone, page] = useLinkPage();
 
   useEffect(() => { setData(null); call('sponsor.get', { t }).then(setData); }, [t, tries]);
 
   if (!data) return <div className="center-load"><div className="spinner" /></div>;
-  if (!data.success) return <div className="page narrow"><div className="card stack"><h1 className="as-h2">الرابط غير متاح</h1><div className="alert err" role="alert">{data.message}</div>{data.code === 'network' && <div className="row"><button className="btn" onClick={() => setTries((n) => n + 1)}>أعد المحاولة</button></div>}</div></div>;
+  if (!data.success) return <div className={page('page narrow')}><div className="card stack"><h1 className="as-h2">الرابط غير متاح</h1><div className="alert err" role="alert">{data.message}</div>{data.code === 'network' && <div className="row"><button className="btn" onClick={() => setTries((n) => n + 1)}>أعد المحاولة</button></div>}</div></div>;
   const decision = done || (data.done ? data.decision : null);
   if (decision) {
     return (
-      <div className="page narrow">
+      <div className={page('page narrow')}>
         <div className="card milestone-card stack">
           <div className="badge"><span>✓</span></div>
           <h1 className="as-h2">شكرًا لك</h1>
@@ -57,14 +59,15 @@ export default function Sponsor() {
       : await askConfirm('تصل ملاحظتك إلى قائد المبادرة ليعدّل الوثيقة، ثم تصلك دعوة جديدة لتراجعها.', { title: `طلب تعديل على «${m.initiative}»`, lines: [`ملاحظتك: ${note.trim().slice(0, 160)}${note.trim().length > 160 ? '…' : ''}`], ok: 'أرسل طلب التعديل' });
     if (!ok) return;
     setBusy(true); setError(''); setNoteErr(false);
-    const r = await call('sponsor.submit', { t, decision: dec, note });
+    // ملاحظة تراجع كاتبها عن طلب التعديل لا تُرسل مع التأييد وهي مخفية عنه
+    const r = await call('sponsor.submit', { t, decision: dec, note: asking ? note : '' });
     setBusy(false);
     if (r.success) setDone(r.decision); else setError(r.message);
   };
-  const openNote = () => { setAsking(true); setTimeout(() => noteRef.current?.focus(), 0); };
+  const openNote = () => { setAsking(true); setError(''); setTimeout(() => noteRef.current?.focus(), 0); };
 
   return (
-    <div className="page narrow stack">
+    <div className={page('page narrow stack')}>
       <div className="card stack">
         <p className="eyebrow">تأييد راعي المبادرة</p>
         <h1 style={{ fontSize: 'var(--fs-h3)' }}>{data.sponsor ? `أهلًا ${data.sponsor}، ` : ''}هل تؤيد مبادرة «{m.initiative}»؟</h1>
@@ -78,7 +81,7 @@ export default function Sponsor() {
           <div><dt>{data.doc.cost?.contingency ? 'التكلفة مع الاحتياطي' : 'التكلفة'}</dt><dd>{cost || '·'}</dd></div>
           <div><dt>الفصول</dt><dd>{data.doc.sections.length}</dd></div>
         </dl>
-        <button className="btn ghost" onClick={() => openCapstoneDoc(data.doc, undefined, { kind: 'reader', pdf: data.pdf }).then((ok) => !ok && setError(POPUP_BLOCKED))}>اقرأ الوثيقة كاملة</button>
+        <button className={phone ? 'stp-go' : 'btn ghost'} onClick={() => openCapstoneDoc(data.doc, undefined, { kind: 'reader', pdf: data.pdf }).then((ok) => !ok && setError(POPUP_BLOCKED))}><span>اقرأ الوثيقة كاملة</span></button>
       </div>
       <div className="card stack">
         {asking && (
@@ -90,14 +93,19 @@ export default function Sponsor() {
         )}
         {/* تصور المرحلة 2، 2.1: إشعار خصوصية الراعي عند نقطة الجمع، ويُسجَّل قبوله بالإرسال */}
         <p className="small muted rater-privacy">{SPONSOR_PRIVACY_AR} <a className="link" href={LEGAL_PATH.privacy} target="_blank" rel="noopener noreferrer">سياسة الخصوصية</a>.</p>
-        {error && <div className="alert err" role="alert">{error}</div>}
-        <div className="row">
+        {!phone && error && <div className="alert err" role="alert">{error}</div>}
+        {!phone && <div className="row">
           <button className="btn gold" disabled={busy} onClick={() => send('endorse')}>أؤيد المبادرة</button>
           {asking
             ? <><button className="btn ghost" disabled={busy} onClick={() => send('decline')}>أرسل طلب التعديل</button><button className="link small" disabled={busy} onClick={() => { setAsking(false); setNoteErr(false); }}>تراجع</button></>
             : <button className="btn ghost" disabled={busy} onClick={openNote}>اطلب تعديلًا</button>}
-        </div>
+        </div>}
       </div>
+      {phone && <div className="stp-act">
+        {error && <div className="alert err" role="alert">{error}</div>}
+        <button className="btn gold" disabled={busy} onClick={() => send(asking ? 'decline' : 'endorse')}>{asking ? 'أرسل طلب التعديل' : 'أؤيد المبادرة'}</button>
+        <button className="btn ghost" disabled={busy} onClick={asking ? () => { setAsking(false); setNoteErr(false); setError(''); } : openNote}>{asking ? 'تراجع' : 'اطلب تعديلًا'}</button>
+      </div>}
     </div>
   );
 }

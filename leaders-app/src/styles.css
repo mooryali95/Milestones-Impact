@@ -2440,7 +2440,7 @@ main p.small, main p.muted { max-inline-size: 62ch; }
   .topbar-logo::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
   button.link, a.link { min-height: 44px; display: inline-flex; align-items: center; }
   select, select.input { min-height: 44px; }
-  input[type="checkbox"], input[type="radio"] { position: relative; }
+  :where(input[type="checkbox"], input[type="radio"]) { position: relative; }
   :where(label:has(> input[type="checkbox"]), label:has(> input[type="radio"])) { min-height: 44px; display: inline-flex; align-items: center; }
   .rubric-seg button { min-height: 44px; min-width: 44px; }
 }

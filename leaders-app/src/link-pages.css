@@ -1,0 +1,56 @@
+/* صفحات الروابط والطلب المفتوح على الهاتف (link-page.js). كلها تحت حد الهاتف نفسه الذي في xp-sheet.js، فلا تمس الحاسوب */
+@media (max-width: 620px) {
+  .page.lp { padding-top: var(--s-3); }
+  .page .page.lp { padding-inline: 0; }
+  .lp .card + .card { margin-top: var(--s-3); }
+  .lp h1 { margin: 0; font-size: var(--fs-h2); line-height: 1.5; font-weight: 700; text-wrap: pretty; }
+  .lp h3 { margin: var(--s-3) 0 0; font-size: var(--fs-body); font-weight: 600; }
+  .lp h3 + * { margin-top: var(--s-1); }
+  .lp .milestone-card { padding-block: var(--s-4); }
+
+  /* القرار: زر واحد بعرض الشاشة، والثاني هادئ تحته */
+  .lp .stp-act .btn.ghost { min-height: 44px; border-color: transparent; background: none; box-shadow: none; }
+  .lp .stp-act > * + * { margin-top: 0; }
+  .lp-quiet { justify-self: start; min-height: 44px; }
+
+  /* حقائق المبادرة والعرض أسطر: الاسم والقيمة */
+  .lp :is(.sp-meta, .xo-facts) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .lp :is(.sp-meta, .xo-facts) > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s-2); padding: var(--s-2) 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+  .lp :is(.sp-meta, .xo-facts) dt { font-size: var(--fs-md); }
+  .lp :is(.sp-meta, .xo-facts) dd { margin: 0; font-size: var(--fs-body); font-weight: 600; line-height: 1.6; text-align: end; overflow-wrap: anywhere; }
+  .lp .xo-facts > .xo-note { display: block; } .lp .xo-facts > .xo-note dd { text-align: start; }
+  .lp .xo-facts > .xo-due { order: -1; } .lp .xo-facts > .xo-due dd { color: var(--gold-text); }
+
+  /* المنفعة: ما هو الآن كبيرًا، وما يُقارن به تحته */
+  .lp .oc-benefits tr { grid-template-columns: repeat(3, minmax(0, auto)); justify-content: start; gap: 0 var(--s-3); padding: var(--s-2) 0; }
+  .lp .mtable.oc-benefits td { display: grid; gap: 0; align-content: start; }
+  .lp .mtable.oc-benefits td.oc-title { display: block; }
+  .lp .mtable.oc-benefits td.oc-now { grid-column: 1 / -1; order: 1; display: flex; gap: var(--s-1); font-size: var(--fs-h2); line-height: 1.6; }
+  .lp .mtable.oc-benefits td:not(.oc-title, .oc-now) { order: 2; }
+  .lp .tr-ms { padding: 0; list-style: none; gap: 0; font-size: var(--fs-body); }
+  .lp .tr-ms li { padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+  .lp .tr-ms small { font-size: var(--fs-md); }
+
+  /* انضمام الخبير: المساران سطران، والخيارات أسطر بماسة تمتلئ حين تُختار */
+  .lp .xp-tracks { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .lp .xp-track { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s-2); padding: var(--s-3) 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
+  .lp .xp-track::after { content: '‹'; grid-area: 1 / 2 / 3 / 3; align-self: center; color: var(--gold-text); font-size: var(--fs-title); }
+  .lp .xp-track-lead { font-weight: 400; color: var(--muted); }
+  .lp :is(.xp-track-more, .xp-track-go) { display: none; }
+  .lp .xp-back { min-height: 44px; }
+  .lp .xp-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+  .lp .xp > * + * { margin-top: var(--s-3); }
+  .lp .xp > :is(.eyebrow, h1, h1 + .muted) { margin-top: var(--s-1); }
+  .lp .xp-pick > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .lp .xp-pick legend { margin-bottom: 0; } .lp .xp-pick-hint { margin: 0; }
+  .lp .xp-opt { grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--s-2); align-items: center; min-height: 44px; padding: var(--s-1) 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
+  .lp .xp-opt::before { content: ''; width: 11px; height: 11px; margin-inline: var(--c-nudge); border: 1.5px solid var(--gold-text); transform: rotate(45deg); }
+  .lp .xp-opt.on::before { background: var(--gold-text); }
+  .lp .xp-opt b { font-weight: 500; } .lp .xp-opt.on b { font-weight: 700; }
+  .lp .xp-opt :is(b, small) { grid-column: 2; }
+  .lp .xp-opt small { font-size: var(--fs-md); }
+  .lp .xp-must h2 { margin: 0; font-size: var(--fs-body); font-weight: 600; } .lp .xp-must p { margin: 0; }
+  .lp .xp .stp-rows { margin-top: var(--s-2); }
+  .lp .xp .stp-body > * + * { margin-top: var(--s-2); }
+}
+@media (max-width: 620px) and (forced-colors: active) { .lp .xp-opt.on::before { background: Highlight; forced-color-adjust: none; } }

@@ -9,6 +9,7 @@ import { linkToken } from '../link-token.js';
 import { xpPath } from '../xp-route.js';
 import { transientFail } from '../xp-triage.js';
 import { ErrorBox } from '../ui.jsx';
+import { useLinkPage } from '../link-page.js';
 import { countAr, LEVEL_HIDDEN_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 const left = (iso) => {
@@ -24,6 +25,7 @@ export default function ExpertOffer() {
   // بعد القبول من رابط البريد (H11): المشارك الذي قُبل طلبه، ليُفتح ملفه وفيه «اقترح جلسة»
   const [nextPid, setNextPid] = useState(null);
   const [error, setError] = useState('');
+  const [phone, page] = useLinkPage();
   const load = () => { setD(null); call('offer.get', { t }).then(setD); };
   useEffect(load, [t]);
 
@@ -38,8 +40,8 @@ export default function ExpertOffer() {
 
   if (!d) return <div className="center-load"><div className="spinner" /></div>;
   // انقطاع الشبكة ليس رابطًا منتهيًا: يُعاد من مكانه
-  if (transientFail(d)) return <div className="page narrow"><div className="card stack"><h1 className="as-h2">تعذّر فتح العرض</h1><ErrorBox message={d.message} onRetry={load} /></div></div>;
-  if (!d.success) return <div className="page narrow"><div className="card stack"><h1 className="as-h2">العرض غير متاح</h1><p className="muted">{d.message}</p></div></div>;
+  if (transientFail(d)) return <div className={page('page narrow')}><div className="card stack"><h1 className="as-h2">تعذّر فتح العرض</h1><ErrorBox message={d.message} onRetry={load} /></div></div>;
+  if (!d.success) return <div className={page('page narrow')}><div className="card stack"><h1 className="as-h2">العرض غير متاح</h1><p className="muted">{d.message}</p></div></div>;
   const o = d.offer;
   // كل حالة غير «معروض» منتهية بنصها (links-expert-6): المقبول من الرابط أو من اللوحة، والمكتمل، وما أُغلق؛ وبعد القبول طريق إلى اللوحة
   const end = done === 'declined' ? ['شكرًا لك', 'سُجّل اعتذارك، وعُرض الطلب على خبير آخر.', false]
@@ -49,7 +51,7 @@ export default function ExpertOffer() {
           : null;
   if (end) {
     return (
-      <div className="page narrow"><div className="card milestone-card stack">
+      <div className={page('page narrow')}><div className="card milestone-card stack">
         {end[2] && <div className="badge"><span aria-hidden="true">✓</span></div>}
         <h1 className="as-h2">{end[0]}</h1>
         <p className="muted">{end[1]}</p>
@@ -61,8 +63,10 @@ export default function ExpertOffer() {
   }
   const expired = !!o.expires_at && Date.parse(o.expires_at) <= Date.now();
   const closed = expired || gone;
+  const said = error && <div className="alert err" role="alert">{error}</div>;
+  const calm = <p className="small muted">إن لم ترد خلال المهلة يُعرض الطلب على الخبير التالي، ولا يؤثر الاعتذار على ملفك.</p>;
   return (
-    <div className="page narrow">
+    <div className={page('page narrow')}>
       <div className="card stack xo">
         <p className="eyebrow">طلب خدمة</p>
         <h1 className="as-h2">أهلًا {o.expert}</h1>
@@ -72,17 +76,19 @@ export default function ExpertOffer() {
           {o.dimension_ar && <div><dt>البُعد</dt><dd>{o.dimension_ar}</dd></div>}
           {(o.level_ar || o.level_hidden) && <div><dt>مستوى المشارك</dt><dd>{o.level_ar || LEVEL_HIDDEN_AR}</dd></div>}
           {o.context && <div><dt>التوقيت</dt><dd>{o.context}</dd></div>}
-          {o.note && <div><dt>ما يحتاجه</dt><dd>{o.note}</dd></div>}
+          {o.note && <div className="xo-note"><dt>ما يحتاجه</dt><dd>{o.note}</dd></div>}
           <div><dt>المشارك</dt><dd>{o.participant}</dd></div>
-          {o.expires_at && <div><dt>المهلة</dt><dd>{expired ? 'انتهت' : left(o.expires_at)}</dd></div>}
+          {o.expires_at && <div className="xo-due"><dt>المهلة</dt><dd>{expired ? 'انتهت' : left(o.expires_at)}</dd></div>}
         </dl>
-        {error && <div className="alert err" role="alert">{error}</div>}
+        {(!phone || closed) && said}
         {closed ? <p className="alert info" role="status">{expired ? 'انتهت مهلة هذا العرض، ويُعرض الطلب على الخبير التالي. لا يلزمك شيء.' : 'لم يعد هذا العرض قائمًا، ولا يلزمك شيء.'}</p> : <>
-          <div className="row xo-acts">
-            <button className="btn" disabled={busy} onClick={() => respond(true)}>أقبل الطلب</button>
+          {phone && calm}
+          <div className={phone ? 'stp-act' : 'row xo-acts'}>
+            {phone && said}
+            <button className={phone ? 'btn gold' : 'btn'} disabled={busy} onClick={() => respond(true)}>أقبل الطلب</button>
             <button className="btn ghost" disabled={busy} onClick={() => respond(false)}>أعتذر هذه المرة</button>
           </div>
-          <p className="small muted">إن لم ترد خلال المهلة يُعرض الطلب على الخبير التالي، ولا يؤثر الاعتذار على ملفك.</p>
+          {!phone && calm}
         </>}
       </div>
     </div>
