@@ -28,7 +28,10 @@ describe('مصدر واحد لكل معلومة', () => {
     expect(offenders(/pending_approval:\s*'بانتظار الاعتماد'/, ['supabase/functions/leaders-api/labels.js'])).toEqual([]);
   });
   it('لا رقم هاتف منشور، والبريد العام mi@ وحده', () => {
-    expect(offenders(/tel:|05\d{8}/)).toEqual([]);
+    expect(offenders(/05\d{8}/)).toEqual([]);
+    // tel: لرقم المشارك المحفوظ في ملفه أمام الإدارة وحدها («موعد متابعة»)، لا لرقم مكتوب
+    expect(offenders(/tel:(?!\$\{)/)).toEqual([]);
+    expect(offenders(/tel:/, ['admin-app/src/screens/FollowUp.jsx'])).toEqual([]);
     expect(offenders(/\b(?!mi@)[a-z]+@sunkvalue\.com/)).toEqual([]);
   });
   it('النقاط وسلّم المراتب وعتبات المختبر لا تُكتب أرقامًا في الواجهة', () => {

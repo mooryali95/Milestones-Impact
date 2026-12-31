@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261228120000_leaders_f360_org_averages
+-- as-of migration: 20270101100000_leaders_participant_followups
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2330,6 +2330,18 @@ create table if not exists leaders.participant_emails (
   constraint participant_emails_pkey PRIMARY KEY (id)
 );
 
+create table if not exists leaders.participant_followups (
+  id uuid default gen_random_uuid() not null,
+  participant_id uuid not null,
+  author text not null,
+  body text not null,
+  due_on date not null,
+  created_at timestamp with time zone default now() not null,
+  constraint participant_followups_author_check CHECK (((author = lower(author)) AND ((char_length(author) >= 3) AND (char_length(author) <= 254)))),
+  constraint participant_followups_body_check CHECK (((char_length(btrim(body)) >= 3) AND (char_length(btrim(body)) <= 200))),
+  constraint participant_followups_pkey PRIMARY KEY (id)
+);
+
 create table if not exists leaders.participant_mail_prefs (
   participant_id uuid,
   muted text[] default '{}'::text[] not null,
@@ -4436,6 +4448,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.participant_followups add constraint participant_followups_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.participant_mail_prefs add constraint participant_mail_prefs_coordinator_id_fkey FOREIGN KEY (coordinator_id) REFERENCES leaders.org_coordinators(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -5181,6 +5197,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS participant_emails_email_uniq ON leaders.parti
 
 CREATE INDEX IF NOT EXISTS participant_emails_participant_idx ON leaders.participant_emails USING btree (participant_id);
 
+CREATE INDEX IF NOT EXISTS participant_followups_author_idx ON leaders.participant_followups USING btree (author, due_on);
+
+CREATE INDEX IF NOT EXISTS participant_followups_participant_idx ON leaders.participant_followups USING btree (participant_id);
+
 CREATE UNIQUE INDEX IF NOT EXISTS participant_mail_prefs_coordinator_key ON leaders.participant_mail_prefs USING btree (coordinator_id);
 
 CREATE UNIQUE INDEX IF NOT EXISTS participant_mail_prefs_expert_key ON leaders.participant_mail_prefs USING btree (expert_id);
@@ -5613,6 +5633,8 @@ alter table leaders.participant_calendar_links enable row level security;
 alter table leaders.participant_due_extensions enable row level security;
 
 alter table leaders.participant_emails enable row level security;
+
+alter table leaders.participant_followups enable row level security;
 
 alter table leaders.participant_mail_prefs enable row level security;
 
@@ -10476,6 +10498,9 @@ grant select, insert, update, delete, truncate, references, trigger on table lea
 
 revoke all on table leaders.participant_emails from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_emails to service_role;
+
+revoke all on table leaders.participant_followups from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_followups to service_role;
 
 revoke all on table leaders.participant_mail_prefs from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_mail_prefs to service_role;
