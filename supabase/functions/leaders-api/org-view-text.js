@@ -40,6 +40,9 @@ export const ORG_VIEW_AR = Object.freeze({
   // تذكير واحد: خطوتان، فالبريد لا يُسترد
   one: Object.freeze({ ask: 'ذكّر', sure: 'أكّد الإرسال', busy: 'يُرسل…', done: 'وصله التذكير', skipped: 'ذُكّر قريبًا', aria: (name) => `ذكّر ${name}`, sureAria: (name) => `أكّد إرسال التذكير إلى ${name}` }),
   allDocs: 'كل الوثائق',
+  // الهاتف وحده: ما يُطوى من «المشاركون» و«المبادرات» و«الأثر والتقارير»
+  phone: Object.freeze({ filter: 'تصفية وترتيب', byProgress: 'بالإنجاز', byRecent: 'بآخر نشاط', about: 'بياناته', job: 'المسمى', last: 'آخر دخول', never: 'لم يدخل بعد', pass: 'شروط الشهادة', lane: 'مسار مستمر', track: 'المسار',
+    scope: 'نطاقها', goal: 'هدفها', run: 'التنفيذ', numbers: 'أرقام المبادرات', joined: 'طريقة الانضمام', tracks: 'المسارات', team: 'فريق البرنامج', f360: 'تقييم 360 للتطوير', failed: 'تعذّرت قراءتها' }),
   // آخر دخول بالأيام، والتاريخ كاملًا في تلميحه
   ago: (iso, now = Date.now()) => { const n = Math.floor((now - Date.parse(iso)) / 864e5); return !(n >= 1) ? 'اليوم' : n === 1 ? 'أمس' : `قبل ${countAr(n, 'يوم', 'يومين', 'أيام', 'يومًا')}`; },
   close: 'إغلاق',

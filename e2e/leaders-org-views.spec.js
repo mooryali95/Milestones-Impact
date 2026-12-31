@@ -289,6 +289,75 @@ test('الهاتف: ترتيب «نظرة عامة»، وتذكير سبب وا�
   await expect(doc.getByText('سارة العتيبي').first()).toBeVisible();
 });
 
+// بقية العروض على الهاتف: اسم وسطر، وما عداهما سطور تُفتح، ولا يضيع شيء مما على الحاسوب
+test('الهاتف: المشاركون بسطر واحد لكل اسم، وبقية بياناتهم في صفحاتهم بصلاحياتها', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const me = orgMe({ perms: { contact: true, scores: true } });
+  const sara = me.preload.dashboard.participants.find((x) => x.full_name === 'سارة العتيبي');
+  Object.assign(sara, { email: 'sara@example.test', phone: '0500000000', track_title: 'مسار المشروع', track: 'project', approved: false, level_provisional: true, levels: { milestone: 'L2' } });
+  await open(page, '/org?view=people', { me });
+  const rows = page.locator('.op-people tbody tr');
+  await expect(rows.filter({ hasText: 'تركي الزهراني' })).toHaveText(/تركي الزهراني\s*مبادرة التخرج، 55٪$/);
+  await expect(rows.filter({ hasText: 'سارة العتيبي' }).getByTestId('org-person-state')).toHaveText('لم يكمل ملفه منذ 14 يومًا');
+  await expect(rows.filter({ hasText: 'سارة العتيبي' }).getByRole('button', { name: /ذكّر/ })).toBeVisible();
+  await expect(page.locator('.op-people')).not.toContainText('sara@example.test');
+  // والهاتف المائل كذلك: الحال تحت الاسم، والتذكير بجانبهما
+  await page.setViewportSize({ width: 700, height: 390 });
+  const at = (l) => l.evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; });
+  const one = rows.filter({ hasText: 'سارة العتيبي' });
+  await expect.poll(async () => { const n = await at(one.locator('td.op-name')), l = await at(one.getByTestId('org-person-state')), b = await at(one.locator('td.op-one')); return l.top >= n.bottom - 1 && b.right <= l.left; }).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('org-filter').locator('summary').click();
+  await page.getByLabel('الترتيب').selectOption('progress');
+  await expect(page.getByTestId('org-filter').locator('summary')).toContainText('بالإنجاز');
+  await expect(rows.first()).toContainText('يوسف الشمري');
+  await rows.filter({ hasText: 'سارة العتيبي' }).getByTestId('org-person').click();
+  const facts = page.getByTestId('org-person-facts');
+  await facts.locator('summary').click();
+  for (const t of ['مسار المشروع', 'sara@example.test', '0500000000', 'آخر دخول']) await expect(facts).toContainText(t);
+});
+
+test('الهاتف: من لا يرى النشاط لا صفحة يفتحها، فتبقى بيانات كل مشارك في سطوره', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const me = orgMe({ perms: { activity: false, contact: true } });
+  me.preload.dashboard.participants[0].email = 'one@example.test';
+  await open(page, '/org?view=people', { me });
+  await expect(page.locator('.op-people')).toContainText('one@example.test');
+  await expect(page.getByTestId('org-person')).toHaveCount(0);
+});
+
+test('الهاتف: المبادرات أسطر والمتأخرة أولها، والأثر يبدأ بالتحسّن وأقسامه أسطر بقيمها', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/org?view=initiatives');
+  const inis = page.getByTestId('org-initiative');
+  await expect(inis).toHaveCount(4);
+  await expect(inis.first()).toContainText('تجاوزت المهلة');
+  await page.getByTestId('org-late-only').click();
+  await expect(inis).toHaveCount(1);
+  await page.getByTestId('org-late').getByRole('button').first().click();
+  const more = page.getByTestId('org-initiatives-more');
+  await more.locator('summary', { hasText: 'بعد الاعتماد' }).click();
+  await expect(more).toContainText('معالم في موعدها');
+  await expect(more).toContainText('كلفة المبادرات المعتمدة 165,000 ريال.');
+  await more.locator('summary', { hasText: 'أرقام المبادرات' }).click();
+  await expect(page.getByTestId('org-stats-complete')).toBeVisible();
+  await page.getByTestId('org-docs').click();
+  await expect(page.getByTestId('org-export-count')).toBeVisible();
+  await page.getByRole('button', { name: 'إغلاق' }).click();
+  await expect(page.getByTestId('org-docs')).toBeFocused();
+  await tab(page, 'impact').click();
+  const lines = page.getByTestId('org-impact-lines');
+  await expect(lines.locator('summary h2')).toHaveText(['المؤشرات', 'نتائج دفعات جهتك', 'طريقة الانضمام', 'فريق البرنامج']);
+  await expect(page.getByTestId('coord-cohorts')).toBeHidden();
+  await lines.locator('summary', { hasText: 'نتائج دفعات جهتك' }).click();
+  await expect(page.getByTestId('coord-cohorts')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  // وتدوير الجهاز إلى عرض الحاسوب يعيد الأقسام كلها ظاهرة
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await expect(page.getByTestId('org-downloads')).toBeVisible();
+  await expect(page.getByTestId('coord-cohorts')).toBeVisible();
+});
+
 test('الراعي التنفيذي على الهاتف: الأثر أولًا، ثم الأرقام الأربعة، وجملة صلاحيته آخرًا', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, '/org', { perms: { list: false, activity: false, initiatives: false } });

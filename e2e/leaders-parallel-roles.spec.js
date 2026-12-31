@@ -142,7 +142,7 @@ for (const width of [1440, 390]) {
   test(`المنسق: خريطة الجهة بالموقوفة والتوازي والمسار، وصف المشارك بالمرحلتين ومرشّح كل منهما (${width})`, async ({ page }) => {
     await page.route(/functions\/v1\/leaders-api/, async (route) => {
       const b = JSON.parse(route.request().postData() || '{}');
-      const r = { 'coord.me': ME, 'coord.dashboard': dashboard }[b.action];
+      const r = { 'coord.me': ME, 'coord.dashboard': dashboard, 'coord.participant': { success: true, participant: { id: 'p1', progress: 40, stages: [] } } }[b.action];
       await route.fulfill({ json: r ?? { success: true } });
     });
     await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
@@ -173,7 +173,15 @@ for (const width of [1440, 390]) {
     await page.getByTestId('org-tab-people').click();
     const sara = page.locator('tr', { hasText: 'سارة الأحمد' });
     await expect(sara).toContainText('التدريب والتوجيه على رأس العمل معًا');
-    await expect(sara).toContainText('ومسار مستمر: الإرشاد المهني');
+    // على الهاتف سطر واحد لكل اسم: المسار المستمر في صفحته، والتصفية في سطر يُفتح
+    if (width > 500) await expect(sara).toContainText('ومسار مستمر: الإرشاد المهني');
+    else {
+      await sara.getByRole('button', { name: /سارة الأحمد/ }).first().click();
+      await page.getByTestId('org-person-facts').locator('summary').click();
+      await expect(page.getByTestId('org-person-facts')).toContainText('الإرشاد المهني');
+      await page.goBack();
+      await page.getByTestId('org-filter').locator('summary').click();
+    }
     const filter = page.getByRole('combobox', { name: 'المرحلة' });
     await filter.selectOption('التوجيه على رأس العمل');
     await expect(page.locator('tr', { hasText: 'سارة الأحمد' })).toBeVisible();
