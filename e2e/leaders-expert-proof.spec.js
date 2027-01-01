@@ -171,3 +171,13 @@ test('التراجع عن «خروج» بعد «اخرج بلا حفظ» يعي�
   await page.locator('.xp-msgs-btn').evaluate((b) => b.click());
   await expect(page.getByTestId('confirm-dialog')).toContainText('قراءة لم تُحفظ');
 });
+
+test('جهاز بطيء ورجوع فور أول ضغطة: السؤال يسبق الخروج، فلا تضيع القراءة', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => { history.replaceState(null, '', '/x'); history.pushState({ xpFromList: true }, '', '/x/l/p1'); });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 20 });
+  await card(page, 'milestone').locator('input[type="radio"]').first().evaluate((el) => { el.click(); history.back(); });
+  await expect(page.getByTestId('confirm-dialog')).toContainText('قراءة لم تُحفظ', { timeout: 20000 });
+  await expect(page).toHaveURL(/\/x\/l\/p1/);
+});

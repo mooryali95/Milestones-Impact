@@ -38,6 +38,8 @@ function DecideForm({ kind, d, legend, saveLabel, needBlind, blind, onSave, onRe
   const dirty = !!level || !!note.trim();
   useUnsavedFlag(dirty);
   useEffect(() => { onDirty?.(d.id, dirty); return () => onDirty?.(d.id, false); }, [d.id, dirty, onDirty]);
+  // يُبلَّغ من معالج التغيير نفسه لا من أثر بعد الرسم وحده: رجوع فور أول ضغطة على جهاز بطيء كان يسبق الأثر فيخرج بلا سؤال
+  const tell = (l, n) => onDirty?.(d.id, !!l || !!n.trim());
   const id = `pfr-${kind}-${d.id}`;
   const again = async () => { const m = await onReload(); if (m) setErr({ message: m, stale: true }); };
   const save = async (e) => {
@@ -51,9 +53,9 @@ function DecideForm({ kind, d, legend, saveLabel, needBlind, blind, onSave, onRe
   };
   return (
     <form className="pfr-form" onSubmit={save} data-testid={`proof-${kind}`}>
-      <Rubric legend={legend} rubric={d.rubric} value={level} onPick={(l) => { setLevel(l); setErr(null); }} disabled={busy} />
+      <Rubric legend={legend} rubric={d.rubric} value={level} onPick={(l) => { setLevel(l); setErr(null); tell(l, note); }} disabled={busy} />
       <label className="pfr-note" htmlFor={id}>{must ? T.noteMust : T.note}
-        <textarea id={id} rows={3} maxLength={PROOF_NOTE_MAX} value={note} disabled={busy} aria-required={must || undefined} onChange={(e) => { setNote(e.target.value); setErr(null); }} />
+        <textarea id={id} rows={3} maxLength={PROOF_NOTE_MAX} value={note} disabled={busy} aria-required={must || undefined} onChange={(e) => { setNote(e.target.value); setErr(null); tell(level, e.target.value); }} />
         <small>{T.notePrivate}</small>
       </label>
       {err && <p className="pfr-err" role="alert">{err.message}{err.stale && <> <button type="button" className="pfr-link" onClick={again}>{T.reload}</button></>}</p>}

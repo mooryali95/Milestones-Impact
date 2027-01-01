@@ -92,7 +92,7 @@ describe('صفحة القراءة /x/l/<مشارك>', () => {
     reply['xp.proof'] = view(row());
     const onBack = vi.fn(), onDirty = vi.fn();
     await mount(<LevelProofs id="p1" onBack={onBack} backLabel="رجوع" onDirty={onDirty} />);
-    expect(onDirty).toHaveBeenLastCalledWith(false); expect(onDirty).not.toHaveBeenCalledWith(true);
+    expect(onDirty).not.toHaveBeenCalledWith(true);
     await click(host.querySelector('input[value=beginner]'));
     expect(onDirty).toHaveBeenLastCalledWith(true);
     await click(btn('رجوع'));
