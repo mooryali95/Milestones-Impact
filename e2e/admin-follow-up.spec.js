@@ -73,7 +73,7 @@ for (const width of [390, 1440]) {
     const calls = await setup(page, { vp: { width, height: 844 }, hash: '#/leaders/stuck', more: { 'admin.scorecard': stuckReply, marks: { success: true, ready: true, people: { p1: [{ mine: false, by: 'هند السالم', due_on: day(-2) }] } } } });
     const list = page.locator('#stuck-list li');
     await expect(list).toHaveCount(2);
-    await expect(list.nth(0)).toContainText('بمتابعة هند السالم، تأخرت منذ يومين');
+    await expect(list.nth(0)).toContainText('بمتابعة هند السالم، فات الموعد منذ يومين');
     await expect(list.nth(1).locator('.fu-mark')).toHaveCount(0);
     expect(await over(page)).toBeLessThanOrEqual(0);
     expect(calls.filter((c) => c.action === 'admin.followups').length).toBe(1);

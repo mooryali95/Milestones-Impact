@@ -187,7 +187,7 @@ describe('من يتابعه في القوائم', () => {
   it('متابعتي أولًا ثم الأقرب، والمتأخر يُقال، وما زاد بعدده', () => {
     expect(markOf([], T)).toBe(null); expect(markOf(undefined, T)).toBe(null);
     expect(markOf([{ mine: false, by: 'هند السالم', due_on: '2026-12-29' }], T)).toEqual({ late: false, text: 'بمتابعة هند السالم، الثلاثاء، 29 ديسمبر' });
-    expect(markOf([{ mine: false, by: null, due_on: '2026-12-24' }], T)).toEqual({ late: true, text: 'بمتابعة الإدارة، تأخرت منذ يومين' });
+    expect(markOf([{ mine: false, by: null, due_on: '2026-12-24' }], T)).toEqual({ late: true, text: 'بمتابعة الإدارة، فات الموعد منذ يومين' });
     expect(markOf([{ mine: false, by: 'هند', due_on: '2026-12-20' }, { mine: true, due_on: T }], T)).toEqual({ late: false, text: 'متابعتك اليوم، ومتابعة أخرى' });
     expect(markOf([{ mine: true, due_on: '2026-12-25' }], T).text).toBe('متابعتك متأخرة منذ أمس');
   });

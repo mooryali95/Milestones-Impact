@@ -121,5 +121,7 @@ Deno.test('علامات القوائم: من يتابع ومتى لكل مشار
   staff[1].is_active = false;
   assertEquals((await F.list(admin(), { marks: true }) as any).people, { [P1]: [{ mine: true, due_on: shiftDay(TODAY, 2) }] });
   assertEquals(Object.keys((await F.list(admin({ email: 'v@x.sa', role: 'viewer' }), { marks: true }) as any).people), [P1]);
+  // من صار حسابه للعرض لا يُعد متابعًا ولو كان السطر سطره
+  assertEquals((await F.list(admin({ role: 'viewer' }), { marks: true }) as any).people, {});
   assertEquals(t.participant_followups.length, 3);
 }));

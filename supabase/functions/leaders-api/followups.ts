@@ -40,7 +40,7 @@ async function marks(a: Admin) {
   const people: Record<string, { mine: boolean; by?: string | null; due_on: string }[]> = {};
   for (const x of rows) {
     const mine = x.author === who(a);
-    if (!mine && writers && !writers.has(x.author)) continue;
+    if (mine ? !writerRole(a) : writers && !writers.has(x.author)) continue;
     (people[x.participant_id] ||= []).push(mine ? { mine, due_on: x.due_on } : { mine, by: names.get(x.author)?.name || null, due_on: x.due_on });
   }
   return { success: true, ready: true, people };

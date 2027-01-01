@@ -81,7 +81,7 @@ export function markOf(list, today = riyadhDay(new Date())) {
   if (!list?.length) return null;
   const x = list.find((m) => m.mine) || list[0], late = x.due_on < today;
   const when = late ? lateAr(x.due_on, today) : x.due_on === today ? 'اليوم' : weekDay(x.due_on);
-  return { late, text: `${x.mine ? `متابعتك ${late ? 'متأخرة ' : ''}${when}` : `بمتابعة ${x.by || 'الإدارة'}، ${late ? 'تأخرت ' : ''}${when}`}${moreAr(list.length - 1)}` };
+  return { late, text: `${x.mine ? `متابعتك ${late ? 'متأخرة ' : ''}${when}` : `بمتابعة ${x.by || 'الإدارة'}، ${late ? 'فات الموعد ' : ''}${when}`}${moreAr(list.length - 1)}` };
 }
 
 const weekend = (day) => [5, 6].includes(new Date(`${day}T12:00:00Z`).getUTCDay());
