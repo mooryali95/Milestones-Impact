@@ -44,7 +44,9 @@ export default function LevelProofs({ id, onBack, backLabel, onDirty = null }) {
   const [v, setV] = useState(null);
   const [dim, setDim] = useState(null);
   useUnsavedGuard(dirty);
-  useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false); }, [dirty, onDirty]);
+  // إلى اللوحة في اللحظة نفسها، فلا يسبقها زر الجهاز
+  const mark = useCallback((on) => { setDirty(on); onDirty?.(on); }, [onDirty]);
+  useEffect(() => () => onDirty?.(false), [onDirty]);
   const load = useCallback(async () => {
     const r = await xpCall('xp.proof', { participant_id: id });
     const ok = r?.success && Array.isArray(r.dims);
@@ -74,7 +76,7 @@ export default function LevelProofs({ id, onBack, backLabel, onDirty = null }) {
       </header>}
       {one && dims.length > 1 && <DimTabs dims={dims} on={dim} onPick={setDim} />}
       <div className={one ? 'lpx' : undefined} data-now={one ? dim : undefined} onFocus={track} {...(one && dims.length > 1 && { role: 'tabpanel', id: 'lpx-panel', 'aria-labelledby': tabId(dim) })}>
-        <ProofReading load={load} call={(kind, body) => xpCall(ACTIONS[kind], body)} role="expert" heading="h1" onDirty={setDirty} onChanged={setV} />
+        <ProofReading load={load} call={(kind, body) => xpCall(ACTIONS[kind], body)} role="expert" heading="h1" onDirty={mark} onChanged={setV} />
       </div>
       {one && step !== 'saved' && dims.some((d) => proofStep(d) === 'read') && <p className="lpx-fine">{PROOF_AR.after}</p>}
       {next && <div className="stp-act"><button type="button" className="btn gold" onClick={goNext} data-testid="proof-next">{`افتح ${DIM_AR[next.dimension]}`}</button></div>}
