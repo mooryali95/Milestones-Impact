@@ -10,6 +10,8 @@ import { xpCall } from '../api.js';
 import { BLIND_AR, PANEL_AR, XP_INBOX_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { PanelJudgeForm, PanelSummaryForm } from './CapstoneReview.jsx';
+import { BlindSheet } from './BlindSheet.jsx';
+import { SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import { panelCount, panelHas, panelLate, panelParts } from '../xp-inbox.js';
 import { panelCohorts } from '../xp-scope.js';
 import { transientFail } from '../xp-triage.js';
@@ -133,7 +135,7 @@ export default function PanelWork({ focused = false, cohort = '', rev = 0, initi
                   <button type="button" className={`btn sm${x.state === 'submitted' ? ' ghost' : ''}`} onClick={() => { setOpen(x.id); setMsg(null); }}>{x.state === 'submitted' ? PANEL_AR.view : PANEL_AR.open}</button>
                 )}
               </div>
-              {open === x.id && <PanelJudgeForm item={x} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); if (m) setMsg({ key: `item:${x.id}`, ok: m }); loadItems(f); }} />}
+              {open === x.id && <BlindSheet kind={PANEL_AR.title} name={x.name} due={x.due_date ? `${SECOND_AR.due} ${dateAr(x.due_date)}` : null} onLeave={() => setOpen(null)}><PanelJudgeForm item={x} onClose={() => setOpen(null)} onFail={(m) => setMsg({ key: `item:${x.id}`, err: m })} onDone={(m) => { setOpen((c) => (c === x.id ? null : c)); if (m) setMsg({ key: `item:${x.id}`, ok: m }); loadItems(f); }} /></BlindSheet>}
               {said(`item:${x.id}`)}
             </div>
           ))}

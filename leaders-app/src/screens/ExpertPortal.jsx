@@ -4,7 +4,7 @@
 // يدخل الخبير المعتمد برمز البريد. يرى طلباته ومشاركيه المقبولين وجلساته
 // وساعاته وتقييمه (بعد خمسة تقييمات)، ويقيّم المشارك، ويصدر شهادة ساعات خبرته.
 // لا يرى سعر ساعته ولا تكلفته ولا ملاحظات الإدارة: الخادم لا يرسلها أصلًا.
-import { cardKey, trapTab, usePhone, useSheetHistory } from '../xp-sheet.js';
+import { cardKey, trapTab, usePhone, useSheetHistory, useSheetShell } from '../xp-sheet.js';
 import NoteTemplates from '../../../shared/ui/NoteTemplates.jsx';
 import UndoToast from '../../../shared/ui/UndoToast.jsx';
 import { createUndoSend, flushOnLeave, UNDO_MS } from '../../../shared/ui/undo-send.js';
@@ -507,14 +507,7 @@ function FocusPanel({ r, pos, total, f, setF, busy, onSend, onClose, onNext, onP
     el?.closest('.xpp-focus')?.scrollIntoView?.({ block: 'nearest' });
     el?.focus?.({ preventScroll: true });
   }, [r.key]);
-  // الورقة على الهاتف: ما خارج المحتوى (الترويسة والتذييل) خامل ومخفي ما دامت مفتوحة، فلا يعلو نصها شيء ولا يصله اللمس أو Tab
-  useEffect(() => {
-    if (!sheet) return undefined;
-    const outside = [...document.querySelectorAll('body footer, body header')].filter((el) => !el.closest('.xpp-focus'));
-    document.body.classList.add('xp-sheet-open');
-    outside.forEach((el) => el.setAttribute('inert', ''));
-    return () => { document.body.classList.remove('xp-sheet-open'); outside.forEach((el) => el.removeAttribute('inert')); };
-  }, [sheet]);
+  useSheetShell(sheet);
   const x = r.src;
   const why = f.feedback.trim() ? null : RETURN_NEEDS_NOTE_AR;
   return (
