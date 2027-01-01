@@ -244,7 +244,7 @@ describe('تبويب «المشاركون» ورابطه', () => {
     const c = read('supabase/functions/leaders-api/coordinator.ts');
     expect(c).toContain('roster: true,');
     // المرحلة 3: الرد يحمل لحظة القراءة ووقت آخر زيارة مع الخريطة والصفوف
-    expect(c).toContain('return { success: true, journey_map: r.journey_map, roster: contactFor(a, heldTurns(r.roster, held)), at: r.at, visit };');
+    expect(c).toContain('return { success: true, journey_map: r.journey_map, roster: contactFor(a, heldTurns(r.roster, held)), at: r.at, visit, graduates };');
     const ui = read('admin-app/src/screens/CohortRoster.jsx');
     // قراءة واحدة في ملف الدفعة يشترك فيها رأسه و«المتابعة» و«المشاركون» و«الرحلة»، فلا يطلبها تبويب لنفسه
     expect(read('admin-app/src/screens/CohortPage.jsx').match(/L\('admin\.cohort-journey', \{ cohort_id: c\.id \}\)/g)).toHaveLength(1);
