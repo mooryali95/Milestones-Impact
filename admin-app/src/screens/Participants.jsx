@@ -4,6 +4,8 @@
 import { IN_PROGRAM, PROGRAM_VIEW } from '../today.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteFollowUp } from '../erase-follow.js';
+import { useFollows } from '../follow-up.js';
+import { FileFollow } from './FollowUp.jsx';
 import { ErasureBanner, ErasureCard, dropOpen, ErasureLogLine, ErasureSheet, wantsOpen } from './Erasure.jsx';
 import ImportParticipants from './ImportParticipants.jsx';
 import { PersonAccess } from './Payments.jsx';
@@ -647,6 +649,10 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   }, [id]);
   useEffect(() => { load(); }, [load]);
 
+  // «موعد متابعة»: قراءة مستقلة، فتعذّرها لا يُسقط الملف
+  const follows = useFollows(id);
+  const [following, setFollowing] = useState(false);
+  const canFollow = follows.ready && follows.canAct && !following && !follows.items.some((x) => x.mine && !x.done);
   const headBack = { label: fromList && queue.label ? queue.label : 'المشاركون', onClick: back };
   if (!r) return <><Stage className="psn" low busy title="المشاركون" back={headBack} say="لحظة…" /><StagePage className="psn-pg"><Spinner /></StagePage></>;
   if (!r.success) return <><Stage className="psn" low title="المشاركون" back={headBack} say="تعذّر فتح الملف" /><StagePage className="psn-pg"><div className="la-err" role="alert">{r.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></StagePage></>;
@@ -778,7 +784,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
     <>
       <PersonHead r={r} org={orgOf} tab={tab} onTab={(t) => show(t)} onStage={(k) => { show('journey'); setGo({ key: k }); }} canWrite={canWrite} menu={menu}
         primary={primary} onPrimary={() => { show(primary.tab, primary.focus); if (primary.stage) setGo({ key: primary.stage }); }} onPreview={() => setPreviewAs(true)}
-        pos={pos} onBack={back} onNav={navTo} listLabel={fromList ? queue.label : ''} />
+        pos={pos} onBack={back} onNav={navTo} listLabel={fromList ? queue.label : ''} onFollow={canFollow ? () => { show('summary'); setFollowing(true); } : null} />
       {erasureOpen && erasure?.request && (
         <ErasureSheet e={erasure} onClose={closeErasure}
           onDecided={() => { closeErasure(); loadErasure(); load(); }} onDeleted={() => { closeErasure(); onBack(); }} />
@@ -789,6 +795,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
         <div className="pf-main">
           <ErasureCard e={erasure} onOpen={() => setErasureOpen(true)} />
           {panel('summary', <>
+            <FileFollow participantId={id} follows={follows} phone={p.phone} masked={!canWrite && follows.canAct} open={following} onOpen={setFollowing} onNote={() => show('log', 'pf-obs-h')} />
             {asks.length > 0 && (
               <section className="psn-asks" aria-labelledby="psn-asks-h">
                 <h2 id="psn-asks-h">ينتظر قرارك</h2>
@@ -940,7 +947,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
 
           {panel('log', <>
             {!erasure?.request && <ErasureLogLine last={erasure?.last} />}
-            <Observations participantId={p.id} name={p.full_name} list={r.observations} canWrite={canWrite} onChanged={load} />
+            <Observations participantId={p.id} name={p.full_name} list={r.observations} canWrite={canWrite} advisorReads={!!r.advisor_reads_notes} onChanged={load} />
             <FullTimeline participantId={p.id} />
           </>)}
         </div>

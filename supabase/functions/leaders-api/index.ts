@@ -107,6 +107,7 @@ import * as GB from './guide-answers.ts';
 import * as TD from './today-desk.ts';
 import * as PT from './progress-table.ts';
 import * as CV from './cohort-visits.ts';
+import * as FU from './followups.ts';
 import * as CU from './cohort-pulse.ts';
 import * as CX from './cohort-export.ts';
 import * as PX from './participants-export.ts';
@@ -955,6 +956,10 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.nudge-report': NU.adminReport,
   'admin.observation-add': (a, b) => A.writer(a, OB.adminAdd, b),
   'admin.observation-remove': (a, b) => A.writer(a, OB.adminRemove, b),
+  // «موعد متابعة» على مشارك (followups.ts): مواعيد صاحب الجلسة، أو مواعيد مشارك واحد
+  'admin.followups': (a, b) => FU.list(a, b),
+  'admin.followup-save': (a, b) => A.writer(a, FU.save, b),
+  'admin.followup-done': (a, b) => A.writer(a, FU.done, b),
   'admin.participant-impact': (_a, b) => A.participantImpact(b),
   'admin.participant-delete': A.participantDelete,
   // حساب واحد بأكثر من بريد (account-emails.ts): البدائل، والربط بمعاينة ثم تطبيق ببصمتها، والأساسي، والحذف

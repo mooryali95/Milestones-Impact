@@ -7,6 +7,7 @@
 // الدمج لا يحذف صفًا: نسخة احتياطية في سطر التدقيق أولًا، ثم نقل ما ليس للمُبقى عليه مثله وحده، ثم أرشفة الآخر بمسار الحالة القائم.
 import { allFor, audit, db, Fail, must } from './core.ts';
 import { listed } from './counting.ts';
+import { followMerged } from './followups.ts';
 import { pickCohort } from './logic.js';
 import { dupPairKey, duplicatePeers, nameKey } from './phone-key.js';
 import { changeStatus, requireWrite, type Admin } from './admin.ts';
@@ -109,6 +110,7 @@ export async function mergeDuplicate(a: Admin, b: Body) {
       for (const item of p.move) { must(await db.from(p.table).update({ participant_id: k.id }).eq('participant_id', o.id).eq(p.key, item)); moved[p.table]++; }
       left[p.table] = p.kept;
     }
+    await followMerged(o.id, k.id);
     await changeStatus(a, { participant_id: o.id, status: 'withdrawn', reason: `دمج مكرر: ${reason}` }, { notify: false, seatReturn });
     // المدموج في غيره يُعلَّم بالباقي (merged_into، ترحيل 20261209100000): يبقى في القوائم التشغيلية بشارته، ويخرج من أرقام الجهة وتصديرها
     must(await db.from('participants').update({ merged_into: k.id }).eq('id', o.id));

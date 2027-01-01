@@ -65,7 +65,7 @@ const trackText = (r, key) => { const t = r.profile?.track; return `المسار
 
 const STG_NAV = Object.freeze({ nav: 'psn-q', at: 'psn-q-at', row: 'psn-q-row', btn: 'psn-q-btn', link: 'stg-back', muted: 'psn-q-out' });
 
-export function PersonHead({ r, org, tab, onTab, onStage, primary, onPrimary, menu, canWrite, onPreview, pos, onBack, onNav, listLabel }) {
+export function PersonHead({ r, org, tab, onTab, onStage, primary, onPrimary, menu, canWrite, onPreview, pos, onBack, onNav, listLabel, onFollow }) {
   const p = r.participant;
   const cohort = r.program?.cohort;
   const track = resultHidden(r) ? null : trackOfPlacements(p.placements) || r.profile?.track?.key;
@@ -83,6 +83,7 @@ export function PersonHead({ r, org, tab, onTab, onStage, primary, onPrimary, me
       nav={<QueueNav pos={pos} onBack={onBack} onNav={onNav} skin={STG_NAV} outside="" backLabel={listLabel || 'المشاركون'} allLabel={listLabel || 'المشاركون'} />}
       links={<>
         {p.email && <a href={`mailto:${p.email}`} title={p.email} aria-label={`أرسل رسالة إلى ${p.email}`}>أرسل رسالة</a>}
+        {onFollow && <button type="button" id="fu-open" onClick={onFollow}>موعد متابعة</button>}
         {canWrite && <button type="button" onClick={onPreview}>عاين بعين الخبير</button>}
         {menu}
       </>}

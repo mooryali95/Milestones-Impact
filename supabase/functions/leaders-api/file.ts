@@ -276,7 +276,7 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     // أحداث البطاقة والوثيقة من مسيرة المبادرة نفسها (staffJourneyItems)، وتعذّرها لا يُسقط الملف
     const capItems = await staffJourneyItems(base.participant.id).catch(() => []);
     const { journey, ledger } = await journeyFile(base.participant.id, base, capItems);
-    const file = { ...base, journey, journey_ledger: ledger, ...common, ...rest, observations, guidance: await guideCounts(base.participant.id) };
+    const file = { ...base, journey, journey_ledger: ledger, ...common, ...rest, observations, advisor_reads_notes: !!cohort && (await visibilityOfCohort(cohort.id)).adv_observations_read === true, guidance: await guideCounts(base.participant.id) };
     // «أين هو الآن» (المرحلة 2): أربع حقائق من دالة واحدة تقرؤها قائمة المشاركين أيضًا
     const waiting = waitingCounts({ status: base.participant.status, requirements: requirement_states, models: base.models || [], capstone: rest.capstone });
     const now = whereNow({ participant: base.participant, journey: base.journey || [], cohort, waiting, sessions: extra.sessions || [], milestones: base.milestones || [], initiative: initiativeOf(base.models || [], rest.capstone) });
