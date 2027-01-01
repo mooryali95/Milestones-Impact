@@ -12,6 +12,8 @@ import { HOME_AR } from '../BackHome.jsx';
 import { Days, PickBox, PickList, SelDock } from '../Daily.jsx';
 import { Stage, StagePage } from '../Stage.jsx';
 import { stuckAr } from '../home.js';
+import { useFollowMarks } from '../follow-up.js';
+import { FollowMark, MarksFailed } from './FollowUp.jsx';
 import { ActionError, LoadError, useUI } from '../ui.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
 import { formatRoute, readQuery, writeQuery } from '../route.js';
@@ -107,6 +109,7 @@ function StuckList({ rows, total, cohorts, cohort, owner, reason, onFilter, canW
   // التذكير الذي لم يُرسل وسببه: يبقى مع التحديد حتى ينجح أو يتغير المختار
   const [fail, setFail] = useState(null);
   const writer = canWrite !== false;
+  const marks = useFollowMarks();
   const inCohort = useMemo(() => rows.filter((s) => !cohort || s.cohort_id === cohort), [rows, cohort]);
   const inOwner = useMemo(() => inCohort.filter((s) => !owner || s.owner === owner), [inCohort, owner]);
   const shownRows = useMemo(() => inOwner.filter((s) => !reason || s.reason === reason), [inOwner, reason]);
@@ -184,6 +187,7 @@ function StuckList({ rows, total, cohorts, cohort, owner, reason, onFilter, canW
             <PickList label={STUCK_AR.stage} value={reason} onChange={(v) => onFilter({ reason: v })}><option value="">{STUCK_AR.allStages}</option>{reasons.map((k) => <option key={k} value={k}>{STUCK_REASON_AR[k]} ({ofReason(k)})</option>)}</PickList>
           </div>
           {told('stage', 'stk-said')}
+          <MarksFailed marks={marks} />
           {shownRows.length ? (
             <ul className={`dy-list stk-list${writer ? '' : ' is-read'}`}>
               {shown.map((s) => (
@@ -199,6 +203,7 @@ function StuckList({ rows, total, cohorts, cohort, owner, reason, onFilter, canW
                   <div className="stk-why" data-k="reason">
                     <p className="dy-w">{STUCK_REASON_AR[s.reason]}</p>
                     <p className="dy-s">{STUCK_AR.next(STUCK_NEXT_AR[s.reason])}</p>
+                    <FollowMark list={marks.people[s.participant_id]} />
                   </div>
                   <div className="dy-a" data-k="act">
                     {s.reason === 'approval' ? <a className="stg-act" href={approvalHref(s.participant_id)} aria-label={STUCK_AR.reviewOf(s.name)}>{STUCK_AR.review}</a>

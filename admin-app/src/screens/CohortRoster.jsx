@@ -37,6 +37,8 @@ import {
 import { backHere, seedBroadcast } from '../broadcast-seed.js';
 import { BROADCAST_MAX } from '../../../supabase/functions/leaders-api/broadcast.js';
 import CohortSince from './CohortSince.jsx';
+import { useFollowMarks } from '../follow-up.js';
+import { FollowMark, MarksFailed } from './FollowUp.jsx';
 import '../cohort-journey.css';
 
 const COLS = 5;
@@ -125,6 +127,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
 
   const map = r?.success ? r.journey_map : null;
   const all = useMemo(() => (r?.success ? rosterOrder(r.journey_map, r.roster || []) : []), [r]);
+  const marks = useFollowMarks(all.length > 0);
   const spec = useMemo(() => rosterSpec(map, all), [map, all]);
   const sorts = useMemo(() => rosterSorts(map), [map]);
   const shown = useMemo(() => { const rows = sortRows(applyFilters(all, spec, f), sorts, f.sort); return only ? rows.filter((m) => only.ids.has(m.id)) : rows; }, [all, spec, sorts, f, only]);
@@ -214,6 +217,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
       {dlg === 'status' && <StatusDialog ids={pickedIds} onDone={done} onClose={() => setDlg('')} />}
       {dlg === 'enroll' && <EnrollDialog ids={pickedIds} cohorts={cohorts.filter((x) => x.id !== c.id)} onDone={done} onClose={() => setDlg('')} />}
       {only && <p className="cs-only" role="status" data-testid="cs-only"><span>يُعرض: <b>{only.text}</b></span> <button type="button" className="stg-act" onClick={() => setOnly(null)}>اعرض الكل</button></p>}
+      <MarksFailed marks={marks} />
       <div className="table-wrap"><table className="cr-table">
         <caption className="sr-only">أعضاء دفعة {c.name}: مرحلة كل عضو وسبب توقفه وعلى من الدور</caption>
         <thead><tr>
@@ -242,6 +246,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
                   {m.tracks?.length > 0 && <p className="dy-s">مسار مستمر: {joinAr(m.tracks)}</p>}
                   {m.onboarding && <p className="dy-s">{m.onboarding.label}: {m.onboarding.remaining}</p>}
                   {m.state === 'out' && m.stage == null && STATUS[m.status] && <p className="dy-s">خارج البرنامج</p>}
+                  <FollowMark list={marks.people[m.id]} />
                   {/* أرقام الصف على الهاتف سطر واحد، وأعمدتها هناك مخفية */}
                   <p className="dy-s cr-meta">{joinAr([m.progress != null && `التقدم ${m.progress}%`, went && (m.attendance.total ? `الحضور ${went}` : went), used && `الاستشارة ${m.consult.used} من ${m.consult.max}`, seen && (seen === 'لم يدخل' ? seen : `الدخول ${seen}`)].map((t) => t && t.replace(/ /g, NBSP)))}</p></td>
                 <td className="cr-c-progress" data-label="التقدم">{m.progress != null && <span className="cr-meter"><i aria-hidden="true" style={{ '--v': `${m.progress}%` }} /><bdi dir="ltr">{m.progress}%</bdi></span>}</td>

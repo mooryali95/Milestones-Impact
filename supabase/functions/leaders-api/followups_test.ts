@@ -112,3 +112,14 @@ Deno.test('من لم يعد يكتب في اللوحة: موعده يغلقه أ
     assertEquals(t.participant_followups.length, 1);
   }, down);
 });
+
+Deno.test('علامات القوائم: من يتابع ومتى لكل مشارك، بلا نص الموعد ولا بريد كاتبه، ومن لم يعد يكتب لا يُعد متابعًا', () => world(async (t) => {
+  await add(admin(), { due_on: shiftDay(TODAY, 2) }); await add(OTHER); await add(OTHER, { participant_id: P2 });
+  const seen: any = await F.list(admin(), { marks: true });
+  assertEquals(seen.people, { [P1]: [{ mine: false, by: 'نورة', due_on: TODAY }, { mine: true, due_on: shiftDay(TODAY, 2) }], [P2]: [{ mine: false, by: 'نورة', due_on: TODAY }] });
+  assert(!/البطاقة|x\.sa/.test(JSON.stringify(seen)));
+  staff[1].is_active = false;
+  assertEquals((await F.list(admin(), { marks: true }) as any).people, { [P1]: [{ mine: true, due_on: shiftDay(TODAY, 2) }] });
+  assertEquals(Object.keys((await F.list(admin({ email: 'v@x.sa', role: 'viewer' }), { marks: true }) as any).people), [P1]);
+  assertEquals(t.participant_followups.length, 3);
+}));

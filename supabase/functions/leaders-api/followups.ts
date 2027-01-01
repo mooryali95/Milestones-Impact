@@ -27,8 +27,28 @@ async function writersOf(emails: string[]): Promise<Set<string> | null> {
   return error || !data ? null : new Set((data as any[]).filter((x) => x.is_active !== false && writerRole({ role: x.role_id } as Admin)).map((x) => String(x.email).toLowerCase()));
 }
 
-/** admin.followups: مواعيد صاحب الجلسة لرئيسيته، أو مواعيد مشارك واحد بأسماء كاتبيها (participant_id) */
+// سقف ما يُقرأ لعلامات القوائم: الأقدم موعدًا أولًا، فلا يسقط متأخر
+const MARKS = 1000;
+/** من يتابع من، للقوائم («المتوقفون» وجدول الدفعة): { معرّف المشارك: [{ mine, by, due_on }] } بلا نص الموعد، فالنص في الملف وحده.
+ *  وموعد من لم يعد يكتب في اللوحة لا يُعد متابعة قائمة */
+async function marks(a: Admin) {
+  const r: any = await db.from('participant_followups').select('participant_id, author, due_on').order('due_on').limit(MARKS);
+  if (missingTable(r.error)) return { success: true, ready: false, people: {} };
+  const rows = must(r) as any[];
+  const others = [...new Set(rows.map((x) => String(x.author)).filter((e) => e !== who(a)))];
+  const [names, writers] = await Promise.all([staffPeople(others), writersOf(others)]);
+  const people: Record<string, { mine: boolean; by?: string | null; due_on: string }[]> = {};
+  for (const x of rows) {
+    const mine = x.author === who(a);
+    if (!mine && writers && !writers.has(x.author)) continue;
+    (people[x.participant_id] ||= []).push(mine ? { mine, due_on: x.due_on } : { mine, by: names.get(x.author)?.name || null, due_on: x.due_on });
+  }
+  return { success: true, ready: true, people };
+}
+
+/** admin.followups: مواعيد صاحب الجلسة لرئيسيته، أو مواعيد مشارك واحد بأسماء كاتبيها (participant_id)، أو من يتابع من للقوائم (marks) */
 export async function list(a: Admin, b: Body = {}) {
+  if (b.marks === true) return marks(a);
   const pid = b.participant_id ? String(b.participant_id) : null;
   if (pid && !isUuid(pid)) throw new Fail('بيانات ناقصة');
   // can_act: الدور يكتب، ولو كانت جلسته الآن للاطلاع: زره يسأل عن الهوية ثم ينفذ

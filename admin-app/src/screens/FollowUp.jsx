@@ -5,7 +5,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import '../follow-up.css';
 import { riyadhDay, weekDay } from '../dates.js';
-import { aimFocus, closeFollow, dropDone, finishFollow, lateAr, quickDays, saveFollow, takeFocus, undoFollow, useFollows } from '../follow-up.js';
+import { aimFocus, closeFollow, dropDone, finishFollow, lateAr, markOf, quickDays, saveFollow, takeFocus, undoFollow, useFollows } from '../follow-up.js';
 import { askIdentity } from '../identity.js';
 import { useSessionDraft } from '../session-draft.js';
 import { ActionError, useUI } from '../ui.jsx';
@@ -112,6 +112,14 @@ function CloseOther({ f }) {
   const close = async () => { setBusy(true); const r = await closeFollow(f); setBusy(false); toast(r.success ? 'أُغلق الموعد' : r.message, !r.success && 'error'); };
   return <p className="stg-line-acts"><button type="button" className="stg-act quiet" disabled={busy} onClick={close}>أغلق الموعد</button></p>;
 }
+
+/** سطر «من يتابعه» تحت اسم المشارك في القوائم. لا شيء لمن لا يتابعه أحد */
+export function FollowMark({ list }) {
+  const m = markOf(list);
+  return m && <p className={`dy-s fu-mark${m.late ? ' is-late' : ''}`}>{m.text}</p>;
+}
+/** تعذّرت قراءة المتابعات: يُقال فوق القائمة، فلا يُظن أن أحدًا لا يتابعهم */
+export const MarksFailed = ({ marks }) => (marks.failed ? <p className="dy-s" role="alert">تعذّر عرض من يتابعهم. <button type="button" className="stg-act" onClick={marks.retry}>حاول مرة أخرى</button></p> : null);
 
 /** في ملف المشارك: موعدي وأفعاله ورقم الاتصال، ثم مواعيد غيري باسم كاتبها. follows من useFollows(pid) في صاحب الشاشة */
 export function FileFollow({ participantId, follows, phone, masked, open, onOpen, onNote }) {

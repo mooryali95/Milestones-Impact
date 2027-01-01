@@ -6,7 +6,7 @@ const day = (n) => new Date(Date.now() + 3 * 36e5 + n * 864e5).toISOString().sli
 const file = { success: true, participant: { id: 'p1', full_name: 'سارة الأحمد', email: 's@x.com', phone: '+966500000000', status: 'enrolled', placements: [], created_at: '2026-10-01' }, progress: 40, history: [], points: { total: 0, rank: {} }, book: [], models: [], capstone: null,
   profile: { approved: true, track: { key: 'M2I2L2' }, dimensions: [] }, assessments: [], journey: [], flags: [], observations: [], sessions: [], timeline: [], feedback360: [], attendance: [], now: null };
 
-async function setup(page, { rows = [], vp, hash }) {
+async function setup(page, { rows = [], vp, hash, more = {} }) {
   await page.setViewportSize(vp);
   const calls = [];
   const db = { rows, n: 0 };
@@ -23,7 +23,8 @@ async function setup(page, { rows = [], vp, hash }) {
       if (b.id) db.rows = db.rows.map((x) => (x.id === b.id ? { ...x, due_on: b.due_on } : x));
       else db.rows = [...db.rows, { id: `n${db.n += 1}`, participant_id: b.participant_id, name: 'سارة الأحمد', body: b.body, due_on: b.due_on }];
     }
-    await route.fulfill({ json });
+    if (b.marks) json = more.marks;
+    await route.fulfill({ json: (!b.marks && more[b.action]) || json });
   });
   await page.goto(BASE);
   await page.evaluate((h) => { sessionStorage.clear(); sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'هند', email: 'a@x.com', role_id: 'super_admin' }, ts: Date.now() })); window.location.hash = h; }, hash);
@@ -63,6 +64,19 @@ for (const [name, vp] of [['الهاتف', { width: 390, height: 844 }], ['ال�
     await expect(home).toContainText('أسأل عن البطاقة');
     for (const el of await home.getByRole('button').all()) expect((await el.boundingBox()).height).toBeGreaterThanOrEqual(44);
     expect(await over(page)).toBeLessThanOrEqual(0);
+  });
+}
+
+const stuckReply = { success: true, stuck_total: 2, cohorts: [{ cohort_id: 'c1', name: 'دفعة سفراء الأولى', stuck: 2, initiatives: {} }], stuck: ['p1', 'p2'].map((id, i) => ({ participant_id: id, name: ['سارة الأحمد', 'خالد الشهري'][i], cohort_id: 'c1', cohort: 'دفعة سفراء الأولى', reason: 'assessment_todo', days: 9 - i, owner: 'participant', remindable: true })) };
+for (const width of [390, 1440]) {
+  test(`«المتوقفون» بعرض ${width}: من يتابعه تحت سبب توقفه، ولا شيء لمن لا يتابعه أحد`, async ({ page }) => {
+    const calls = await setup(page, { vp: { width, height: 844 }, hash: '#/leaders/stuck', more: { 'admin.scorecard': stuckReply, marks: { success: true, ready: true, people: { p1: [{ mine: false, by: 'هند السالم', due_on: day(-2) }] } } } });
+    const list = page.locator('#stuck-list li');
+    await expect(list).toHaveCount(2);
+    await expect(list.nth(0)).toContainText('بمتابعة هند السالم، تأخرت منذ يومين');
+    await expect(list.nth(1).locator('.fu-mark')).toHaveCount(0);
+    expect(await over(page)).toBeLessThanOrEqual(0);
+    expect(calls.filter((c) => c.action === 'admin.followups').length).toBe(1);
   });
 }
 
