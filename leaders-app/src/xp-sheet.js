@@ -55,11 +55,22 @@ export function useSheetHistory(open, onClose) {
   }, [open]);
 }
 
+// ما خارج الورقة (الترويسة والتذييل) خامل ومخفي ما دامت مفتوحة، فلا يعلو نصها شيء ولا يصله اللمس أو Tab
+export function useSheetShell(on) {
+  useEffect(() => {
+    if (!on) return undefined;
+    const outside = [...document.querySelectorAll('body footer, body header')].filter((el) => !el.closest('[aria-modal="true"]'));
+    document.body.classList.add('xp-sheet-open');
+    outside.forEach((el) => el.setAttribute('inert', ''));
+    return () => { document.body.classList.remove('xp-sheet-open'); outside.forEach((el) => el.removeAttribute('inert')); };
+  }, [on]);
+}
+
 // حبس Tab داخل الورقة على الهاتف (aria-modal): من آخر عنصر قابل للتركيز إلى أوله وبالعكس
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 export function trapTab(e, root) {
   if (e.key !== 'Tab' || !root) return;
-  const els = [...root.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest('[hidden]'));
+  const els = [...root.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest('[hidden]') && el.checkVisibility?.() !== false);
   if (!els.length) return;
   const first = els[0];
   const last = els[els.length - 1];

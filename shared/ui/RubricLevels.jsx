@@ -20,10 +20,10 @@ export function useRadioKeys(count, index, choose) {
   };
 }
 
-// مستويات بُعد واحد بوصفها ظاهرًا: بطاقة لكل مستوى، والمختار مميز، والأسهم تنقل بينها. يُصدَّر للرأي الثاني وتقييم خط الأساس
+// مستويات بُعد واحد بوصفها ظاهرًا: بطاقة لكل مستوى، والمختار مميز، والأسهم تنقل بينها (onPick(المستوى، 'keys')). يُصدَّر للرأي الثاني وتقييم خط الأساس
 export function RubricLevels({ r, value, onPick, disabled }) {
   const anchors = r.anchors || [];
-  const keys = useRadioKeys(anchors.length, value ? value - 1 : -1, (i) => onPick(i + 1));
+  const keys = useRadioKeys(anchors.length, value ? value - 1 : -1, (i) => onPick(i + 1, 'keys'));
   return (
     <div className="dz-levels" role="radiogroup" aria-label={r.title} onKeyDown={keys} data-testid="rubric-levels">
       {anchors.map((a, i) => {

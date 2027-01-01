@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // الخادم (xp.capstone-review) يتحقق أن الخبير مقرِّر المبادرة (المستشار الفعلي، أو نائب قائد الفريق المعتمد حيث يقرّر القائد)،
 // ويحسم نوع الإعادة المتاحة، ودرجة القبول تغذي مكون المشروع. عضو فريق الدفعة يطّلع ولا يقرّر (فرق الخبراء، المرحلة 1).
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { xpCall } from '../api.js';
 import { DisabledWhy, POPUP_BLOCKED } from '../ui.jsx';
 import { effectiveRubric, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -23,6 +23,8 @@ import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { decideWithCheck, decisionDoneAr } from '../decision-outcome.js';
 import { UNDO_MS } from '../../../shared/ui/undo-send.js';
 import { usePhone } from '../xp-sheet.js';
+import { Row } from '../step.jsx';
+import { BLIND_SHEET_AR, BlindSheet, CritFolds } from './BlindSheet.jsx';
 import { initiativeTypeOf } from '../../../supabase/functions/leaders-api/business-case.js';
 import { JOURNEY_AR, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
@@ -30,7 +32,7 @@ import DecisionForm, { RubricLevels } from '../../../shared/ui/DecisionForm.jsx'
 import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
 import { FIELD_DIFF_AR } from '../../../supabase/functions/leaders-api/word-diff.js';
 import { SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
-import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
+import { arrowStep, DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
 import { BLIND_AR, BLIND_KEPT_AR, ITEM_KIND_AR, PANEL_AR, XP_INBOX_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { secondLate } from '../xp-inbox.js';
 import { transientFail } from '../xp-triage.js';
@@ -377,9 +379,23 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
 // العمى محفوظ: تُرسم الوثيقة ويُبنى ملفها بلا ما يخص تقييم غيره (blindDoc، القاعدة نفسها على الخادم) أيًا كان ما حمله الرد. في الجوال تبويبان كصفحة القرار ──
 export const blindDoc = blindReviewDoc;
 const SPLIT_Q = '(max-width: 900px)';
-export function BlindDocSplit({ doc, children, label }) {
+// على الهاتف تبدأ بالوثيقة وزرّ «ابدأ التقييم»، إلا من بدأ تقييمه (started)، وكل تبويب يعود إلى موضع تمريره
+export function BlindDocSplit({ doc, children, label, started = false }) {
   const narrow = usePhone(SPLIT_Q);
-  const [tab, setTab] = useState('form');
+  const phone = usePhone();
+  const [tab, setTab] = useState(() => (phone && !started ? 'doc' : 'form'));
+  const root = useRef(null);
+  const at = useRef({});
+  const sheet = () => (phone ? root.current?.closest('.bl-sheet') : null);
+  const go = (k) => { const el = sheet(); if (el) at.current[tab] = el.scrollTop; setTab(k); };
+  useLayoutEffect(() => { const el = sheet(); if (el && Object.keys(at.current).length) el.scrollTop = at.current[tab] ?? root.current.offsetTop; }, [tab]);
+  const tabKeys = (e) => {
+    const step = arrowStep(e.key, true);
+    if (!step) return;
+    e.preventDefault();
+    const to = GAP_PANEL_AR.splitTabs[step === 'first' ? 0 : step === 'last' ? 1 : tab === 'doc' ? 1 : 0][0];
+    go(to); root.current?.querySelector(`#so-tab-${to}`)?.focus({ preventScroll: true });
+  };
   const [html, setHtml] = useState('');
   // الرسم المحجوب أو المتعذر (خط أو جزء لم يُحمَّل في الهاتف) يقول سببه مكان «جارٍ الرسم»، لا دوامة بلا نهاية
   const [err, setErr] = useState('');
@@ -391,18 +407,21 @@ export function BlindDocSplit({ doc, children, label }) {
         (e) => { console.error('blind doc render:', e); if (on) setErr(downloadErrorAr(e)); });
     return () => { on = false; };
   }, [doc]);
-  const jump = (t) => { if (narrow && tab !== 'doc') { setTab('doc'); setTimeout(() => postDocScroll(t), 80); return; } postDocScroll(t); };
+  const jump = (t) => { if (narrow && tab !== 'doc') { go('doc'); setTimeout(() => postDocScroll(t), 80); return; } postDocScroll(t); };
+  const pane = (k) => (phone ? { id: `so-pane-${k}`, role: 'tabpanel', 'aria-labelledby': `so-tab-${k}` } : {});
   return (
-    <div className="so-split" data-tab={tab} data-testid="blind-doc-split">
+    <div ref={root} className="so-split" data-tab={tab} data-testid="blind-doc-split">
       {narrow && (
-        <div className="xd-tabs so-tabs" role="tablist" aria-label={label}>
-          {GAP_PANEL_AR.splitTabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+        <div className="xd-tabs so-tabs" role="tablist" aria-label={label} onKeyDown={phone ? tabKeys : undefined}>
+          {GAP_PANEL_AR.splitTabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} {...(phone && { id: `so-tab-${k}`, 'aria-controls': `so-pane-${k}`, tabIndex: tab === k ? 0 : -1 })} className={tab === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}
         </div>
       )}
-      <section className="so-doc" aria-label={GAP_PANEL_AR.splitTabs[0][1]}>
+      <section className="so-doc" aria-label={GAP_PANEL_AR.splitTabs[0][1]} {...pane('doc')}>
         {html ? <DocFrame html={html} className="xd-frame" /> : <p className={`small ${err ? 'alert warn' : 'muted'}`} role="status" data-testid="blind-doc-status">{err || GAP_PANEL_AR.rendering}</p>}
+        {phone && <div className="stp-act"><button type="button" className="btn" onClick={() => go('form')} data-testid="blind-start">{started ? BLIND_SHEET_AR.resume : BLIND_SHEET_AR.start}</button></div>}
       </section>
-      <div className="so-form">{children(html ? jump : null)}</div>
+      {/* اللوح الداكن (so-form) للحاسوب والجهاز اللوحي. العنصر واحد فلا يُعاد تركيب ما فيه */}
+      <div className={phone ? 'bl-form' : 'so-form'} {...pane('form')}>{children(html ? jump : null)}</div>
     </div>
   );
 }
@@ -419,14 +438,23 @@ function useBlindScore(key) {
     blindKept.drop(key);
     then?.();
   };
-  return { ...v, back, edit, load, close, drop: () => blindKept.drop(key) };
+  return { ...v, back, any: back || Object.keys(v.scores).length > 0, edit, load, close, drop: () => blindKept.drop(key) };
 }
+// من غادر والإرسال جارٍ: ما تعذّر يُقال في صف البند (onFail)، لا في نموذج أُغلق
+function useHere() { const on = useRef(true); useEffect(() => { on.current = true; return () => { on.current = false; }; }, []); return on; }
+// رأس التقييم على الهاتف: كم قُيّم، ثم «هذا تقييمك» حين تكتمل المعايير
+function RateHead({ rubric, scores }) {
+  const n = rubric.filter((r) => scores[r.key]).length;
+  return <div className="bl-rate"><h3>{n && n === rubric.length ? BLIND_SHEET_AR.rated : BLIND_SHEET_AR.rate}</h3><small role="status">{BLIND_SHEET_AR.progress(n, rubric.length)}</small></div>;
+}
+const gapsRow = (x, panel) => (x?.frameworks?.length ? <Row id="gaps" h={3} title={GAP_PANEL_AR.title}>{panel}</Row> : null);
 const KeptNote = ({ on }) => (on ? <p className="small" role="status" data-testid="blind-kept">{BLIND_KEPT_AR.back}</p> : null);
 
 // ── الرأي الثاني من بوابة الخبير (الوثيقة الحية، المرحلة الرابعة) ──
 // طلبات أسندتها الإدارة إليه عند الاستثناء: يقرأ الوثيقة ويقيّمها بالمعيار نفسه مستقلًا. لا يرى تقييم المراجع الأول ولا الرأي
 // الآلي، ولا يرى المشارك رأيه، والقرار النهائي للإدارة. الخادم (xp.second-opinion*) يتحقق أن الطلب مفتوح له وحده
-export function SecondOpinionForm({ id, onDone, onClose }) {
+export function SecondOpinionForm({ id, onDone, onClose, onFail }) {
+  const here = useHere();
   const [d, setD] = useState(null);
   const mine = useBlindScore(`second:${id}`);
   const { scores, note } = mine;
@@ -440,46 +468,58 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
     await openCapstoneDoc(blindDoc(d.doc), win, { keepReadiness: true, kind: 'reader', pdf: d.pdf });
   };
   const rubric = d?.rubric || [];
+  const phone = usePhone();
+  const ready = !rubric.some((r) => !scores[r.key]);
   const send = async () => {
     setBusy('send'); setErr('');
     const r = await xpCall('xp.second-opinion-submit', { id, scores, note }).catch((e) => ({ success: false, message: e.message }));
     setBusy('');
     if (goneFor(r)) mine.drop();
-    if (!r.success) return setErr(r.message);
+    if (!r.success) return here.current ? setErr(r.message) : onFail?.(r.message);
     mine.drop();
     onDone?.(r.message || SECOND_AR.sent);
   };
   if (!d) return err ? <div className="row"><p className="alert err small" role="alert">{err}</p><button type="button" className="link small" onClick={onClose}>إغلاق</button></div> : <p className="small muted">لحظة…</p>;
-  return <BlindDocSplit doc={d.doc} label={SECOND_AR.title}>{(jump) => (
+  return <BlindDocSplit doc={d.doc} label={SECOND_AR.title} started={mine.any}>{(jump) => {
+    const ctx = blindContext(d.doc, 'second');
+    const gaps = <FrameworkCriteria x={ctx} own={scores} onJump={jump} />;
+    const errLine = err && <p className="alert err small" role="alert">{err}</p>;
+    const readLink = <button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>;
+    const links = <div className="row">{readLink}{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(d.due_date)}</small>}</div>;
+    const cancel = <button type="button" className="link small" disabled={!!busy} onClick={() => mine.close(onClose)}>إلغاء</button>;
+    return (
     <div className="stack" style={{ gap: 8 }} aria-label={SECOND_AR.title} data-testid="second-opinion-form">
+      {phone && <RateHead rubric={rubric} scores={scores} />}
       <p className="small muted">{SECOND_AR.inboxNote}</p>
       <KeptNote on={mine.back} />
-      <p className="small"><b data-testid="blind-name">{d.name || BLIND_AR.unknown}</b> <span className="muted">· {BLIND_AR.note}</span></p>
-      <div className="row"><button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(d.due_date)}</small>}</div>
+      {!phone && <p className="small"><b data-testid="blind-name">{d.name || BLIND_AR.unknown}</b> <span className="muted">· {BLIND_AR.note}</span></p>}
+      {!phone && links}
       {/* وصف المستويات ظاهر بالمكوّن نفسه الذي يقرر به المراجع (المرحلة 3 من تقرير خبراء الوثيقة)، لا في تلميح */}
       {/* لوحة الفجوات بدور المستقل: البنية وتقييمه الجاري وحدهما، بلا درجات ولا رأي آلي */}
-      <FrameworkCriteria x={blindContext(d.doc, 'second')} own={scores} onJump={jump} />
-      <ol className="dz-crits" data-testid="second-rubric">{rubric.map((r) => (
-        <li key={r.key} className="dz-crit"><b>{r.title}</b>
-          <RubricLevels r={r} value={scores[r.key] || null} disabled={!!busy} onPick={(n) => mine.edit({ scores: { ...scores, [r.key]: n } })} /></li>
-      ))}</ol>
+      {!phone && gaps}
+      <CritFolds testid="second-rubric" rubric={rubric} scores={scores} disabled={!!busy} onPick={(k, n) => mine.edit({ scores: { ...scores, [k]: n } })} />
       <label className="small stack" style={{ gap: 2 }}>{SECOND_AR.summary}
         <textarea className="input" rows={2} maxLength={3000} value={note} onChange={(e) => mine.edit({ note: e.target.value })} />
       </label>
-      {err && <p className="alert err small" role="alert">{err}</p>}
-      <div className="row">
-        <DisabledWhy why={rubric.some((r) => !scores[r.key]) ? PANEL_AR.scoresNeeded : null} text={PANEL_AR.scoresNeeded} id="second-why"><button type="button" className="btn sm" disabled={!!busy || rubric.some((r) => !scores[r.key])} onClick={send} data-testid="second-send">{busy ? 'لحظة…' : SECOND_AR.send}</button></DisabledWhy>
-        <button type="button" className="link small" disabled={!!busy} onClick={() => mine.close(onClose)}>إلغاء</button>
-      </div>
+      {phone && gapsRow(ctx, gaps)}
+      {!(phone && ready) && errLine}
+      {phone && <div className="bl-ways">{readLink}{cancel}</div>}
+      {(ready || !phone) && <div className={phone ? 'stp-act' : 'row'}>
+        {phone && errLine}
+        <DisabledWhy why={ready ? null : PANEL_AR.scoresNeeded} text={phone ? null : PANEL_AR.scoresNeeded} id="second-why"><button type="button" className="btn sm" disabled={!!busy || !ready} onClick={send} data-testid="second-send">{busy ? 'لحظة…' : SECOND_AR.send}</button></DisabledWhy>
+        {!phone && cancel}
+      </div>}
     </div>
-  )}</BlindDocSplit>;
+    );
+  }}</BlindDocSplit>;
 }
 
 // ── نمط اللجنة (لجنة التحكيم، المرحلة الثالثة): تقييم المحكّم المستقل لبند مسند إليه ──
 // يقر بعدم التضارب أولًا ثم تُفتح الوثيقة (xp.panel-open يسجل الإقرار وأول فتح). الحمولة لا تحمل شيئًا من زملائه: لا درجاتهم
 // ولا المتوسط ولا التباين ولا مسودة الرئيس، وتقييمه هو وحده إن سلّم من قبل (للتعديل قبل الإغلاق). التسليم xp.panel-submit،
 // لا يمر بقرار الوثيقة ولا يغيّر حالتها. الإعادة (لا أستطيع/تضارب) xp.panel-release
-export function PanelJudgeForm({ item, onDone, onClose }) {
+export function PanelJudgeForm({ item, onDone, onClose, onFail }) {
+  const here = useHere();
   const [coi, setCoi] = useState(!!item.no_conflict);
   const [d, setD] = useState(null);
   const mine = useBlindScore(`panel:${item.id}`);
@@ -507,7 +547,7 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
     const r = await xpCall('xp.panel-submit', { id: item.id, scores, note }).catch((e) => ({ success: false, message: e.message }));
     setBusy('');
     if (goneFor(r)) mine.drop();
-    if (!r.success) return setErr(r.message);
+    if (!r.success) return here.current ? setErr(r.message) : onFail?.(r.message);
     mine.drop();
     onDone?.(r.message || PANEL_AR.sent);
   };
@@ -517,18 +557,20 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
     const r = await xpCall('xp.panel-release', { id: item.id, reason }).catch((e) => ({ success: false, message: e.message }));
     setBusy('');
     if (goneFor(r)) mine.drop();
-    if (!r.success) return setErr(r.message);
+    if (!r.success) return here.current ? setErr(r.message) : onFail?.(r.message);
     mine.drop();
     onDone?.('');
   };
   const rubric = d?.rubric || [];
+  const phone = usePhone();
+  const ready = rubric.length > 0 && !rubric.some((r) => !scores[r.key]);
   if (!d) {
     return (
       <div className="stack" style={{ gap: 8 }} data-testid="panel-coi">
         <p className="small muted">{PANEL_AR.independent}</p>
-        <label className="row small"><input type="checkbox" checked={coi} onChange={(e) => setCoi(e.target.checked)} /> {PANEL_AR.coi}</label>
+        <label className={phone ? 'bl-coi' : 'row small'}><input type="checkbox" checked={coi} onChange={(e) => setCoi(e.target.checked)} /> {PANEL_AR.coi}</label>
         {err && <p className="alert err small" role="alert">{err}</p>}
-        <div className="row wrap">
+        <div className={phone ? 'bl-coi-acts' : 'row wrap'}>
           <DisabledWhy why={coi ? null : PANEL_AR.coiNeeded} text={PANEL_AR.coiNeeded} id="panel-coi-why"><button type="button" className="btn sm" disabled={!coi || !!busy} onClick={open}>{busy === 'open' ? 'لحظة…' : PANEL_AR.open}</button></DisabledWhy>
           <span className="small muted">{PANEL_AR.releaseLead}</span>
           <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => giveBack('conflict')}>{PANEL_AR.release.conflict}</button>
@@ -538,27 +580,37 @@ export function PanelJudgeForm({ item, onDone, onClose }) {
       </div>
     );
   }
-  return <BlindDocSplit doc={d.doc} label={PANEL_AR.title}>{(jump) => (
+  return <BlindDocSplit doc={d.doc} label={PANEL_AR.title} started={mine.any}>{(jump) => {
+    const ctx = blindContext(d.doc, 'panel');
+    const gaps = <FrameworkCriteria x={ctx} own={scores} onJump={jump} />;
+    const errLine = err && <p className="alert err small" role="alert">{err}</p>;
+    const readLink = <button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>;
+    const links = <div className="row">{readLink}{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(d.due_date)}</small>}</div>;
+    const back = d.state !== 'submitted' && <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => giveBack('cannot')}>{PANEL_AR.release.cannot}</button>;
+    const close = <button type="button" className="link small" disabled={!!busy} onClick={() => mine.close(onClose)}>إغلاق</button>;
+    return (
     <div className="stack" style={{ gap: 8 }} aria-label={PANEL_AR.title} data-testid="panel-judge-form">
+      {phone && <RateHead rubric={rubric} scores={scores} />}
       <p className="small muted">{PANEL_AR.independent}</p>
       <KeptNote on={mine.back} />
-      <div className="row"><button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(d.due_date)}</small>}</div>
-      <FrameworkCriteria x={blindContext(d.doc, 'panel')} own={scores} onJump={jump} />
-      <ol className="dz-crits" data-testid="panel-rubric">{rubric.map((r) => (
-        <li key={r.key} className="dz-crit"><b>{r.title}</b>
-          <RubricLevels r={r} value={scores[r.key] || null} disabled={!!busy} onPick={(n) => mine.edit({ scores: { ...scores, [r.key]: n } })} /></li>
-      ))}</ol>
+      {!phone && links}
+      {!phone && gaps}
+      <CritFolds testid="panel-rubric" rubric={rubric} scores={scores} disabled={!!busy} onPick={(k, n) => mine.edit({ scores: { ...scores, [k]: n } })} />
       <label className="small stack" style={{ gap: 2 }}>{PANEL_AR.noteLabel}
         <textarea className="input" rows={2} maxLength={3000} value={note} onChange={(e) => mine.edit({ note: e.target.value })} />
       </label>
-      {err && <p className="alert err small" role="alert">{err}</p>}
-      <div className="row wrap">
-        <DisabledWhy why={!rubric.length || rubric.some((r) => !scores[r.key]) ? PANEL_AR.scoresNeeded : null} text={PANEL_AR.scoresNeeded} id="panel-why"><button type="button" className="btn sm" disabled={!!busy || !rubric.length || rubric.some((r) => !scores[r.key])} onClick={send} data-testid="panel-send">{busy === 'send' ? 'لحظة…' : PANEL_AR.submit}</button></DisabledWhy>
-        {d.state !== 'submitted' && <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => giveBack('cannot')}>{PANEL_AR.release.cannot}</button>}
-        <button type="button" className="link small" disabled={!!busy} onClick={() => mine.close(onClose)}>إغلاق</button>
-      </div>
+      {phone && gapsRow(ctx, gaps)}
+      {!(phone && ready) && errLine}
+      {phone && <div className="bl-ways">{readLink}{back}{close}</div>}
+      {(ready || !phone) && <div className={phone ? 'stp-act' : 'row wrap'}>
+        {phone && errLine}
+        <DisabledWhy why={ready ? null : PANEL_AR.scoresNeeded} text={phone ? null : PANEL_AR.scoresNeeded} id="panel-why"><button type="button" className="btn sm" disabled={!!busy || !ready} onClick={send} data-testid="panel-send">{busy === 'send' ? 'لحظة…' : PANEL_AR.submit}</button></DisabledWhy>
+        {!phone && back}
+        {!phone && close}
+      </div>}
     </div>
-  )}</BlindDocSplit>;
+    );
+  }}</BlindDocSplit>;
 }
 
 // ملخص اللجنة من رئيسها بعد الإغلاق (xp.panel-summary): النص الوحيد الذي يصل المشارك، بلا أسماء ولا درجات أفراد
@@ -606,7 +658,7 @@ export function SecondOpinionInbox({ initial, rev = 0, onCount = null, onFail = 
   // العدد للصندوق الواحد في اللوحة (inboxTally، شريحة «رأي ثانٍ») من القائمة المعروضة نفسها
   useEffect(() => { if (items) { onCount?.(items.length, secondLate(items)); onData?.({ success: true, items }); } }, [items]);
   if (!items?.length && !msg) return null;
-  const said = msg && <p className="alert ok small" role="status" data-testid="second-done">{msg.text}</p>;
+  const said = msg && <p className={`alert ${msg.bad ? 'err' : 'ok'} small`} role={msg.bad ? 'alert' : 'status'} data-testid="second-done">{msg.text}</p>;
   return (
     <section className="card stack" aria-labelledby="xp-second" data-testid="second-inbox">
       <h2 className="as-h3" id="xp-second">{SECOND_AR.inbox} <small className="muted">· <bdi>{items?.length || 0}</bdi></small></h2>
@@ -615,7 +667,7 @@ export function SecondOpinionInbox({ initial, rev = 0, onCount = null, onFail = 
         <div className="xpp-torate" data-inbox-key={`second::${x.id}`}>
           <div className="row between"><span><b>{x.name || BLIND_AR.unknown}</b> · {ITEM_KIND_AR.capstone.name}{x.due_date ? <small className="muted"> · {SECOND_AR.due} {dateAr(x.due_date)}</small> : null}{secondLate([x]) > 0 && <> <span className="chip xpp-age bad">{XP_INBOX_AR.overdue}</span></>}</span>
             {open !== x.id && <button type="button" className="btn ghost sm" onClick={() => { setOpen(x.id); setMsg(null); }}>{SECOND_AR.give}</button>}</div>
-          {open === x.id && <SecondOpinionForm id={x.id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); setMsg({ at: i, text: m }); setItems((cur) => (cur || []).filter((y) => y.id !== x.id)); }} />}
+          {open === x.id && <BlindSheet kind={SECOND_AR.title} name={x.name} due={x.due_date ? `${SECOND_AR.due} ${dateAr(x.due_date)}` : null} onLeave={() => setOpen(null)}><SecondOpinionForm id={x.id} onClose={() => setOpen(null)} onFail={(m) => setMsg({ at: i, text: m, bad: true })} onDone={(m) => { setOpen((c) => (c === x.id ? null : c)); setMsg({ at: i, text: m }); setItems((cur) => (cur || []).filter((y) => y.id !== x.id)); }} /></BlindSheet>}
         </div>
       </React.Fragment>))}
       {msg && msg.at >= (items || []).length && said}
