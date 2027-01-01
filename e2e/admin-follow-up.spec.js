@@ -76,7 +76,7 @@ for (const width of [390, 1440]) {
     await expect(list.nth(0)).toContainText('بمتابعة هند السالم، فات الموعد منذ يومين');
     await expect(list.nth(1).locator('.fu-mark')).toHaveCount(0);
     expect(await over(page)).toBeLessThanOrEqual(0);
-    expect(calls.filter((c) => c.action === 'admin.followups').length).toBe(1);
+    await expect.poll(() => calls.filter((c) => c.action === 'admin.followups').length).toBe(1);
   });
 }
 
