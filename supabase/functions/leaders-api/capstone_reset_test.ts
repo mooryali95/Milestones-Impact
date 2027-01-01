@@ -14,7 +14,7 @@ function world() {
   const t: Record<string, Row[]> = {
     participants: [{ id: P, full_name: 'يحيى الأحمد' }],
     learning_models: [{ id: CH, key: 'initiative-charter', capstone_sort: null }, { id: RAID, key: 'raid', capstone_sort: 60 }, { id: AGREE, key: 'learning-agreement', capstone_sort: null }],
-    model_submissions: [{ participant_id: P, model_id: CH, answers: { title: 'مكتب المشاريع' } }, { participant_id: P, model_id: RAID, answers: {} }, { participant_id: P, model_id: AGREE, answers: { project: 'س' } }],
+    model_submissions: [{ participant_id: P, model_id: CH, answers: { title: 'مكتب المشاريع' } }, { id: 's-raid', participant_id: P, model_id: RAID, answers: {} }, { id: 's-agree', participant_id: P, model_id: AGREE, answers: { project: 'س' } }],
     capstones: [{ participant_id: P, status: 'returned', revisions: 1 }],
     capstone_shares: [{ id: U(1), participant_id: P }], capstone_share_notes: [{ share_id: U(1), participant_id: P }],
     capstone_updates: [{ participant_id: P }], capstone_versions: [{ id: U(2), participant_id: P, version: 1 }],
@@ -22,6 +22,10 @@ function world() {
     capstone_change_requests: [{ id: U(3), participant_id: P, scope: 'chapters', chapters: ['raid'], status: 'open', version_id: U(2) }],
     // طلب تعديل البطاقة المعتمدة (المرحلة ب): يُؤرشف ويُحذف مع المبادرة
     card_reopen_requests: [{ id: U(4), participant_id: P, reason: 'تغيّر النطاق', status: 'approved', snapshot: { answers: {} } }],
+    // الرأي الثاني وإسناد لجنة التحكيم وملاحظات الفصول: تُحذف بالتسلسل مع الوثيقة، فتدخل الأرشيف قبلها
+    capstone_second_opinions: [{ id: U(5), participant_id: P, version_id: U(2), status: 'decided', outcome: 'keep' }, { id: U(6), participant_id: P, version_id: null, status: 'cancelled' }],
+    panel_assignments: [{ id: U(7), participant_id: P, version_id: U(2), status: 'submitted' }],
+    chapter_notes: [{ id: U(8), participant_id: P, submission_id: 's-raid', body: 'على فصل' }, { id: U(9), participant_id: P, submission_id: 's-agree', body: 'على اتفاق التعلم' }],
     points_ledger: [{ participant_id: P, points: 40 }], capstone_resets: [], audit_log: [],
   };
   installFake(t);
@@ -31,7 +35,7 @@ function world() {
 Deno.test('تصفير المبادرة: الأرشيف كامل أولًا، ثم تُحذف أجزاء المبادرة وحدها', async () => {
   const t = world();
   const r: any = await A.resetInitiative(admin, { participant_id: P, confirm_name: ' يحيى الأحمد ' });
-  assertEquals(r.counts, { capstone: 1, submissions: 2, card_reopen_requests: 1, capstone_share_notes: 1, capstone_shares: 1, capstone_updates: 1, capstone_assessments: 1, capstone_change_requests: 1, capstone_versions: 1 });
+  assertEquals(r.counts, { capstone: 1, submissions: 2, card_reopen_requests: 1, capstone_share_notes: 1, capstone_shares: 1, capstone_updates: 1, capstone_assessments: 1, capstone_change_requests: 1, capstone_versions: 1, capstone_second_opinions: 2, panel_assignments: 1, chapter_notes: 1 });
   // سجل التقييمات يُؤرشف مع النسخ ثم يُحذف قبلها لأنه يشير إليها
   assertEquals(t.capstone_resets[0].archived.capstone_assessments.map((x: Row) => x.decision), ['return']);
   assertEquals(t.capstone_resets[0].archived.capstone_change_requests.map((x: Row) => x.status), ['open']);
@@ -39,6 +43,9 @@ Deno.test('تصفير المبادرة: الأرشيف كامل أولًا، ث�
   assertEquals(t.capstone_resets[0].archived.submissions.map((x: Row) => x.model_id).sort(), [CH, RAID].sort());
   assertEquals(t.capstone_resets[0].archived.capstone.status, 'returned');
   assertEquals(t.capstones.length + t.capstone_shares.length + t.capstone_share_notes.length + t.capstone_updates.length + t.capstone_assessments.length + t.capstone_change_requests.length + t.card_reopen_requests.length + t.capstone_versions.length, 0);
+  const kept = t.capstone_resets[0].archived;
+  assertEquals([kept.capstone_second_opinions.map((x: Row) => x.outcome ?? x.status), kept.panel_assignments.length, kept.chapter_notes.map((x: Row) => x.body)], [['keep', 'cancelled'], 1, ['على فصل']]);
+  assertEquals([t.capstone_second_opinions.length, t.panel_assignments.length], [0, 0]);
   assertEquals(t.capstone_resets[0].archived.card_reopen_requests.map((x: Row) => x.status), ['approved']);
   // اتفاق التعلم (نموذج مكتبة لا فصل) والنقاط باقية
   assertEquals(t.model_submissions.map((x) => x.model_id), [AGREE]);
@@ -54,7 +61,7 @@ Deno.test('اسم لا يطابق: لا أرشيف ولا حذف', async () => {
 
 Deno.test('مبادرة فارغة: لا أرشيف ولا سطر سجل', async () => {
   const t = world();
-  for (const k of ['model_submissions', 'capstones', 'capstone_shares', 'capstone_share_notes', 'capstone_updates', 'capstone_assessments', 'capstone_change_requests', 'card_reopen_requests', 'capstone_versions']) t[k].length = 0;
+  for (const k of ['capstone_second_opinions', 'panel_assignments', 'model_submissions', 'capstones', 'capstone_shares', 'capstone_share_notes', 'capstone_updates', 'capstone_assessments', 'capstone_change_requests', 'card_reopen_requests', 'capstone_versions']) t[k].length = 0;
   const r: any = await A.resetInitiative(admin, { participant_id: P, confirm_name: 'يحيى الأحمد' });
   assertEquals([r.empty, t.capstone_resets.length, t.audit_log.length], [true, 0, 0]);
 });
