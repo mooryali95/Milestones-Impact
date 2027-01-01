@@ -467,7 +467,7 @@ jobs:
       # ش2 قبل أي نشر. إن حدّثت refresh-retained ملفات الإصدار السابق: يُتحقق من إيداعها هنا بلا ثقة بها (أب واحد هو
       # GITHUB_SHA، وكل مسار نسخة بالبايت من release)، بلا node_modules ولا بناء، ثم يُدفع إلى main ويُنشر هو، فيبقى
       # main = الإنتاج (RUNBOOK §1). ثم الفحص الصارم على الشجرة التي ستُرقّى. قبل الدوال، فلا يبقى نشر دوال بلا ترقية واجهة
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         if: needs.refresh-retained.outputs.stale == 'true'
         with:
           name: release-refresh-${{ github.sha }}
