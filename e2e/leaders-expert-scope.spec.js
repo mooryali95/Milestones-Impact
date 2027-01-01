@@ -96,6 +96,8 @@ const total = async (page, n) => {
   await expect(all(page)).toHaveText('الكل');
   await expect(page.getByTestId('xp-stage-title')).toHaveText(stageTitle({ total: n, decisionsOnly: false }).join(' '));
 };
+// الهاتف: الوثيقة أولًا، والتقييم بزر «ابدأ التقييم»
+const rate = async (page) => { if (page.viewportSize().width <= 620) await page.getByTestId('blind-start').click(); };
 const flat = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
 for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -313,6 +315,8 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await work.getByTestId('panel-item').first().getByRole('button', { name: PANEL_AR.open }).click();
       await page.getByTestId('panel-coi').getByRole('checkbox').check();
       await page.getByTestId('panel-coi').getByRole('button', { name: PANEL_AR.open }).click();
+      await expect(page.getByTestId('blind-doc-split')).toBeVisible({ timeout: 15000 });
+      await rate(page);
       await expect(page.getByTestId('panel-judge-form')).toBeVisible({ timeout: 15000 });
       const clean = async (root) => {
         const text = await root.evaluate((el) => [el.innerText, ...[...el.querySelectorAll('iframe')].map((f) => f.contentDocument?.documentElement?.outerHTML || '')].join('\n'));
@@ -344,12 +348,17 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       const give = () => second.getByRole('button', { name: SECOND_AR.give }).click();
       const picked = () => page.getByTestId('second-opinion-form').locator('[role="radio"][aria-checked="true"]');
       await give();
+      await rate(page);
       await page.getByTestId('second-opinion-form').locator('.dz-crits [role="radio"]').nth(1).click();
       await expect(picked()).toHaveCount(1);
-      await expect.poll(() => page.getByTestId('second-send').evaluate((el) => getComputedStyle(el).backgroundColor)).not.toMatch(/, 0\)|transparent/);
-      await page.getByTestId('xs-tab-sessions').click();
+      if (vp.width > 620) {
+        await expect.poll(() => page.getByTestId('second-send').evaluate((el) => getComputedStyle(el).backgroundColor)).not.toMatch(/, 0\)|transparent/);
+        await page.getByTestId('xs-tab-sessions').click();
+      }
+      // الهاتف: الصفحة بملء الشاشة، ورجوع الجهاز يعيد إلى «صندوقك» ويُبقي ما قُيّم
+      if (vp.width <= 620) await page.goBack();
       await expect(page.getByTestId('second-opinion-form')).toBeHidden();
-      await page.goBack();
+      if (vp.width > 620) await page.goBack();
       if (!(await page.getByTestId('second-opinion-form').isVisible())) await give();
       await expect(picked()).toHaveCount(1);
       await page.getByTestId('second-opinion-form').getByRole('button', { name: 'إلغاء' }).click();
@@ -361,6 +370,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await ask.getByRole('button', { name: 'أغلقه واحذفه' }).click();
       await expect(page.getByTestId('second-opinion-form')).toHaveCount(0);
       await give();
+      await rate(page);
       await expect(page.getByTestId('second-opinion-form')).toBeVisible();
       await expect(picked()).toHaveCount(0);
     });

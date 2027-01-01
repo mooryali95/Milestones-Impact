@@ -242,6 +242,8 @@ test('الرأي الثاني: الوثيقة بجوار النموذج بلا �
     await page.goto(`${PORTAL}/`);
     await page.getByTestId('second-inbox').getByRole('button', { name: SECOND_AR.give }).click();
     const form = page.getByTestId('second-opinion-form');
+    // الهاتف: الوثيقة أولًا ثم التقييم، ولوحة الفجوات سطر يُفتح
+    if (vp.width <= 620) { await page.getByTestId('blind-start').click(); await form.locator('details[data-row="gaps"] > summary').click(); }
     await expect(form).toBeVisible({ timeout: 15000 });
     const split = page.getByTestId('blind-doc-split');
     await expect(split).not.toContainText('تقدير آلي');

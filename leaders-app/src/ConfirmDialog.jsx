@@ -51,6 +51,10 @@ export function ConfirmSheet({ title, msg, lines, actions, cancel = 'تراجع'
   );
 }
 
+// رجوع الجهاز والسؤال مفتوح: جوابه «تراجع» ويُغلق، فلا يبقى فوق صفحة أُغلقت
+const waiting = new Set();
+export const dismissSheets = () => waiting.forEach((no) => no(null));
+
 // يركّب اللوح خارج شجرة الشاشة، وينتظر الاختيار، ثم يزيله ويعيد التركيز إلى ما فتحه
 export async function openSheet(render) {
   const back = document.activeElement;
@@ -59,7 +63,9 @@ export async function openSheet(render) {
   const top = [...document.querySelectorAll('dialog[open]')].pop();
   (top || document.body).appendChild(host);
   const root = createRoot(host);
-  const choice = await new Promise((resolve) => { root.render(render(resolve, (el) => root.render(el))); });
+  let no;
+  const choice = await new Promise((resolve) => { no = resolve; waiting.add(no); root.render(render(resolve, (el) => root.render(el))); });
+  waiting.delete(no);
   return {
     choice,
     close: () => { root.unmount(); host.remove(); if (back?.isConnected) back.focus?.(); },
