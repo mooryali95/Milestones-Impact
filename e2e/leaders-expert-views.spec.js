@@ -218,7 +218,12 @@ test('390: مساحة القرار عمود واحد، وشريط القرار �
   await expect(page.getByTestId('expert-decision')).toBeVisible();
   await expect(page.getByTestId('xw-list')).toBeHidden();
   await shot(page, 'workspace-doc', false);
-  await page.getByRole('tab', { name: 'القرار' }).click();
+  await expect(page.getByTestId('xd-go')).toBeInViewport();
+  // رُسمت الوثيقة وأخذت طولها قبل الضغط: المتصفح الآلي يمرر صفحة ما زالت تطول
+  await page.waitForFunction(() => !!document.querySelector('iframe[data-testid="doc-frame"]')?.contentDocument?.querySelector('[data-sec]'));
+  await expect.poll(() => page.evaluate(() => document.querySelector('iframe[data-testid="doc-frame"]').getBoundingClientRect().height)).toBeGreaterThan(844);
+  await page.getByTestId('xd-go').click();
+  await expect(page.getByTestId('decision-step')).toBeVisible();
   await noHScroll(page);
   await shot(page, 'workspace-decide', false);
   await page.goto(`${PORTAL}/g/g2`);

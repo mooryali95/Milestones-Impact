@@ -107,19 +107,20 @@ export function AiPanel({ panel, rubric, scores, first, reasons, onReason, notes
  * @param {(r: any, o: { decision: string, andNext: boolean }) => void} p.onDone
  * @param {((r: any) => void)|null} [p.onLost] أُرسل المعلّق بعد مغادرة النموذج ولم يُحفظ: لا مكان هنا يقوله، فتقوله الصفحة باسم صاحبه
  * @param {((x: any) => any)|null} [p.view] عرض آخر للنموذج نفسه (شاشة التقييم في الإدارة، DecisionStage.jsx): يستلم الحالة والأفعال كلها. ومعه يبدأ النموذج بالتقييم، ولا يُحفظ قرار لم يختره أحد
+ * @param {string|null} [p.startWith] القرار الذي يبدأ به العرض الآخر قبل أن يختار أحد. null: يسأل أولًا (هاتف الخبير، DecisionPhone.jsx)
  * @param {((state: 'wait'|'undone'|'saved'|'failed', o: { left: boolean }) => void)|null} [p.onTrack] حال القرار لمن يعرض الطابور حوله (left: بعد المغادرة)
  */
 export default function DecisionForm({
   role, pid, rubric = [], priority = null, ai = null, round = null, changeRequest = null, submit, confirm, onDone, onStale = null, onFailed = null,
   hasNext = false, disabled = false, ui = DECISION_UI_APP, initial = null, top = null, onClose = null, globalKeys = false, onNextDoc = null,
   inlineErrors = true, endorse = false, acceptAsk = null, acceptLabel = null, acceptExtra = null, acceptBody = null, acceptBlocked = null, weightNote = null,
-  selfScores = null, undoMs = 0, keys = true, templates = false, onScores = null, onLost = null, onTrack = null, view = null,
+  selfScores = null, undoMs = 0, keys = true, templates = false, onScores = null, onLost = null, onTrack = null, view = null, startWith = view ? 'accept' : null,
 }) {
   const key = draftKey(role, pid);
   const saved = useMemo(() => unpackDraft(store()?.getItem(key) ?? null, rubric), [key, rubric.map((r) => r.key).join(',')]);
   const seed = saved || {};
   const [picked, setDecision] = useState(seed.decision || null);
-  const decision = picked || (view ? 'accept' : null);
+  const decision = picked || startWith;
   const [scores, setScores] = useState(() => seed.scores || { ...(initial?.scores || {}) });
   // التقييم الجاري قبل الحفظ للوحة الفجوات بجواره (تقييمك الحالي)، لا يُحفظ ولا يُرسل بهذا
   useEffect(() => { onScores?.(scores); }, [scores]);

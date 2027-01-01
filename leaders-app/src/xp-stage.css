@@ -532,3 +532,24 @@
   .bl-coi-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); } .bl-coi-acts > :is(.xpp-why, .muted) { flex: 1 0 100%; } .bl-coi-acts > .muted { margin-top: var(--s-2); }
   .bl-coi { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-2) 0; } .bl-coi input { flex: none; width: 22px; height: 22px; margin: var(--c-nudge) 0 0; accent-color: var(--gold-text); }
 }
+
+/* ── قرار الوثيقة على الهاتف (screens/DecisionPhone.jsx): الوثيقة هي الصفحة، والقرار خطوات في صفحة فوقها بشكل .bl-on نفسه ── */
+@media (max-width: 620px) {
+  .xd.stp .xd-head { display: block; margin-bottom: var(--s-2); } .xd.stp .xw-bar { justify-content: space-between; } .xd.stp .xw-steps { display: none; } .xd.stp .xd-title { margin-bottom: var(--s-2); } .xd.stp .xd-title h1 { font-weight: 600; font-size: var(--fs-h1); }
+  /* طول الشاشة قبل أن تُرسم الوثيقة، فزر القرار في أسفلها من أول ظهوره ولا يقفز تحت الإصبع */
+  .xd.stp .xd-doc { min-height: 100svh; }
+  /* الشريط ثابت وهو يكتب: لو انساب (calm.css) لتحرّك تحت الإصبع لحظة الضغط على زره فضاعت الضغطة. والحقل لا يقع خلفه */
+  .bl-on { scroll-padding-bottom: calc(var(--s-touch) * 3); } html:has(.bl-on :focus) .bl-on.bl-on .stp-act { position: sticky; }
+  .xd-sheet[hidden], .xd-sheet [hidden] { display: none; } .xd-sheet.bl-on > .bl-back { padding: 0; } .dp { padding-top: var(--s-1); display: grid; gap: var(--s-2); } .dp > * { min-width: 0; }
+  .dp .bl-rate { scroll-margin-top: calc(var(--s-touch) * 3); }
+  .dp .bl-rate h2, .dp-title { font-size: var(--fs-h1); font-weight: 600; line-height: 1.45; } .dp .bl-rate h2:focus, .dp-title:focus { outline: none; } .dp > .bl-rate + .bl-fine { margin-top: 0; }
+  .dp-rows:empty { display: none; } .dp-rows[role="group"] { border-top: 1px solid var(--line); } .dp .stp-go:disabled { opacity: .55; }
+  .dp .bl-levels > .bl-fine { padding-bottom: var(--s-1); } .dp .bl-levels > .bl-ways { padding-block: var(--s-1) var(--s-2); } .dp-note { flex: 1 0 100%; }
+  .dp-pairs { list-style: none; margin: 0; padding: 0; } .dp-pairs li { display: flex; justify-content: space-between; gap: var(--s-2); padding: var(--s-1) 0; } .dp-pairs b { flex: none; color: var(--gold-text); font-weight: 600; }
+  .dp-levels { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-1); color: var(--muted); font-size: var(--fs-md); } .dp-levels b { display: block; color: var(--fg); font-weight: 600; }
+  .dp .dz-request { border: 0; padding: 0; gap: var(--s-2); } .dp .dz-request legend { padding: 0; } .dp .dz-seg { display: flex; gap: var(--s-3); } .dp .dz-seg button { min-height: var(--s-touch); padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--muted); } .dp .dz-seg button.on { border-bottom-color: var(--gold); color: var(--fg); font-weight: 600; }
+  .dp .dz-checks { display: grid; gap: 0; } .dp .dz-checks label { display: flex; align-items: center; gap: var(--s-2); min-height: var(--s-touch); border-bottom: 1px solid var(--line); } .dp .dz-checks input { flex: none; width: 22px; height: 22px; accent-color: var(--gold-text); }
+  .dp input:not([type="checkbox"]) { min-height: var(--s-touch); border: 1px solid var(--line); border-radius: 0; background: var(--surface); color: var(--fg); font: inherit; padding-inline: var(--s-2); }
+  .dp .dz-ai { border: 0; padding: 0; } .dp .dz-ai h4 { display: none; } .dp .dz-ai-row { border: 0; } .dp .dz-ai .chip { display: block; padding: 0; border: 0; background: none; color: var(--gold-text); } .dp .dz-ai .link { justify-self: start; }
+  .dp .note-tpl summary { min-height: var(--s-touch); align-content: center; } .dp .stp-act .undo-toast { border: 0; padding: 0; background: none; } .dp .stp-act .btn.ghost { width: auto; justify-self: center; }
+}

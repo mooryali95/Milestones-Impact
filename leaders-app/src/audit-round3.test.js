@@ -72,7 +72,10 @@ describe('8.3 الخروج من الأدوار', () => {
     expect(read('leaders-app/src/App.jsx')).toContain("if (!(await askSignOut('participant'))) return;");
     expect(read('leaders-app/src/screens/OrgPortal.jsx')).toContain("if (await askSignOut('org')) { setMe(null); setBootError(''); }");
     // أربعة: صفحة تعذّر اللوحة، والملف قبل الاعتماد، ولوحة الرحلة، ولوحة عضو اللجنة بلا دور (ReviewerHome)
-    expect(read('leaders-app/src/screens/ExpertPortal.jsx').match(/if \(await askSignOut\('expert'\)\) onOut\(\);/g)).toHaveLength(4);
+    // وفي لوحة الرحلة يُسأل أولًا عن قراءة بدأت ولم تُحفظ (mayLeave)
+    const portal = read('leaders-app/src/screens/ExpertPortal.jsx');
+    expect(portal.match(/if \(await askSignOut\('expert'\)\) onOut\(\);/g)).toHaveLength(4);
+    expect(portal).toMatch(/if \(!\(await mayLeave\(\)\)\) return;\n\s+if \(await askSignOut\('expert'\)\) onOut\(\); else reading\.current = held;/);
   });
 });
 
