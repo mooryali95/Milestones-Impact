@@ -8,10 +8,9 @@ import { alertOps, allFor, audit, db, Fail, must } from './core.ts';
 import { missingTable } from './missing-column.ts';
 import { pickCohort } from './logic.js';
 import { INITIATIVE_MOVE_AR } from './labels.js';
+import { ARCHIVE_PARTS, DELETE_STEPS, NOTES_PART, TOLERANT_PARTS } from './initiative-parts.js';
 
 export const NEW_PROGRAM = 'new_program';
-export const CAPSTONE_RESET_PARTS = ['card_reopen_requests', 'capstone_share_notes', 'capstone_shares', 'capstone_updates', 'capstone_assessments', 'capstone_change_requests', 'capstone_versions'] as const;
-const RESET_TOLERANT = new Set<string>(['capstone_assessments', 'capstone_change_requests', 'card_reopen_requests']);
 
 // نماذج المبادرة: البطاقة وكل نموذج له موضع في الوثيقة (capstone_sort). نماذج المكتبة الأخرى (اتفاق التعلم مثلًا) تبقى
 async function initiativeModels(): Promise<string[]> {
@@ -22,23 +21,27 @@ async function initiativeModels(): Promise<string[]> {
 export type ArchiveResult = { empty?: true; archive_id?: string; counts: Record<string, number> };
 export async function archiveInitiative(pid: string, by: string, context: Record<string, unknown> | null = null): Promise<ArchiveResult> {
   const ids = await initiativeModels();
-  const [cap, subs, ...parts] = await Promise.all([
+  const [cap, subs, notes, ...parts] = await Promise.all([
     db.from('capstones').select('*').eq('participant_id', pid).maybeSingle(),
     ids.length ? db.from('model_submissions').select('*').eq('participant_id', pid).in('model_id', ids) : Promise.resolve({ data: [], error: null }),
-    ...CAPSTONE_RESET_PARTS.map((t) => db.from(t).select('*').eq('participant_id', pid).then((r: any) => (RESET_TOLERANT.has(t) && missingTable(r.error) ? { data: [], error: null } : r))),
+    ...[NOTES_PART, ...ARCHIVE_PARTS].map((t) => db.from(t).select('*').eq('participant_id', pid).then((r: any) => (TOLERANT_PARTS.has(t) && missingTable(r.error) ? { data: [], error: null } : r))),
   ]);
-  for (const r of [cap, subs, ...parts]) if ((r as any).error) throw new Fail('تعذّرت قراءة المبادرة الآن، حاول بعد قليل', 503);
+  for (const r of [cap, subs, notes, ...parts]) if ((r as any).error) throw new Fail('تعذّرت قراءة المبادرة الآن، حاول بعد قليل', 503);
   const archived: Record<string, any> = { ...(context ? { context } : {}), capstone: cap.data || null, submissions: subs.data || [] };
   const counts: Record<string, number> = { capstone: cap.data ? 1 : 0, submissions: (subs.data || []).length };
-  CAPSTONE_RESET_PARTS.forEach((t, i) => { archived[t] = (parts[i] as any).data || []; counts[t] = archived[t].length; });
+  ARCHIVE_PARTS.forEach((t, i) => { archived[t] = (parts[i] as any).data || []; counts[t] = archived[t].length; });
+  const subIds = new Set((subs.data || []).map((x: any) => x.id));
+  archived[NOTES_PART] = ((notes as any).data || []).filter((n: any) => subIds.has(n.submission_id));
+  counts[NOTES_PART] = archived[NOTES_PART].length;
   if (!Object.values(counts).some(Boolean)) return { empty: true, counts };
   // الأرشيف أولًا: إن تعذّر حفظه لا يُحذف شيء
   const ins = await db.from('capstone_resets').insert({ participant_id: pid, archived, counts, reset_by: by }).select('id').single();
   if (ins.error) throw new Fail(['42P01', 'PGRST205'].includes((ins.error as any).code) || /capstone_resets/.test(ins.error.message || '') ? 'تصفير المبادرة غير متاح قبل ترحيل قاعدة البيانات' : 'تعذّر حفظ الأرشيف، فلم يُحذف شيء', 503);
   const archiveId = (ins.data as any).id as string;
-  for (const t of CAPSTONE_RESET_PARTS) {
-    const del = await db.from(t).delete().eq('participant_id', pid);
-    if (!(RESET_TOLERANT.has(t) && missingTable((del as any).error))) must(del, 'تعذّر إكمال التصفير، والأرشيف محفوظ');
+  for (const { table, not } of DELETE_STEPS as readonly { table: string; not?: string[] }[]) {
+    const q = db.from(table).delete().eq('participant_id', pid);
+    const del = await (not ? q.neq(not[0], not[1]) : q);
+    if (!(TOLERANT_PARTS.has(table) && missingTable((del as any).error))) must(del, 'تعذّر إكمال التصفير، والأرشيف محفوظ');
   }
   if (ids.length) must(await db.from('model_submissions').delete().eq('participant_id', pid).in('model_id', ids), 'تعذّر إكمال التصفير، والأرشيف محفوظ');
   must(await db.from('capstones').delete().eq('participant_id', pid), 'تعذّر إكمال التصفير، والأرشيف محفوظ');

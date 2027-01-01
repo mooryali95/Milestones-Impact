@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { CHANGE_REQUEST_AR, CHANGE_REQUEST_SCOPES, CHANGE_REQUEST_SOURCES, CHANGE_REQUEST_STATUSES } from '../../supabase/functions/leaders-api/capstone-change-request.js';
 import { ASSESSMENT_DECISIONS } from '../../supabase/functions/leaders-api/capstone-assessments.js';
 import { CAPSTONE_DEFAULTS, capstoneConfig, capstoneSettingsDiff } from '../../supabase/functions/leaders-api/capstone.js';
+import { ARCHIVE_PARTS, DELETE_STEPS } from '../../supabase/functions/leaders-api/initiative-parts.js';
 
 const root = join(__dirname, '../..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -44,7 +45,10 @@ describe('مواضع الاستدعاء', () => {
     expect(cap).toMatch(/change_request: changeRequest,/);
     expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/changeRequestPanel\(pid/);
     expect(part).toMatch(/if \(outsideRequest\(m, edit\)\) throw new Fail\(CHANGE_REQUEST_AR\.outside, 409, 'chapter_outside'\)/);
-    expect(read('supabase/functions/leaders-api/initiative-archive.ts')).toMatch(/'capstone_assessments', 'capstone_change_requests', 'capstone_versions'/);
+    // والأرشيف يشمله، ويُحذف قبل النسخ التي يشير إليها
+    const order = DELETE_STEPS.map((x) => x.table);
+    expect(ARCHIVE_PARTS).toContain('capstone_change_requests');
+    expect(order.indexOf('capstone_change_requests')).toBeLessThan(order.indexOf('capstone_versions'));
   });
   it('الواجهات: الزر الثالث للخبير والإدارة، و«مطلوب تعديله قبل» للمشارك بلا معرّف ولا صاحب فعل', () => {
     // القرار الثالث في مكوّن القرار الواحد، ويظهر بإعداد البرنامج وحده ولا بعد استنفاد التحسين

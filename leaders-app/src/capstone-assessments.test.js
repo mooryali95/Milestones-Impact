@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { DOC_SCALE, docLevelPct, docScaleAr, RUBRIC, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX, rubricScore } from '../../supabase/functions/leaders-api/capstone.js';
 import { RUBRIC_SCALE } from '../../supabase/functions/leaders-api/labels.js';
 import { ASSESSMENT_DECISIONS, ASSESSMENT_KINDS } from '../../supabase/functions/leaders-api/capstone-assessments.js';
+import { ARCHIVE_PARTS, DELETE_STEPS } from '../../supabase/functions/leaders-api/initiative-parts.js';
 
 const root = join(__dirname, '../..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -48,7 +49,10 @@ describe('سجل التقييمات', () => {
     // الإعادة وطلب التعديل في الموضع نفسه (المرحلة الثانية): «request» حين حُفظ الطلب، وإلا «return»
     expect(c).toMatch(/recordAssessment\(p, \{ kind: 'expert', decision: request && requestId \? 'request' : 'return'/);
     expect(c).toMatch(/recordAssessment\(p, \{ kind: 'appeal', decision: decision === 'rescored' \? 'rescore' : 'uphold'/);
-    expect(read('supabase/functions/leaders-api/initiative-archive.ts')).toMatch(/'capstone_assessments', 'capstone_change_requests', 'capstone_versions'\] as const/);
+    // والأرشيف يشمله، ونسخ الوثيقة تُحذف قبله: صف اللجنة لا يُحذف إلا مع نسخته (initiative-archive-sql.test.js)
+    const order = DELETE_STEPS.map((x) => x.table);
+    expect(ARCHIVE_PARTS).toContain('capstone_assessments');
+    expect(order.indexOf('capstone_versions')).toBeLessThan(order.indexOf('capstone_assessments'));
   });
   it('الترحيل متسامح، ويسجل اسمه، وقيود النوع والقرار تطابق المنطق', () => {
     expect(SQL.split('\n').slice(0, 15).join('\n')).toMatch(/^-- deploy-gate: tolerant/m);
