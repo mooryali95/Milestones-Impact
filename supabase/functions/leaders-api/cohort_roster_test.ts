@@ -269,3 +269,25 @@ Deno.test('admin.cohort-journey: صف لكل عضو من رحلته، بأعدا
   assertEquals(w.reads.filter((t) => t === 'cohort_group_members').length, 1);
   assertEquals(w.reads.filter((t) => t === 'auth_sessions').length, 1);
 });
+
+Deno.test('من أنهى برنامج الدفعة وانتقل: في graduates وحدها بقراره ويوم ختمه، لا في الصفوف ولا العدد. وقبل الترحيل لا سطر ولا عطل', async () => {
+  const left = (id: string, name: string, more: Row = {}) => ({ participant_id: id, cohort_id: 'c1', status: 'withdrawn', closed_reason: 'completed', closed_at: '2025-03-01T08:00:00Z',
+    summary: { decision: 'pass' }, 'participants.is_demo': false, participants: { id, full_name: name, is_demo: false }, ...more });
+  const t = world() as any;
+  t.enrollments = [left('layla', 'ليلى الزهراني'), left('moved', 'منقول', { closed_reason: 'transferred', summary: null }), left('demo', 'حساب العرض', { 'participants.is_demo': true })];
+  const w = install(t);
+  try {
+    const res: any = await adminCohortJourney(admin, { cohort_id: 'c1' });
+    assertEquals(res.graduates, [{ id: 'layla', name: 'ليلى الزهراني', completed_at: '2025-03-01T08:00:00Z', decision: 'pass' }]);
+    assert(!res.roster.some((x: Row) => x.id === 'layla'));
+    // قبل الترحيل: العمود غير موجود
+    const from = (db as any).from;
+    const missing: any = new Proxy({}, { get: (_t, k: string) => (k === 'then' ? (ok: any) => Promise.resolve({ data: null, error: { code: '42703', message: 'no column' } }).then(ok) : () => missing) });
+    (db as any).from = (x: string) => {
+      const q = from(x);
+      return x !== 'enrollments' ? q : new Proxy({}, { get: (_t, k: string) => (k === 'select' ? (c: string, o: any) => (String(c).includes('closed_at') ? missing : q.select(c, o)) : q[k]) });
+    };
+    const before: any = await adminCohortJourney(admin, { cohort_id: 'c1' });
+    assertEquals([before.success, before.graduates, before.roster.length], [true, null, 4]);
+  } finally { w.restore(); }
+});

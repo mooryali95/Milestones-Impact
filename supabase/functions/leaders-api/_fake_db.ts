@@ -245,6 +245,8 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
     if (['org_seats_used_all', 'org_seats_used', 'org_seat_holders', 'holds_seat', 'cohort_has_room', 'promote_from_platform'].includes(name)) return { data: null, error: { code: 'PGRST202', message: `rpc ${name} not faked` } };
     if (name === 'place_participant') return { data: null, error: { code: 'PGRST202', message: 'rpc place_participant not faked' } };
     // والنقل الذري (20261129240000) كذلك: غيابه يُقرأ كما قبل الترحيل، ومحاكاته في org_transfer_test.ts بدلالتها
+    // بلا محاكاة: أرشفة المبادرة بخطواتها قبل الترحيل
+    if (name === 'archive_initiative') return { data: null, error: { code: 'PGRST202', message: 'rpc archive_initiative not faked' } };
     if (name === 'transfer_participant') return { data: null, error: { code: 'PGRST202', message: 'rpc transfer_participant not faked' } };
     return { data: null, error: { message: `rpc ${name} not faked` } };
   });

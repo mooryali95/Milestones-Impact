@@ -18,9 +18,15 @@ async function initiativeModels(): Promise<string[]> {
   return models.filter((m) => m.capstone_sort != null || m.key === 'initiative-charter').map((m) => m.id);
 }
 
+const missingFn = (e: any) => ['PGRST202', '42883'].includes(String(e?.code));
 export type ArchiveResult = { empty?: true; archive_id?: string; counts: Record<string, number> };
 export async function archiveInitiative(pid: string, by: string, context: Record<string, unknown> | null = null): Promise<ArchiveResult> {
   const ids = await initiativeModels();
+  // معاملة واحدة في القاعدة (archive_initiative، 20270102100000): تكتمل كلها أو لا يتغير شيء
+  const one = await db.rpc('archive_initiative', { p_participant: pid, p_by: by, p_models: ids, p_context: context });
+  if (!one.error) return one.data as ArchiveResult;
+  if (!missingFn(one.error)) { console.error('archive_initiative:', one.error.message); throw new Fail('تعذّرت أرشفة المبادرة ولم يتغير منها شيء، حاول بعد قليل', 503); }
+  // قبل الترحيل: الخطوات نفسها واحدة بعد الأخرى
   const [cap, subs, notes, ...parts] = await Promise.all([
     db.from('capstones').select('*').eq('participant_id', pid).maybeSingle(),
     ids.length ? db.from('model_submissions').select('*').eq('participant_id', pid).in('model_id', ids) : Promise.resolve({ data: [], error: null }),

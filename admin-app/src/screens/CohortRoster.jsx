@@ -36,6 +36,7 @@ import {
 } from '../cohort-roster.js';
 import { backHere, seedBroadcast } from '../broadcast-seed.js';
 import { BROADCAST_MAX } from '../../../supabase/functions/leaders-api/broadcast.js';
+import { FINAL_DECISION_AR } from '../../../supabase/functions/leaders-api/final.js';
 import CohortSince from './CohortSince.jsx';
 import { useFollowMarks } from '../follow-up.js';
 import { FollowMark, MarksFailed } from './FollowUp.jsx';
@@ -100,6 +101,19 @@ function PickSession({ c, count, onPick, onClose }) {
           </label>
         )}
     </Dlg>
+  );
+}
+
+// من أنهى برنامج الدفعة وانتقل إلى غيرها (graduates من الخادم): سطر يُفتح على أسمائهم، خارج الجدول وعدده لأنهم ليسوا أعضاء جارين
+function Graduates({ list, onPerson }) {
+  if (!list?.length) return null;
+  return (
+    <details className="dy-fold" data-testid="cohort-graduates">
+      <summary>أتمّوا البرنامج وانتقلوا ({list.length})</summary>
+      <ul className="cr-grads">
+        {list.map((g) => <li key={g.id}><button type="button" className="dy-txt is-do" onClick={() => onPerson?.(g.id)}>{g.name || 'بلا اسم'}</button> <span>{joinAr([FINAL_DECISION_AR[g.decision], g.completed_at && date(g.completed_at)])}</span></li>)}
+      </ul>
+    </details>
   );
 }
 
@@ -179,6 +193,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
       <div className="cr dy" data-testid="cohort-roster">
         <Empty title="لا أعضاء في هذه الدفعة بعد" hint="يظهر هنا كل من يدخل الدفعة برابط التسجيل أو بالنقل إليها، ومع كل عضو مرحلته وما ينقصه." />
         <p><a className="stg-act quiet" href={people}>قائمة المشاركين لهذه الدفعة</a></p>
+        <Graduates list={r.graduates} onPerson={onPerson} />
       </div>
     );
   }
@@ -262,6 +277,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
       </table></div>
       <p className="cr-note"><span>{dated ? 'المتأخر من تجاوز نهاية مرحلته بأكثر من ثلاثة أيام.' : 'المتأخر من تجاوز مدة مرحلته بأكثر من ثلاثة أيام.'}</span>{closed && <span data-testid="cr-closed">{closed}</span>}
         {onJourney && <button type="button" className="stg-act quiet" onClick={onJourney}>خريطة الرحلة</button>}<a className="stg-act quiet" href={href || people}>قائمة المشاركين لهذه الدفعة</a></p>
+      <Graduates list={r.graduates} onPerson={onPerson} />
       {canWrite && picked.size > 0 && (
         <SelDock n={picked.size} testid="cr-bulk" onClear={wide ? clearPicked : null} note={over ? `${BULK_MAX} في كل مرة` : undefined}
           act={pickedPending.length ? <button type="button" className="stg-go" onClick={() => setBulkApprove(pickedPending.slice(0, BULK_MAX))}

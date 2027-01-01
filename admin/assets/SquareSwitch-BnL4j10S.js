@@ -1,1 +1,0 @@
-import{j as n}from"./index-Q4sGG80y.js";function c({id:t,checked:a,onChange:i,disabled:s=!1,label:e,labelledBy:r,describedBy:o}){return n.jsx("button",{type:"button",role:"switch",id:t,className:"sq-sw","aria-checked":!!a,"aria-label":r?void 0:e,"aria-labelledby":r,"aria-describedby":o,disabled:s,onClick:()=>i(!a)})}export{c as S};

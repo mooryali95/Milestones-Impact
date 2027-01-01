@@ -261,6 +261,8 @@
 .cr { --p1: var(--y1); --p2: var(--y2); --p3: var(--y3); --p4: var(--y4); --p5: var(--y5); --p6: var(--y6); --p7: var(--y7); --p-hair: -1px; --p-tap: var(--y-tap); --cr-meter: 74px; --cr-bar: 3px; font-size: var(--fs-md); line-height: 1.7; min-inline-size: 0; }
 .cr p { margin: 0; }
 .cr-wait { text-align: center; }
+.cr-grads { margin: 0; padding: 0; list-style: none; }
+.cr-grads li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--y3); }
 /* منذ آخر زيارة: سطر، وما يغيّره تحته حين يُطلب */
 .dash-body.calm .cr .cs { margin: 0; padding: 0; border: 0; }
 .cs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--y5); color: var(--brand-muted); }
