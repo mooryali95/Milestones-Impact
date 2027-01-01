@@ -126,3 +126,26 @@ test('ملف من مستواه مبدئي: النتيجة مطوية، ولا ا
   await card.getByRole('link', { name: 'إثبات المستوى' }).click();
   await expect(page).toHaveURL(/#\/leaders\/proofs\/p1/);
 });
+
+test('تحديث تعذّر بعد «تغيّرت الحال»: الأطر والإقرار وما كُتب تبقى، والسبب بجوار زره', async ({ page }) => {
+  await setup(page, { hash: '#/leaders/proofs/p1' });
+  let down = false;
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const a = JSON.parse(route.request().postData() || '{}').action;
+    if (a === 'admin.proof-read') return route.fulfill({ json: { success: false, code: 'stale', message: 'تغيّرت الحال منذ فتحتها.' } });
+    if (a === 'admin.proof' && down) return route.fulfill({ json: { success: false, message: 'تعذّر التحميل الآن.' } });
+    return route.fallback();
+  });
+  const card = page.getByTestId('proof-card-milestone');
+  await card.getByRole('textbox').fill('ذكر القرار وسببه');
+  await card.locator('label', { hasText: RUBRIC.intermediate }).click();
+  await page.getByRole('checkbox', { name: /لم أطّلع على نتيجة قياسه/ }).check();
+  await card.getByRole('button', { name: 'احفظ القراءة' }).click();
+  down = true;
+  await card.getByRole('button', { name: 'حدّث' }).click();
+  await expect(card.getByRole('alert')).toContainText('تعذّر التحميل الآن.');
+  await expect(page.getByText('تعذّرت قراءة الإثبات')).toHaveCount(0);
+  await expect(page.getByRole('tab', { selected: true })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /لم أطّلع على نتيجة قياسه/ })).toBeVisible();
+  await expect(card.getByRole('textbox')).toHaveValue('ذكر القرار وسببه');
+});

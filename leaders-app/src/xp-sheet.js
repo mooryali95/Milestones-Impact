@@ -67,7 +67,7 @@ export function useSheetShell(on) {
 }
 
 // حبس Tab داخل الورقة على الهاتف (aria-modal): من آخر عنصر قابل للتركيز إلى أوله وبالعكس
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 export function trapTab(e, root) {
   if (e.key !== 'Tab' || !root) return;
   const els = [...root.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest('[hidden]') && el.checkVisibility?.() !== false);

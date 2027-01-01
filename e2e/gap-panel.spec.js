@@ -84,10 +84,13 @@ test('الخبير على الحاسوب: الشارات والخلاصة و«ا
   await expect.poll(() => page.evaluate(() => document.querySelector('iframe[data-testid="doc-frame"]').contentDocument.querySelector('[data-gap-last]')?.id)).toBe('sec-options-analysis-criteria');
 });
 
-test('الخبير على الجوال: اللوحة تحت تبويب القرار، والدليل ينقل إلى تبويب الوثيقة ويقفز', async ({ page }) => {
+test('الخبير على الجوال: اللوحة في سطرها من صفحة القرار، والدليل يعود إلى الوثيقة ويقفز', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await expert(page);
-  await page.getByRole('tab', { name: 'القرار' }).click();
+  // رُسمت الوثيقة وأخذت طولها قبل الضغط: المتصفح الآلي يمرر صفحة ما زالت تطول
+  await page.waitForFunction(() => !!document.querySelector('iframe[data-testid="doc-frame"]')?.contentDocument?.querySelector('[data-sec]') && document.documentElement.scrollHeight > 6000);
+  await page.getByTestId('xd-go').click();
+  await page.locator('[data-row="gaps"] > summary').click();
   const panel = page.getByTestId('gap-panel');
   await expect(panel).toBeVisible();
   await page.waitForFunction(() => !!document.querySelector('iframe[data-testid="doc-frame"]')?.contentDocument?.querySelector('[data-sec]'));
@@ -95,7 +98,7 @@ test('الخبير على الجوال: اللوحة تحت تبويب القر�
   await panel.scrollIntoViewIfNeeded();
   await shot(page, 'expert');
   await panel.getByTestId('gap-jump').click();
-  await expect(page.getByRole('tab', { name: 'الوثيقة' })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel).toBeHidden();
   await hitInView(page);
 });
 

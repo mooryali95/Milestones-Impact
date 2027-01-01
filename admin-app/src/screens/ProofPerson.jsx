@@ -25,7 +25,8 @@ export default function ProofPerson({ id, name = '', mode = null, want = null, c
     const r = await L('admin.proof', { participant_id: id });
     // رد ناقص يُقال خطأ يُعاد، فلوح القراءة يفترض الاسم والأطر
     const ok = r?.success && Array.isArray(r.dims) && r.participant;
-    setV(ok ? r : { success: false });
+    // تحديث تعذّر لا يمسح ما وصل قبله: الأطر وما كُتب فيها يبقيان، والسبب بجوار زر التحديث (ProofReading)
+    setV((was) => (ok ? r : was?.success ? was : { success: false }));
     if (ok) setDim((d) => d || firstDim(r.dims, first)?.dimension || null);
     return r?.success && !ok ? { success: false, message: 'لم تصل إجاباته كاملة.' } : r;
   }, [id, first]);

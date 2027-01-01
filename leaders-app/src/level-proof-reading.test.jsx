@@ -8,10 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 let reply = {};
 const calls = [];
 vi.mock('./api.js', async (orig) => ({ ...(await orig()), xpCall: vi.fn((action, body) => { calls.push([action, body]); return Promise.resolve(reply[action] ?? { success: true }); }) }));
-vi.mock('./ConfirmDialog.jsx', async (orig) => ({ ...(await orig()), askConfirm: vi.fn(() => Promise.resolve(false)) }));
 const { default: ProofInbox } = await import('./ProofInbox.jsx');
 const { default: LevelProofs } = await import('./screens/LevelProofs.jsx');
-const { askConfirm } = await import('./ConfirmDialog.jsx');
 const { parseXpRoute, xpProofPath } = await import('./xp-route.js');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -89,17 +87,23 @@ describe('صفحة القراءة /x/l/<مشارك>', () => {
     expect(host.querySelector('form')).toBeNull();
     expect(host.textContent).toContain('تحسم الإدارة اعتراضه');
   });
-  it('الرجوع باختيار لم يُحفظ يسأل، وبلا اختيار يرجع', async () => {
+  // السؤال نفسه في اللوحة (mayLeave) لكل طريق خروج، لا للرجوع وحده: e2e/leaders-expert-proof.spec.js
+  it('اختيار لم يُحفظ يصل إلى اللوحة فتسأل، وبلا اختيار لا يصل، ويزول بمغادرة الصفحة', async () => {
     reply['xp.proof'] = view(row());
-    const onBack = vi.fn();
-    await mount(<LevelProofs id="p1" onBack={onBack} backLabel="رجوع" />);
+    const onBack = vi.fn(), onDirty = vi.fn();
+    await mount(<LevelProofs id="p1" onBack={onBack} backLabel="رجوع" onDirty={onDirty} />);
+    expect(onDirty).toHaveBeenLastCalledWith(false); expect(onDirty).not.toHaveBeenCalledWith(true);
     await click(host.querySelector('input[value=beginner]'));
-    await click(btn('رجوع'));
-    expect(askConfirm).toHaveBeenCalledTimes(1);
-    expect(onBack).not.toHaveBeenCalled();
-    askConfirm.mockResolvedValueOnce(true);
+    expect(onDirty).toHaveBeenLastCalledWith(true);
     await click(btn('رجوع'));
     expect(onBack).toHaveBeenCalledTimes(1);
+    await mount(<p />);
+    expect(onDirty).toHaveBeenLastCalledWith(false);
+    // وكل طرق الخروج في اللوحة تمر بالسؤال: الرسائل والمكتبة والكتاب والخروج والرجوع، وزر الجهاز
+    const portal = read('./screens/ExpertPortal.jsx');
+    for (const way of ['openMsgs()', 'openLib()', 'openBook()', 'closePage()']) expect(portal, way).toContain(`if (await mayLeave()) ${way};`);
+    expect(portal).toContain('if (holdBack()) return;');
+    expect(portal).toContain('onDirty={onReading}');
   });
 });
 
@@ -160,9 +164,8 @@ describe('صفحة القراءة على الهاتف: إطار واحد في ك
   });
   it('مسودة إطار تبقى مع الانتقال وتدوير الجهاز، والخروج يسأل عنها ولو كان إطارها مخفيًا', async () => {
     reply['xp.proof'] = three();
-    const onBack = vi.fn();
-    askConfirm.mockClear();
-    await page({ onBack });
+    const onDirty = vi.fn();
+    await page({ onDirty });
     await click(host.querySelector('[data-testid=proof-card-milestone] input[value=advanced]'));
     await click(tabs()[2]);
     const kept = () => host.querySelector('[data-testid=proof-card-milestone] input[value=advanced]').checked;
@@ -172,8 +175,7 @@ describe('صفحة القراءة على الهاتف: إطار واحد في ك
     await turn(true);
     expect(on()).toBe('lpx-tab-leadership'); expect(kept()).toBe(true);
     expect(calls.filter(([a]) => a === 'xp.proof')).toHaveLength(1);
-    await click(btn('رجوع'));
-    expect(askConfirm).toHaveBeenCalledTimes(1); expect(onBack).not.toHaveBeenCalled();
+    expect(onDirty).toHaveBeenLastCalledWith(true);
   });
 });
 

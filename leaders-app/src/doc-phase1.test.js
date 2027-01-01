@@ -56,10 +56,13 @@ describe('قرار الخبير بلا اختيار مسبق وبتأكيد', ()
   const form = code(read('shared/ui/DecisionForm.jsx'));
   it('يبدأ بلا قرار، ويؤكد قبل الإرسال', () => {
     // مكوّن القرار الواحد (المرحلة 3): بلا قرار إلا ما استُعيد من مسودة القرار نفسه، والتأكيد بملخص قبل أي إرسال
-    // العرض الآخر (view) لشاشة التقييم في الإدارة وحدها: يبدأ بالتقييم، وزره لا يعمل قبل اكتماله ثم التأكيد نفسه. والخبير لا يمرره
+    // العرض الآخر (view) في الإدارة يبدأ بالتقييم، وزره لا يعمل قبل اكتماله ثم التأكيد نفسه. وهاتف الخبير يمرر startWith: null فيُسأل أولًا
     expect(form).toMatch(/const \[picked, setDecision\] = useState\(seed\.decision \|\| null\)/);
-    expect(form).toMatch(/const decision = picked \|\| \(view \? 'accept' : null\)/);
-    expect(form).toMatch(/onTrack = null, view = null,/);
+    expect(form).toMatch(/const decision = picked \|\| startWith;/);
+    expect(form).toMatch(/onTrack = null, view = null, startWith = view \? 'accept' : null,/);
+    const review = read('leaders-app/src/screens/CapstoneReview.jsx');
+    expect(review.match(/\bview: /g)).toHaveLength(1);
+    expect(review).toMatch(/\? \{ startWith: null, view: \(s\) => <DecisionPhone /);
     expect(xp).not.toMatch(/\bview=\{/);
     expect(form).not.toMatch(/useState\('accept'\)/);
     expect(form).toMatch(/if \(!\(await confirm\(askFor\(\), \{ ok: sendLabel, lines \}\)\)\) return;/);

@@ -39,6 +39,7 @@ function DecideForm({ kind, d, legend, saveLabel, needBlind, blind, onSave, onRe
   useUnsavedFlag(dirty);
   useEffect(() => { onDirty?.(d.id, dirty); return () => onDirty?.(d.id, false); }, [d.id, dirty, onDirty]);
   const id = `pfr-${kind}-${d.id}`;
+  const again = async () => { const m = await onReload(); if (m) setErr({ message: m, stale: true }); };
   const save = async (e) => {
     e.preventDefault();
     if (busy) return;
@@ -55,7 +56,7 @@ function DecideForm({ kind, d, legend, saveLabel, needBlind, blind, onSave, onRe
         <textarea id={id} rows={3} maxLength={PROOF_NOTE_MAX} value={note} disabled={busy} aria-required={must || undefined} onChange={(e) => { setNote(e.target.value); setErr(null); }} />
         <small>{T.notePrivate}</small>
       </label>
-      {err && <p className="pfr-err" role="alert">{err.message}{err.stale && <> <button type="button" className="pfr-link" onClick={onReload}>{T.reload}</button></>}</p>}
+      {err && <p className="pfr-err" role="alert">{err.message}{err.stale && <> <button type="button" className="pfr-link" onClick={again}>{T.reload}</button></>}</p>}
       <button type="submit" className="pfr-btn primary" disabled={busy}>{busy ? T.busy : saveLabel}</button>
     </form>
   );
@@ -83,11 +84,12 @@ function StartTalk({ d, onStart, onReload }) {
     const r = await onStart(d.dimension);
     if (!r?.success) { setBusy(false); setErr({ message: r?.message || T.failed, stale: r?.code === 'stale' }); }
   };
+  const again = async () => { const m = await onReload(); if (m) setErr({ message: m, stale: true }); };
   if (!ask) return <button type="button" className="pfr-btn" onClick={() => setAsk(true)} data-testid="proof-start">{T.startTalk}</button>;
   return (
     <div className="pfr-confirm" role="group" aria-label={T.startTalk}>
       <p>{T.startTalkWhy}</p>
-      {err && <p className="pfr-err" role="alert">{err.message}{err.stale && <> <button type="button" className="pfr-link" onClick={onReload}>{T.reload}</button></>}</p>}
+      {err && <p className="pfr-err" role="alert">{err.message}{err.stale && <> <button type="button" className="pfr-link" onClick={again}>{T.reload}</button></>}</p>}
       <div className="pfr-row">
         <button type="button" className="pfr-btn primary" disabled={busy} onClick={go} autoFocus>{busy ? T.busy : T.startTalkYes}</button>
         <button type="button" className="pfr-btn" disabled={busy} onClick={() => setAsk(false)}>{T.no}</button>
@@ -148,7 +150,9 @@ export default function ProofReading({ load, call, role = 'expert', heading: H =
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const read = useCallback(async () => {
     const r = await Promise.resolve(load()).catch((e) => ({ success: false, message: e?.message }));
-    if (live.current) setV(r || { success: false });
+    // تحديث تعذّر والإطارات أمامه: تبقى بما كُتب فيها، ورسالته بجوار زر «حدّث»
+    if (live.current) setV((cur) => (r?.success || !cur?.success ? r || { success: false } : cur));
+    return r?.success ? null : r?.message || T.loadFailed;
   }, [load]);
   useEffect(() => { setV(null); setBlind(false); read(); }, [read]);
   const dirty = useCallback((id, on) => { const n = open.current.size; if (on) open.current.add(id); else open.current.delete(id); if (!!n !== !!open.current.size) onDirty?.(open.current.size > 0); }, [onDirty]);

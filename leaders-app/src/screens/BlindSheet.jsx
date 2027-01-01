@@ -62,8 +62,8 @@ export function BlindSheet({ kind, name, due = null, onLeave, children }) {
 }
 
 /** معايير الوثيقة بمستوياتها. على الهاتف يُطوى المعيار حين يُقيَّم ويُفتح التالي الذي لم يُقيَّم، والمستوى المختار بجانب اسمه.
- *  التنقل بالأسهم بين المستويات يختار ولا يطوي، فلا يضيع موضع التركيز */
-export function CritFolds({ rubric, scores, onPick, disabled = false, testid }) {
+ *  التنقل بالأسهم بين المستويات يختار ولا يطوي، فلا يضيع موضع التركيز. before وafter: ما يسبق مستويات المعيار المفتوح وما يليها (قرار الوثيقة) */
+export function CritFolds({ rubric, scores, onPick, disabled = false, testid, before = null, after = null }) {
   const phone = usePhone();
   const [open, setOpen] = useState(() => rubric.find((r) => !scores[r.key])?.key || null);
   const [go, setGo] = useState(null);
@@ -91,7 +91,7 @@ export function CritFolds({ rubric, scores, onPick, disabled = false, testid }) 
           {phone
             ? <h4 className="bl-h"><button type="button" className="bl-crit" aria-expanded={shown} onClick={() => setOpen(shown ? null : r.key)}><span>{r.title}</span>{scores[r.key] ? <small>{RUBRIC_LEVEL_AR[scores[r.key]]}</small> : null}</button></h4>
             : <b>{r.title}</b>}
-          <div className="bl-levels" hidden={!shown}><RubricLevels r={r} value={scores[r.key] || null} disabled={disabled} onPick={(n, by) => pick(r, i, n, by)} /></div>
+          <div className="bl-levels" hidden={!shown}>{shown && before?.(r)}<RubricLevels r={r} value={scores[r.key] || null} disabled={disabled} onPick={(n, by) => pick(r, i, n, by)} />{shown && after?.(r)}</div>
         </li>
       );
     })}</ol>

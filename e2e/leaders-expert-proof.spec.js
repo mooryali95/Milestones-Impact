@@ -110,3 +110,64 @@ test('الهاتف في الوضع الداكن: التباين يكفي في ا
   await axe(page);
   for (const [name, d] of [['الأثر', 'impact'], ['القيادة', 'leadership']]) { await tab(page, name).click(); await expect(card(page, d)).toBeVisible(); await axe(page); }
 });
+
+test('قراءة بدأت ولم تُحفظ: زر الجهاز والرسائل والمكتبة تسأل أولًا، و«ابقَ» يبقيها كما هي', async ({ page }) => {
+  await open(page);
+  // من داخل اللوحة: قبل صفحة القراءة مدخل
+  await page.evaluate(() => { history.replaceState(null, '', '/x'); history.pushState({ xpFromList: true }, '', '/x/l/p1'); });
+  const note = card(page, 'milestone').getByRole('textbox');
+  await note.fill('ذكر المراحل ومخرج كل مرحلة');
+  const ask = page.getByTestId('confirm-dialog');
+  for (const leave of [() => page.goBack(), () => page.locator('.xp-msgs-btn').evaluate((b) => b.click()), () => page.getByRole('button', { name: 'المكتبة', includeHidden: true }).evaluate((b) => b.click())]) {
+    await leave();
+    await expect(ask).toContainText('قراءة لم تُحفظ');
+    await expect(page).toHaveURL(/\/x\/l\/p1/);
+    await ask.getByRole('button', { name: 'ابقَ' }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(note).toHaveValue('ذكر المراحل ومخرج كل مرحلة');
+    await expect(page).toHaveURL(/\/x\/l\/p1$/);
+  }
+  // رجوع ثانٍ والسؤال مفتوح: يبقى
+  await page.goBack(); await expect(ask).toBeVisible();
+  await page.goBack(); await expect(ask).toHaveCount(0);
+  await expect(note).toHaveValue('ذكر المراحل ومخرج كل مرحلة');
+  await page.goBack();
+  await ask.getByRole('button', { name: 'اخرج بلا حفظ' }).click();
+  await expect(page).toHaveURL(/\/x$/);
+  await expect(page.getByTestId('xp-proof-page')).toHaveCount(0);
+});
+
+test('تحديث تعذّر بعد «سبقك غيرك»: ما كُتب في الإطارات يبقى، والسبب بجوار زره', async ({ page }) => {
+  await open(page);
+  let down = false;
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const a = JSON.parse(route.request().postData() || '{}').action;
+    if (a === 'xp.proof-read') return route.fulfill({ json: { success: false, code: 'stale', message: 'تغيّرت الحال منذ فتحتها.' } });
+    if (a === 'xp.proof' && down) return route.fulfill({ json: { success: false, message: 'تعذّر التحميل الآن.' } });
+    return route.fallback();
+  });
+  const at = card(page, 'milestone');
+  await at.getByRole('textbox').fill('ذكر المراحل ومخرج كل مرحلة');
+  await at.locator('label', { hasText: PROOF_RUBRIC.milestone.intermediate }).click();
+  await at.getByRole('button', { name: 'احفظ القراءة' }).click();
+  down = true;
+  await at.getByRole('button', { name: 'حدّث' }).click();
+  await expect(at.getByRole('alert')).toContainText('تعذّر التحميل الآن.');
+  await expect(at.getByRole('textbox')).toHaveValue('ذكر المراحل ومخرج كل مرحلة');
+  down = false;
+  await at.getByRole('button', { name: 'حدّث' }).click();
+  await expect(at.getByRole('textbox')).toHaveValue('ذكر المراحل ومخرج كل مرحلة');
+});
+
+test('التراجع عن «خروج» بعد «اخرج بلا حفظ» يعيد السؤال عن القراءة عند أي مغادرة بعده', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('mi_leaders_session', 'y'.repeat(40)));
+  await open(page);
+  const note = card(page, 'milestone').getByRole('textbox');
+  await note.fill('ذكر المراحل ومخرج كل مرحلة');
+  await page.locator('.xpp-head-btn.logout').evaluate((b) => b.click());
+  await page.getByTestId('confirm-dialog').getByRole('button', { name: 'اخرج بلا حفظ' }).click();
+  await page.keyboard.press('Escape');
+  await expect(note).toHaveValue('ذكر المراحل ومخرج كل مرحلة');
+  await page.locator('.xp-msgs-btn').evaluate((b) => b.click());
+  await expect(page.getByTestId('confirm-dialog')).toContainText('قراءة لم تُحفظ');
+});

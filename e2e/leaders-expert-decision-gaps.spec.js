@@ -1,4 +1,4 @@
-// صفحة قرار الخبير على الجوال (390): رابط الفجوة في لوحة تبويب «القرار» ينقل إلى تبويب «الوثيقة» ويقفز إلى الحقل نفسه داخل الإطار
+// صفحة قرار الخبير على الجوال (390): رابط الفجوة في سطر «المعايير والفجوات» من القرار يعود إلى الوثيقة ويقفز إلى الحقل نفسه داخل الإطار
 // ويُبرزه، والحقل المطلوب الفارغ مرسوم سطرًا «لم يُكتب بعد» بمرساته (empties). بلا تمرير أفقي، وفصل المسودة المخفي بلا رابط،
 // والرأي الثاني المستقل بلا «تقدير آلي». الخلفية مُحاكاة
 import { test, expect } from '@playwright/test';
@@ -39,13 +39,16 @@ async function expert(page, extra = {}) {
   await page.goto(`${PORTAL}/c/p1`);
   await expect(page.getByTestId('expert-decision')).toBeVisible();
 }
+// رُسمت الوثيقة وأخذت طولها قبل الضغط: المتصفح الآلي يمرر صفحة ما زالت تطول
+const drawn = (page) => page.waitForFunction(() => !!document.querySelector('iframe[data-testid="doc-frame"]')?.contentDocument?.querySelector('[data-sec]') && document.documentElement.scrollHeight > 6000);
 const noHScroll = (page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
-test('الجوال 390: رابط الفجوة ينقل إلى تبويب الوثيقة ويقفز إلى الحقل الفارغ نفسه داخل الإطار ويُبرزه', async ({ page }) => {
+test('الجوال 390: رابط الفجوة يعود إلى الوثيقة ويقفز إلى الحقل الفارغ نفسه داخل الإطار ويُبرزه', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await expert(page);
-  await page.getByRole('tab', { name: 'القرار' }).click();
-  await expect(page.getByRole('tab', { name: 'القرار' })).toHaveAttribute('aria-selected', 'true');
+  await drawn(page);
+  await page.getByTestId('xd-go').click();
+  await page.locator('[data-row="gaps"] > summary').click();
   const panel = page.getByTestId('gap-panel');
   await expect(panel).toBeVisible();
   await page.waitForFunction(() => !!document.querySelector('iframe[data-testid="doc-frame"]')?.contentDocument?.querySelector('[data-sec]'));
@@ -57,7 +60,7 @@ test('الجوال 390: رابط الفجوة ينقل إلى تبويب الو�
   const link = panel.locator('li[data-key="case"] [data-testid="gap-jump"]').first();
   await link.scrollIntoViewIfNeeded();
   await link.click();
-  await expect(page.getByRole('tab', { name: 'الوثيقة' })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel).toBeHidden();
   await page.waitForFunction(() => {
     const f = document.querySelector('iframe[data-testid="doc-frame"]');
     const el = f?.contentDocument?.querySelector('[data-gap-last]');
@@ -65,8 +68,8 @@ test('الجوال 390: رابط الفجوة ينقل إلى تبويب الو�
     const fr = f.getBoundingClientRect();
     const r = el.getBoundingClientRect();
     const top = fr.top + r.top;
-    const tabs = document.querySelector('.xd-tabs').getBoundingClientRect().bottom;
-    return top >= tabs - 1 && fr.top + r.bottom <= window.innerHeight && fr.width > 0 && fr.left >= -1 && fr.right <= window.innerWidth + 1;
+    const bar = document.querySelector('.page.xd > .stp-act').getBoundingClientRect().top;
+    return top >= 0 && fr.top + r.bottom <= bar + 1 && fr.width > 0 && fr.left >= -1 && fr.right <= window.innerWidth + 1;
   }, null, { timeout: 15000 });
   const hit = page.frameLocator('iframe[data-testid="doc-frame"]').locator('#sec-options-analysis-criteria');
   await expect(hit).toHaveAttribute('data-gap-last', '');
@@ -82,7 +85,8 @@ test('الجوال 390: رابط الفجوة ينقل إلى تبويب الو�
 test('الجوال 390: الرأي الثاني المستقل بلا «تقدير آلي»', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await expert(page, { my_role: 'second', can_decide: false });
-  await page.getByRole('tab', { name: 'القرار' }).click();
+  await drawn(page);
+  await page.getByTestId('xd-go').click();
   const panel = page.getByTestId('gap-panel');
   await expect(panel).toBeVisible();
   await expect(panel).toHaveAttribute('data-role', 'second');

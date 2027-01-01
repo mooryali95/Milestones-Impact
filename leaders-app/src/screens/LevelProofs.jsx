@@ -2,12 +2,11 @@
 // الخادم يرد من ليس مشاركه بـ404، ولا يرسل نتيجة قياسه قبل حفظ القراءة.
 // الهاتف: إطار واحد في كل مرة، وحال كل إطار تحت اسمه، ثم زر يفتح التالي. الأطر كلها تبقى مركّبة ويُخفى ما ليس مفتوحًا
 // (xp-stage.css: .lpx)، فلا تضيع مسودة إطار بالانتقال إلى غيره ولا بتدوير الجهاز. والحاسوب كما هو
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import ProofReading from '../../../shared/ui/ProofReading.jsx';
 import { firstDim, nextDim, PROOF_AR, proofStep, STEP_AR } from '../../../shared/ui/proof-reading.js';
 import { DIM_AR, DIMENSION_SHORT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { xpCall } from '../api.js';
-import { askConfirm } from '../ConfirmDialog.jsx';
 import { useUnsavedGuard } from '../unsaved.js';
 import { usePhone } from '../xp-sheet.js';
 import '../calm.css';
@@ -38,20 +37,22 @@ function DimTabs({ dims, on, onPick }) {
   );
 }
 
-export default function LevelProofs({ id, onBack, backLabel }) {
+// onDirty: قراءة بدأت ولم تُحفظ، فتسأل اللوحة قبل مغادرتها أيًا كان الطريق (ExpertPortal: mayLeave)
+export default function LevelProofs({ id, onBack, backLabel, onDirty = null }) {
   const phone = usePhone();
   const [dirty, setDirty] = useState(false);
   const [v, setV] = useState(null);
   const [dim, setDim] = useState(null);
   useUnsavedGuard(dirty);
+  useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false); }, [dirty, onDirty]);
   const load = useCallback(async () => {
     const r = await xpCall('xp.proof', { participant_id: id });
     const ok = r?.success && Array.isArray(r.dims);
-    setV(ok ? r : null);
+    // تحديث تعذّر والإجابات أمامه: تبقى كما هي، فلا يضيع ما كُتب
+    setV((cur) => (ok ? r : cur));
     if (ok) setDim((d) => (r.dims.some((x) => x.dimension === d) ? d : firstDim(r.dims, null, AFTER)?.dimension || null));
     return r;
   }, [id]);
-  const back = async () => { if (!dirty || await askConfirm('في الصفحة قراءة لم تُحفظ. الخروج يتركها.', { ok: 'اخرج بلا حفظ', cancel: 'ابقَ', danger: true })) onBack(); };
 
   const dims = v?.dims || [];
   const now = dims.find((d) => d.dimension === dim);
@@ -64,7 +65,7 @@ export default function LevelProofs({ id, onBack, backLabel }) {
   const goNext = () => { setDim(next.dimension); setTimeout(() => document.getElementById(tabId(next.dimension))?.focus(), 0); };
   return (
     <div className={`page wide stack xpf${phone ? ' stp' : ''}`} data-testid="xp-proof-page">
-      <button type="button" className="link small" onClick={back}>{backLabel}</button>
+      <button type="button" className="link small" onClick={onBack}>{backLabel}</button>
       <p className="eyebrow">{PROOF_AR.title}</p>
       {one && <header className="lpx-head">
         <h1>{v.participant.full_name}</h1>

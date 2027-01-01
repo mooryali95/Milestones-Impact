@@ -25,6 +25,7 @@ import { UNDO_MS } from '../../../shared/ui/undo-send.js';
 import { usePhone } from '../xp-sheet.js';
 import { Row } from '../step.jsx';
 import { BLIND_SHEET_AR, BlindSheet, CritFolds } from './BlindSheet.jsx';
+import DecisionPhone from './DecisionPhone.jsx';
 import { initiativeTypeOf } from '../../../supabase/functions/leaders-api/business-case.js';
 import { JOURNEY_AR, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
@@ -324,7 +325,8 @@ export function reviewContext(r) {
 // فهي تعرضه في عمودها). hasNext وonNext: «قرر ثم التالي» وزر ] في قائمة المستشار. globalKeys: الاختصارات في الصفحة كلها
 // teamOnly: فُتح من «مبادرات فريقي» فلا يُعرض القرار قبل معرفة الدور، وتعذّر القراءة يحجبه. غيره (المستشار في طابوره) يبقى على
 // سلوكه، والخادم يرفض من لا يقرّر على كل حال
-export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null, showChanges = true, hasNext = false, onNext = null, globalKeys = false, onReload = null, teamOnly = false, onJump = null, onLost = null, onTrack = null }) {
+// steps: سطر الوثيقة في صفحة القرار على الهاتف، فيُعرض النموذج نفسه خطوات (DecisionPhone.jsx)
+export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null, showChanges = true, hasNext = false, onNext = null, globalKeys = false, onReload = null, teamOnly = false, onJump = null, onLost = null, onTrack = null, steps = null }) {
   const [x, setX] = useState(() => reviewContext(loaded));
   const [failed, setFailed] = useState(false);
   const [openErr, setOpenErr] = useState(null);
@@ -361,6 +363,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
       confirm={askConfirm} submit={(body, { progress, keepalive } = {}) => decideWithCheck((opts) => xpCall('xp.capstone-review', { participant_id: pid, ...body }, { ...opts, ...(keepalive && { keepalive: true }) }), { progress })}
       hasNext={hasNext} onNextDoc={onNext} globalKeys={globalKeys} onClose={onClose} undoMs={UNDO_MS} templates keys={!phone}
       onScores={setOwn} onLost={onLost} onTrack={onTrack}
+      {...(phone && steps ? { startWith: null, view: (s) => <DecisionPhone s={s} ctx={x} about={steps} onJump={onJump} gaps={gapsRow(x, <FrameworkCriteria x={x} onJump={onJump} own={own} />)} /> } : {})}
       onStale={(m) => onDone?.(m, { stale: true })}
       onFailed={(r) => { if (r?.code === 'ai_reason') (onReload ? onReload() : load()); }}
       onDone={(r, o) => onDone?.(decisionDoneAr(r, o.decision, { accept: DECISION_FORM_AR.doneAccept, request: CHANGE_REQUEST_AR.sent }), o)}

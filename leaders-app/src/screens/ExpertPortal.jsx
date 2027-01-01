@@ -18,7 +18,7 @@ import AccountSwitch from '../AccountSwitch.jsx';
 import { useAddressOnce } from '../address-once.js';
 import { xpCall, xpSession } from '../api.js';
 import { StaffThread } from '../ChapterThread.jsx';
-import { askConfirm } from '../ConfirmDialog.jsx';
+import { askConfirm, dismissSheets } from '../ConfirmDialog.jsx';
 import { askSignOut } from '../SignOutDialog.jsx';
 import { DevicesButton, openDevices, useDevicesLink } from '../Devices.jsx';
 import KeepBox from '../KeepBox.jsx';
@@ -1708,14 +1708,45 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // عرض فُتح بالنقر على الشريط يأخذ عنوانه التركيز، لا أول تحميل للصفحة
   const moved = React.useRef(false);
   const [scrollBack, setScrollBack] = useState(null);
+  // قراءة إثبات مستوى بدأت ولم تُحفظ: سؤال قبل مغادرتها بزر الجهاز أو الرسائل أو المكتبة، ولا تُخزَّن على الجهاز
+  const reading = React.useRef(null);
+  const asking = React.useRef(false);
+  const onReading = useCallback((dirty) => { reading.current = dirty ? { url: location.pathname + location.search, state: history.state } : null; }, []);
+  const mayLeave = async () => {
+    if (!reading.current) return true;
+    if (asking.current) return false;
+    asking.current = true;
+    const ok = await askConfirm('في الصفحة قراءة لم تُحفظ. الخروج يتركها.', { ok: 'اخرج بلا حفظ', cancel: 'ابقَ', danger: true });
+    asking.current = false;
+    if (ok) reading.current = null;
+    return ok;
+  };
+  // تراجع عن الخروج بعد «اخرج بلا حفظ»: القراءة ما زالت أمامه، فيعود السؤال عنها
+  const signOut = async () => {
+    const held = reading.current;
+    if (!(await mayLeave())) return;
+    if (await askSignOut('expert')) onOut(); else reading.current = held;
+  };
+  // زر الجهاز غيّر العنوان قبل السؤال: يُعاد مدخل القراءة، ثم يُرجع عنه إن اختار الخروج. ورجوع ثانٍ والسؤال مفتوح جوابه «ابقَ»
+  const holdBack = () => {
+    const at = reading.current;
+    if (!at || at.url === location.pathname + location.search) return false;
+    try { history.pushState(at.state, '', at.url); } catch { return false; }
+    if (asking.current) dismissSheets(); else mayLeave().then((ok) => { if (ok) history.back(); });
+    return true;
+  };
+  // مسار الصفحة المعروضة الآن، ولا شيء ما دامت الرسائل أو المكتبة أو الكتاب فوقها
+  const pageRef = React.useRef(null);
   // بعد قبول طلب الخدمة (H11): خطوة «اقترح جلسة» للمشارك نفسه بدل نهاية مسدودة
   const [schedule, setSchedule] = useState(null);
   useEffect(() => {
     const on = () => {
+      if (holdBack()) return;
       const { file, decide: dc, card: cd, proof: pf, question: qn, hall: hl, view: vw, item } = parseXpRoute(location.pathname, location.search);
       const page = file || dc || cd || pf || qn || hl;
       // عودة إلى قائمة (من ملف أو قرار أو عرض آخر): موضعها المحفوظ في مدخلها. وإلى صفحة: من أعلاها لا من عمق القائمة
-      if (page) { try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ } } else if (spotRef.current !== (vw || 'inbox')) setScrollBack(history.state?.xpScroll ?? 0);
+      // وصفحة أُغلقت فوقها ورقتها (قرار الوثيقة على الهاتف): تبقى حيث هي
+      if (page) { if (pageRef.current !== location.pathname) { try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ } } } else if (spotRef.current !== (vw || 'inbox')) setScrollBack(history.state?.xpScroll ?? 0);
       setCard(cd); setView(file); setDecide(dc); setProof(pf || null); setQuestion(qn || null); setRoom(hl || null);
       setPlace({ view: vw, item });
       setMsgs(tabOf() === 'messages'); setLib(tabOf() === 'library');
@@ -1918,6 +1949,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   // المعروض الآن: صفحة فوق القوائم، أو عرض القائمة نفسه
   const spot = msgs ? 'msgs' : reading0 ? 'book' : lib ? 'library' : view ? 'file' : decide ? 'decide' : card ? 'card' : proof ? 'proof' : question ? 'question' : hallOf ? 'hall' : at || 'inbox';
   spotRef.current = spot;
+  pageRef.current = msgs || lib || book ? null : location.pathname;
   const loaded = !!d?.success;
   useEffect(() => {
     if (!loaded || spot !== 'inbox' || shops?.success || shopsAsked.current || d.consent_needed || d.onboarding || d.content_only || d.no_service) return;
@@ -2223,9 +2255,9 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const headActions = (
     <HeaderActions>
       {/* العلة 4: كان النص mist فوق خلفية mist عند التمرير بالمؤشر فيختفي. زر الرسائل بنمط زر الترويسة (xpp-head-btn) */}
-      <button type="button" className="btn sm xpp-head-btn xp-msgs-btn" onClick={openMsgs}
+      <button type="button" className="btn sm xpp-head-btn xp-msgs-btn" onClick={async () => { if (await mayLeave()) openMsgs(); }}
         aria-label={unread ? `${STAFF_MESSAGES_TEXT.expert.open}: ${unread} غير مقروءة` : undefined}>{STAFF_MESSAGES_TEXT.expert.open}{unread > 0 && <span className="la-chip xp-msgs-count" aria-hidden="true">{unread}</span>}</button>
-      <button type="button" className="btn sm xpp-head-btn" onClick={openLib} aria-current={lib ? 'page' : undefined}>المكتبة</button>
+      <button type="button" className="btn sm xpp-head-btn" onClick={async () => { if (await mayLeave()) openLib(); }} aria-current={lib ? 'page' : undefined}>المكتبة</button>
       <AccountMenu theme={theme} onTheme={onTheme}>
         <p className="xpp-acct-h">{XP_ACCOUNT_AR.numbers}</p>
         {kpis}
@@ -2233,18 +2265,18 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
         <button type="button" className="xpp-acct-item" onClick={certificate} disabled={!d.stats.hours}
           title={d.stats.hours ? undefined : XP_ACCOUNT_AR.certWhy} aria-describedby={d.stats.hours ? undefined : 'xp-cert-hint'}>{XP_ACCOUNT_AR.certificate}</button>
         {!d.stats.hours && <small id="xp-cert-hint" className="xpp-acct-why">{XP_ACCOUNT_AR.certWhy}</small>}
-        {d.book_access && <button type="button" className="xpp-acct-item xpp-book-link" onClick={openBook}>{XP_ACCOUNT_AR.book}<span aria-hidden="true">←</span></button>}
+        {d.book_access && <button type="button" className="xpp-acct-item xpp-book-link" onClick={async () => { if (await mayLeave()) openBook(); }}>{XP_ACCOUNT_AR.book}<span aria-hidden="true">←</span></button>}
         <button type="button" className="xpp-acct-item" onClick={() => openDevices(xpCall, 'xp')}>أجهزتك</button>
       </AccountMenu>
       <HeaderIdentity name={e.full_name} />
       <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
-      <button type="button" className="btn sm xpp-head-btn logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
+      <button type="button" className="btn sm xpp-head-btn logout" onClick={signOut}>خروج</button>
     </HeaderActions>
   );
   const said = note && <div className="page"><Notice note={note} onClose={() => say(null)} /></div>;
   if (center) return <>{headActions}{said}<div className="xpp xp-msgs">{center}</div></>;
   if (lib) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<XpLibrary who={e} book={!!d.book_access} onBook={openBook} onBack={closeLib} backLabel={XP_VIEW_AR.backTo(history.state?.xpOver || view || decide || card || proof || question || room ? null : at)} /></React.Suspense>;
-  if (proof) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<LevelProofs key={proof} id={proof} onBack={() => closePage()} backLabel={XP_VIEW_AR.backTo(backFrom())} /></React.Suspense>;
+  if (proof) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<LevelProofs key={proof} id={proof} onDirty={onReading} onBack={async () => { if (await mayLeave()) closePage(); }} backLabel={XP_VIEW_AR.backTo(backFrom())} /></React.Suspense>;
   if (question) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<BookQuestions key={question} id={question} onBack={() => closePage()} backLabel={XP_VIEW_AR.backTo(backFrom())} /></React.Suspense>;
   if (hallOf) return <React.Suspense fallback={<DashboardSkeleton />}>{headActions}{said}<HallRoom key={room} cohort={hallOf} call={hallCall} screen={xpScreenPath(room)} onExit={closeHall} backLabel={XP_VIEW_AR.backTo('sessions')} /></React.Suspense>;
   if (view || decide || card) {
