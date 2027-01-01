@@ -16,7 +16,7 @@ const server = (action, b) => {
 vi.mock('./leaders.js', async (orig) => ({ ...(await orig()), L: vi.fn((action, b) => { calls.push([action, b]); return Promise.resolve(server(action, b)); }) }));
 const { UIProvider } = await import('./ui.jsx');
 const { FileFollow, HomeFollow } = await import('./screens/FollowUp.jsx');
-const { lateAr, quickDays, saveFollow, useFollows } = await import('./follow-up.js');
+const { lateAr, markOf, quickDays, saveFollow, useFollows } = await import('./follow-up.js');
 const { riyadhDay } = await import('./dates.js');
 const { shiftDay } = await import('../../supabase/functions/leaders-api/followups.js');
 
@@ -179,5 +179,16 @@ describe('موعد متابعة في الملف', () => {
     await show(<File pid={`v${stem}`} start />);
     expect([host.querySelector('form'), host.querySelectorAll('button').length]).toEqual([null, 0]);
     expect(host.textContent).toContain('، من الإدارة');
+  });
+});
+
+describe('من يتابعه في القوائم', () => {
+  const T = '2026-12-26';
+  it('متابعتي أولًا ثم الأقرب، والمتأخر يُقال، وما زاد بعدده', () => {
+    expect(markOf([], T)).toBe(null); expect(markOf(undefined, T)).toBe(null);
+    expect(markOf([{ mine: false, by: 'هند السالم', due_on: '2026-12-29' }], T)).toEqual({ late: false, text: 'بمتابعة هند السالم، الثلاثاء، 29 ديسمبر' });
+    expect(markOf([{ mine: false, by: null, due_on: '2026-12-24' }], T)).toEqual({ late: true, text: 'بمتابعة الإدارة، فات الموعد منذ يومين' });
+    expect(markOf([{ mine: false, by: 'هند', due_on: '2026-12-20' }, { mine: true, due_on: T }], T)).toEqual({ late: false, text: 'متابعتك اليوم، ومتابعة أخرى' });
+    expect(markOf([{ mine: true, due_on: '2026-12-25' }], T).text).toBe('متابعتك متأخرة منذ أمس');
   });
 });

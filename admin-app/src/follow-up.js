@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { L } from './leaders.js';
 import { session } from './api.js';
-import { daysAr, weekName } from './dates.js';
+import { daysAr, riyadhDay, weekDay, weekName } from './dates.js';
 import { shiftDay } from '../../supabase/functions/leaders-api/followups.js';
 
 const EVENT = 'mi:followups';
@@ -59,6 +59,29 @@ export function useFollows(pid = null) {
   // خادم لم يصله الأمر بعد (نشر جارٍ) كترحيل لم يُطبَّق: لا يظهر شيء، ولا يُقال تعذّر
   const ready = !!r && (r.success ? r.ready !== false : r.code !== 'unknown_action');
   return { loaded: !!r, ready, failed: ready && !r.success, message: r?.message, canAct: !!(r?.success && r.can_act), items: [...items, ...past].sort((a, b) => a.due_on.localeCompare(b.due_on)), retry: tell };
+}
+
+/** من يتابع من، لقوائم المشاركين: { people, failed }. تُقرأ مرة وتُحدّث مع كل موعد يُكتب أو يُنجز. on=false لا تقرأ */
+export function useFollowMarks(on = true) {
+  const [r, setR] = useState(null);
+  useEffect(() => {
+    if (!on) return undefined;
+    let live = true, turn = 0;
+    const read = () => { const my = turn += 1; send('admin.followups', { marks: true }).then((x) => live && my === turn && setR(x)); };
+    read();
+    window.addEventListener(EVENT, read);
+    return () => { live = false; window.removeEventListener(EVENT, read); };
+  }, [on]);
+  return { people: (on && r?.success && r.people) || {}, failed: on && !!r && !r.success && r.code !== 'unknown_action', retry: tell };
+}
+
+const moreAr = (n) => (n < 1 ? '' : n === 1 ? '، ومتابعة أخرى' : n === 2 ? '، ومتابعتان أخريان' : n <= 10 ? `، و${n} متابعات أخرى` : `، و${n} متابعة أخرى`);
+/** سطر من يتابعه: متابعتي أولًا، ثم أقربها موعدًا. { text, late } أو null */
+export function markOf(list, today = riyadhDay(new Date())) {
+  if (!list?.length) return null;
+  const x = list.find((m) => m.mine) || list[0], late = x.due_on < today;
+  const when = late ? lateAr(x.due_on, today) : x.due_on === today ? 'اليوم' : weekDay(x.due_on);
+  return { late, text: `${x.mine ? `متابعتك ${late ? 'متأخرة ' : ''}${when}` : `بمتابعة ${x.by || 'الإدارة'}، ${late ? 'فات الموعد ' : ''}${when}`}${moreAr(list.length - 1)}` };
 }
 
 const weekend = (day) => [5, 6].includes(new Date(`${day}T12:00:00Z`).getUTCDay());

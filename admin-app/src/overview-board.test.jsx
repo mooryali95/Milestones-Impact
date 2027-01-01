@@ -189,3 +189,19 @@ describe('قائمة التعثر والتذكير الجماعي', () => {
     expect(host.querySelectorAll('.stk-list li')).toHaveLength(5);
   });
 });
+
+describe('من يتابع المتوقف', () => {
+  it('السطر تحت صاحبه وحده، والتعذّر يُقال فوق القائمة ولا يغيّر صفوفها', async () => {
+    reply['admin.scorecard'] = { success: true, cohorts: [row('c1')], stuck: [S('p1', 'profile'), S('p2', 'approval')], stuck_total: 2 };
+    reply['admin.followups'] = { success: true, ready: true, people: { p1: [{ mine: false, by: 'هند السالم', due_on: '2099-01-04' }] } };
+    await act(async () => root.render(<StuckScreen canWrite />));
+    await flush();
+    expect(calls.find(([a]) => a === 'admin.followups')[1]).toEqual({ marks: true });
+    expect([...host.querySelectorAll('#stuck-list li')].map((li) => li.querySelector('.fu-mark')?.textContent.slice(0, 18) || '')).toEqual(['بمتابعة هند السالم', '']);
+    reply['admin.followups'] = { success: false, message: 'x' };
+    await act(async () => window.dispatchEvent(new Event('mi:followups')));
+    await flush();
+    expect([host.querySelectorAll('.fu-mark').length, host.querySelectorAll('#stuck-list li').length, host.textContent.includes('تعذّر عرض من يتابعهم')]).toEqual([0, 2, true]);
+  });
+});
+

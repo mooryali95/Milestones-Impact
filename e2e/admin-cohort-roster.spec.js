@@ -123,6 +123,20 @@ const leaks = (page, digits) => page.evaluate((d) => {
   return all.replace(/\D/g, '').includes(d) || all.includes(d);
 }, digits);
 
+test('من يتابع العضو سطر في صفه على الحاسوب والهاتف، وبقية الصفوف كما هي', async ({ page }) => {
+  const id = roster.find((m) => m.state !== 'out' && m.state !== 'finished').id;
+  await setup(page, { extra: (b) => (b.action === 'admin.followups' ? { success: true, ready: true, people: { [id]: [{ mine: true, due_on: '2026-11-22' }, { mine: false, by: 'هند', due_on: '2026-11-25' }] } } : undefined) });
+  const box = await openFollow(page);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(box.locator('.fu-mark')).toHaveCount(1);
+    await expect(box.locator('.fu-mark')).toHaveText('متابعتك الأحد، 22 نوفمبر، ومتابعة أخرى');
+    await expect(box.locator('.fu-mark')).toBeVisible();
+    expect(await noOverflow(page)).toBe(true);
+    await shot(page, `follow-${width}`);
+  }
+});
+
 test('التبويب الثالث: صف لكل عضو بمرحلته وسبب توقفه وعلى من الدور، والعنوان يحفظ التبويب', async ({ page }) => {
   const calls = await setup(page);
   const box = await openFollow(page);

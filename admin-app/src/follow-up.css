@@ -21,3 +21,4 @@
 .fu-now ul, .fu-home ul { margin: 0; padding: 0; list-style: none; }
 .fu-now li + li { margin-top: var(--s4); }
 .fu-days button:disabled { color: var(--brand-muted); }
+.fu-mark:not(.is-late) { color: var(--ui-text-graphite); }
