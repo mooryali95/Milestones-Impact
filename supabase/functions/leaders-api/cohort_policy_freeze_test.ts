@@ -7,7 +7,7 @@ import { installFake, resendCalls, withNet } from './_fake_db.ts';
 const FL = await import('./file.ts');
 const F = await import('./final.ts');
 const TM = await import('./team.ts');
-const { Fail } = await import('./core.ts');
+const { Fail, mailsIdle } = await import('./core.ts');
 
 type Row = Record<string, any>;
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -42,7 +42,9 @@ function world({ policy = null as Row | null, cohortPolicy = null as Row | null,
   const ex = (id: string) => tables.experts.find((x) => x.id === id)!;
   return { tables, ex };
 }
-const vote = (w: ReturnType<typeof world>, id: string) => withNet(() => FL.finalVote(w.ex(id), { participant_id: P1, vote: 'approve' }));
+// بريد القرار يُرسل بعد الرد: يُنتظر داخل اختباره، فلا يصل في الاختبار الذي يليه
+const settled = <T>(fn: () => Promise<T>) => withNet(async () => { try { return await fn(); } finally { await mailsIdle(); } });
+const vote = (w: ReturnType<typeof world>, id: string) => settled(() => FL.finalVote(w.ex(id), { participant_id: P1, vote: 'approve' }));
 const codeOf = async (q: Promise<unknown>) => { try { await q; return 'ok'; } catch (e) { return e instanceof Fail ? `${e.status}:${(e as any).code || ''}` : `throw:${(e as Error).message}`; } };
 const ALL2 = { source: 'cohort', signers: 'all', quorum: 2 };
 
@@ -193,7 +195,7 @@ Deno.test('«الجميع» والقائد عدّل ورفع: لا ينغلق ا
 
 const REASON = 'القائد عدّل التقييم فلا يعتمده';
 const leadEdited = (w: ReturnType<typeof world>) => { w.tables.final_evaluations[0].submitted_by = 'e10@example.test'; w.tables.final_evaluations[0].adjust = { score: { value: 80, reason: 'سبب التعديل' }, edited_by: ['e10@example.test'] }; };
-const adminVote = (note?: string) => codeOf(withNet(() => F.vote(ADMIN, { participant_id: P1, vote: 'approve', ...(note ? { note } : {}) })));
+const adminVote = (note?: string) => codeOf(settled(() => F.vote(ADMIN, { participant_id: P1, vote: 'approve', ...(note ? { note } : {}) })));
 
 Deno.test('قرار 8، «الجميع» والقائد عدّل بلا مقعد محجوب في اللقطة: يعلق بأصوات الفريق، والمدير بسبب يعتمد ويُسجَّل admin', async () => {
   const w = world({ policy: ALL2 });
@@ -323,7 +325,7 @@ Deno.test('P-05 الرفع: إشعار لكل مقعد مطلوب، و notified 
   assertEquals(await codeOf(withNet(() => F.save(ADMIN, body))), '409:signer_email_missing');
   assertEquals(w.tables.final_evaluations.length, 0);
   w.ex(LEAD).email = 'e10@example.test';
-  const { mailsIdle, CONFIG } = await import('./core.ts');
+  const { CONFIG } = await import('./core.ts');
   const saved = { resendKey: CONFIG.resendKey, mailDailyCap: CONFIG.mailDailyCap };
   Object.assign(CONFIG, { resendKey: 're_test', mailDailyCap: 100 });
   try {
@@ -339,7 +341,6 @@ Deno.test('P-05 فشل إرسال الإشعار تنبيه تشغيلي بمع�
   w.tables.final_evaluations = [];
   w.tables.capstones = [{ participant_id: P1, status: 'approved', score: 80 }];
   w.tables.assessments = [{ id: U(55), participant_id: P1, status: 'submitted', submitted_at: '2026-11-01T00:00:00Z' }];
-  const { mailsIdle } = await import('./core.ts');
   await withNet(async () => { await F.save(ADMIN, { participant_id: P1, submit: true, adjust: { decision: { value: 'pass', reason: 'سبب كاف للقرار هنا' } } }); await mailsIdle(); });
   assertEquals(w.tables.final_evaluations[0].status, 'pending');
   const al = w.tables.audit_log.filter((r) => r.action === 'system.alert' && String(r.entity_id).startsWith('final_sign_mail'));
