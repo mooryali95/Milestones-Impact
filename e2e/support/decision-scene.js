@@ -20,7 +20,7 @@ export const appeal = (x = {}) => capstone({ past_returns: [], capstone: { ...ca
   pass: { threshold: 60, below: true, score_line: 'درجة الوثيقة: 55 من 100', resubmit: {}, appeal: { status: 'open', reason: 'لم تُحتسب مؤشرات الفصل الثالث، وهي موثقة بمصدرها في الملحق.', at: AT } }, ...x });
 export const final = (x = {}) => ({ success: true, program: { name: 'برنامج القائد المؤثر' }, past_returns: [], record: { status: 'pending', submitted_at: AT, adjust: { components: {} } }, approval: { yes: 0, need: 1 },
   live: { components: [{ key: 'book', label: 'الكتاب', source: 'كتاب القائد', weight: 20, auto: 78, reason: 'أنهى 9 من 12 فصلًا' }, { key: 'capstone', label: 'وثيقة المبادرة', source: 'تقييم الوثيقة', weight: 50, auto: 82, reason: 'درجة الوثيقة المعتمدة' }, { key: 'attend', label: 'الحضور', source: 'أوراق الحضور', weight: 30, auto: 90, reason: 'حضر 9 من 10 أيام' }],
-    score: 84, auto_score: 84, coverage: 100, suggested: 'pass', config: { large_adjust: 15, approval: 'expert' } }, ...x });
+    score: 84, auto_score: 84, coverage: 100, suggested: 'pass', decision: 'pass', config: { large_adjust: 15, approval: 'expert' } }, ...x });
 export const payment = (x = {}) => ({ success: true, item_ar: 'إكمال البرنامج', held_seen: 'h1', participant: { id: 'p3', full_name: 'نورة سالم' }, timeline: [],
   payment: { id: 'pay3', participant_id: 'p3', item: 'program', amount_cents: 9900, currency: 'USD', status: 'expired', note: 'held: المبلغ 5000 أقل من 9900', mode: 'live', order_id: null, created_at: AT, admin_note: null, ...x } });
 export const erasure = { success: true, ready: true, can_decide: true, last: null, blockers: [], timeline: [], participant: { id: 'p6', full_name: 'ماجد فهد' },

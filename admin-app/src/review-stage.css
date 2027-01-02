@@ -186,6 +186,9 @@ a.rvw-text { display: inline-flex; align-items: center; }
   .rvw-body { padding: var(--rv5) var(--rv4) var(--rv6); }
   .rvw .rvw-body > h2 { font-size: var(--fs-h1); }
   .rvw .rvw-facts { gap: var(--rv4) var(--rv6); }
+  /* ثلاثة مبالغ في سطر واحد: وصل وينقص والسعر تُقرأ معًا */
+  .rvw .rvw-facts:has(> :nth-child(3)) { column-gap: var(--rv4); justify-content: space-between; }
+  .rvw .rvw-facts:has(> :nth-child(3)) dd { font-size: var(--fs-h3); white-space: nowrap; }
   .rvw-foot { background: var(--brand-graphite); border: 0; padding: var(--rv3) var(--rv4) calc(var(--rv3) + env(safe-area-inset-bottom)); color: var(--brand-mist-dark); }
   .rvw-foot .rvw-bar { justify-content: center; }
   .rvw-foot .rvw-bar > .rvw-main { flex: 1 0 100%; }
