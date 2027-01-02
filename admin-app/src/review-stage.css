@@ -80,6 +80,13 @@
 /* عمود القرار أضيق من صفحته: اسم البعد فوق درجاته */
 .rvw-split .cdz-list > li { grid-template-columns: minmax(0, 1fr); gap: var(--rv2) 0; min-height: 0; }
 .rvw-split .cdz-bar { grid-row: 2; }
+/* الأطر في إثبات المستوى: تبويبات المشهد على ورق فاتح */
+.rvw-panel .lp-pg > .stg-tabs { border-top: 0; border-bottom: 1px solid var(--brand-line-strong); margin-bottom: var(--rv5); color: var(--brand-muted); overflow-x: auto; }
+.rvw-panel .lp-pg > .stg-tabs button { border-bottom: 2px solid transparent; background: none; color: inherit; }
+.rvw-panel .lp-pg > .stg-tabs button:is([aria-selected="true"], :hover) { color: var(--ui-text-graphite); }
+.rvw-panel .lp-pg > .stg-tabs [aria-selected="true"] { border-bottom-color: var(--brand-copper); font-weight: 600; }
+.rvw-panel .lp-pg > .stg-tabs b { color: inherit; }
+.rvw-split .cdz-notes > li { grid-template-columns: minmax(0, 1fr); }
 .rvw-split .cdz-bar button { align-self: start; }
 .rvw-split .cdz-words { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .rvw-panel > .stg-sec:first-child, .rvw-panel .cdz.stg-sec { margin-top: 0; }
@@ -101,7 +108,7 @@
 @media (max-width: 1199.98px) {
   .rvw-sides { display: flex; gap: var(--rv5); padding: 0 var(--rv7); border-bottom: 1px solid var(--brand-line-strong); position: sticky; top: 0; z-index: 2; background: var(--brand-cream-faint); }
   .rvw-sides button { min-height: 48px; color: var(--brand-muted); font-size: var(--fs-body); border-bottom: 2px solid transparent; }
-  .rvw-sides button[aria-selected="true"] { color: var(--ui-text-graphite); font-weight: 600; border-bottom-color: var(--brand-copper); }
+  .rvw-sides button[aria-pressed="true"] { color: var(--ui-text-graphite); font-weight: 600; border-bottom-color: var(--brand-copper); }
   .rvw-item[data-side="doc"] .rvw-split > .rvw-body, .rvw-item[data-side="act"] .rvw-split > .rvw-doc { display: none; }
 }
 

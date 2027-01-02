@@ -125,6 +125,7 @@ export default function Palette({ owner = false, canWrite = true }) {
   useEffect(() => {
     if (!open) return;
     setQ(''); setI(0); setMatch(false);
+    setSteps(null);   // من ذُكّر قبل قليل لا يُعرض تذكيره ثانية
     requestAnimationFrame(() => input.current?.focus());
     if (!loading && (!index || index.failed.length || Date.now() - index.at > INDEX_AGE_MS)) load();
   }, [open]); // eslint-disable-line

@@ -83,16 +83,17 @@ function CardDecision({ card, canWrite, onDone, hasNext = false }) {
 const judgeAr = (j) => [`أُسند ${date(j.assigned_at)}`, j.opened_at ? `فُتح ${date(j.opened_at)}` : 'لم يُفتح',
   j.submitted_at ? `سلّم ${date(j.submitted_at)}` : j.status === 'released' ? 'أُعيد للمجمع' : j.late ? null : `يستحق ${date(j.due_date)}`].filter(Boolean).join('، ');
 
-/** own: اللوحة هي القرار نفسه في الطابور، فزر الإغلاق في شريطه. وفي صفحة المبادرة قسم بعد قرار الوثيقة */
-export function PanelBlock({ id, canWrite, onReload, own = false }) {
+/** own: اللوحة هي القرار نفسه في الطابور، فزر الإغلاق في شريطه. وفي صفحة المبادرة قسم بعد قرار الوثيقة
+ *  start: ما قُرئ قبل فتحها فلا يُقرأ مرتين. onReload(ما تم، الفعل): يعيد true إن قال هو ما تم */
+export function PanelBlock({ id, canWrite, onReload, own = false, start = null }) {
   const { toast, confirm } = useUI();
-  const [p, setP] = useState(null);
-  const [reason, setReason] = useState('');
+  const [p, setP] = useState(start);
+  const [reason, setReason, { clear }] = useSessionDraft(own ? `panel.${id}` : null, '');
   const [score, setScore] = useState('');
   const [pick, setPick] = useState('');
   const [busy, setBusy] = useState('');
-  const load = async () => { const r = await L('admin.panel-item', { participant_id: id }); setP(r.success ? r.panel || null : null); };
-  useEffect(() => { load(); }, [id]);
+  const load = async () => { const r = await L('admin.panel-item', { participant_id: id }); if (r.success) setP(r.panel || null); };
+  useEffect(() => { if (!start) load(); }, [id]); // eslint-disable-line
   if (!p) return null;
   const short = reason.trim().length < REASON_MIN;
   const act = async (key, action, body, ask, ok, done) => {
@@ -101,8 +102,9 @@ export function PanelBlock({ id, canWrite, onReload, own = false }) {
     const r = await L(action, body);
     setBusy('');
     if (!r.success) return toast(r.message, 'error');
-    toast(done); setReason(''); setScore(''); setPick('');
-    await load(); onReload?.();
+    clear(); setScore(''); setPick('');
+    await load();
+    if (onReload?.(done, key) !== true) toast(done);
   };
   const res = p.result, chosen = p.pool?.find((e) => e.id === pick);
   const facts = res ? [`من ${countAr(res.n, 'تقييم واحد', 'تقييمين', 'تقييمات', 'تقييمًا')}، والمحكّمون ${res.n_assigned}`, res.n > 1 && `التباين ${res.spread}`, `الثقة ${CONFIDENCE_AR[res.confidence] || res.confidence}`,

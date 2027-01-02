@@ -2175,7 +2175,7 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     // للناظر يد في الدرجة (أعطاها أو كتب الرأي الثاني)، فلا يحسمها ما دام غيره قادرًا. ويُقال ولو كان الرأي ما زال عند خبيره
     grade_same: await sameP,
     // رمز الدرجة التي قُرئت، يعود مع القرار (seen): null حين لا شيء يُحسم
-    grade_seen: await gradeSeen(c),
+    grade_seen: await gradeSeen(c).catch(() => null),
     // لماذا أُعيدت من قبل (past-returns.ts): null تعذّرت القراءة، فلا يُقال «لم تُعد»
     past_returns: await returnsP,
     // حالة الوثيقة من المصدر الواحد، ومنها ختم التحميل (المرحلة 3)
@@ -3253,12 +3253,14 @@ async function deciderGuard(a: { email: string | null } | null, cap: any, kind: 
   return same;
 }
 
-// رمز الدرجة التي تُحسم كما قُرئت: الدرجة وتفصيلها ووقت تقييمها، ومتى فُتح التظلّم أو الرأي الثاني. المصدر الواحد للقراءة والقرار
-const GRADE_SEEN_COLS = 'status, score, scores, reviewed_at, doc_options';
+// رمز الدرجة التي تُحسم كما قُرئت: الدرجة وتفصيلها ووقت تقييمها، ومتى فُتح التظلّم أو الرأي الثاني، والرأي الذي وصل. المصدر الواحد للقراءة والقرار
+const GRADE_SEEN_COLS = 'participant_id, status, score, scores, reviewed_at, doc_options';
 async function gradeSeen(c: any): Promise<string | null> {
   if (!gradeWait(c)) return null;
   const r = c.doc_options?.review || {};
-  return seenToken([c.score, c.scores, c.reviewed_at, r.appeal?.status === 'open' ? r.appeal.at : null, r.second?.status === 'pending' ? r.second.at : null]);
+  const o: any = await db.from('capstone_second_opinions').select('opinion_id').eq('participant_id', c.participant_id).eq('status', 'submitted');
+  if (o.error && !missingTable(o.error)) throw new Fail('تعذّرت قراءة الرأي الثاني الآن. أعد المحاولة بعد قليل', 503, 'second_read');
+  return seenToken([c.score, c.scores, c.reviewed_at, r.appeal?.status === 'open' ? r.appeal.at : null, r.second?.status === 'pending' ? r.second.at : null, ((o.data || []) as any[]).map((x) => x.opinion_id).sort()]);
 }
 const gradeMoved = async (b: Body, c: any) => { const seen = seenOf(b); return !!seen && seen !== await gradeSeen(c); };
 // وشرط الكتابة حين يُرسل الرمز: الدرجة ووقت تقييمها كما في الصف الذي طابقه

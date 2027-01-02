@@ -45,6 +45,8 @@ export function FinalEvalCard({ participantId, canWrite, gold = false, start = n
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);   // { lead, message }: ما لم يتم، يبقى بجوار الأزرار حتى المحاولة التالية أو تغيير المكتوب
   const queued = useInQueue();
+  const live0 = useRef(true);
+  useEffect(() => { live0.current = true; return () => { live0.current = false; }; }, []);
   const typedWhy = useRef({});   // سبب كُتب ولم يُحفظ: يعود في النافذة بعد التعذّر
   const load = useCallback(async () => {
     const r = await L('admin.final-eval', { participant_id: participantId });
@@ -83,13 +85,15 @@ export function FinalEvalCard({ participantId, canWrite, gold = false, start = n
     const r = await L(action, { participant_id: participantId, ...body });
     setBusy(false);
     // 2د: من قيّم في دفعة فصلها «تنبيه» يؤكد صراحة ثم يُعاد الصوت نفسه بتأكيده
-    if (!r.success && r.code === 'self_approve_confirm' && !body.confirm_self) { if (await confirm(r.message, { ok: 'أؤكد الاعتماد' })) run(action, { ...body, confirm_self: true }, ok); return; }
+    if (!r.success && r.code === 'self_approve_confirm' && !body.confirm_self && live0.current) { if (await confirm(r.message, { ok: 'أؤكد الاعتماد' })) run(action, { ...body, confirm_self: true }, ok); return; }
+    if (!r.success && !live0.current) { toast(`لم يُحفظ التقييم الختامي: ${r.message || 'تعذّر الاتصال'}`, 'error'); return; }   // ترك البند والطلب جارٍ
     if (!r.success) { setErr({ lead: FINAL_LEAD[action], message: r.message || 'تعذّر الاتصال، حاول مرة أخرى' }); if (r.code === 'stale' || r.code === 'stale_seen') load(); return; }   // سبقه غيره بقرار: يرى القرار الحالي
     const said = r.notice || (typeof ok === 'function' ? ok(r) : ok);
-    if (!queued) toast(said);   // notice: حال الشهادة حين يكتمل الاعتماد (صدرت، أو تنتظر الاسم، أو حُجبت، أو تعذّرت)
+    // notice: حال الشهادة حين يكتمل الاعتماد (صدرت، أو تنتظر الاسم، أو حُجبت، أو تعذّرت)
     if (action === 'admin.final-eval-save') clear({ base: JSON.stringify(adj), adj });
     typedWhy.current = {};
-    if (onSettled?.(r, said)) return;
+    if (onSettled?.(r, said)) return;   // الطابور قال ما تم وانتقل
+    toast(said);
     const n = await load();
     if (n.success && action === 'admin.final-eval-save') clear();
   };

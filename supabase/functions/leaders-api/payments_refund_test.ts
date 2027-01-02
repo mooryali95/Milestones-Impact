@@ -634,3 +634,16 @@ Deno.test('المعلّقة: قرار بلا ملاحظة لا يمس ملاحظ
     });
   } finally { restore(); restoreEnv(); }
 });
+Deno.test('المعلّقة: تعذّر حفظ سبب القبول يوقف القرار، فلا يُفتح حق بسبب ضائع', async () => {
+  const restoreEnv = setupEnv();
+  const t = heldWorld();
+  const restore = install(t, { rpc: 'fn' });
+  try {
+    await withMail(async () => {
+      await send(heldEvent('evt_low'));
+      Object.defineProperty(t.payments[0], 'admin_note', { enumerable: true, configurable: true, get: () => null, set: () => { throw new Error('down'); } });
+      assert(await code(adminHeld(ADMIN, { id: PAY_ID, decision: 'accept', note: 'سبب مكتوب' })) !== 'ok');
+      assertEquals([t.payments[0].status, t.entitlements.length, t.audit_log.some((a) => a.action === 'payment.held-accepted')], ['pending', 0, false]);
+    });
+  } finally { restore(); restoreEnv(); }
+});

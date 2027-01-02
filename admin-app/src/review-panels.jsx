@@ -6,16 +6,18 @@
 //   doc(d)   وثيقة تُقرأ بجوار القرار
 //   Panel    { i, d, canWrite, settle, reload, recheck, next }
 //            settle(ما تم): حُسم، فيُعلَّم وتنتقل الشاشة. reload: قراءة البند من جديد. recheck(ما تم): يُسأل الصندوق أما زال ينتظر
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import './cap-detail.css';
 import './person-stage.css';
 import './level-proofs.css';
 import ProofReading from '../../shared/ui/ProofReading.jsx';
-import { PROOF_AR } from '../../shared/ui/proof-reading.js';
+import { PROOF_AR, proofStep } from '../../shared/ui/proof-reading.js';
 import { lazyRetry } from './lazy-retry.js';
 import { Acts } from './DecisionBar.jsx';
-import { L as rawL } from './leaders.js';
-import { nextDim } from './proofs-view.js';
+import { DIM, L as rawL } from './leaders.js';
+import { firstDim, nextDim, STEP_AR } from './proofs-view.js';
+import { StageTabs } from './Stage.jsx';
+import { readSessionDraft, writeSessionDraft } from './session-draft.js';
 import { countAr } from '../../supabase/functions/leaders-api/count-ar.js';
 import { capAwareL, capDetailCache } from './query-cache.js';
 import CapReview from './screens/CapReview.jsx';
@@ -70,10 +72,20 @@ function ProofPanel({ i, d, settle }) {
   // ما قُرئ قبل فتح اللوحة يُعرض أولًا بلا قراءة ثانية
   const first = useRef(d);
   const load = useCallback(() => { const x = first.current; first.current = null; return x ? Promise.resolve(x) : L('admin.proof', { participant_id: id }); }, [id]);
-  return <div className="lp-pg"><div className="lp-read rvw-proof">
-    <ProofReading load={load} role="admin" onChanged={setV} call={(kind, body) => L(PROOF[kind], kind === 'start' ? { participant_id: id, ...body } : body)} />
+  const draft = useMemo(() => ({ get: (k) => readSessionDraft(`proof.${id}.${k}`), set: (k, x) => writeSessionDraft(`proof.${id}.${k}`, x) }), [id]);
+  // إطار واحد أمامه كما في صفحة الإثبات، والبقية مركّبة فلا يضيع ما كُتب فيها
+  const dims = v.dims || [];
+  const [dim, setDim] = useState(() => firstDim(dims)?.dimension || null);
+  const now = dims.find((x) => x.dimension === dim), step = now ? proofStep(now) : null;
+  const next = now && !['read', 'talk', 'objection'].includes(step) ? nextDim(dims, dim) : null;
+  const open = () => { setDim(next.dimension); setTimeout(() => document.getElementById(`rvw-dim-tab-${next.dimension}`)?.focus(), 0); };
+  return <div className="lp-pg">
+    {now && <StageTabs tabs={dims.map((x) => ({ key: x.dimension, label: DIM[x.dimension], n: STEP_AR[proofStep(x)] }))} on={dim} onTab={setDim} label="الأطر" aria="rvw-dim" />}
+    <div className="lp-read rvw-proof" data-now={dim} data-step={step} {...(now && { role: 'tabpanel', id: `rvw-dim-panel-${dim}`, 'aria-labelledby': `rvw-dim-tab-${dim}` })}>
+    <ProofReading load={load} role="admin" draft={draft} onChanged={setV} call={(kind, body) => L(PROOF[kind], kind === 'start' ? { participant_id: id, ...body } : body)} />
     {/* بعد آخر إطار تظهر نتيجة قياسه، فيقرؤها ثم ينتقل بنفسه */}
-    {!nextDim(v.dims || []) && <Acts><button type="button" className="stg-go" onClick={() => settle('قُرئ الإثبات')}>التالي</button></Acts>}
+    {next && <Acts><button type="button" className="stg-go" onClick={open}>{`افتح ${DIM[next.dimension]}`}</button></Acts>}
+    {!nextDim(dims) && <Acts><button type="button" className="stg-go" onClick={() => settle('قُرئ الإثبات')}>التالي</button></Acts>}
   </div></div>;
 }
 
@@ -95,8 +107,10 @@ const GroupPanel = ({ d, canWrite, recheck }) => (
   <Open label="سجّل الحضور" canWrite={canWrite}>{(close) => <GroupSheet g={d.group} canWrite={canWrite} onClose={(changed) => { close(); if (changed) recheck('سُجّل حضور الجلسة'); }} />}</Open>
 );
 
-const JudgePanel = ({ i, canWrite, recheck }) => <PanelBlock own id={person(i)} canWrite={canWrite} onReload={() => recheck('حُسم أمر اللجنة')} />;
-const judges = { load: () => Promise.resolve({ success: true }), view: (_d, i) => ({ title: i.sub || i.kind_ar, who: [] }), Panel: JudgePanel };
+// الإعادة للمجمع لا تحسم البند: يبقى مفتوحًا ليُسند إلى بديل
+const JudgePanel = ({ i, d, canWrite, recheck }) => <PanelBlock own id={person(i)} canWrite={canWrite} start={d.panel}
+  onReload={(done, key) => { if (key.startsWith('rel:')) return false; recheck(done); return true; }} />;
+const judges = { load: (i) => L('admin.panel-item', { participant_id: person(i) }).then((r) => (r?.success && !r.panel ? gone : r)), view: (_d, i) => ({ title: i.sub || i.kind_ar, who: [] }), Panel: JudgePanel };
 
 export const PANEL_KINDS = {
   capstone: { preload: true, doc, load: loadCap((r) => r.capstone?.status === 'submitted'), view: capView('وثيقة المبادرة'), Panel: CapPanel },
@@ -108,6 +122,7 @@ export const PANEL_KINDS = {
     view: (d) => ({ title: 'التقييم الختامي', who: [d.program?.name] }), Panel: FinalPanel,
   },
   level_proof: {
+    partial: true,
     load: (i) => L('admin.proof', { participant_id: person(i) }).then((r) => (r?.success && !nextDim(r.dims || []) ? gone : r)),
     view: (d) => ({ title: PROOF_AR.title, who: [d.initiative_title && `مبادرة «${d.initiative_title}»`] }), Panel: ProofPanel,
   },

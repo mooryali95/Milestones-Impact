@@ -85,7 +85,7 @@ test('«لاحقًا» يؤجل ولا ينقص العدّاد، والنهاي�
   await skip.click();
   await expect(who(page)).toContainText('ريم خالد');
   await skip.click();
-  await expect(page.getByRole('heading', { name: 'انتهى المرور، وبقي قراران أجّلتها' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'انتهى المرور، وبقي قراران أجّلتهما' })).toBeVisible();
   await expect(left(page)).toHaveText('2');
   await page.getByRole('button', { name: 'ارجع إلى ما أجّلته' }).click();
   await expect(who(page)).toContainText('نورة سالم');
@@ -115,12 +115,12 @@ test('الهاتف: القرار والوثيقة بمفتاح واحد، وال
   await decisionScene(page, ALL);
   await expect(bar(page)).toBeInViewport({ ratio: 1 });
   await page.getByRole('radiogroup').first().getByRole('radio').nth(1).click();
-  await page.getByRole('tab', { name: 'الوثيقة' }).click();
+  await page.getByRole('button', { name: 'الوثيقة', exact: true }).click();
   await expect(page.locator('.rvw-doc iframe')).toBeVisible();
   await expect(page.locator('.rvw-body')).toBeHidden();
   await expect(bar(page)).toBeInViewport({ ratio: 1 });
   expect(await scrolls(page)).toBe(0);
-  await page.getByRole('tab', { name: 'القرار' }).click();
+  await page.getByRole('button', { name: 'القرار', exact: true }).click();
   await expect(page.getByRole('radiogroup').first().getByRole('radio').nth(1)).toBeChecked();
 });
 

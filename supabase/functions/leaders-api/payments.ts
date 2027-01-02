@@ -712,10 +712,14 @@ export async function adminHeld(a: Admin, b: Body) {
   const patch = { order_id: obj.order.id || pay.order_id || null, customer_id: obj.customer?.id || null, amount_cents: Number(obj.order.amount), currency: obj.order.currency || pay.currency, note: decidedNote(pay.note, 'accepted') };
   // قراءة أخيرة قبل التسوية مباشرة: قراءة المبلغ قد تمر بـCreem فتطول
   if (seen) await recheck();
+  // القبول لا رجعة فيه، فيُحفظ سببه قبله: تعذّر حفظه يوقف القرار ويُقال
+  if (reason) {
+    const n = await db.from('payments').update({ admin_note: reason }).eq('id', pay.id).eq('note', pay.note).in('status', SETTLEABLE).select('id');
+    if (n.error) throw missingColumn(n.error) ? noteNotReady() : n.error;
+    if (!(n.data || []).length) throw decided();
+  }
   if (!(await settleAtomic(pay, patch))) throw decided();
   await saveLedger(pay.id, ledgerFields(obj));
-  // الملاحظة بعد نجاح القرار، فلا تبقى محفوظة لقرار رُفض. والسبب في سطر التدقيق على كل حال
-  if (reason) await saveLedger(pay.id, { admin_note: reason });
   await audit('admin', a.email, 'payment.held-accepted', 'payments', pay.id, null, { item: pay.item, note: pay.note, paid_cents: patch.amount_cents, currency: patch.currency, ...(reason ? { reason } : {}) });
   await notifyPaid(pay.id, obj).catch((e) => console.error('pay notify', e));
   return { success: true, decision: 'accept' };

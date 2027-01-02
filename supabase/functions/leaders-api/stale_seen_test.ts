@@ -135,6 +135,14 @@ Deno.test('التظلّم والرأي الثاني: رمز الدرجة من ا
     Object.assign(t.capstones[0].doc_options.review, structuredClone(AP));
     assertEquals((await assertRejects(() => second({ seen }), Fail) as any).code, 'stale_seen');
   });
+  // رأي الخبير الثاني وصل بعد القراءة: لا يُحسم على ما لم يُقرأ. وإسناد خبير بلا رأي لا يغيّر شيئًا
+  for (const [rev, act] of [[AP, appeal], [SEC, second]] as const) await run({ tables: noFinal, cap: graded(rev) }, async (t, writes) => {
+    const seen = await gradeSeen(), row: Row = { id: U(991090), participant_id: P, expert_id: U(991091), status: 'open', opinion_id: null };
+    t.capstone_second_opinions.push(row);
+    assertEquals(await gradeSeen(), seen);
+    Object.assign(row, { status: 'submitted', opinion_id: U(991092) }); writes.length = 0;
+    assertEquals([(await assertRejects(() => act({ seen }), Fail) as any).code, writes.length], ['stale_seen', 0]);
+  });
   await run({}, async () => assertEquals(await gradeSeen(), null, 'لا شيء يُحسم'));
 });
 

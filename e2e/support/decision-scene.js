@@ -51,7 +51,7 @@ export async function decisionScene(page, items, { reply = {}, hash = '#/leaders
     const std = { 'admin.inbox': box, 'admin.capstone': () => (b.participant_id === 'p2' ? appeal() : capstone()), 'admin.final-eval': final, 'admin.payment': () => payment(), 'admin.f360': () => f360, 'admin.erasure-get': () => erasure,
       'admin.capstone-review': () => ({ success: true, capstone: { status: 'accepted' } }), 'admin.capstone-appeal': () => ({ success: true, capstone: { status: 'accepted' } }), 'admin.final-eval-vote': () => ({ success: true, status: 'approved', approval: { yes: 1, need: 1 } }),
       'admin.payment-held': () => ({ success: true }), 'admin.f360-decide': () => ({ success: true }), 'admin.participants': () => ({ success: true, participants: [] }), 'admin.orgs': () => ({ success: true, orgs: [] }) }[b.action];
-    await route.fulfill({ json: (typeof own === 'function' ? own(b, s) : own) ?? std?.() ?? { success: false, message: 'غير متوقع' } });
+    await route.fulfill({ json: (await (typeof own === 'function' ? own(b, s) : own)) ?? std?.() ?? { success: false, message: 'غير متوقع' } });
   });
   await page.goto(BASE);
   await page.evaluate((r) => { sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: r }, ts: Date.now() })); localStorage.clear(); }, role);

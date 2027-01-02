@@ -115,9 +115,9 @@ export default function DecisionForm({
   role, pid, rubric = [], priority = null, ai = null, round = null, changeRequest = null, submit, confirm, onDone, onStale = null, onFailed = null,
   hasNext = false, disabled = false, ui = DECISION_UI_APP, initial = null, top = null, onClose = null, globalKeys = false, onNextDoc = null,
   inlineErrors = true, endorse = false, acceptAsk = null, acceptLabel = null, acceptExtra = null, acceptBody = null, acceptBlocked = null, weightNote = null,
-  selfScores = null, undoMs = 0, keys = true, templates = false, onScores = null, onLost = null, onTrack = null, view = null, startWith = view ? 'accept' : null, version = null,
+  selfScores = null, undoMs = 0, keys = true, templates = false, onScores = null, onLost = null, draftOwner = '', onTrack = null, view = null, startWith = view ? 'accept' : null, version = null,
 }) {
-  const key = draftKey(role, pid);
+  const key = draftKey(role, pid) + (draftOwner ? `:${draftOwner}` : '');   // من دخل بعده من النافذة نفسها لا يرى مسودته
   const saved = useMemo(() => unpackDraft(store()?.getItem(key) ?? null, rubric), [key, rubric.map((r) => r.key).join(',')]);
   const seed = saved || {};
   const [picked, setDecision] = useState(seed.decision || null);

@@ -35,7 +35,7 @@ describe('ملخص القرار من مصدر واحد', () => {
     expect(acceptAskAr({ endorse: true, noSponsor: false })).toBe(DECISION_ASK_AR.acceptEndorse);
   });
   it('الإدارة والخبير يقرآن النص نفسه ولا يكتبانه بأيديهما', () => {
-    const admin = code(read('admin-app/src/screens/Capstones.jsx'));
+    const admin = code(read('admin-app/src/screens/CapReview.jsx') + read('admin-app/src/screens/Capstones.jsx'));
     const xp = code(read('leaders-app/src/screens/CapstoneReview.jsx'));
     // مكوّن قرار واحد (المرحلة 3): الملخص من decisionLinesAr التي تبني على decisionSummaryAr، والسؤال من acceptAskAr
     const form = code(read('shared/ui/DecisionForm.jsx'));

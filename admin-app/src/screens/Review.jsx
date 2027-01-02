@@ -35,6 +35,9 @@ const whoami = () => session.load()?.user?.email || '';
 const HOME = '#/leaders/overview';
 const LIST_HREF = '#/leaders/waiting';
 const kindAr = (k) => QUEUE_KIND_AR[k] || INBOX_KINDS[k]?.label || k;
+const whoOf = (i) => String(i.participant_id || (i.to?.tab === 'participants' && i.to.id) || i.id);
+// النقرة الثانية من نقر مزدوج تقع على زر البند التالي قبل قراءته: تُهمل
+const once = (f) => (e) => { if (e.detail > 1) return; f(); };
 const decisionsAr = (n) => countAr(n, 'قرار واحد', 'قراران', 'قرارات', 'قرارًا');
 // ما قُرئ من البنود: التالي يُقرأ قبل الوصول إليه (preload). المفتاح يحمل وقت البند، فنسخة أحدث تُقرأ من جديد
 const readings = createQueryCache({ ttl: 45_000, max: 8 });
@@ -83,14 +86,14 @@ export default function Review({ canWrite }) {
     held.current = { ...held.current, kind, list };
     return list;
   }, [kind, items, log]);
-  const cur = queue.find((i) => keyOf(i) === curKey && !log[curKey]) || queue.find((i) => i.id === at.item && !closed[keyOf(i)]) || queue.find((i) => !closed[keyOf(i)]) || null;
+  const cur = queue.find((i) => keyOf(i) === curKey && !log[curKey]) || queue.find((i) => i.id === at.item && !log[keyOf(i)]) || queue.find((i) => !closed[keyOf(i)]) || null;
   const key = cur ? keyOf(cur) : null;
   held.current.open = key;
   useEffect(() => { if (cur) writeQuery(reviewQuery(cur) + back); }, [key]); // eslint-disable-line
   const go = (i) => { setCurKey(keyOf(i)); setAt({ kind: i.kind, item: String(i.id) }); window.scrollTo({ top: 0 }); };
 
   // إلى التالي بعد k: من نوعه، ثم أول النوع الذي يليه. لا شيء: شاشة النهاية
-  const onward = (k, shut) => { const next = nextInWalk(queue, items, k, shut, kind); if (next) go(next); else { setCurKey(null); window.scrollTo({ top: 0 }); } };
+  const onward = (k, shut) => { const next = nextInWalk(queue, items, k, shut, kind); if (next) go(next); else { setCurKey(null); setAt((a) => ({ ...a, item: '' })); window.scrollTo({ top: 0 }); } };
   const following = key ? nextInWalk(queue, items, key, { ...closed, [key]: true }, kind) : null;
   const skip = () => { const o = { ...later, [key]: true }; setLater(o); onward(key, { ...log, ...o }); };
   useEffect(() => { if (following && REVIEW_KINDS[following.kind]?.preload) readItem(following).catch(() => null); }, [following && readKey(following)]); // eslint-disable-line
@@ -119,8 +122,12 @@ export default function Review({ canWrite }) {
     const k = keyOf(i);
     setForm(k, null); setLast({ i, text });
     mark(k, { state: 'done', text, at: i.at });
+    // ما قُرئ من بنود الشخص نفسه قديم الآن: حسم تظلّمه يفتح تقييمه الختامي
+    const his = items.filter((x) => whoOf(x) === whoOf(i)).map((x) => `${keyOf(x)}|`);
+    readings.invalidate((x) => x.startsWith(`${k}|`) || his.some((p) => x.startsWith(p)));
     refreshPending();
-    onward(k, { ...closed, [k]: true });
+    // انتقل إلى بند آخر والحفظ جارٍ: يبقى حيث هو
+    if (held.current.open === k) onward(k, { ...closed, [k]: true });
   };
   // ورقة حضور حُفظت: قد يبقى فيها من لم يُسجَّل، فيُسأل الصندوق أما زال البند ينتظر
   const recheck = async (i, text) => {
@@ -132,9 +139,17 @@ export default function Review({ canWrite }) {
   const direct = async (i, dec, values) => {
     pend.current?.flush();
     if (!(await confirm(dec.ask, { ok: dec.ok }))) return undefined;
-    const [action, body] = dec.request(values);
+    const k = keyOf(i), name = i.title || i.kind_ar, [action, body] = dec.request(values);
+    setFailed((f) => f.filter((x) => keyOf(x.i) !== k));
     const r = await L(action, body).catch(() => null);
-    if (!r?.success) { refreshPending(); return { text: r?.message || 'تعذّر الاتصال، فلم يُؤكد الحفظ. اقرأ البند من جديد قبل أن تعيد', read: !r || r.code === 'stale_seen' }; }
+    if (!r?.success) {
+      const text = r?.message || 'تعذّر الاتصال، فلم يُؤكد الحفظ. اقرأ البند من جديد قبل أن تعيد';
+      refreshPending();
+      if (live.current && held.current.open === k) return { text, read: !r || r.code === 'stale_seen' };
+      // ترك البند والطلب جارٍ: يُقال التعذّر حيث هو الآن، باسم صاحبه
+      if (live.current) setFailed((f) => [...f.filter((x) => keyOf(x.i) !== k), { i, name, message: text }]); else toast(`لم يُحفظ قرار ${name}: ${text}`, 'error');
+      return undefined;
+    }
     if (live.current) settle(i, dec.done); else { setForm(keyOf(i), null); refreshPending(); }
     return undefined;
   };
@@ -181,7 +196,12 @@ export default function Review({ canWrite }) {
   const status = <Status waits={(i) => items.some((x) => keyOf(x) === keyOf(i))} wait={wait} last={last} failed={failed} onUndo={undo} onNow={() => pend.current?.flush()} onBack={(f) => { if (items.some((i) => keyOf(i) === keyOf(f.i))) go(f.i); setFailed((l) => l.filter((x) => x !== f)); }} />;
   // بقية الأنواع بأعدادها، والمؤجل منها. وعند النهاية: إلى نوع بقي فيه ما لم يُؤجَّل، ثم إلى المؤجل
   const kinds = kindsLeft(items, log, kind), other = kindsLeft(items, closed, kind)[0];
-  const toKind = (k) => { setCurKey(null); setAt({ kind: k, item: '' }); writeQuery(`kind=${k}${back}`); window.scrollTo({ top: 0 }); };
+  // نوع كل ما بقي فيه مؤجَّل: اختياره عودة إليه
+  const toKind = (k) => {
+    const rest = items.filter((i) => i.kind === k && !log[keyOf(i)]);
+    if (rest.every((i) => later[keyOf(i)])) setLater((o) => { const n = { ...o }; for (const i of rest) delete n[keyOf(i)]; return n; });
+    setCurKey(null); setAt({ kind: k, item: '' }); writeQuery(`kind=${k}${back}`); window.scrollTo({ top: 0 });
+  };
   const put = items.filter((i) => later[keyOf(i)] && !log[keyOf(i)]);
   const resume = () => { setLater({}); go(put[0]); };
   const many = box.capped?.length > 0 || box.skipped?.length > 0;
@@ -215,7 +235,7 @@ export default function Review({ canWrite }) {
         onOwnTab={() => { own.current = true; }} queueIds={queue.map((x) => x.to?.tab === 'participants' && x.to.id).filter(Boolean)} label={label} />
         : (
           <main className="rvw-end">
-            <div><Gem full={!put.length} half={put.length > 0} /><h2>{box.skipped?.includes(kind) ? `تعذّرت قراءة «${label}»` : !other && put.length ? `انتهى المرور، وبقي ${decisionsAr(put.length)} أجّلتها` : queue.length ? 'انتهت القائمة' : 'لا شيء بانتظارك هنا'}</h2>
+            <div><Gem full={!put.length} half={put.length > 0} /><h2>{box.skipped?.includes(kind) ? `تعذّرت قراءة «${label}»` : !other && put.length ? `انتهى المرور، وبقي ${decisionsAr(put.length)} ${put.length === 1 ? 'أجّلته' : put.length === 2 ? 'أجّلتهما' : 'أجّلتها'}` : queue.length ? 'انتهت القائمة' : 'لا شيء بانتظارك هنا'}</h2>
               {other ? <button type="button" className="rvw-main" onClick={() => toKind(other.kind)}>{kindAr(other.kind)}، {other.n}</button>
                 : put.length ? <button type="button" className="rvw-main" onClick={resume}>ارجع إلى ما أجّلته</button>
                   : <button type="button" className="rvw-main" onClick={leave}>ارجع إلى «{LIST_AR}»</button>}
@@ -255,7 +275,7 @@ function Status({ waits, wait, last, failed, onUndo, onNow, onBack }) {
 // القراءة التي أمامك: البند كما وصل وقت قراءته. read: ما وصل بعدها أحدث، فلا قرار حتى يُقرأ
 function Item({ i, canWrite, form, setForm, status, onDecide, onDirect, onSettle, onRecheck, onLater, onNext, onOwnTab, queueIds, label }) {
   const kindOf = REVIEW_KINDS[i.kind];
-  const ready0 = kindOf.preload ? readings.peek(readKey(i)) : null;
+  const ready0 = kindOf.preload && readings.isFresh(readKey(i)) ? readings.peek(readKey(i)) : null;
   const [st, setSt] = useState({ d: ready0?.success && !ready0.gone ? ready0 : null, at: i.at, turn: 0 });
   const [opened, setOpened] = useState(false);
   const [err, setErr] = useState('');
@@ -284,8 +304,8 @@ function Item({ i, canWrite, form, setForm, status, onDecide, onDirect, onSettle
   const toPage = () => openInboxItem(i, { ids: queueIds, label });
   const ready = !!d?.success && !d.gone;
   const own = openOnly(i);
-  // وصلت نسخة أحدث والبند مفتوح (أُعيد تسليمه): تُقرأ أولًا
-  const newer = ready && !own && (i.at || null) !== (st.at || null);
+  // وصلت نسخة أحدث والبند مفتوح (أُعيد تسليمه): تُقرأ أولًا. partial: يُحسم جزءًا جزءًا، فحفظ جزء منه يغيّر وقته
+  const newer = ready && !own && !kindOf.partial && (i.at || null) !== (st.at || null);
   const v = ready ? kindOf.view(d, i) : null;
   const title = v?.title || i.sub || i.title;
   // سطر واحد: صاحب البند ثم ما يعرّفه ثم عمره، بلا تكرار لما في العنوان
@@ -309,7 +329,8 @@ function Item({ i, canWrite, form, setForm, status, onDecide, onDirect, onSettle
                 {!newer && formOld(form, st.at) && <p className="rvw-notes" role="note">{OLD_DRAFT_AR}</p>}
                 {past && <PastReturns list={past(d)} />}
                 <Read key={st.turn} d={d} v={v} i={i} kindOf={kindOf} form={form} setForm={write} canWrite={canWrite} />
-                {Panel && <div className="stg-pg cpd-pg rvw-panel" inert={newer ? '' : undefined}>
+                {/* زر في الشريط قد يفتح حقلًا في القرار: يظهر ولو كانت الوثيقة أمامه على الهاتف */}
+                {Panel && <div className="stg-pg cpd-pg rvw-panel" inert={newer ? '' : undefined} onClickCapture={(e) => { if (slot?.contains(e.target)) setSide('act'); }}>
                   <DecisionBar value={slot}><Panel key={st.turn} i={i} d={d} canWrite={canWrite !== false && !newer} settle={onSettle} reload={() => load(true)} recheck={onRecheck} next={onLater} /></DecisionBar></div>}
               </>}
       {!own && (i.to?.id || i.to?.query) && <p><button type="button" className="rvw-text" onClick={toPage}>{i.to.tab === 'participants' ? 'الملف الكامل' : 'الصفحة الكاملة'}</button></p>}
@@ -341,7 +362,7 @@ function Item({ i, canWrite, form, setForm, status, onDecide, onDirect, onSettle
   );
   return (
     <main className="rvw-item" data-side={side}>
-      {doc && <div className="rvw-sides" role="tablist" aria-label="القرار والوثيقة">{[['act', 'القرار'], ['doc', 'الوثيقة']].map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={side === k} onClick={() => { setSide(k); window.scrollTo({ top: 0 }); }}>{t}</button>)}</div>}
+      {doc && <div className="rvw-sides" role="group" aria-label="القرار والوثيقة">{[['act', 'القرار'], ['doc', 'الوثيقة']].map(([k, t]) => <button key={k} type="button" aria-pressed={side === k} onClick={() => { setSide(k); window.scrollTo({ top: 0 }); }}>{t}</button>)}</div>}
       {kindOf.doc ? <div className="rvw-split">{body}{doc ? <Doc doc={doc} /> : <div className="rvw-doc">{!d && <Spinner />}</div>}</div> : body}
       {foot}
     </main>
@@ -413,8 +434,8 @@ function Bar({ i, d, canWrite, form, setForm, status, onDecide, onDirect, onLate
           : open ? <><button type="submit" className="rvw-main" disabled={busy}>{open.send || open.label}</button><button type="button" className="rvw-text" onClick={() => { setErr(''); setForm({ open: null }); }}>إلغاء</button></>
             : <>
               {locked ? <button type="button" className="rvw-main" onClick={() => onGate(gate)}>{gate.label}</button>
-                : main && <button type="button" className="rvw-main" disabled={busy} onClick={() => press(main)}>{main.label}</button>}
-              {rest.map((x) => <button key={x.key} type="button" className="rvw-text" disabled={busy} onClick={() => press(x)}>{x.label}</button>)}
+                : main && <button type="button" className="rvw-main" disabled={busy} onClick={once(() => press(main))}>{main.label}</button>}
+              {rest.map((x) => <button key={x.key} type="button" className="rvw-text" disabled={busy} onClick={once(() => press(x))}>{x.label}</button>)}
               {gate && opened && <button type="button" className="rvw-text" onClick={() => onGate(gate)}>{gate.again}</button>}
             </>}
         {!open && !gone && onLater && <button type="button" className="rvw-text" onClick={onLater}>لاحقًا</button>}

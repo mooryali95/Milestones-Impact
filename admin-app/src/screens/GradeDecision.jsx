@@ -124,7 +124,7 @@ export function PassPanel({ d, canWrite, onSaved, now = false, onReady = null, o
             <textarea className="la-input" rows={3} maxLength={1500} value={note} onChange={(e) => setNote(e.target.value)} data-testid="appeal-note" /></label>
           <Acts className="cdz-acts">
             <p>{left ? 'أكمل درجات الأبعاد' : note.trim().length < APPEAL_NOTE_MIN ? 'اكتب تعليلًا من عشرة أحرف على الأقل' : `وُعد المشارك بالقرار خلال ${workDaysAr(APPEAL_REPLY_DAYS)}`}</p>
-            <button type="button" className={now && can ? 'stg-go' : 'stg-do'} disabled={!can} onClick={() => decide()} data-testid="appeal-decide-go">{busy ? 'لحظة…' : 'سجّل القرار'}</button>
+            <button type="button" className={now && can ? 'stg-go' : 'stg-do'} disabled={!can || busy} onClick={() => decide()} data-testid="appeal-decide-go">{busy ? 'لحظة…' : 'سجّل القرار'}</button>
           </Acts>
         </fieldset>
       )}
@@ -218,7 +218,7 @@ export function SecondOpinionPanel({ d, canWrite, onSaved, onReload = null, now 
             <textarea className="la-input" rows={3} maxLength={1500} value={note} onChange={(e) => setNote(e.target.value)} data-testid="second-note" /></label>
           <Acts className="cdz-acts">
             <p>{left ? 'أكمل درجات الأبعاد' : note.trim().length < SECOND_NOTE_MIN ? 'اكتب سببًا من عشرة أحرف على الأقل' : ''}</p>
-            <button type="button" className={now && can ? 'stg-go' : 'stg-do'} disabled={!can} onClick={decide} data-testid="second-decide-go">{busy === 'admin.capstone-second-decide' ? 'لحظة…' : 'سجّل القرار'}</button>
+            <button type="button" className={now && can ? 'stg-go' : 'stg-do'} disabled={!can || !!busy} onClick={decide} data-testid="second-decide-go">{busy === 'admin.capstone-second-decide' ? 'لحظة…' : 'سجّل القرار'}</button>
           </Acts>
         </fieldset>
       )}

@@ -11,6 +11,7 @@ import DecisionForm, { DECISION_UI_ADMIN } from '../../../shared/ui/DecisionForm
 import { acceptAskAr, PRIORITY_WEIGHT } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
+import { session } from '../api.js';
 
 const L = capAwareL(rawL);
 
@@ -47,6 +48,7 @@ export default function CapReview({ d, canWrite, onSaved, onFailed, hasNext = fa
         acceptBody={{ waive_sponsor: why }} acceptBlocked={waiveShort ? 'اكتب سبب الاعتماد دون تأييد (عشرة أحرف على الأقل)' : null}
         submit={(body) => { setUnsent(''); return L('admin.capstone-review', { participant_id: d.participant_id, ...body, ...(c.submitted_at && { seen: c.submitted_at }) }); }}
         onStale={(m) => { toast(m); onFailed(); }}
+        onLost={(r) => toast(`لم يُحفظ قرار الوثيقة: ${r?.message || 'انقطع الاتصال'}`, 'error')} draftOwner={session.load()?.user?.email || ''}
         onFailed={(r) => { setUnsent(r?.message || 'انقطع الاتصال'); onFailed(r); }}
         onDone={(r, o) => {
           const done = r.warning || (o.decision === 'request' ? CHANGE_REQUEST_AR.sent : o.decision === 'return' ? 'أُعيدت للمشارك' : r.capstone?.status === 'accepted' && !endorse ? 'قُيّمت الوثيقة، وتُعتمد بعد مهلة إعادة التقديم' : why || noSponsor ? 'اعتُمدت الوثيقة' : 'قُبلت وأُرسل طلب التأييد');

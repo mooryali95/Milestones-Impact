@@ -27,9 +27,12 @@ function Rubric({ legend, rubric, value, onPick, disabled }) {
 }
 
 // نموذج واحد للقراءة والحديث والاعتراض: الوصف ثم ملاحظة ثم حفظ. ما يمنع الحفظ يُقال بجوار الزر، والمسودة تبقى عند التعذر
-function DecideForm({ kind, d, legend, saveLabel, needBlind, blind, onSave, onReload, onDirty }) {
-  const [level, setLevel] = useState('');
-  const [note, setNote] = useState('');
+function DecideForm({ kind, d, legend, saveLabel, needBlind, blind, onSave, onReload, onDirty, draft }) {
+  // draft: ما كُتب ولم يُحفظ، بمفتاح الإطار وخطوته. اختياري، ولا يمرره المستشار
+  const key = `${kind}.${d.id}`;
+  const [seed] = useState(() => draft?.get(key) || {});
+  const [level, setLevel] = useState(seed.level || '');
+  const [note, setNote] = useState(seed.note || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const from = d.provisional_level || null;
@@ -39,7 +42,7 @@ function DecideForm({ kind, d, legend, saveLabel, needBlind, blind, onSave, onRe
   useUnsavedFlag(dirty);
   useEffect(() => { onDirty?.(d.id, dirty); return () => onDirty?.(d.id, false); }, [d.id, dirty, onDirty]);
   // يُبلَّغ من معالج التغيير نفسه لا من أثر بعد الرسم وحده: رجوع فور أول ضغطة على جهاز بطيء كان يسبق الأثر فيخرج بلا سؤال
-  const tell = (l, n) => onDirty?.(d.id, !!l || !!n.trim());
+  const tell = (l, n) => { const on = !!l || !!n.trim(); onDirty?.(d.id, on); draft?.set(key, on ? { level: l, note: n } : null); };
   const id = `pfr-${kind}-${d.id}`;
   const again = async () => { const m = await onReload(); if (m) setErr({ message: m, stale: true }); };
   const save = async (e) => {
@@ -49,7 +52,8 @@ function DecideForm({ kind, d, legend, saveLabel, needBlind, blind, onSave, onRe
     setBusy(true); setErr(null);
     const r = await onSave({ id: d.id, level, note: note.trim(), ...(needBlind ? { blind: true } : {}) });
     // النجاح يبدّل حال الإطار فيُستبدل النموذج، فلا حال تُكتب بعده
-    if (!r?.success) { setBusy(false); setErr({ message: r?.message || T.failed, stale: r?.code === 'stale' }); }
+    if (!r?.success) { setBusy(false); setErr({ message: r?.message || T.failed, stale: r?.code === 'stale' }); return; }
+    draft?.set(key, null);
   };
   return (
     <form className="pfr-form" onSubmit={save} data-testid={`proof-${kind}`}>
@@ -100,10 +104,10 @@ function StartTalk({ d, onStart, onReload }) {
   );
 }
 
-function ProofCard({ d, talkAsk, role, blind, call, onReload, onDirty }) {
+function ProofCard({ d, talkAsk, role, blind, call, onReload, onDirty, draft }) {
   const step = proofStep(d);
   const admin = role === 'admin';
-  const form = { d, onReload, onDirty };
+  const form = { d, onReload, onDirty, draft };
   return (
     <section className={`pfr-card s-${step}`} aria-labelledby={`pfr-h-${d.id}`} data-testid={`proof-card-${d.dimension}`} data-step={step}>
       <h3 id={`pfr-h-${d.id}`} tabIndex={-1}>{DIM_AR[d.dimension]}</h3>
@@ -142,9 +146,10 @@ function ProofCard({ d, talkAsk, role, blind, call, onReload, onDirty }) {
 
 /**
  * @param {{ load: () => Promise<any>, call: (kind: 'read'|'talk'|'start'|'objection', body: any) => Promise<any>, role?: 'admin'|'expert',
- *   heading?: 'h1'|'h2', onChanged?: (view: any) => void, onDirty?: (dirty: boolean) => void }} p
+ *   heading?: 'h1'|'h2', onChanged?: (view: any) => void, onDirty?: (dirty: boolean) => void,
+ *   draft?: { get: (key: string) => any, set: (key: string, v: any) => void } | null }} p
  */
-export default function ProofReading({ load, call, role = 'expert', heading: H = 'h2', onChanged = null, onDirty = null }) {
+export default function ProofReading({ load, call, role = 'expert', heading: H = 'h2', onChanged = null, onDirty = null, draft = null }) {
   const [v, setV] = useState(null);
   const [blind, setBlind] = useState(false);
   const live = useRef(true);
@@ -186,7 +191,7 @@ export default function ProofReading({ load, call, role = 'expert', heading: H =
         </label>
       )}
       {/* المفتاح يحمل حال الإطار: يُستبدل نموذجه بعد الحفظ، ومسودة إطار آخر تبقى */}
-      {v.dims.map((d) => <ProofCard key={`${d.id}:${proofStep(d)}`} d={d} talkAsk={v.talk_ask} role={role} blind={blind} call={act} onReload={read} onDirty={dirty} />)}
+      {v.dims.map((d) => <ProofCard key={`${d.id}:${proofStep(d)}`} d={d} talkAsk={v.talk_ask} role={role} blind={blind} call={act} onReload={read} onDirty={dirty} draft={draft} />)}
     </div>
   );
 }

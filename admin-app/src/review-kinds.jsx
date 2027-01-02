@@ -305,7 +305,7 @@ export const REVIEW_KINDS = {
       const h = heldDecision(d);
       const req = (decision) => (v) => ['admin.payment-held', heldBody(d, decision, v?.note || '')];
       const close = { key: 'close', label: 'أغلقها بلا فتح', send: 'أغلقها', direct: true, ...h.close, effect: 'لا يُفتح شيء ولا يُسترد المبلغ من هنا',
-        fields: [{ name: 'note', label: 'سبب القرار', hint: 'اختياري، للإدارة وحدها', optional: true, max: 1000, value: d.payment.admin_note || '' }], request: req('close') };
+        fields: [{ name: 'note', label: 'سبب القرار', hint: d.payment.admin_note ? 'اختياري، ويحل محل ملاحظة الإدارة' : 'اختياري، للإدارة وحدها', optional: true, max: 1000 }], request: req('close') };
       return h.block ? [close] : [{ key: 'accept', label: 'اقبلها وافتح', direct: true, ...h.accept, effect: h.opens, request: req('accept') }, close];
     },
   },
