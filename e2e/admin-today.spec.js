@@ -37,6 +37,8 @@ async function setup(page, { health = healthOk, role = 'super_admin', replies: o
       'admin.reviews': { success: true, pending_approval: [], submitted: [] }, 'admin.orgs': { success: true, orgs: [], unassigned: {} },
       'admin.insight': { success: false, message: 'لا رؤية في هذا الاختبار' },
       'admin.programs': { success: true, programs: [], cohorts: [], organizations: [] }, 'admin.sus': sus,
+      // رد ناجح يقول صراحة إن لا متوقف: الرد بلا عدد يُعرض «تعذّرت القراءة»
+      'admin.scorecard': { success: true, cohorts: [], stuck: [], stuck_total: 0, listed_total: 0 },
       ...over,
     };
     await route.fulfill({ json: replies[b.action] ?? { success: true } });
@@ -138,7 +140,7 @@ test('سطر لكل نوع بعدده وعمر أقدمه، و«ابدأ بال�
   const calls = await setup(page);
   const rows = queue(page).locator('li');
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText('قبول المشاركين');
+  await expect(rows.nth(0)).toContainText('اعتماد المسارات');
   await expect(rows.nth(0)).toContainText('أقدمها منذ 9 أيام');
   await expect(rows.nth(0)).toContainText('واحدة متأخرة');
   await expect(rows.nth(1)).toContainText('بند b، منذ 8 أيام');
@@ -190,7 +192,7 @@ test('التحليل الكامل: بطاقاته في «الأثر والتحل
   const coh = page.getByRole('region', { name: 'تقدم الدفعات' });
   const c1 = coh.locator('li[data-cohort="c1"]');
   await expect(c1).toContainText('الدفعة الأولى، جهة أ');
-  await expect(c1).toContainText('7 من 8 بعد القبول');
+  await expect(c1).toContainText('7 من 8 اعتُمد مسارهم');
   await coh.getByRole('link', { name: 'التحليل الكامل' }).click();
   await expect(page).toHaveURL(/#\/leaders\/analytics$/);
   const an = page.getByRole('region', { name: 'مسار المشاركين' });
@@ -280,7 +282,7 @@ test('3ب: بلا تنبيه لا سطر ولا تعذّر، ونبض الدفع
 test('المتوقفون وطلبات التواصل ومتوقفو المصفوفة أسطر هنا بوجهاتها', async ({ page }) => {
   await setup(page, { replies: { 'admin.today': desk, 'admin.scorecard': { success: true, cohorts: [], stuck: [], stuck_total: 9 } } });
   await expect(strip(page).locator('li[data-key="stuck"]')).toContainText('9 مشاركين توقفوا');
-  await expect(strip(page).getByRole('link', { name: 'اعرضهم وذكّرهم' })).toHaveAttribute('href', '#/leaders/stuck');
+  await expect(strip(page).getByRole('link', { name: 'اعرض الأسماء وأرسل التذكير' })).toHaveAttribute('href', '#/leaders/stuck');
   await expect(strip(page).locator('li').first()).toHaveClass(/bad/);
   // عدد متوقفي المصفوفة لا يُعرف قبل فتحها: لا سطر بلا عدد، وقائمتهم في صفحتها
   await expect(strip(page)).not.toContainText('مصفوفة التأثير');
@@ -335,23 +337,24 @@ test('نبض الدفعات في عمود كل دفعة: أقرب جلسة وم�
 });
 
 // صف نتائج الدفعة وقائمة التعثر وطابور الخبراء (تصور لوحة الإدارة 2026-12-14، المراحل 2 و3 و4): العرض من الخادم، و«لم يُقس بعد»
-// بدل الصفر، وعدد المتعثرين يصفّي القائمة على دفعته، والتذكير الجماعي admin.remind-stuck نفسه
+// بدل الصفر، وعدد المتعثرين يصفّي القائمة على دفعته، والتذكير بمعاينة الخادم نفسها (admin.nudge-preview ثم admin.nudge)
 test('نتائج الدفعات في «الأثر والتحليل» بروابط مصادرها، و«المتوقفون» تذكّر ما على المشارك وحده، وما ينتظر قرار كل خبير في سطره', async ({ page }) => {
   const cohorts = [
     { cohort_id: 'c1', name: 'الدفعة الأولى', org: 'جهة أ', members: 6, stage: 'enrolled', stage_ar: 'بدأت دفعته', completion: { pct: 83, late: 1, members: 6 }, initiatives: { submitted: 4, approved: 2 }, impact: null, rater: null, attendance: { pct: 75, held: 2 }, stuck: 2 },
     { cohort_id: 'c2', name: 'الدفعة الثانية', org: null, members: 3, stage: 'profile', stage_ar: 'يكمل الملف', completion: null, initiatives: { submitted: 0, approved: 0 }, impact: { delta: 5.2, n: 3 }, rater: null, attendance: null, stuck: 1 },
   ];
   const stuck = [
-    { participant_id: 'p1', name: 'سارة', cohort_id: 'c1', cohort: 'الدفعة الأولى', reason: 'approval', days: 9, owner: 'admin', remindable: false },
-    { participant_id: 'p2', name: 'خالد', cohort_id: 'c1', cohort: 'الدفعة الأولى', reason: 'profile', days: 5, owner: 'participant', remindable: true },
-    { participant_id: 'p3', name: 'منى', cohort_id: 'c2', cohort: 'الدفعة الثانية', reason: 'assessment_todo', days: 2, owner: 'participant', remindable: true },
+    { participant_id: 'p1', name: 'سارة', cohort_id: 'c1', cohort: 'الدفعة الأولى', reason: 'approval', days: 9, owner: 'admin', remindable: false, stopped: false },
+    { participant_id: 'p2', name: 'خالد', cohort_id: 'c1', cohort: 'الدفعة الأولى', reason: 'profile', days: 15, owner: 'participant', remindable: true, stopped: true, quiet_days: 15 },
+    { participant_id: 'p3', name: 'منى', cohort_id: 'c2', cohort: 'الدفعة الثانية', reason: 'assessment_todo', days: 12, owner: 'participant', remindable: true, stopped: true, quiet_days: 12 },
   ];
   const calls = await setup(page, { replies: {
-    'admin.scorecard': { success: true, cohorts, stuck, stuck_total: 3 },
+    'admin.scorecard': { success: true, cohorts, stuck, stuck_total: 2, listed_total: 3 },
     'admin.expert-backlog': { success: true, experts: [{ id: 'e1', name: 'د. ليلى', open: 4, oldest_days: 11, overdue: 2 }] },
     'admin.experts': { success: true, committees: [], experts: [{ id: 'e1', full_name: 'د. ليلى', email: 'l@x.com', roles: ['coach'], dimensions: [], levels: [], sectors: [], committees: [], status: 'active', created_at: '2026-10-01' }] },
     'admin.expert-requests': { success: true, requests: [] },
-    'admin.remind-stuck': { success: true, sent: 1, skipped: {} },
+    'admin.nudge-preview': { success: true, count: 1, skipped: [], groups: [{ key: 'profile', stage: 'الملف', step: '', sample: 'نص', people: [{ id: 'p2', name: 'خالد', step: '', days: 15, last: null }] }] },
+    'admin.nudge': { success: true, sent: 1, skipped: {} },
   } });
   await page.goto(`${BASE}#/leaders/analytics`);
   const board = page.getByRole('table', { name: /نتائج الدفعات/ });
@@ -364,16 +367,22 @@ test('نتائج الدفعات في «الأثر والتحليل» برواب�
   const list = page.locator('#stuck-list');
   await c1.locator('[data-k="stuck"] a').click();
   await expect(page).toHaveURL(/#\/leaders\/stuck\?cohort=c1$/);
-  await expect.poll(() => list.locator('.dy-list > li').count()).toBe(2);
+  // المتوقف من خطوته عليه ومضت المهلة؛ ومن ينتظر الإدارة في تبويبه بلا تحديد
+  await expect.poll(() => list.locator('.dy-list > li').count()).toBe(1);
+  await page.getByRole('button', { name: /^عند الإدارة/ }).click();
+  await expect(list.locator('li[data-reason="approval"]')).toHaveCount(1);
   await expect(list.locator('li[data-reason="approval"] input')).toHaveCount(0);
+  await page.getByRole('button', { name: /^المتوقفون/ }).click();
   await list.getByRole('checkbox', { name: 'اختر خالد' }).check();
-  await page.getByRole('region', { name: 'أفعال المحددين' }).getByRole('button', { name: 'ذكّر خالد' }).click();
-  await page.locator('.mid-btn.ok').click();
-  await expect.poll(() => calls.filter((c) => c.action === 'admin.remind-stuck').length).toBe(1);
-  expect(calls.find((c) => c.action === 'admin.remind-stuck').participant_ids).toEqual(['p2']);
-  await expect(list.getByRole('status')).toContainText('أُرسل 1');
+  await page.getByRole('region', { name: 'أفعال المحددين' }).getByRole('button', { name: /^ذكّر/ }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByRole('button', { name: 'أرسل تذكيرًا واحدًا' }).click();
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.nudge').length).toBe(1);
+  expect(calls.find((c) => c.action === 'admin.nudge').participant_ids).toEqual(['p2']);
+  await expect(dlg.getByRole('status')).toContainText('أُرسل 1');
+  await dlg.getByRole('button', { name: 'إغلاق' }).click();
   await list.getByRole('combobox', { name: 'الدفعة' }).selectOption('');
-  await expect.poll(() => list.locator('.dy-list > li').count()).toBe(3);
+  await expect.poll(() => list.locator('.dy-list > li').count()).toBe(2);
   await page.locator('.stg-back').click();
   await expect(page).toHaveURL(/#\/leaders\/overview$/);
   await page.goto(`${BASE}#/leaders/experts`);
@@ -402,21 +411,21 @@ test('«عند غيرك»: ظاهر بصاحبه وموعد وصوله، خار�
   await expect(page).toHaveURL(/#\/leaders\/participants\/r1$/);
 });
 
-test('طلبات التواصل سطر واحد في «انتبه إلى» يقول كم تأخر ويفتح ما تأخر، والدفعة المعلّقة سطر في الطابور يفتح صفحتها', async ({ page }) => {
+test('طلبات التواصل سطر واحد في «انتبه إلى» يقول كم تأخر ويفتح كل ما عدّه، والدفعة المعلّقة سطر في الطابور يفتح صفحتها', async ({ page }) => {
   const contacts = [
     { id: 'c1', name: 'أ', status: 'read', created_at: ago(9 * 1440), product: 'MI-LEADERS' },
     { id: 'c2', name: 'ب', status: 'new', created_at: ago(0), product: 'MI-LEADERS' },
   ];
-  const held = { kind: 'payment_held', kind_ar: 'دفعة وصلت ولم يُفتح بها شيء', id: 'pay3', title: 'نورة سالم', sub: 'المدفوع 50.00 USD والمطلوب 99.00 USD', at: ago(3 * 1440), days: 3, late: true, to: { tab: 'payments', page: true, id: 'pay3' } };
+  const held = { kind: 'payment_held', kind_ar: 'عملية دفع وصل مالها ولم يُفتح بها شيء', id: 'pay3', title: 'نورة سالم', sub: 'المدفوع 50.00 USD والمطلوب 99.00 USD', at: ago(3 * 1440), days: 3, late: true, to: { tab: 'payments', page: true, id: 'pay3' } };
   await setup(page, { contacts, replies: { 'admin.inbox': { success: true, total: 4, late: 2, skipped: [], counts: { approval: 2, sponsor: 1, payment_held: 1 }, items: [held, ...inbox.items] } } });
   // ما في وقته لا يخفيه المتأخر: العدد كله والمتأخر منه في السطر نفسه
   await expect(strip(page).locator('li[data-key^="contacts"]')).toHaveCount(1);
   await expect(strip(page).locator('li[data-key="contacts"]')).toContainText('طلبا تواصل، واحد تأخر');
-  await expect(queue(page)).toContainText('دفعات معلّقة');
+  await expect(queue(page)).toContainText('عمليات دفع معلّقة');
   if (process.env.SHOTS_DIR) { await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS_DIR}/home.png` }); }
   await strip(page).getByRole('link', { name: 'رد الآن' }).click();
-  await expect(page).toHaveURL(/#\/contacts\?late=1/);
-  // الوجهة تعرض المتأخر وحده
+  await expect(page).toHaveURL(/#\/contacts\?status=open$/);
+  // الوجهة تعرض ما عدّه السطر كله، لا المتأخر وحده
   const list = page.getByRole('list', { name: 'الطلبات' }).getByRole('button');
-  await expect(list).toHaveText(['أ']);
+  await expect(list).toHaveCount(2);
 });

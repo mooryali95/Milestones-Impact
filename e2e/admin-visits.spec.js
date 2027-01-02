@@ -35,7 +35,7 @@ test('زيارات الموقع: الأرقام والصفحات والمصاد�
   await expect(page.locator('.stat-value').nth(2)).toHaveText('2.0');
   await expect(page.getByRole('table', { name: 'أكثر الصفحات زيارة' })).toContainText('/leaders/');
   await expect(page.getByText('google.com')).toBeVisible();
-  await expect(page.locator('.vs-devices')).toContainText('جوال 70%');
+  await expect(page.locator('.vs-devices')).toContainText('جوال 70٪');
   await expect(page.locator('#vs-range')).toHaveText('آخر 30 يومًا، كل المواقع');
   // المسار والمصدر نص لا رابط
   await expect(page.locator('.vs-report a')).toHaveCount(0);
@@ -156,7 +156,7 @@ test('اتجاه البرنامج في «الأثر والتحليل»: رابط
   await expect(page).toHaveURL(/#\/leaders\/analytics\?trend=1$/);
   const card = page.locator('#program-trend');
   await expect(card.locator('.stat-card').first()).toContainText('6');
-  await expect(card.locator('.stat-card').first()).toContainText('6، زيادة 2 (50%) عن الأسبوع السابق (4)');
+  await expect(card.locator('.stat-card').first()).toContainText('6، زيادة 2 (50٪) عن الأسبوع السابق (4)');
   await expect(card.locator('.stat-card').nth(1)).toContainText('مثل الأسبوع السابق');
   await expect(card.locator('.stat-card').nth(2)).toContainText('نقص 1');
   await expect(card.getByRole('table').locator('tbody tr').first()).toContainText('25 أكتوبر 2026');
@@ -221,7 +221,7 @@ test('من المنظومة إلى الجهة إلى الدفعة: الناقص 
   await expect(orgs.locator('li')).toHaveCount(2);
   await expect(orgs.locator('li').first()).toContainText('سفراء');
   // بند الدفعة من الخادم (orgCohortSetups) كما في صفحة الجهة، فلا يقول السطر «جاهزة» وصفحتها غير ذلك
-  await expect(orgs.locator('li').first()).toContainText('الدفعة، مسؤول الجهة، الاعتماد');
+  await expect(orgs.locator('li').first()).toContainText('الدفعة، مسؤول الجهة، اعتماد المسارات');
   await expect(orgs).not.toContainText('جهة موقوفة');
   await orgs.getByRole('link', { name: 'سفراء' }).click();
   await expect(page).toHaveURL(/#\/leaders\/orgs\/o1$/);

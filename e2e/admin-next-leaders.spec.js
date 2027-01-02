@@ -60,7 +60,7 @@ test('قائمة المشاركين: شريط الفلترة الموحّد، و
   await page.getByRole('combobox', { name: 'المسارات' }).selectOption('');
   // عرض سريع بعدّاده: واحدة بانتظار الاعتماد
   const special = page.getByLabel('عرض خاص');
-  await special.selectOption({ label: 'بانتظار الاعتماد (1)' });
+  await special.selectOption({ label: 'بانتظار اعتماد المسار (1)' });
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('سارة الأحمد');
   await special.selectOption('');
@@ -72,7 +72,7 @@ test('قائمة المشاركين: شريط الفلترة الموحّد، و
   await page.getByRole('button', { name: 'تطبيق القادة' }).click().catch(() => {});
   await page.getByRole('button', { name: 'تصفية (1)' }).click();
   await expect(page.getByRole('combobox', { name: 'الحالات' })).toHaveValue('enrolled');
-  await page.getByRole('button', { name: 'مسح الكل' }).click();
+  await page.getByRole('button', { name: 'امسح الكل' }).click();
   await expect(page.getByRole('combobox', { name: 'الحالات' })).toHaveValue('');
   await expect(rows).toHaveCount(2);
 });
@@ -108,12 +108,12 @@ test('ملف المشارك: اعتماد المستويات، وإعادة بن
   await expect(page.getByText(/يلزم تعليل/)).toBeVisible();
   await expect(page.locator('#lc-block')).toHaveText('اكتب سبب مخالفة المستوى المحسوب في تحويل المشروع إلى أثر (10 أحرف على الأقل)');
   // الزر معطّل بـaria-disabled فيبقى قابلًا للتركيز والنقر، والنقر يفتح الحقل الناقص ولا يرسل
-  await page.getByRole('button', { name: 'اعتماد المسار وفتح البرنامج' }).click({ force: true });
+  await page.getByRole('button', { name: 'اعتمد المسار وافتح البرنامج' }).click({ force: true });
   await expect(page.getByLabel('ملاحظة تحويل المشروع إلى أثر')).toBeFocused();
   expect(calls.find((c) => c.action === 'admin.approve')).toBeUndefined();
   await page.getByLabel('ملاحظة تحويل المشروع إلى أثر').fill('تقاريره الميدانية ومختبره يفوقان المحسوب بوضوح');
   await expect(page.locator('#lc-block')).toHaveCount(0);
-  await page.getByRole('button', { name: 'اعتماد المسار وفتح البرنامج' }).click();
+  await page.getByRole('button', { name: 'اعتمد المسار وافتح البرنامج' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'اعتمد' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.approve')?.levels).toEqual({ milestone: 'beginner', impact: 'advanced', leadership: 'intermediate' });
   expect(calls.find((c) => c.action === 'admin.approve').notes).toMatchObject({ impact: 'تقاريره الميدانية ومختبره يفوقان المحسوب بوضوح' });
@@ -266,12 +266,16 @@ test('قائمة المشاركين: تذكير المحددين بمعاينة 
   const dlg = page.getByRole('dialog', { name: 'تذكير المحددين' });
   await expect(dlg.getByRole('region', { name: 'مرحلة التدريب' })).toContainText(sample);
   await expect(dlg.getByRole('region', { name: 'مرحلة التدريب' })).toContainText('متوقف منذ 9 أيام');
-  await expect(dlg.getByText('ذكّره المرشد قبل يومين')).toBeVisible();
+  // من لا يُذكَّر: سبب وعدد، والأسماء تُفتح بطلب
+  await dlg.getByText('الأسماء', { exact: true }).click();
+  await expect(dlg.getByText('ذكّره المرشد منذ يومين')).toBeVisible();
   expect(calls.find((c) => c.action === 'admin.nudge')).toBeUndefined();
   await dlg.getByRole('button', { name: 'أرسل تذكيرًا واحدًا' }).click();
   await expect(dlg.getByRole('status')).toContainText('أُرسل 1');
   await expect(dlg.getByRole('status')).toContainText('تُخطّي: 1 ذُكِّر قريبًا');
-  expect(calls.find((c) => c.action === 'admin.nudge').participant_ids.sort()).toEqual(calls.find((c) => c.action === 'admin.nudge-preview').participant_ids.sort());
+  // تُعاين للمحددين كلهم، ولا يُرسل إلا لمن قالت المعاينة إنه يُذكَّر
+  expect(calls.find((c) => c.action === 'admin.nudge-preview').participant_ids.sort()).toEqual(['p1', 'p2']);
+  expect(calls.find((c) => c.action === 'admin.nudge').participant_ids).toEqual(['p1']);
 });
 
 test('قائمة المشاركين: وسم «أجاب باستعجال» وعرضه السريع، وطلب إعادة القياس للمحددين ممن يصح منهم', async ({ page }) => {
@@ -448,7 +452,7 @@ test('الاعتماد الجماعي بالمستوى المحسوب: معاي�
   });
   // في عرض «بانتظار الاعتماد»: اختصار لاعتماد المتسقين من الظاهرين
   await page.getByRole('button', { name: /^تصفية/ }).click();
-  await page.getByLabel('عرض خاص').selectOption({ label: 'بانتظار الاعتماد (2)' });
+  await page.getByLabel('عرض خاص').selectOption({ label: 'بانتظار اعتماد المسار (2)' });
   await page.getByRole('button', { name: /اعتمد المتسقين/ }).click();
   const dlg = page.getByRole('dialog', { name: 'اعتماد جماعي' });
   await expect(dlg.getByRole('heading', { level: 2 })).toHaveText('سيُعتمد واحد، ويبقى واحد لمراجعتك');
@@ -523,7 +527,7 @@ test('فاعلية التذكير: النسب بحسب المرسل والمرح
   await page.getByRole('button', { name: 'المزيد من إجراءات المشاركين' }).click();
   await page.getByRole('menuitem', { name: 'فاعلية التذكير' }).click();
   const dlg = page.getByRole('dialog', { name: 'فاعلية التذكير' });
-  await expect(dlg.locator('.nr-kpis')).toContainText('25%تقدّم بعده');
+  await expect(dlg.locator('.nr-kpis')).toContainText('25٪تقدّم بعده');
   await expect(dlg.getByRole('region', { name: 'بحسب المرسل' })).toContainText('المرشد');
   await expect(dlg.getByRole('region', { name: 'بحسب المرحلة' })).toContainText('التدريب');
   await expect(dlg.getByRole('region', { name: /يحتاجون تدخلًا شخصيًا/ })).toContainText('3 تذكيرات، 3 بلا أثر');
@@ -534,23 +538,23 @@ test('فاعلية التذكير: النسب بحسب المرسل والمرح
   await expect(page).toHaveURL(/participants\/p2/);
 });
 
-// خارطة إصلاح 2026-11-16 (البند 5): التذكير 50 في كل مرة، والزر يقول ذلك صراحةً حين يُحدَّد أكثر
-test('تحديد أكثر من 50 للتذكير: الزر يقول «أول 50» والمعاينة تُطلب لخمسين وحدهم', async ({ page }) => {
+// التذكير يشمل كل المحددين: حد الخادم 50 للطلب الواحد، فتُطلب المعاينة على دفعات ولا يسقط أحد
+test('تحديد أكثر من 50 للتذكير: المعاينة لكل المحددين على دفعات من 50', async ({ page }) => {
   const many = Array.from({ length: 55 }, (_, i) => ({ id: `q${i}`, full_name: `مشارك ${i}`, email: `q${i}@x.com`, status: 'enrolled', placements: [], created_at: '2026-10-01' }));
   const calls = await setup(page, {
     'admin.participants': { success: true, participants: many },
     'admin.nudge-preview': { success: true, count: 0, groups: [], skipped: [] },
   });
   await page.getByRole('checkbox', { name: 'تحديد الكل' }).check();
-  const btn = dock(page).getByRole('button', { name: 'ذكّر أول 50' });
-  await expect(btn).toHaveAttribute('title', /يُذكَّر أول 50 من المحددين، ثم حدّد الباقين/);
-  await btn.click();
-  await expect.poll(() => calls.find((c) => c.action === 'admin.nudge-preview')?.participant_ids.length).toBe(50);
+  await dock(page).getByRole('button', { name: 'ذكّر', exact: true }).click();
+  const asked = () => calls.filter((c) => c.action === 'admin.nudge-preview').map((c) => c.participant_ids);
+  await expect.poll(() => asked().map((x) => x.length).sort((a, b) => b - a)).toEqual([50, 5]);
+  expect(new Set(asked().flat()).size).toBe(55);
 });
 
 test('قائمة المشاركين: تذكير واحد من سطره لا يمس المحددين، والترتيب من رأس العمود يُسمّى في «تصفية» ويُلغى منها', async ({ page }) => {
   const old = new Date(Date.now() - 30 * 864e5).toISOString();
-  const row = (id, full_name) => ({ ...people[0], id, full_name, email: `${id}@x.com`, status: 'registered', is_test: false, last_active_at: old, last_login_at: old, created_at: old,
+  const row = (id, full_name) => ({ ...people[0], id, full_name, email: `${id}@x.com`, status: 'registered', is_test: false, last_active_at: old, last_login_at: old, created_at: old, waiting: { who: 'participant', n: 30, text: 'المشارك: يبدأ القياس', verdict: { state: 'stuck', text: '' } },
     onboarding: { step: 'assessment_todo', label: 'لم يبدأ القياس', remaining: 'لم يفتح القياس', missing: [], answered: 0, total: 40 } });
   await setup(page, { 'admin.participants': { success: true, participants: [row('a1', 'أمل'), row('b1', 'بدر')] },
     'admin.nudge-preview': { success: true, count: 1, skipped: [], groups: [{ key: 'assessment', stage: 'القياس', step: '', sample: 'نص', people: [{ id: 'b1', name: 'بدر', step: '', days: 30, last: null }] }] },

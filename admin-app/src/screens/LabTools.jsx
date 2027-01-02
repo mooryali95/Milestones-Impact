@@ -29,7 +29,7 @@ function Numbers({ it, items, mastery }) {
   if (!bar) return <p className="lx-none stg-m">لم يجرّبها أحد بعد</p>;
   return (
     <>
-      <p className="stg-v lx-avg">{s.avg_best != null && <>{s.avg_best}<span className="lx-pc">%</span></>}<small className="lx-lab">متوسط أفضل نتيجة</small></p>
+      <p className="stg-v lx-avg">{s.avg_best != null && <>{s.avg_best}<span className="lx-pc">٪</span></>}<small className="lx-lab">متوسط أفضل نتيجة</small></p>
       <div className="lx-who">
         <i aria-hidden="true" style={{ '--w': `${bar.width}%`, '--v': `${bar.done}%` }} />
         <p><span className="lx-lab">أتقنها <span className="sr-only">({mastery}٪ فأكثر) </span></span>{s.mastered ?? 0} من {s.people}</p>

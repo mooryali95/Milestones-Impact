@@ -126,7 +126,7 @@ function SoFar({ list }) {
   return (
     <section className="stg-sec" aria-labelledby="co-sofar">
       <h2 id="co-sofar">الدفعة حتى الآن</h2>
-      <dl className="co-nums">{list.map((x) => <div key={x.key}><dt>{x.label}</dt><dd><bdi dir="ltr">{x.n}{x.pct && <small>%</small>}</bdi></dd></div>)}</dl>
+      <dl className="co-nums">{list.map((x) => <div key={x.key}><dt>{x.label}</dt><dd><bdi dir="ltr">{x.n}{x.pct && <small>٪</small>}</bdi></dd></div>)}</dl>
     </section>
   );
 }

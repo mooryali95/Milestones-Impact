@@ -21,7 +21,7 @@ describe('المحرك: التذكير من الرحلة نفسها', () => {
     const n = nudgeFor({ p: person(), journey: journey(), progress: 40, now: NOW });
     expect(n).toMatchObject({ ok: true, kind: 'stage', key: 'stage:training', stage: 'التدريب', step: 'خطة المبادرة', progress: 40, days: 20 });
     expect(n.subject).toBe('خطوتك التالية في «التدريب»');
-    expect(n.text).toContain('أنت في مرحلة «التدريب»، وقطعت 40% من رحلتك.');
+    expect(n.text).toContain('أنت في مرحلة «التدريب»، وقطعت 40٪ من رحلتك.');
     expect(n.text).toContain('خطوتك التالية: خطة المبادرة.');
     expect(n.snapshot).toEqual({ key: 'stage:training', done: 1, progress: 40 });
   });
@@ -59,7 +59,7 @@ describe('الحد المشترك بين كل المرسلين', () => {
   it(`لا تذكير خلال ${NUDGE_GAP_DAYS} أيام من آخر تذكير من أي مرسل، ويُعرض من ذكّر ومتى`, () => {
     const g = gate({ sender: 'mentor', sender_label: 'المرشد', created_at: ago(2) }, NOW);
     expect(g).toMatchObject({ ok: false, why: 'recent', last: { by: 'المرشد', days: 2 } });
-    expect(lastLine(g.last)).toBe('ذكّره المرشد قبل يومين');
+    expect(lastLine(g.last)).toBe('ذكّره المرشد منذ يومين');
     expect(gate({ sender: 'admin', created_at: ago(NUDGE_GAP_DAYS) }, NOW).ok).toBe(true);
     expect(gate(null, NOW)).toEqual({ ok: true });
   });

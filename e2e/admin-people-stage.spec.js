@@ -10,7 +10,7 @@ const mine = (text) => ({ waiting: { who: 'admin', n: 1, text, verdict: { state:
 const PEOPLE = [
   P('p1', 'سارة الأحمد', 'registered', 'profile', 'not_started'),
   P('p2', 'عمر العلي', 'pending_approval', 'approval', 'not_started', mine('قبول المستوى')),
-  P('p3', 'هند السالم', 'enrolled', 'done', 'chapters', { last_active_at: ago(20) }),
+  P('p3', 'هند السالم', 'enrolled', 'done', 'chapters', { last_active_at: ago(20), waiting: { who: 'participant', n: 1, text: 'المشارك: يكمل', verdict: { state: 'stuck', text: '' } } }),
   P('p4', 'ماجد الحربي', 'enrolled', 'done', 'submitted', mine('مراجعتك: وثيقة المبادرة')),
   P('p5', 'نورة القحطاني', 'completed', 'done', 'approved'),
 ];
@@ -32,8 +32,8 @@ const tabs = (page) => page.getByRole('group', { name: 'المشاركون بح�
 
 test('الجملة والمحطات والتبويبات بأعداد القائمة نفسها، والتبويب يكتب في الرابط', async ({ page }) => {
   await open(page);
-  await expect(page.locator('.stg')).toContainText('مشاركان في الرحلة الآن');
-  await expect(page.getByRole('list', { name: 'كم مشاركًا في كل محطة' }).getByRole('listitem')).toHaveText([/1 الملف/, /0 القياس/, /1 القبول/, /0 البطاقة/, /1 الوثيقة، منهم 1 متوقف/, /1 الاعتماد/, /0 اكتملت/]);
+  await expect(page.locator('.stg')).toContainText('4 مشاركين في الطريق الآن');
+  await expect(page.getByRole('list', { name: 'كم مشاركًا في كل محطة' }).getByRole('listitem')).toHaveText([/1 الملف/, /0 القياس/, /1 المسار/, /0 البطاقة/, /1 الوثيقة، منهم 1 متوقف/, /1 المبادرة/, /0 اكتملت/]);
   await expect(tabs(page).getByRole('button')).toHaveText([/ينتظرون قرارك.*2/, /متوقفون.*1/, /في الرحلة.*2/, /أنهوا.*1/, /الكل.*5/]);
   await expect(rows(page)).toHaveCount(5);
   await page.getByRole('button', { name: 'واحد توقف تقدمه' }).click();

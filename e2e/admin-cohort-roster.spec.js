@@ -156,7 +156,7 @@ test('التبويب الثالث: صف لكل عضو بمرحلته وسبب ت
   await expect(sara).toContainText('تسليم ينتظر المراجعة');
   await expect(sara).toContainText('متأخر');
   await expect(sara.locator('td[data-label="الحضور"]')).toHaveText(/^1 من 2استشارة\s1\sمن\s2$/);
-  await expect(sara).toContainText('55%');
+  await expect(sara).toContainText('55٪');
   // اعتماد المسار على الإدارة، وجلسة قادمة على موعد، وما لا يُستنتج «غير محدد» بلا تخمين
   await expect(rows(page).filter({ hasText: 'فهد القحطاني' })).toContainText('عندك الآن');
   await expect(rows(page).filter({ hasText: 'فهد القحطاني' }).getByRole('link', { name: 'راجع طلب فهد القحطاني' })).toHaveAttribute('href', /^#\/leaders\/review\?.*p-fahd/);
@@ -203,7 +203,7 @@ test('البحث بالاسم بتوحيد الحروف، وبالجوال بص�
   // لا نتيجة: حالة فارغة واضحة ومسح الكل
   await search.fill('0500000000');
   await expect(box.getByText('لا أعضاء لهذه الفلاتر')).toBeVisible();
-  await box.getByRole('button', { name: 'مسح الكل' }).click();
+  await box.getByRole('button', { name: 'امسح الكل' }).click();
   await expect(rows(page)).toHaveCount(8);
   // حفظ عرض ونص البحث رقم: لا يُحفظ الرقم
   await search.fill('0551112233');
@@ -249,7 +249,7 @@ test('الضغط على مرحلة في الخريطة يفتح «المتابع
   await box.getByRole('button', { name: /^متأخرون/ }).click();
   await expect(rows(page)).toHaveCount(map.stages.find((s) => s.key === 'training').late);
   // الفرز برأس العمود
-  await box.getByRole('button', { name: 'مسح الكل' }).click();
+  await box.getByRole('button', { name: 'امسح الكل' }).click();
   await box.getByRole('columnheader', { name: /التقدم/ }).getByRole('button').click();
   await expect(rows(page).first()).toContainText('نورة السبيعي');
   await box.getByRole('columnheader', { name: /التقدم/ }).getByRole('button').click();
@@ -350,7 +350,7 @@ for (const width of [390, 768]) {
     // رؤوس الأعمدة مخفية، وأرقام الصف سطر واحد تحت «أين وصل»
     await expect(box.locator('.cr-table thead')).toBeHidden();
     await expect(rows(page).first().locator('td[data-label="أين وصل"]')).toBeVisible();
-    await expect(rows(page).filter({ hasText: 'سارة العتيبي' }).locator('.cr-meta')).toContainText(/التقدم\s55%/);
+    await expect(rows(page).filter({ hasText: 'سارة العتيبي' }).locator('.cr-meta')).toContainText(/التقدم\s55٪/);
     // البحث و«تصفية» و«تصدير» في سطر واحد
     const tops = await box.locator('.flt-head > :is(.flt-search, .flt-more, .cr-file)').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }));
     expect(tops).toHaveLength(3);

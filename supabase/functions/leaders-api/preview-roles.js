@@ -22,7 +22,7 @@ export function coordSees({ perms, row, vis = {}, consent = false, hasOrg = true
   const on = (k) => vis[k] !== false;
   const named = !!row;
   const sees = [
-    { label: 'الاسم والمسمى والمرحلة ونسبة الإنجاز', visible: named, value: named ? `${row.progress}%` : null },
+    { label: 'الاسم والمسمى والمرحلة ونسبة الإنجاز', visible: named, value: named ? `${row.progress}٪` : null },
     { label: 'آخر دخول', visible: named && 'last_login_at' in row, value: null },
     { label: 'وسائل التواصل', visible: named && 'email' in row, value: named ? row.email || null : null },
     { label: 'المستويات والمسار', visible: named && !!row.levels, value: perms.scores && !consent ? 'بانتظار موافقة المشارك' : row?.levels && row.level_provisional ? PROVISIONAL_MARK_AR : null },

@@ -119,7 +119,7 @@ test('ادعُ شخصًا جديدًا وأضفه في خطوة واحدة: دو
   await add.getByRole('radio', { name: /^مقيّم/ }).check();
   await expect(add.getByRole('radio', { name: /خبير مجموعة/ })).toBeDisabled();
   await expect(add.getByRole('radio', { name: /مستشار الدفعة/ })).toBeDisabled();
-  await add.getByRole('button', { name: 'ادعُ وأضف' }).click();
+  await add.getByRole('button', { name: 'أضف وأرسل الدعوة' }).click();
   await expect(page.getByText('أُرسلت الدعوة إلى hind@example.com، وأُضيف م. هند ر. إلى الفريق')).toBeVisible();
   const b = sent(calls, 'admin.team-add');
   expect(b).toMatchObject({ cohort_id: 'c1', role: 'assessor', scope: 'cohort', invite: { full_name: 'م. هند ر.', email: 'hind@example.com' } });

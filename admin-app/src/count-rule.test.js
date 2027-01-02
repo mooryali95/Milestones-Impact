@@ -35,7 +35,9 @@ it('لا قاعدة عدد ثانية في الإدارة والخادم', () =>
 
 it('النسبة بالعلامة العربية في نصوص الإدارة', () => {
   const bad = [];
-  for (const f of list('admin-app/src')) for (const [n, l] of shown(read(f))) {
+  for (const f of [...list('admin-app/src'), 'src/lib/AnswersPanel.jsx']) for (const [n, l] of shown(read(f))) {
+    // العلامة وحدها في عنصرها (>%<) أو وحدةً لرقم (unit: '%') نص معروض أيضًا
+    if (/>%<|unit: '%'|pct\w* = .*\}%`/i.test(l)) bad.push(`${f}:${n}`);
     if (/[\u0600-\u06ff][^'"`<>{}]*(\$\{[^}]*\}|\d+)%(?![0-9A-F]{2})/.test(l.replace(/style=\{\{.*?\}\}/g, '').replace(/'--\w+': `[^`]*`/g, ''))) bad.push(`${f}:${n}`);
   }
   expect(bad).toEqual([]);

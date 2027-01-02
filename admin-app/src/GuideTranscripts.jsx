@@ -165,7 +165,7 @@ const REVIEW_REASON_AR = { guard: 'أوقفه الحارس', unsure: 'لم يت�
 function Rate({ label, now, prev, good = 'up' }) {
   const has = now != null && prev != null && now !== prev, up = now > prev;
   return (
-    <div><dt>{label}</dt><dd>{now == null ? <small>لا ردود</small> : <><bdi>{Number(now)}</bdi><bdi className="gx-pct">%</bdi></>}</dd>
+    <div><dt>{label}</dt><dd>{now == null ? <small>لا ردود</small> : <><bdi>{Number(now)}</bdi><bdi className="gx-pct">٪</bdi></>}</dd>
       {has && <dd className={`gd-delta ${up === (good === 'up') ? 'ok' : 'bad'}`}>{up ? 'زاد' : 'نقص'} {Math.abs(Math.round((now - prev) * 10) / 10)} عن الأسبوع السابق</dd>}</div>
   );
 }

@@ -108,8 +108,8 @@ const stagesAr = (titles) => titles.length < 2 ? titles[0] || '' : `${titles.sli
 export function stageText({ stage, stages = null, need, progress, days, returned = false, note = '', at = '', unit = '' }) {
   if (returned) return `رُوجع «${need}» وأُعيد إليك بملاحظة${note ? `: «${String(note).slice(0, 200)}»` : ''}. تعديل بسيط يكفي لتُعتمد وتنتقل خطوة في «${at || stage}».`;
   const where = stages && stages.length > 1
-    ? `أنت في ${stages.length > 2 ? `${stages.length} مراحل تسير` : 'مرحلتين تسيران'} معًا: «${stagesAr(stages)}»، وقطعت ${progress}% من رحلتك.`
-    : `أنت في ${unit || 'مرحلة'} «${stage}»، وقطعت ${progress}% من رحلتك.`;
+    ? `أنت في ${stages.length > 2 ? `${stages.length} مراحل تسير` : 'مرحلتين تسيران'} معًا: «${stagesAr(stages)}»، وقطعت ${progress}٪ من رحلتك.`
+    : `أنت في ${unit || 'مرحلة'} «${stage}»، وقطعت ${progress}٪ من رحلتك.`;
   const next = stages && stages.length > 1 && at ? `خطوتك التالية في «${at}»: ${need}.` : `خطوتك التالية: ${need}.`;
   if (days != null && days >= 21) return `${where} ${next} مضى على توقفك ${days} يومًا، والعودة الآن تُبقيك مع دفعتك، ونحن هنا إن احتجت عونًا.`;
   if (days != null && days >= 7) return `${where} ${next} بضع دقائق اليوم تحافظ على إيقاعك وتقرّبك ${unit ? 'من الخطوة التالية' : 'من المرحلة التالية'}.`;
@@ -134,10 +134,10 @@ export const senderAr = (n) => {
 };
 const lastView = (l, days) => ({ by: senderAr(l), sender: l.sender, at: l.created_at, days });
 
-/** «ذكّره المرشد قبل يومين»: سطر واحد يراه كل مرسل قبل أن يرسل */
+/** «ذكّره المرشد منذ يومين»: سطر واحد يراه كل مرسل قبل أن يرسل */
 export function lastLine(last) {
   if (!last) return '';
-  const ago = last.days === 0 ? 'اليوم' : last.days === 1 ? 'أمس' : last.days === 2 ? 'قبل يومين' : `قبل ${last.days} ${unitAr(last.days, 'أيام', 'يومًا')}`;
+  const ago = last.days === 0 ? 'اليوم' : last.days === 1 ? 'أمس' : last.days === 2 ? 'منذ يومين' : `منذ ${last.days} ${unitAr(last.days, 'أيام', 'يومًا')}`;
   return `ذكّره ${last.by} ${ago}`;
 }
 

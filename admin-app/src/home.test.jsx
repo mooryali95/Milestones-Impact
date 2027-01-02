@@ -46,7 +46,7 @@ describe('منطق الرئيسية', () => {
   it('طلبات التواصل سطر واحد: ما ينتظر وما تأخر منه، ووجهته ما تأخر إن وُجد', () => {
     expect([[1, 0], [2, 0], [1, 1], [2, 2], [2, 1], [5, 2], [12, 4]].map(([n, l]) => H.contactsAr(n, l))).toEqual(['طلب تواصل ينتظر الرد', 'طلبا تواصل ينتظران الرد', 'طلب تواصل تأخر الرد عليه', 'طلبا تواصل تأخر الرد عليهما', 'طلبا تواصل، واحد تأخر', '5 طلبات تواصل، اثنان تأخرا', '12 طلب تواصل، 4 تأخرت']);
     expect([H.repliesAr(2, 1), H.repliesAr(1, 1), H.repliesAr(3)]).toEqual([['طلبان', 'واحد تأخر الرد عليه'], ['طلب واحد', 'تأخر الرد عليه'], ['3 طلبات تنتظر الرد', '']]);
-    expect([H.contactsHref(), H.contactsHref(), H.contactsAct(1, 0, true), H.contactsAct(3, 1, false)]).toEqual(['#/contacts?status=open&late=0', '#/contacts?status=open&late=0', 'رد عليه', 'اعرضها']);
+    expect([H.contactsHref(), H.contactsHref(), H.contactsAct(1, 0, true), H.contactsAct(3, 1, false)]).toEqual(['#/contacts?status=open', '#/contacts?status=open', 'رد عليه', 'اعرضها']);
   });
   it('الاعتماد الجماعي: بلا وعد حين لا جاهز، وبلا عدد حين تعذّرت المعاينة', () => {
     expect(H.bulkLabelAr({ ready: 0, held: 3 }, ['a'])).toBe('');

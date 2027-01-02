@@ -41,7 +41,7 @@ function Confirmed({ w }) {
     <div>
       <h2>طلبوا التأكد من خبير</h2>
       {has ? <>
-        <p className="gx-big"><bdi>{Number(w.confirm_rate)}</bdi><bdi>%</bdi></p>
+        <p className="gx-big"><bdi>{Number(w.confirm_rate)}</bdi><bdi>٪</bdi></p>
         {/* المقياس حتى 20٪، فحد المراجعة في منتصفه */}
         <div className="gx-meter" aria-hidden="true" style={{ '--v': `${Math.min(100, (Number(w.confirm_rate) / (REVIEW_PCT * 2)) * 100)}%` }}><i /><u /></div>
         <p className={over ? 'gx-err' : 'stg-m'}>{countAr(Number(w.confirmed) || 0, 'رد واحد', 'ردّان', 'ردود', 'ردًا')}، {over ? 'والنسبة فوق 10٪، فيُراجع السبب قبل التوسيع' : 'ويُراجع السبب إن تجاوزت 10٪'}</p>

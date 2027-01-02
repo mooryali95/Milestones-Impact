@@ -201,7 +201,7 @@ describe('مشهد القائمة الكاملة وأقسامها', () => {
     await show(<Waiting canWrite contacts={1} contactsLate={1} />);
     const s = host.querySelector('.stg-side');
     expect(s.textContent).toBe('طلبات التواصلطلبان، واحد تأخر الرد عليهرد الآن');
-    expect(s.querySelector('a').getAttribute('href')).toBe('#/contacts?status=open&late=0');
+    expect(s.querySelector('a').getAttribute('href')).toBe('#/contacts?status=open');
     await again(<Waiting canWrite />);
     expect(host.querySelector('.stg-side')).toBeNull();
   });

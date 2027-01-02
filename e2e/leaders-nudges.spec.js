@@ -74,7 +74,7 @@ test('المرشد يرى ما سيصل مُرشَده باسمه ومن ذكّ�
   await openFile(page, s);
   const card = page.getByRole('region', { name: 'تذكيره' });
   await expect(card).toContainText(text);
-  await expect(card).toContainText('ذكّره الإدارة قبل 6 أيام');
+  await expect(card).toContainText('ذكّره الإدارة منذ 6 أيام');
   await expect(card).toContainText('تقدّم بعده');
   await card.getByRole('button', { name: 'ذكّره' }).click();
   expect(s.calls.find((c) => c.action === 'xp.nudge')).toBeUndefined();

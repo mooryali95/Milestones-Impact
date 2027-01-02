@@ -201,15 +201,15 @@ test('مراجعة المتطلبات دفعة واحدة من «القائمة 
   expect(reviewed.map((x) => [x.participant_id, x.requirement_id, x.status, x.bulk])).toEqual([['p1', 'r1', 'done', true], ['p2', 'r1', 'done', true]]);
 });
 
-test('المتطلب بدليل: سطره يقول إن معه ملفًا ويفتح بنده في المراجعة، وهناك يُفتح دليله بطلب admin.evidence-url المسجَّل', async ({ page }) => {
+test('المتطلب بدليل: سطره يقول إن معه دليلًا ويفتح بنده في المراجعة، وهناك يُفتح دليله بطلب admin.evidence-url المسجَّل', async ({ page }) => {
   const opened = [];
   await setup(page, '#/leaders/waiting', REQ_INBOX, {
     'admin.reviews': { success: true, pending_approval: [], submitted: [{ participant_id: 'p1', requirement_id: 'r1', evidence_path: 'p1/plan.pdf' }, { participant_id: 'p2', requirement_id: 'r1', evidence_path: null }] },
     'admin.evidence-url': (b) => { opened.push(b); return { success: true, url: 'about:blank' }; },
   });
   const rows = page.locator('.wt-list li');
-  await expect(rows.filter({ hasText: 'سارة الأحمد' })).toContainText('معه ملف');
-  await expect(rows.filter({ hasText: 'عمر علي' })).not.toContainText('معه ملف');
+  await expect(rows.filter({ hasText: 'سارة الأحمد' })).toContainText('معه دليل');
+  await expect(rows.filter({ hasText: 'عمر علي' })).not.toContainText('معه دليل');
   await expect(rows.getByRole('button', { name: 'اعتمد', exact: true })).toHaveCount(0);
   await rows.getByRole('button', { name: 'سارة الأحمد' }).click();
   await expect(page).toHaveURL(/#\/leaders\/review\?kind=requirement&item=p1%3Ar1/);
@@ -421,7 +421,7 @@ test('طلبات الرعاية: قرار واحد لمعلقي الجهة بس�
   await go.click();
   const ask = page.getByRole('alertdialog');
   await expect(ask).toContainText('سارة الأحمد، خالد المطيري، نورة القحطاني');
-  await ask.getByRole('button', { name: 'اقبلهم' }).click();
+  await ask.getByRole('button', { name: 'اقبل المحددين' }).click();
   await expect(bar).toContainText('بقي معلقًا');
   await expect(bar).toContainText('نورة القحطاني: المشارك خارج البرنامج');
   await expect(bar).toContainText('مشارك واحد من «هيئة التطوير»');
