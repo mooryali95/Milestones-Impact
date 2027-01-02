@@ -793,22 +793,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 /* كيف تعمل المنظومة: ثلاث خطوات في رأس «البرامج والدفعات» */
 
 /* معالج الدفعة الجديدة */
-.cohort-wizard { max-inline-size: 620px; }
-.wiz-steps { list-style: none; margin: 4px 0 16px; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
-.wiz-steps li { flex: 1 1 110px; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 8px; font-size: .8rem; color: var(--ink-light); border-block-end: 3px solid var(--line-strong); }
-.wiz-steps li span { inline-size: 22px; block-size: 22px; display: inline-grid; place-items: center; border-radius: 50%; border: 1px solid currentColor; font-size: .75rem; flex: none; }
-.wiz-steps li.on { color: var(--petrol); font-weight: 700; border-color: var(--gold); }
-.wiz-steps li.done { color: var(--st-ok); border-color: var(--st-ok); }
-.wiz-body { border: 0; margin: 0; padding: 0; display: grid; gap: 12px; }
-.wiz-body legend { font-weight: 700; margin-bottom: 8px; }
-.wiz-choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-strong); cursor: pointer; }
-.wiz-choice:has(input:checked) { border-color: var(--gold); background: color-mix(in srgb, var(--brand-gold) 6%, transparent); }
-.wiz-choice span { display: grid; gap: 2px; }
-.wiz-choice small { color: var(--ink-mid); }
-.wiz-field { display: grid; gap: 4px; font-size: .85rem; flex: 1 1 160px; }
-.wiz-row { display: flex; flex-wrap: wrap; gap: 12px; }
-.wiz-check { display: flex; gap: 8px; align-items: flex-start; font-size: .88rem; }
-.wiz-notes { margin: 12px 0; padding: 10px 14px 10px 10px; padding-inline-start: 28px; border-radius: 10px; background: color-mix(in srgb, var(--st-warn-fill) 10%, transparent); font-size: .84rem; line-height: 1.7; }
 
 /* ── صفحة العملية في سجل المدفوعات (PaymentFile.jsx) ── */
 .payf { display: grid; gap: 14px; }
@@ -841,8 +825,6 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 /* نوافذ المشاركين بشكل Dlg (daily.css): الاعتماد الجماعي، والتذكير وتقريره، والمقارنة، وبيانات الجهة الناقصة */
 .dy-dlg .dy-note { margin-top: var(--y4); }
 .dy-dlg .dy-s.dy-warn { color: var(--brand-gold-deep); }
-/* OrgSelect بصنفه القديم: يبقى سهم القائمة */
-.dy-dlg .dy-field select.filter-select { appearance: auto; }
 .dy-dlg .ba-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--y5); }
 .dy-dlg li > div { min-width: 0; }
 .dy-tabs { display: flex; flex-wrap: wrap; gap: 0 var(--y6); margin-top: var(--y4); border-bottom: 1px solid var(--y-rule); }

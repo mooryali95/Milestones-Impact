@@ -1,0 +1,472 @@
+/* هيكل واحد لكل نوافذ اللوحة (المرحلة الثانية، اعتماد المالك 2027-01-02). يُحمَّل بعد كل الملفات.
+   الورقة: كريمية بلا حواف دائرية ولا ظل ولا إطار داخلي. العنوان 28 رفيع، واسم القسم 16، والمتن 15، ولا أصغر من 14.
+   الحقل تسمية فوق خط واحد. الأزرار: ذهبي واحد، وما عداه نص. التذييل ثابت فوق خط واحد.
+   النوافذ: ‎.mi-form.dy-form‎ و‎.of‎ و‎.sb-sheet‎ و‎.settings-modal‎ و‎.pal‎. و‎.dy-dlg‎ و‎.mid-box‎ بالشكل نفسه من ملفيهما */
+:is(.of, .sb-sheet, .settings-modal, .pal, .mid-box, .ats, .ap, .pf-menu, .pt-cols-menu) {
+  --y1: 4px; --y2: 8px; --y3: 12px; --y4: 16px; --y5: 22px; --y6: 26px; --y7: 30px; --y8: 38px; --y-tap: 44px; --y-title: 28px;
+  --y-hair: color-mix(in srgb, var(--ui-text-graphite) 9%, transparent); --y-rule: color-mix(in srgb, var(--ui-text-graphite) 15%, transparent);
+}
+:is(.mi-form.dy-form, .of, .sb-sheet, .settings-modal, .pal, .ats, .dy-dlg, .ap) { --y-caret: linear-gradient(45deg, transparent 43%, var(--brand-muted) 43% 57%, transparent 57%); --y-caret-b: linear-gradient(-45deg, transparent 43%, var(--brand-muted) 43% 57%, transparent 57%); }
+
+/* ── الورقة والغشاء ── */
+:root :is(.mid-ov, .modal-overlay) { background: rgba(var(--rgb-061e2c), .62); backdrop-filter: none; }
+:root :is(.mid-ov, .modal-overlay) > :is(.mi-form.dy-form, .of, .sb-sheet, .settings-modal, .pal) { border: 0; border-radius: 0; box-shadow: none; background: var(--brand-cream-faint); color: var(--brand-ink-text); font-size: var(--fs-md); line-height: 1.7; }
+:root :is(.of, .sb-sheet, .settings-modal) { max-height: calc(100dvh - 48px); }
+:root .mi-form.dy-form:where(:not(.sd-doc, .sd-dialog, .bulk-approve)) { gap: var(--y4); padding: var(--y8); font-size: var(--fs-md); line-height: 1.7; scroll-padding-block: var(--y4) 104px; }   /* التذييل ثابت، فالحقل المركَّز يقف فوقه لا تحته */
+:root .dash-body .mi-form.dy-form:is(.sd-dialog, .bulk-approve) { gap: 0; padding: 0; }   /* رأسها ووسطها وتذييلها لكل منها حشوه */
+:root .mid-ov:has(> .j-panel) { background: rgba(var(--rgb-061e2c), .38); }
+
+/* ── العنوان ── */
+:root :is(.mi-form.dy-form > :is(h2, h3):first-child, .ce-head h3, .of-head h3, .sb-sheet > header h3, .settings-modal .modal-title) { margin: 0; font-family: inherit; font-size: var(--y-title); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); text-wrap: balance; overflow-wrap: anywhere; }
+:root :is(.mi-form.dy-form, .of, .sb-sheet, .settings-modal) :is(h4, .settings-section-title) { margin: 0; font-size: var(--fs-body); font-weight: 600; line-height: 1.7; letter-spacing: 0; text-transform: none; color: var(--ui-text-graphite); }
+
+/* ── الحقول: تسمية فوق خط واحد ── */
+/* ‎.sd-doc‎ (إعداد وثيقة المبادرة) حقولها بمقاساتها من doc-settings.css */
+:root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form:where(:not(.sd-doc))) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]), select, textarea) { width: 100%; min-height: var(--y-tap); padding: var(--y2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background-color: transparent; box-shadow: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-body); }
+:root:root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form) select { appearance: none; padding-inline-end: var(--y5); background-image: var(--y-caret), var(--y-caret-b); background-size: 7px 7px; background-position: 2px calc(50% + 1px), 8px calc(50% + 1px); background-repeat: no-repeat; text-overflow: ellipsis; cursor: pointer; }
+:root:root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form) :is(input, select, textarea):disabled { opacity: 1; color: var(--brand-muted); border-bottom-style: dotted; -webkit-text-fill-color: currentColor; cursor: default; }
+:root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea):focus { outline: 2px solid transparent !important; outline-offset: -2px; border-bottom-color: var(--brand-gold); box-shadow: 0 1px 0 var(--brand-gold); }   /* التركيز خط ذهبي أثخن تحت الحقل، لا إطار حوله */
+:root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form) [aria-invalid="true"]:not([type="checkbox"], [type="radio"]) { border-bottom-color: var(--st-bad); }
+:root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form, .dy-dlg, .ats, .ap) :is([type="checkbox"], [type="radio"]) { accent-color: var(--ui-text-graphite); }   /* لون الهوية لا أزرق المتصفح */
+/* تاريخ فارغ يقول «اختر اليوم» بدل صيغة المتصفح (mm/dd/yyyy)، ويعود حقلًا يُكتب عند التركيز */
+:root :is(.of, .mi-form.dy-form) input[data-empty]:not(:focus)::before { content: attr(data-empty); position: absolute; inset-inline-start: 0; direction: rtl; color: var(--brand-muted); }
+:root :is(.of, .mi-form.dy-form) input[data-empty]:not(:focus) { position: relative; }
+:root :is(.of, .mi-form.dy-form) input[data-empty]:not(:focus)::-webkit-datetime-edit { opacity: 0; }
+:root :is(.of, .mi-form.dy-form) input:is([type="date"], [type="datetime-local"]) { position: relative; padding-right: 0; padding-left: var(--y7); }
+:root :is(.of, .mi-form.dy-form) input:is([type="date"], [type="datetime-local"])::-webkit-datetime-edit { text-align: right; }   /* القيمة عند بداية الحقل، وأيقونة التقويم في طرفه */
+:root :is(.of, .mi-form.dy-form) input:is([type="date"], [type="datetime-local"])::-webkit-calendar-picker-indicator { position: absolute; left: 0; margin: 0; cursor: pointer; }
+.dy-date { display: block; min-height: 1.7em; color: var(--brand-muted); font-size: var(--fs-sm); }
+
+/* ── الأزرار: ذهبي واحد، وما عداه نص ── */
+:root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form) .btn-sm { min-height: var(--y-tap); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font: inherit; font-size: var(--fs-md); font-weight: 600; transform: none; }
+:root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form) .btn-sm.ghost { color: var(--brand-muted); font-weight: 400; }
+:root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form) .btn-sm.danger { color: var(--st-bad); }
+:root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form) .btn-sm:not(.primary):hover:not(:disabled) { background: none; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+:root :is(.of-foot, .sb-sheet > footer, .mi-form.dy-form > .la-row, .ce-foot, .ba-foot, .mi-form.dy-form .la-row) .btn-sm.primary { min-height: 48px; padding: 0 var(--y7); background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); font-weight: 600; }
+:root .mi-form.dy-form :is(.ba-foot, .la-row) .btn-sm.danger:is(.ba-foot *, :only-of-type), :root .mi-form.dy-form :is(.ba-foot, .la-row) .btn-sm.danger:is(.ba-foot *, :only-of-type):hover:not(:disabled) { min-height: 48px; padding: 0 var(--y7); background: var(--st-bad-fill); color: var(--ui-on-fill); text-decoration: none; }
+:root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form) .btn-sm:disabled { opacity: .55; }
+:root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form) .la-link { min-height: 0; color: var(--brand-gold-deep); font-size: inherit; font-weight: 600; }
+
+/* ── التذييل ثابت فوق خط، والمحتوى يتمرر تحته ── */
+:root .mi-form.dy-form:not(.sd-doc, .bulk-approve, .sd-dialog) > :is(.la-row, .ce-foot):last-child { position: sticky; z-index: 2; inset-block-end: calc(var(--y8) * -1); margin: 0 calc(var(--y8) * -1) calc(var(--y8) * -1); padding: var(--y4) var(--y8) var(--y6); border-top: 1px solid var(--y-rule); background: var(--brand-cream-faint); }
+
+/* ── محرر الدفعة ── */
+:root .dash-body .mi-form.dy-form.ce { gap: 0; }
+:root .ce-head { padding-bottom: var(--y2); }
+:root .ce-head p { margin: 0; font-size: var(--fs-md); }
+:root .mi-form.dy-form .ce-foot .la-row { gap: var(--y1) var(--y6); }
+:root .ce .ce-sec { padding: var(--y5) 0; border: 0; border-top: 1px solid var(--y-rule); border-radius: 0; background: none; }
+:root .ce .ce-basics { border-top: 0; padding-top: var(--y4); }
+:root .ce .ce-toggle { min-height: var(--y-tap); margin: 0; padding: 0; font-weight: 600; color: var(--ui-text-graphite); }
+:root .ce :is(.ce-summary, .ce-help, .ce-total, .ce-links) { font-size: var(--fs-md); color: var(--brand-muted); }
+:root .ce .ce-grid { gap: var(--y5) var(--y7); }
+:root .ce :is(.ce-source, .ce-ro, .ce-stage-note) { padding: 0; border-radius: 0; background: none; font-size: var(--fs-md); color: var(--brand-muted); }
+:root .ce :is(.ce-warn-txt, .ce-ro, .ce-stage-note, .ce-lock) { color: var(--brand-gold-deep); font-weight: 400; }
+:root .ce .ce-pill { padding: 0; border: 0; border-radius: 0; background: none; font-size: var(--fs-md); font-weight: 400; }
+:root .ce .ce-stage { border-top-color: var(--y-rule); padding-top: var(--y4); }
+:root .ce .ce-stage h5 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ui-text-graphite); }
+:root .ce .ce-items { gap: 0; }
+:root .ce .ce-item { align-items: center; min-height: 60px; padding: var(--y2) 0; border: 0; border-bottom: 1px solid var(--y-hair); border-radius: 0; background: none; }
+:root .ce .ce-item:last-child { border-bottom: 0; }
+:root .ce .ce-item-main b { font-size: var(--fs-md); }
+:root .ce .ce-item-main small { font-size: var(--fs-sm); }
+:root .ce .ce-switch { min-height: var(--y-tap); padding: 0; gap: var(--y3); flex-direction: row-reverse; border: 0; border-radius: 0; background: none; color: var(--brand-muted); font-size: var(--fs-md); }
+:root .ce .ce-switch[aria-checked="true"] { color: var(--ui-text-graphite); }
+:root .ce .ce-knob { position: relative; width: 46px; height: 24px; border-radius: 0; background: var(--brand-graphite); transform: none; }
+:root .ce .ce-knob::after { content: ''; position: absolute; top: 4px; inset-inline-end: 4px; width: 16px; height: 16px; background: var(--brand-copper); }
+:root .ce .ce-switch[aria-checked="false"] .ce-knob { background: color-mix(in srgb, var(--brand-slate) 70%, var(--brand-cream-faint)); }
+:root .ce .ce-switch[aria-checked="false"] .ce-knob::after { inset-inline: 4px auto; background: var(--brand-white); }
+:root .ce .ce-act { padding: var(--y4) 0 0; border: 0; border-top: 1px solid var(--y-hair); border-radius: 0; gap: var(--y4); }
+:root .ce .ce-act legend { float: inline-start; width: 100%; padding: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ui-text-graphite); }
+:root .ce .ce-err { font-size: var(--fs-sm); font-weight: 400; }
+
+/* ── المجموعات والاختيارات في النموذج العام ── */
+:root .mi-form.dy-form .la-form-group { display: grid; gap: var(--y4); min-width: 0; margin: 0; padding: var(--y5) 0 0; border: 0; border-top: 1px solid var(--y-rule); border-radius: 0; }
+:root .mi-form.dy-form .la-form-group > :is(legend, summary) { display: flex; align-items: center; min-height: var(--y-tap); padding: 0; font-size: var(--fs-body); font-weight: 600; color: var(--ui-text-graphite); cursor: default; }
+:root .mi-form.dy-form fieldset.la-form-group > legend { float: inline-start; width: 100%; }
+:root .mi-form.dy-form .la-form-group > summary { cursor: pointer; }
+:root .mi-form.dy-form :is(.la-form-notes, .wiz-notes, .wiz-source, .la-rule) { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-muted); font-size: var(--fs-md); list-style: none; }
+:root .mi-form.dy-form :is(.la-form-notes li.warn, .wiz-source.warn, .wiz-notes) { color: var(--brand-gold-deep); font-weight: 400; }
+:root .mi-form.dy-form fieldset:not(.la-form-group) { min-width: 0; margin: 0; padding: 0; border: 0; }
+:root .mi-form.dy-form .la-err { padding: 0; border: 0; background: none; color: var(--st-bad); font-size: var(--fs-md); }
+
+/* ── الجهة ── */
+:root .of-head { align-items: flex-start; padding: var(--y8) var(--y8) var(--y4); border: 0; }
+:root .of-head .la-org-mark { border-radius: 0; }
+:root .of-head small { font-size: var(--fs-md); color: var(--brand-muted); }
+:root .of-body { padding: 0 var(--y8) var(--y5); }
+:root .of .of-sec { padding: var(--y5) 0; border-bottom: 1px solid var(--y-rule); }
+:root .of .of-sec:last-of-type { border-bottom: 0; }
+:root .of .of-sec h4 { margin-bottom: var(--y4); }
+:root :is(.of, .mi-form.dy-form) .of-grid { gap: var(--y5) var(--y7); }
+:root :is(.of, .mi-form.dy-form, .mid-box) .of-label { font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
+:root :is(.of, .mi-form.dy-form, .mid-box) :is(.of-hint, .of-err, .of-link small, .of-danger-head small, .of-switch span small) { font-size: var(--fs-sm); color: var(--brand-muted); }
+:root :is(.of, .mi-form.dy-form, .mid-box) .of-err { color: var(--st-bad); }
+:root .of :is(.of-switch, .of-link code, .of-danger-body, .of-check, .of-logo-report, .of-custom, .of-chip) { font-size: var(--fs-md); }
+:root .of .of-switch input { width: 46px; height: 24px; border: 0; border-radius: 0; background: color-mix(in srgb, var(--brand-slate) 70%, var(--brand-cream-faint)); }
+:root .of .of-switch input::after { top: 4px; inset-inline-start: 4px; border-radius: 0; }
+:root .of .of-switch input:checked { background: var(--brand-graphite); }
+:root .of .of-switch input:checked::after { content: ''; inset-inline-start: 26px; background: var(--brand-copper); }
+:root :is(.of, .mi-form.dy-form) :is(.of-chips, .of-stepper, .of-logo-pick) { padding: 0; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background: none; }
+:root .of .of-chips { padding-bottom: var(--y1); }
+:root .of .of-chip { border-radius: 0; padding: var(--y1) var(--y2); background: color-mix(in srgb, var(--ui-text-graphite) 6%, transparent); }
+:root .of .of-stepper:focus-within { border-bottom-color: var(--brand-gold); box-shadow: 0 1px 0 var(--brand-gold); }
+:root .of .of-stepper button { background: none; color: var(--brand-gold-deep); min-height: var(--y-tap); }
+:root .of .of-link { padding: 0; border-radius: 0; background: none; }
+:root .of .of-swatches > button { border-radius: 0; }
+:root .of .of-custom { border: 0; padding: 0; min-height: var(--y-tap); }
+:root .of .of-logo-prev { border: 1px solid var(--y-rule); border-radius: 0; }
+:root :is(.of, .mi-form.dy-form) .of-logo-pick button { min-height: var(--y-tap); padding: 0 var(--y3); font-size: var(--fs-md); color: var(--brand-muted); }
+:root :is(.of, .mi-form.dy-form) .of-logo-pick button.on { background: none; color: var(--ui-text-graphite); font-weight: 600; box-shadow: inset 0 -2px 0 var(--brand-gold); }
+:root .of .of-danger { margin: 0; padding: var(--y5) 0 0; border: 0; border-top: 1px solid var(--y-rule); border-radius: 0; background: none; }
+:root .of-foot { padding: var(--y4) var(--y8) var(--y6); border-top: 1px solid var(--y-rule); background: var(--brand-cream-faint); }
+:root .of-foot .la-row { align-items: center; gap: var(--y1) var(--y6); }
+
+/* ── لوحة السبرنتات و«برنامج جديد» ── */
+:root .sb-sheet.wide { width: min(640px, 100%); }
+:root .sb-sheet > header { align-items: flex-start; padding: var(--y8) var(--y8) var(--y4); }
+:root .sb-sheet .sb-lead { padding-inline: var(--y8); color: var(--brand-muted); }
+:root .sb-sheet .sb-sheet-body { gap: var(--y4); padding: 0 var(--y8) var(--y6); font-size: var(--fs-md); }
+:root .sb-sheet > footer { gap: var(--y1) var(--y6); padding: var(--y4) var(--y8) var(--y6); border-top: 1px solid var(--y-rule); }
+:root .sb-sheet :is(.sb-opts, .sb-tpls) { gap: 0; }
+:root .sb-sheet :is(.sb-opt, .sb-tpl) { min-height: 62px; padding: var(--y3) 0; border: 0; border-bottom: 1px solid var(--y-hair); border-radius: 0; background: none; box-shadow: none; font-size: var(--fs-md); }
+:root .sb-sheet .sb-opts > .sb-opt:last-child { border-bottom: 0; }
+:root .sb-sheet .sb-tpls { gap: 0 var(--y7); }
+:root .sb-sheet .sb-parts { gap: 0 var(--y6); }
+:root .sb-sheet .sb-part { min-width: var(--y-tap); }   /* اسم قصير مثل «فيديو» يبقى هدف لمس كاملًا */
+:root .sb-sheet .sb-part { min-height: var(--y-tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-ink-text); font-size: var(--fs-md); text-decoration: underline; text-decoration-color: var(--y-rule); text-underline-offset: 7px; }
+:root .sb-sheet .sb-part:hover { color: var(--brand-gold-deep); text-decoration-color: currentColor; }
+:root .sb-sheet .sb-tpl b { font-size: var(--fs-body); }
+:root .sb-sheet :is(.sb-opt[aria-current], .sb-opt.on, .sb-tpl[aria-checked="true"]) { border-bottom: 2px solid var(--brand-gold); background: none; box-shadow: none; }
+:root .sb-sheet .sb-opt:hover:not(:disabled) span { color: var(--brand-gold-deep); }
+:root .sb-sheet label.sb-f { color: var(--brand-muted); font-size: var(--fs-md); }
+:root .sb-sheet .sb-step-c { border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background: none; }
+:root .sb-sheet .sb-step-c button { width: var(--y-tap); height: var(--y-tap); color: var(--brand-gold-deep); }
+:root .sb-sheet .sb-step-c b { font-size: var(--fs-title); font-weight: 300; }
+
+/* ── زر الإغلاق في الرأس: مكان واحد وحجم واحد ── */
+:root :is(.of-head .modal-close, .sb-sheet .sb-x, .settings-modal .modal-close) { flex: none; display: grid; place-items: center; width: var(--y-tap); height: var(--y-tap); margin-block-start: 0; margin-inline-end: calc(var(--y4) * -1); border: 0; border-radius: 0; background: none; color: var(--brand-muted); font-size: var(--fs-body); line-height: 1; }
+:root :is(.of-head .modal-close, .sb-sheet .sb-x, .settings-modal .modal-close):hover { background: none; color: var(--ui-text-graphite); }
+
+/* ── حسابي والدخول ── */
+:root .modal-overlay:not(.ui-sheet-ov) { align-items: center; justify-content: center; }
+:root .settings-modal { width: min(760px, 100%); }
+:root .settings-modal .modal-header { align-items: flex-start; padding: var(--y8) var(--y8) var(--y4); border: 0; background: var(--brand-cream-faint); }
+:root .settings-modal .modal-body { padding: 0 var(--y8) var(--y8); }
+:root .settings-modal .settings-section { margin: 0; padding: var(--y5) 0; border-bottom: 1px solid var(--y-rule); }
+:root .settings-modal .settings-section:last-child { border-bottom: 0; }
+:root .settings-modal .settings-section-title { min-height: var(--y-tap); }
+:root .settings-modal .profile-row { min-height: var(--y-tap); padding: var(--y1) 0; border-bottom: 1px solid var(--y-hair); font-size: var(--fs-md); }
+:root .settings-modal .profile-key { font-size: inherit; color: var(--brand-muted); }
+:root .settings-modal :is(.totp-status-row, .pk-row) { margin: 0; padding: var(--y3) 0; border: 0; border-bottom: 1px solid var(--y-hair); border-radius: 0; background: none; }
+:root .settings-modal :is(.totp-status-label, .pk-name) { font-size: var(--fs-md); font-weight: 600; }
+:root .settings-modal :is(.totp-status-sub, .pk-sub, .security-note) { font-size: var(--fs-md); color: var(--brand-muted); }
+:root .settings-modal .totp-status-dot { width: 9px; height: 9px; border-radius: 0; rotate: 45deg; box-shadow: none; }
+
+:root .settings-modal .settings-section-title { display: flex; align-items: center; justify-content: space-between; gap: var(--y4); }
+:root .settings-modal :is(.btn-sm, .pk-row .btn-sm.danger) { white-space: nowrap; }
+:root .settings-modal .btn-row { gap: 0 var(--y6); margin: 0; }
+:root .settings-modal .btn-sm.primary.set-go { min-height: 48px; padding: 0 var(--y7); background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); }
+:root .settings-modal .set-check { display: flex; justify-content: flex-start; gap: var(--y3); cursor: pointer; }
+:root .settings-modal .set-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--ui-text-graphite); }
+:root .settings-modal .owner-badge { padding: 0; margin-inline-start: var(--y2); border: 0; background: none; color: var(--brand-gold-deep); font-size: inherit; font-weight: 400; }
+:root .settings-modal .qr-wrap-modal { margin: var(--y3) 0; padding: var(--y4) 0; border: 0; border-block: 1px solid var(--y-hair); border-radius: 0; background: none; }
+:root .settings-modal :is(.qr-app-tag, .qr-secret-txt) { padding: 0; border: 0; background: none; color: var(--brand-muted); font-size: var(--fs-md); }
+:root .settings-modal .qr-apps { gap: 0 var(--y5); }
+:root .settings-modal .form-label { font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
+:root .settings-modal .add-user-form { margin: 0 0 var(--y4); padding: 0; border: 0; border-radius: 0; background: none; }
+:root .settings-modal .form-row-3 { gap: var(--y4) var(--y5); margin: 0 0 var(--y3); }
+:root .settings-modal .la-table-wrap { overflow-x: auto; border: 0; border-radius: 0; background: none; }
+:root .settings-modal .users-table { font-size: var(--fs-md); }
+:root .settings-modal .users-table :is(th, td) { padding: var(--y3) 0; padding-inline-end: var(--y4); border-bottom: 1px solid var(--y-hair); background: none; text-align: start; font-size: var(--fs-md); }
+:root .settings-modal .users-table th { padding-block: 0 var(--y2); color: var(--brand-muted); font-weight: 400; letter-spacing: 0; }
+:root .settings-modal .users-table .users-none { color: var(--brand-muted); }
+:root .settings-modal .users-name { font-weight: 600; }
+:root .settings-modal .users-table .role-select { width: auto; min-width: 130px; font-size: var(--fs-md); }
+:root .settings-modal .toggle-btn { width: 46px; height: 24px; border-radius: 0; background: var(--brand-graphite); }
+:root .settings-modal .toggle-btn::after { top: 4px; inset-inline-start: 4px; left: auto; border-radius: 0; transition: none; }
+:root .settings-modal .toggle-btn.on::after { inset-inline-start: 26px; background: var(--brand-copper); }
+:root .settings-modal .toggle-btn.off { background: color-mix(in srgb, var(--brand-slate) 70%, var(--brand-cream-faint)); }
+
+/* ── دفعة جديدة ── */
+:root .dash-body .mi-form.dy-form.cohort-wizard { width: min(760px, 100%); max-width: none; gap: var(--y5); }
+.cohort-wizard .wiz-kind { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--y7); }
+:root .dash-body .cohort-wizard label.wiz-choice { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 0 var(--y3); padding: var(--y2) 0 var(--y3); border: 0; border-bottom: 1px solid var(--y-rule); border-radius: 0; background: none; color: var(--brand-ink-text); cursor: pointer; }
+:root .dash-body .cohort-wizard label.wiz-choice:has(input:checked) { border-bottom: 1px solid var(--brand-gold); box-shadow: 0 1px 0 var(--brand-gold); }
+:root .cohort-wizard label.wiz-choice input { width: 18px; height: 18px; margin: var(--y1) 0 0; accent-color: var(--ui-text-graphite); }
+.cohort-wizard .wiz-choice b { font-size: var(--fs-body); font-weight: 600; color: var(--ui-text-graphite); }
+.cohort-wizard .wiz-choice small { display: block; color: var(--brand-muted); }
+.cohort-wizard .wiz-open { margin: calc(var(--y4) * -1) 0 0; color: var(--brand-muted); }
+.cohort-wizard .wiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--y5) var(--y7); }
+.cohort-wizard .wiz-field { display: grid; align-content: start; gap: 0; min-width: 0; color: var(--brand-muted); }
+.cohort-wizard :is(.wiz-field.wide, .wiz-dates) { grid-column: 1 / -1; }
+.cohort-wizard .wiz-dates { margin-top: calc(var(--y4) * -1); color: var(--brand-muted); }
+.cohort-wizard .wiz-field > small { margin-top: var(--y2); font-size: var(--fs-sm); line-height: 1.7; color: var(--brand-muted); }
+.cohort-wizard .wiz-field > .dy-date { margin-top: var(--y1); }
+.cohort-wizard .wiz-field > .ce-err { color: var(--st-bad); }
+.cohort-wizard .wiz-field > .wiz-source.warn { color: var(--brand-gold-deep); font-size: var(--fs-sm); }
+.cohort-wizard .hc .hc-open { text-decoration: none; }
+.cohort-wizard .wiz-effect { display: grid; gap: var(--y2); padding-top: var(--y5); border-top: 1px solid var(--y-rule); }
+.cohort-wizard .wiz-effect p { margin: 0; max-width: 62ch; color: var(--brand-ink-text); text-wrap: pretty; }
+.cohort-wizard .wiz-notes li + li { margin-top: var(--y1); }
+.cohort-wizard .wiz-left > summary { display: flex; align-items: center; min-height: var(--y-tap); color: var(--brand-muted); cursor: pointer; }
+.cohort-wizard .wiz-left > summary::after { content: ''; flex: none; width: 7px; height: 7px; margin-inline-start: var(--y3); border: solid var(--brand-muted); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.cohort-wizard .wiz-left[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.cohort-wizard .wiz-flow { margin: 0; padding-top: var(--y3); color: var(--brand-muted); }
+.cohort-wizard .wiz-left ul { margin: 0; padding: 0; list-style: none; }
+.cohort-wizard .wiz-left li { display: grid; padding: var(--y2) 0; border-top: 1px solid var(--y-hair); color: var(--brand-ink-text); }
+.cohort-wizard .wiz-left li small { font-size: var(--fs-sm); color: var(--brand-muted); }
+
+/* ── البحث الشامل: مجموعات بعناوينها، والصف المختار بخط ذهبي في أوله ── */
+.pal-ov { align-items: flex-start; padding-top: 12vh; }
+:root .mid-ov > .pal { display: flex; flex-direction: column; width: min(720px, 100%); max-height: 76vh; overflow: hidden; }
+.pal .pal-in { flex: none; width: 100%; min-height: 72px; box-sizing: border-box; padding: 0 var(--y7); border: 0; border-bottom: 1px solid var(--y-rule); border-radius: 0; background: none; outline: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-h3); font-weight: 300; caret-color: var(--brand-gold); }
+.pal .pal-in:focus { outline: 2px solid transparent !important; outline-offset: -2px; border-bottom-color: var(--brand-gold); }
+.pal .pal-in::placeholder { color: var(--brand-muted); opacity: 1; font-size: var(--fs-lead); }
+.pal-list { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0 0 var(--y4); list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+.pal-list:empty { display: none; }
+.pal-list .pal-group { padding: var(--y5) var(--y7) var(--y1); color: var(--brand-muted); font-size: var(--fs-md); }
+.pal-list .pal-hit { position: relative; display: flex; align-items: baseline; gap: var(--y3); min-height: 52px; box-sizing: border-box; padding: var(--y3) var(--y7); font-size: var(--fs-md); cursor: pointer; }
+.pal-list .pal-hit b { flex: 0 1 auto; min-width: 0; font-size: var(--fs-body); font-weight: 600; color: var(--ui-text-graphite); overflow-wrap: anywhere; }
+.pal-list .pal-hit small { flex: 0 1 auto; min-width: 0; color: var(--brand-muted); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.pal-list .pal-hit .pal-what { flex: none; margin-inline-start: auto; }
+.pal-list .pal-hit.on { background: color-mix(in srgb, var(--brand-gold) 9%, transparent); }
+.pal-list .pal-hit.on::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--brand-gold-deep); }
+.pal-list .pal-empty { padding: var(--y6) var(--y7); color: var(--brand-muted); }
+.pal :is(.pal-miss, .pal-foot) { flex: none; margin: 0; padding: var(--y3) var(--y7); border-top: 1px solid var(--y-rule); font-size: var(--fs-md); }
+.pal .pal-miss .btn-sm { min-height: var(--y-tap); padding: 0; border: 0; background: none; color: var(--brand-gold-deep); font: inherit; font-weight: 600; }
+.pal .pal-foot { display: flex; flex-wrap: wrap; gap: 0 var(--y6); color: var(--brand-muted); }
+.pal .pal-foot kbd { margin-inline-end: var(--y1); font: inherit; direction: ltr; unicode-bidi: isolate; }
+.pal .pal-x { flex: 1; min-height: var(--y-tap); border: 0; background: none; color: var(--brand-gold-deep); font: inherit; font-weight: 600; cursor: pointer; }
+
+/* ── القائمة المنسدلة: ورقة بلا زوايا، بند في سطر، والمختار بالمفاتيح بخط ذهبي في أوله ── */
+:root :is(.pf-menu, .pt-cols-menu, .cps-dl-menu) { border: 0; border-radius: 0; background: var(--brand-cream-faint); box-shadow: 0 18px 44px rgba(var(--rgb-061e2c), .2); }
+:root .pf-menu { padding: var(--y2) 0; }
+:root .pt-cols-menu { padding: var(--y2) var(--y5); }
+:root .pt-cols-menu :is(label, small) { font-size: var(--fs-md); }
+:root .pt-cols-menu label { min-height: 44px; }
+:root .pf-menu button { position: relative; min-height: 44px; padding: var(--y2) var(--y5); border-radius: 0; color: var(--brand-ink-text); font-size: var(--fs-md); line-height: 1.6; }
+:root .pf-menu button:is(:hover, :focus-visible) { outline: 2px solid transparent !important; outline-offset: -2px; background: color-mix(in srgb, var(--brand-gold) 9%, transparent); }
+:root .pf-menu button:focus-visible::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--brand-gold-deep); }
+:root .pf-menu button.danger { color: var(--st-bad); }
+:root .pf-menu .pf-menu-sub { font-size: var(--fs-sm); color: var(--brand-muted); }
+
+/* ── ورقتا الحضور (shared/ui/AttendanceSheet وGroupSessionSheet): الورقة نفسها في اللوحة، وبوابة الخبير على شكلها ── */
+:root .ats-ov { background: rgba(var(--rgb-061e2c), .62); }
+:root .ats { border: 0; border-radius: 0; box-shadow: none; background: var(--brand-cream-faint); color: var(--brand-ink-text); font-size: var(--fs-md); }
+:root .ats .ats-head { align-items: flex-start; padding: var(--y7) var(--y8) var(--y3); border: 0; }
+:root .ats .ats-head h3 { font-family: inherit; font-size: var(--y-title); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); text-wrap: balance; }
+:root .ats :is(.ats-sub, .ats-fine, .ats-field, .ats-draft, .ats-err) { font-size: var(--fs-md); }
+:root .ats .ats-x { display: grid; place-items: center; width: var(--y-tap); height: var(--y-tap); margin-inline-end: calc(var(--y4) * -1); border: 0; background: none; color: var(--brand-muted); font-size: var(--fs-body); }
+:root .ats .ats-top { gap: var(--y3); padding: var(--y2) var(--y8) var(--y3); }
+:root .ats .ats-count { font-size: var(--fs-lead); }
+:root .ats .ats-count b { font-size: inherit; font-weight: 600; color: var(--ui-text-graphite); }
+:root .ats .ats-tools { gap: var(--y1) var(--y6); }
+:root .ats .ats-input { min-height: var(--y-tap); padding: var(--y2) 0; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background-color: transparent; font-size: var(--fs-body); }
+:root .ats select.ats-input { appearance: none; padding-inline-end: var(--y5); background-image: var(--y-caret), var(--y-caret-b); background-size: 7px 7px; background-position: 2px calc(50% + 1px), 8px calc(50% + 1px); background-repeat: no-repeat; cursor: pointer; }
+:root .ats .ats-input:focus { outline: 2px solid transparent !important; outline-offset: -2px; border-bottom-color: var(--brand-gold); box-shadow: 0 1px 0 var(--brand-gold); }
+:root .ats .ats-input[aria-invalid="true"] { border-bottom-color: var(--st-bad); }
+:root .ats .ats-btn:not(.primary) { min-height: var(--y-tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); }
+:root .ats .ats-btn.danger { color: var(--st-bad); }
+:root .ats .ats-btn.primary { min-height: 48px; padding: 0 var(--y7); border: 0; border-radius: 0; background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); font-weight: 600; }
+:root .ats .ats-btn.primary:disabled { padding-inline: 0; background: none; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; opacity: 1; }
+:root .ats .ats-link { min-height: var(--y-tap); padding: 0; color: var(--brand-muted); font-size: var(--fs-md); text-decoration-thickness: 1px; text-underline-offset: 6px; }
+:root .ats .ats-list { padding: 0 var(--y8) var(--y4); scrollbar-width: thin; scrollbar-color: var(--brand-muted-pale) transparent; }
+:root .ats :is(.ats-row, .gss-row) { border-bottom: 1px solid var(--y-hair); }
+:root .ats :is(.ats-row label, .gss-line) { padding: var(--y3) 0; border-radius: 0; background: none; }
+:root .ats .ats-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--ui-text-graphite); }
+:root .ats .ats-who b { font-size: var(--fs-body); }
+:root .ats :is(.ats-who small, .ats-detail, .gss-undo) { font-size: var(--fs-sm); color: var(--brand-muted); }
+:root .ats :is(.ats-chip, .ats-chip.ok, .ats-chip.new, .ats-chip.gone) { padding: 0; border: 0; border-radius: 0; background: none; font-size: var(--fs-md); white-space: normal; }
+/* ما تغيّر ولم يُحفظ: خط ذهبي عند بداية الصف بدل تلوين الصف كله */
+:root .ats :is(.ats-row.is-add label, .ats-row.is-remove label, .gss-row.is-changed .gss-line) { background: none; box-shadow: inset 2px 0 0 var(--brand-copper); padding-inline-start: var(--y4); }
+:root[dir="rtl"] .ats :is(.ats-row.is-add label, .ats-row.is-remove label, .gss-row.is-changed .gss-line) { box-shadow: inset -2px 0 0 var(--brand-copper); }
+:root .ats .ats-list .ats-row.ats-row.is-remove label { box-shadow: inset 2px 0 0 var(--st-bad); }
+:root[dir="rtl"] .ats .ats-list .ats-row.ats-row.is-remove label { box-shadow: inset -2px 0 0 var(--st-bad); }
+:root .ats :is(.ats-result, .ats-warn) { padding: 0; border-radius: 0; background: none; font-size: var(--fs-md); }
+:root .ats .ats-names { padding: var(--y3) 0; border: 0; border-top: 1px solid var(--y-hair); border-radius: 0; }
+:root .ats .ats-body { padding: var(--y3) var(--y8) var(--y7); }
+:root .ats .ats-foot { align-items: flex-end; gap: var(--y3) var(--y6); padding: var(--y4) var(--y8) var(--y6); border-top: 1px solid var(--y-rule); background: var(--brand-cream-faint); }
+:root .ats .ats-leave { gap: var(--y2); padding: var(--y5) var(--y8) var(--y6); border-top: 2px solid var(--brand-copper); background: var(--brand-cream-faint); }
+:root .ats .ats-actions { gap: var(--y1) var(--y6); }
+:root .ats .gss-choices { gap: 0 var(--y4); }
+
+/* ── نوافذ الإعداد ذات الأقسام (ما يراه المستشار والخبير): أقسام بخطوط، والاختيار كلمة تحتها خط ── */
+:root .mi-form.sd-dialog .sd-head { padding: var(--y8) var(--y8) var(--y4); border: 0; background: none; }
+:root .sd-dialog .sd-head h3 { font-family: inherit; font-size: var(--y-title); font-weight: 300; color: var(--ui-text-graphite); }
+:root .sd-dialog .sd-eyebrow { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); }
+:root .sd-dialog .sd-body { padding: 0 var(--y8) var(--y6); background: none; }
+:root .sd-dialog .sd-intro { font-size: var(--fs-md); }
+:root .sd-dialog .cv-group { padding: var(--y5) 0 0; border: 0; background: none; }
+:root .sd-dialog .cv-group legend { float: inline-start; width: 100%; padding: 0 0 var(--y2); font-size: var(--fs-body); font-weight: 600; color: var(--ui-text-graphite); }
+:root .sd-dialog .cv-group legend + * { clear: both; }
+:root .sd-dialog :is(.cv-row, .cv-row.over) { margin: 0; padding: var(--y3) 0; border-bottom: 1px solid var(--y-hair); box-shadow: none; }
+:root .sd-dialog .cv-lbl b { font-size: var(--fs-md); }
+:root .sd-dialog .cv-lbl small { font-size: var(--fs-sm); }
+:root .sd-dialog .cv-seg { display: flex; flex-wrap: wrap; gap: 0 var(--y5); border: 0; border-radius: 0; background: none; overflow: visible; }
+:root .la-form.sd-dialog .cv-seg label.cv-opt, :root .la-form.sd-dialog .cv-seg label.cv-opt:has(input:checked) { min-height: var(--y-tap); padding: 0; border: 0; background: none; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
+:root .la-form.sd-dialog .cv-seg label.cv-opt:has(input:checked) { box-shadow: inset 0 -2px 0 var(--brand-gold); color: var(--ui-text-graphite); font-weight: 600; }
+:root .sd-dialog .sd-foot { align-items: center; gap: var(--y1) var(--y6); padding: var(--y4) var(--y8) var(--y6); border-top: 1px solid var(--y-rule); background: var(--brand-cream-faint); }
+:root .sd-dialog .sd-foot .btn-sm.primary { min-height: 48px; padding: 0 var(--y7); background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); }
+
+/* ── ورقة تسليم المشارك: رأس حبري، والسلّم والملاحظة بخطوط بدل المربعات ── */
+.hb-ed.two, .tm-dlg { --y2: 8px; --y3: 12px; --y4: 16px; --y5: 22px; --y6: 26px; --y7: 30px; --y-title: 28px; --y-tap: 44px; --y-rule: color-mix(in srgb, var(--ui-text-graphite) 15%, transparent); }
+:root .mid-ov > .hb-editor:has(> .hb-ed.two), :root .hb-editor.two { border-radius: 0; box-shadow: none; }
+:root .hb-ed.two .hb-ed-head { padding: var(--y5) var(--y7); background: var(--brand-graphite); }
+:root .hb-ed.two .sub-who { font-size: var(--fs-h2); font-weight: 300; }
+:root .hb-ed.two :is(.hb-ed-name small, .sub-meta) { font-family: inherit; font-style: normal; letter-spacing: 0; font-size: var(--fs-sm) !important; }
+:root .hb-ed.two .hb-ed-cap { padding: var(--y3) var(--y7); font-size: var(--fs-sm); font-weight: 400; }
+:root .hb-ed.two .sub-review { gap: var(--y4); padding: var(--y5) var(--y6) var(--y6); background: var(--brand-cream-faint); }
+:root .hb-ed.two .sub-review h4 { font-size: var(--fs-title); font-weight: 300; color: var(--ui-text-graphite); }
+:root .hb-ed.two .sub-review :is(label, p, small) { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); }
+:root .hb-ed.two .sub-review :is(textarea, input[type="number"]) { padding: var(--y2) 0; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background: none; color: var(--brand-ink-text); font-size: var(--fs-md); }
+:root .hb-ed.two .sub-review :is(textarea, input[type="number"]):focus { outline: 2px solid transparent !important; outline-offset: -2px; border-bottom-color: var(--brand-gold); box-shadow: 0 1px 0 var(--brand-gold); }
+:root .hb-ed.two .sub-scale { gap: 0; }
+:root .hb-ed.two .sub-scale label { padding: var(--y3) 0; border: 0; border-bottom: 1px solid var(--y-rule); border-radius: 0; background: none; }
+:root .hb-ed.two .sub-scale label b { font-size: var(--fs-md); font-weight: 600; color: var(--ui-text-graphite); }
+:root .hb-ed.two .sub-scale label.on { box-shadow: inset 0 -2px 0 var(--brand-gold); }
+:root .hb-ed.two .sub-gate { padding: 0 0 var(--y4); border: 0; border-bottom: 1px solid var(--y-rule); border-radius: 0; background: none; }
+:root .hb-ed.two .sub-keep { padding: 0; border: 0; }
+:root .hb-ed.two .sub-review .btn-sm { min-height: 48px; border: 0; border-radius: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); }
+:root .hb-ed.two .sub-review .btn-sm.primary { background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); font-weight: 600; }
+
+
+/* ── النوافذ الصغيرة ‎.dy-dlg‎ (daily.css): التركيز خط ذهبي، وسهم القائمة سهم الباقي نفسه ── */
+:root:root .dy-dlg .dy-field select { appearance: none; padding-inline-end: var(--y5); background-image: var(--y-caret), var(--y-caret-b); background-size: 7px 7px; background-position: 2px calc(50% + 1px), 8px calc(50% + 1px); background-repeat: no-repeat; text-overflow: ellipsis; cursor: pointer; }
+:root:root .dy-dlg .dy-field :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus { outline: 2px solid transparent !important; outline-offset: -2px; border-bottom-color: var(--brand-gold); box-shadow: 0 1px 0 var(--brand-gold); }
+:root .tm-dlg > header h2 { font-size: var(--y-title); font-weight: 300; }
+
+/* ── اختيار برنامج قبل إعداد الوثيقة: القائمة بخطوطها، والتركيز على البرنامج نفسه ── */
+:root .ds-pick:focus { outline: 2px solid transparent !important; }
+
+/* ── ملاحظة داخل نافذة: سطر لا صندوق ملوّن ── */
+:root .mi-form.dy-form :is(.la-note, .pj-move-hint) { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-muted); font-size: var(--fs-md); line-height: 1.8; }
+
+/* ── الجلسة الجماعية: أعضاؤها ومعاينتها بخطوط ── */
+:root .mi-form.gs-form form { gap: var(--y5); }
+:root .gs-form .gs-fields { align-items: start; gap: var(--y5) var(--y7); }
+:root .gs-form :is(.gs-preview, .gs-pick) { gap: var(--y3); padding: var(--y4) 0 0; border: 0; border-top: 1px solid var(--y-rule); border-radius: 0; background: none; }
+:root .gs-form .gs-pick legend { float: inline-start; width: 100%; padding: 0 0 var(--y2); font-size: var(--fs-body); color: var(--ui-text-graphite); }
+:root .gs-form .gs-pick legend + * { clear: both; }
+:root .gs-form .gs-pick ul { gap: 0 var(--y7); max-height: 264px; }
+:root .gs-form .gs-pick label.la-check { min-height: var(--y-tap); font-size: var(--fs-md); color: var(--brand-ink-text); }
+:root .gs-form .gs-group { padding: var(--y3) 0; border: 0; border-bottom: 1px solid var(--y-hair); border-radius: 0; background: none; }
+:root .gs-form .gs-group h4 { font-size: var(--fs-md); }
+:root .gs-form .gs-group.ok h4 { color: var(--st-ok); }
+:root .gs-form .gs-group.warn h4 { color: var(--st-warn-text); }
+:root .gs-form .gs-group.bad h4 { color: var(--st-bad); }
+:root .gs-form :is(.gs-line, .gs-group li, .gs-conflict, label.gs-ex) { font-size: var(--fs-md); }
+:root .gs-form .la-row { gap: var(--y1) var(--y6); }
+:root .gs-form .gs-who small { font-size: var(--fs-sm); }
+:root .gs-form :is(.gs-conflict, .gs-saved) { padding: 0; border-radius: 0; background: none; }
+:root .mi-form.gs-form form > .la-row:last-child { position: sticky; z-index: 2; inset-block-end: calc(var(--y8) * -1); margin: 0 calc(var(--y8) * -1) calc(var(--y8) * -1); padding: var(--y4) var(--y8) var(--y6); border-top: 1px solid var(--y-rule); background: var(--brand-cream-faint); }
+
+/* ── التصدير الموحد: الصيغ كلمات فوق خط، والمختارة بخط ذهبي ── */
+:root .ux-form .ux-formats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 0 var(--y7); }
+:root .ux-form .ux-formats legend { float: none; }
+:root .ux-form .ux-format.la-card { align-content: start; gap: var(--y1); padding: var(--y3) 0 var(--y4); border: 0; border-bottom: 1px solid var(--y-rule); border-radius: 0; background: none; box-shadow: none; }
+:root .ux-form .ux-format.la-card.on { border-bottom-color: var(--brand-gold); box-shadow: 0 1px 0 var(--brand-gold); background: none; }
+:root .ux-form .ux-format b { font-size: var(--fs-md); font-weight: 600; color: var(--ui-text-graphite); }
+:root .ux-form .ux-format small { font-size: var(--fs-sm); font-weight: 400; line-height: 1.7; }
+
+/* ── سؤال النظام ‎.mid-box‎ وإعادة إصدار الشهادة: الحقل فوق خط كالباقي ── */
+:root .mid-box :is(.mid-in, .of-field > :is(input, textarea)) { width: 100%; min-height: var(--y-tap); padding: var(--y2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background: none; box-shadow: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-body); }
+:root .mid-box :is(.mid-in, .of-field > :is(input, textarea)):focus { outline: 2px solid transparent !important; outline-offset: -2px; border-bottom-color: var(--brand-gold); box-shadow: 0 1px 0 var(--brand-gold); }
+:root .mid-box.ce-reissue { gap: var(--y4); }
+:root .mid-box.ce-reissue .mid-msg { margin: 0; font-size: var(--fs-h2); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); overflow-wrap: anywhere; }
+
+/* ── الموقّع في نافذة الشهادة ── */
+:root :is(.of, .mi-form.dy-form) .ce-signer { gap: var(--y4) var(--y6); padding: var(--y3) 0 0; border: 0; border-radius: 0; }
+
+/* ── «إجابات القياس» وتقرير 360: لوحة بخطوط. على الشاشة وحدها، فللطباعة شكلها في answers-panel.css المشترك مع بوابة الخبير ── */
+@media screen {
+  :root .ap-ov { background: rgba(var(--rgb-061e2c), .62); }
+  :root .ap { background: var(--brand-cream-faint); box-shadow: none; font-size: var(--fs-md); line-height: 1.7; }
+  :root .ap .ap-head { align-items: flex-start; padding: var(--y7) var(--y8) var(--y3); border: 0; }
+  :root .ap .ap-head h2 { font-size: var(--y-title); font-weight: 300; line-height: 1.5; color: var(--ui-text-graphite); text-wrap: balance; }
+  :root .ap .ap-x { display: grid; place-items: center; flex: none; width: var(--y-tap); height: var(--y-tap); margin-inline-end: calc(var(--y4) * -1); border: 0; border-radius: 0; color: var(--brand-muted); }
+  :root .ap .ap-body { padding: 0 var(--y8) var(--y8); }
+  :root .ap .ap-body > * + * { margin-top: var(--y4); }
+  :root .ap .ap-meta { gap: var(--y1) var(--y6); }
+  :root .ap .ap-pick { color: var(--brand-muted); gap: var(--y3); }
+  :root .ap select { min-height: var(--y-tap); padding: var(--y2) 0; padding-inline-end: var(--y6); appearance: none; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background-color: transparent; background-image: var(--y-caret), var(--y-caret-b); background-size: 7px 7px; background-position: 2px calc(50% + 1px), 8px calc(50% + 1px); background-repeat: no-repeat; color: var(--brand-ink-text); cursor: pointer; }
+  :root .ap :is(.ap-note, .ap-effort) { padding: 0; border: 0; border-radius: 0; background: none; font-size: var(--fs-sm); color: var(--brand-muted); }
+  :root .ap .ap-effort b { color: var(--st-warn-text); }
+  :root .ap .ap-effort.low b { color: var(--st-bad); }
+  :root .ap :is(.ap-muted, .ap-legend, .ap-class, .ap-flag, .ap-time, .ap-tag, .ap-score, .ap-na, .ap-code, .ap-scale small, .ap-more) { font-size: var(--fs-sm); }
+  :root .ap .ap-sum { font-size: var(--fs-md); }
+  :root .ap .ap-sum :is(th, td) { padding: var(--y3) 0; padding-inline-end: var(--y4); border-bottom: 1px solid var(--y-hair); }
+  :root .ap .ap-sum thead th { font-size: var(--fs-sm); font-weight: 400; color: var(--brand-muted); }
+  :root .ap .ap-filters { gap: 0 var(--y5); padding: var(--y2) 0; background: var(--brand-cream-faint); border-bottom: 1px solid var(--y-rule); }
+  :root .ap :is(.ap-chip, .ap-chip[aria-pressed="true"]) { min-height: var(--y-tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-muted); font-size: var(--fs-md); }
+  :root .ap .ap-chip[aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--brand-gold); color: var(--ui-text-graphite); font-weight: 600; }
+  :root .ap .ap-chip b { font-weight: 600; }
+  :root .ap .ap-actions { gap: var(--y5); }
+  :root .ap .ap-btn { min-height: var(--y-tap); padding: 0; border: 0; border-radius: 0; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
+  :root .ap .ap-body > .ap-sec { margin-top: 0; border: 0; border-bottom: 1px solid var(--y-rule); border-radius: 0; }
+  :root .ap .ap-sec-head { min-height: 58px; align-items: center; padding: var(--y3) 0; font-size: var(--fs-body); }
+  :root .ap .ap-items { padding: 0 0 var(--y4); }
+  :root .ap .ap-item { padding: var(--y4) 0; border-top: 1px solid var(--y-hair); }
+  :root .ap .ap-order { font-weight: 400; color: var(--brand-gold-deep); }
+  :root .ap .ap-class { padding: 0; border-radius: 0; background: none; font-weight: 600; }
+  :root .ap .ap-opts li { padding: var(--y1) var(--y3); border-radius: 0; }
+  :root .ap .ap-opts li.chosen { background: none; }
+  :root .ap :is(.ap-tbar, .ap-tbar i) { border-radius: 0; }
+  :root .ap .ap-scale { border: 0; border-radius: 0; overflow: visible; }
+  :root .ap .ap-scale li { min-height: 32px; border: 0; border-bottom: 1px solid var(--y-rule); }
+  :root .ap .ap-scale li.chosen { background: none; box-shadow: inset 0 -2px 0 var(--brand-gold); }
+  :root .ap .ap-scale li.chosen :is(small, .ap-dot) { color: var(--ui-text-graphite); }
+  :root .ap .ap-na, :root .ap .ap-na.chosen { padding: 0; border: 0; border-radius: 0; }
+  :root .ap .ap-na.chosen { color: var(--ui-text-graphite); }
+  :root .ap .r3-note { padding: 0; border-radius: 0; background: none; }
+  :root .ap .ap-more { min-height: var(--y-tap); color: var(--brand-gold-deep); text-underline-offset: 6px; }
+}
+
+/* ── التنبيه السريع لا يغطي نافذة مفتوحة: على الحاسوب في الزاوية خارجها ── */
+@media (min-width: 1100px) {
+  body:has([role="dialog"][aria-modal="true"]) .toast { inset-inline: auto 24px; left: 24px; right: auto; max-width: 300px; transform: translateY(80px); white-space: normal; }
+  body:has([role="dialog"][aria-modal="true"]) .toast.show { transform: none; }
+}
+
+/* ── الهاتف: كل نافذة ورقة من أسفل الشاشة بعرضها ── */
+@media (max-width: 640px) {
+  :root .mid-ov:has(> :is(.sb-sheet, .dy-form)) { padding: 0; align-items: flex-end; }
+  :root .sb-sheet, :root .sb-sheet.wide, :root .mi-form.dy-form { width: 100%; max-width: none; max-height: 92dvh; }
+  :root .mi-form.dy-form:where(:not(.sd-doc, .sd-dialog, .bulk-approve)) { padding: var(--y6) var(--y5); }
+  :root :is(.mi-form.dy-form > :is(h2, h3):first-child, .ce-head h3, .of-head h3, .sb-sheet > header h3, .settings-modal .modal-title) { font-size: var(--fs-h2); }
+  :root :is(.sb-sheet > header, .settings-modal .modal-header) { padding: var(--y5) var(--y5) var(--y3); }
+  :root .of-ov .of-head { padding-inline: var(--y5); }
+  :root .of-ov .of-body, :root .sb-sheet .sb-sheet-body, :root .settings-modal .modal-body { padding-inline: var(--y5); }
+  :root .sb-sheet .sb-lead { padding-inline: var(--y5); }
+  :root .sb-sheet > footer, :root .of-ov .of-foot { padding: var(--y3) var(--y5) calc(var(--y4) + env(safe-area-inset-bottom)); }
+  :root .mi-form.dy-form:not(.sd-doc, .bulk-approve, .sd-dialog) > :is(.la-row, .ce-foot):last-child { inset-block-end: calc(var(--y6) * -1); margin: 0 calc(var(--y5) * -1) calc(var(--y6) * -1); padding: var(--y3) var(--y5) calc(var(--y4) + env(safe-area-inset-bottom)); }
+  :root .sb-sheet .sb-tpls { grid-template-columns: minmax(0, 1fr); }
+  .cohort-wizard :is(.wiz-kind, .wiz-grid) { grid-template-columns: minmax(0, 1fr); }
+  .cohort-wizard .wiz-kind { gap: var(--y1) 0; }
+  :root .mid-ov.pal-ov { align-items: flex-start; padding: 0; }
+  :root .mid-ov > .pal { width: 100%; max-height: 100dvh; }
+  .pal .pal-in { min-height: 64px; padding-inline: var(--y5); font-size: var(--fs-title); }
+  .pal .pal-in::placeholder { font-size: var(--fs-body); }
+  .pal-list :is(.pal-group, .pal-hit, .pal-empty) { padding-inline: var(--y5); }
+  .pal-list .pal-hit { flex-wrap: wrap; gap: 0 var(--y3); }
+  .pal :is(.pal-miss, .pal-foot) { padding-inline: var(--y5); }
+  :root .ats .ats-head h3 { font-size: var(--fs-h2); }
+  :root .ats :is(.ats-head, .ats-top, .ats-list, .ats-body, .ats-foot, .ats-leave) { padding-inline: var(--y5); }
+  :root .ats .ats-head { padding-top: var(--y5); }
+  :root .ats .ats-foot > .ats-btn { flex: 1 1 100%; }
+  :root .ats .ats-foot { padding-bottom: calc(var(--y4) + env(safe-area-inset-bottom)); }
+  :root .sd-dialog :is(.sd-head, .sd-body, .sd-foot) { padding-inline: var(--y5); }
+  :root .sd-dialog .sd-head h3 { font-size: var(--fs-h2); }
+  :root .hb-ed.two :is(.hb-ed-head, .hb-ed-cap, .sub-review) { padding-inline: var(--y5); }
+  :root .tm-dlg > header h2 { font-size: var(--fs-h2); }
+  :root .gs-form .gs-fields { grid-template-columns: minmax(0, 1fr); }
+  :root .mi-form.gs-form form > .la-row:last-child { inset-block-end: calc(var(--y6) * -1); margin: 0 calc(var(--y5) * -1) calc(var(--y6) * -1); padding: var(--y3) var(--y5) calc(var(--y4) + env(safe-area-inset-bottom)); }
+  :root .ux-form .ux-formats { grid-template-columns: minmax(0, 1fr); }
+  :root .ap .ap-head { padding: var(--y5) var(--y5) var(--y3); }
+  :root .ap .ap-head h2 { font-size: var(--fs-h2); }
+  :root .ap .ap-body { padding: 0 var(--y5) var(--y7); }
+  :root .ap .ap-actions { flex: 1 1 100%; }
+}
+
+/* تباين عال من النظام: الظلال والخلفيات تسقط، فيبقى الإطار الشفاف أعلاه حدًا ظاهرًا، والصف الحالي في البحث بإطار */
+@media (forced-colors: active) { .pal-list .pal-hit.on { outline: 2px solid Highlight; outline-offset: -2px; } }

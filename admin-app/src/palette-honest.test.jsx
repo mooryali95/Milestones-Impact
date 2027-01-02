@@ -64,12 +64,21 @@ describe('البحث الشامل', () => {
     expect(text()).toContain('لا نتائج لـ«لا أحد هنا»');
     expect(calls.filter(([, b]) => b.search).length).toBe(2);
   });
+  it('النتائج في مجموعات بعناوينها، والأسهم تمشي عليها بترتيب الشاشة', async () => {
+    answers['admin.capstones'] = { success: true, capstones: [{ participant_id: 'p1', initiative: 'منصة حجز المواعيد', full_name: 'أحمد محمد القحطاني' }] };
+    await open(); await type('احمد');
+    expect([...document.querySelectorAll('.pal-group')].map((x) => x.textContent)).toEqual(['أشخاص', 'مبادرات']);
+    const on = () => document.querySelector('.pal-hit.on b').textContent;
+    expect(on()).toBe('أحمد محمد القحطاني');
+    act(() => { document.querySelector('.pal-in').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); });
+    expect(on()).toBe('منصة حجز المواعيد');
+  });
   it('آخر ما فُتح: معرّفات وحدها في المتصفح، والاسم من الفهرس', async () => {
     noteRecent('#/leaders/participants/p1'); noteRecent('#/leaders/mailcenter/routing');
     expect(sessionStorage.getItem('mi_admin_recent')).toBe('[{"kind":"participant","id":"p1"}]');
     await open();
-    expect(document.querySelector('.pal-list li').textContent).toContain('آخر ما فتحت');
-    expect(document.querySelector('.pal-list li').textContent).toContain('أحمد محمد القحطاني');
+    expect(document.querySelector('.pal-group').textContent).toBe('آخر ما فتحت');
+    expect(document.querySelector('.pal-hit').textContent).toContain('أحمد محمد القحطاني');
     clearRecent(); expect(recentList()).toEqual([]);
   });
 });

@@ -49,3 +49,14 @@ export function rank(query, items, { perKind = 6 } = {}) {
 }
 
 export const KIND_LABEL = { participant: 'مشارك', org: 'جهة', expert: 'خبير', cohort: 'دفعة', capstone: 'مبادرة', track: 'مسار', chapter: 'باب', model: 'نموذج', tab: 'قسم', command: 'أمر' };
+
+// عناوين المجموعات في نافذة البحث: الأقسام والأوامر مجموعة واحدة، والأبواب والنماذج محتوى واحد
+const GROUP_OF_KIND = { participant: 'أشخاص', org: 'جهات', expert: 'خبراء', cohort: 'دفعات', capstone: 'مبادرات', track: 'مسارات', chapter: 'أبواب ونماذج', model: 'أبواب ونماذج', tab: 'أقسام وأوامر', command: 'أقسام وأوامر' };
+/** النتائج في مجموعات بعناوينها: المجموعة التي فيها أقرب نتيجة أولًا، والترتيب داخلها كما جاء من rank، فأول صف هو أقرب نتيجة دائمًا.
+ * قبل الكتابة: «آخر ما فتحت» مجموعة وحدها
+ * @param {{ kind: string, recent?: boolean }[]} hits @returns {{ title: string, items: any[] }[]} */
+export function groupHits(hits) {
+  const out = new Map();
+  for (const h of hits) { const t = h.recent ? 'آخر ما فتحت' : GROUP_OF_KIND[h.kind]; out.set(t, [...(out.get(t) || []), h]); }
+  return [...out].map(([title, items]) => ({ title, items }));
+}

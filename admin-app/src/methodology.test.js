@@ -159,7 +159,7 @@ describe('نموذج الدفعة: مقاعد العقد والسعة التشغ
 // P6: محرر الدفعة والمعالج من تعريف واحد للحقول وتحقق واحد، والرحلة بمفاتيح لا تحذف شيئًا
 describe('محرر الدفعة: الأقسام والرحلة', async () => {
   const { COHORT_SECTIONS, cohortErrors, cohortFields, cohortOut, cohortToForm, formToCohort, itemsAr, journeyView, stagesAr } = await import('./methodology.js');
-  const { wizardBlock } = await import('./cohort-hub.js');
+  const { wizardErrors } = await import('./cohort-hub.js');
   const stages = [{ key: 's1', title_ar: 'التأسيس', rules: {} }, { key: 's2', title_ar: 'التطبيق', rules: { complete: 'any', mode: 'optional' } }];
   const reqs = [
     { code: 'T-ATTEND', title_ar: 'حضور ({days:T-ATTEND})', kind: 'workshop', required: true, stage_key: 's1', stage_title_ar: 'التأسيس', config: { sessions_required: 3 } },
@@ -190,7 +190,7 @@ describe('محرر الدفعة: الأقسام والرحلة', async () => {
   it('التحقق واحد للمعالج والمحرر', () => {
     expect(cohortErrors({ name: ' ' })).toEqual({ name: 'اكتب اسم الدفعة' });
     expect(cohortErrors({ name: 'د', starts_on: '2027-02-01', ends_on: '2027-01-01', level_mode: 'uniform' })).toEqual({ ends_on: 'تاريخ النهاية قبل البداية', content_level: 'اختر مستوى المحتوى للدفعة المتجانسة' });
-    expect(wizardBlock(2, { name: ' ' })).toBe(cohortErrors({ name: ' ' }).name);
+    expect(wizardErrors({ name: ' ' }).name).toBe(cohortErrors({ name: ' ' }).name);
   });
   it('الرحلة: «كذا ظاهرة من كذا»، والمفتاح الكاسر مقفل بشرحه، والمخفي يبقى بعلامته', () => {
     const j = journeyView({ stages, requirements: reqs }, ['E-MGR'], []);

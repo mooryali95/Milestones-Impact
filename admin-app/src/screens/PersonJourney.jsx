@@ -161,7 +161,7 @@ export function MoveDialog({ p, journey, onClose, onMoved }) {
   };
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <form className="la-form mi-form pj-move" role="dialog" aria-modal="true" aria-labelledby="pj-move-h" onSubmit={submit}>
+      <form className="la-form mi-form dy-form pj-move" role="dialog" aria-modal="true" aria-labelledby="pj-move-h" onSubmit={submit}>
         <h3 id="pj-move-h">نقل {p.full_name} إلى مرحلة</h3>
         <label htmlFor="pj-move-to">المرحلة</label>
         <select id="pj-move-to" value={target} onChange={(e) => { setTarget(e.target.value); setChoices({}); setError(''); }}>

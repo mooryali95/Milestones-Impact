@@ -91,13 +91,12 @@ const noOverflow = (page) => page.evaluate(() => document.documentElement.scroll
 test.use({ deviceScaleFactor: 2 });
 
 for (const width of [1440, 390]) {
-  test(`المعالج يقترح برنامج الجهة من دفعتها الحالية، والمؤرشف لا يُعرض (${width})`, async ({ page }) => {
+  test(`«دفعة جديدة» تقترح برنامج الجهة من دفعتها الحالية، والمؤرشف لا يُعرض (${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
     const calls = await setup(page);
     await page.getByRole('button', { name: 'أنشئ دفعة' }).click();
     const wiz = page.getByRole('dialog', { name: 'دفعة جديدة' });
     await wiz.getByRole('combobox', { name: 'الجهة' }).selectOption('o1');
-    await wiz.getByRole('button', { name: 'التالي' }).click();
     const prog = wiz.getByRole('combobox', { name: 'البرنامج' });
     await expect(prog).toHaveValue('pb');
     await expect(prog.locator('option', { hasText: 'برنامج قديم' })).toHaveCount(0);
@@ -110,19 +109,14 @@ for (const width of [1440, 390]) {
     await wiz.getByRole('button', { name: 'ارجع إلى برنامج الجهة' }).click();
     await expect(prog).toHaveValue('pb');
     // جهة بلا دفعة: البرنامج الافتراضي بلا سطر مصدر
-    await wiz.getByRole('button', { name: 'السابق' }).click();
     await wiz.getByRole('combobox', { name: 'الجهة' }).selectOption('o2');
-    await wiz.getByRole('button', { name: 'التالي' }).click();
     await expect(prog).toHaveValue('pa');
     await expect(wiz.locator('.wiz-source')).toHaveCount(0);
-    await wiz.getByRole('button', { name: 'السابق' }).click();
     await wiz.getByRole('combobox', { name: 'الجهة' }).selectOption('o1');
-    await wiz.getByRole('button', { name: 'التالي' }).click();
-    await wiz.getByRole('button', { name: 'التالي' }).click();
-    await wiz.getByRole('button', { name: 'التالي' }).click();
     // تُثبَّت دائمًا على أحدث نسخة، والبرنامج بلا نسخة تُنشأ نسخته الأولى في الخادم عند الإنشاء.
-    // يُفحص في خطوة المراجعة قبل الإنشاء: النافذة تُغلق بعد نجاح الحفظ، فالفحص بعد النقر سباق معها
-    await expect(wiz).toContainText('النسخة 1 (تُنشأ عند الإنشاء)');
+    // يُفحص قبل الإنشاء: النافذة تُغلق بعد نجاح الحفظ، فالفحص بعد النقر سباق معها
+    await expect(wiz.locator('.wiz-version')).toContainText('النسخة 1، وتُحفظ من حال البرنامج الآن عند الإنشاء');
+    await expect(wiz.getByTestId('wiz-effect')).toContainText('تُنشأ الدفعة على «برنامج سفراء» بنسخته 1. يدخلها تلقائيًا من يسجّل برابط «جمعية سفراء»، ولا يصل أحدًا بريد الآن.');
     await wiz.getByRole('button', { name: 'أنشئ الدفعة' }).click();
     await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-save')).toMatchObject({ organization_id: 'o1', program_id: 'pb', program_version_id: 'latest' });
     expect(await noOverflow(page)).toBe(true);
@@ -135,7 +129,6 @@ test('«أنشئ له دفعة» من بطاقة البرنامج يبقى عل�
   await page.getByRole('menuitem', { name: 'أنشئ له دفعة' }).click();
   const wiz = page.getByRole('dialog', { name: 'دفعة جديدة' });
   await wiz.getByRole('combobox', { name: 'الجهة' }).selectOption('o1');
-  await wiz.getByRole('button', { name: 'التالي' }).click();
   await expect(wiz.getByRole('combobox', { name: 'البرنامج' })).toHaveValue('pa');
   await expect(wiz.locator('.wiz-source.warn')).toContainText('برنامج الجهة «برنامج سفراء»');
 });
@@ -196,7 +189,7 @@ for (const width of [1440, 390]) {
     await expect(ed.locator('.ce-stage', { hasText: 'المشروع' }).locator('h5')).toContainText('1 ظاهرة من 2');
     // التنفيذ مجمع بالنشاط، ومعه افتراضي الجهة
     await ed.getByRole('button', { name: 'التنفيذ' }).click();
-    await expect(ed.locator('.ce-act legend')).toHaveText(['حضور الأيام التدريبية (يومان) · الانطلاق']);
+    await expect(ed.locator('.ce-act legend')).toHaveText(['حضور الأيام التدريبية (يومان)، الانطلاق']);
     await expect(ed.getByLabel('حضور الأيام التدريبية (يومان) (الانطلاق): توثيق الحضور')).toBeVisible();
     await ed.locator('.ce-act').scrollIntoViewIfNeeded();
     await shot(page, 'editor-delivery', ed);

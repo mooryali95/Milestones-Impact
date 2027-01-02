@@ -119,9 +119,6 @@ export const COMPONENTS = [
   ['.lb-card.is-bad', { background: P('bad-tint') }],
   ['.lb-card.is-revealed', { background: P('raised') }],
   ['.lb-hintq, .lb-cell.over', { background: P('gold-tint') }],
-  ['.ats-result, .ats-chip.ok, .ats-row.is-add label, .gss-row.is-changed .gss-line', { background: P('ok-tint') }],
-  ['.ats-result.bad, .ats-chip.gone, .ats-row.is-remove label', { background: P('bad-tint') }],
-  ['.ats-result.warn', { background: P('raised') }],
   // اسم العضو في بطاقة جدول التقدم: رابط بلون النص الأساسي وتسطيره، فتباينه على سطح البطاقة الداكن كالنص
   // الخط الزمني المشترك: أسطحه قيم ثابتة لا رموز. وخريطة الرحلة نصها رمز سطح فوق خلفية داكنة أصلًا
   ['.jt', { '--jt-surface': P('raised'), '--jt-soft': P('band'), '--jt-line': P('line-strong') }],

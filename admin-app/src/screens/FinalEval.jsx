@@ -244,7 +244,7 @@ export function FinalConfig({ program, onClose }) {
   const g = (k, v) => setC({ ...c, measure: { ...c.measure, gain_scores: { ...c.measure.gain_scores, [k]: v } } });
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="la-form mi-form" role="dialog" aria-modal="true" aria-label="إعداد التقييم الختامي">
+      <div className="la-form mi-form dy-form" role="dialog" aria-modal="true" aria-label="إعداد التقييم الختامي">
         <h3>التقييم الختامي: «{program.name}» <small className="la-muted">· إصدار المعادلة {c.version}{c.effective_from ? ` منذ ${when(c.effective_from)}` : ''}</small></h3>
         <p className="la-muted">الأوزان نسبية (المجموع {total}). قبل انتهاء الدفعة يُعاد توزيع وزن المكوّن الغائب؛ وبعدها يُحسب المشروع والقياس الغائبان صفرًا بإعلان. كل حفظ يرفع الإصدار، والتقييمات المرفوعة تبقى بلقطة إصدارها.</p>
         <p className="la-note" role="note">{VERSION_FLOW_AR.rules}</p>

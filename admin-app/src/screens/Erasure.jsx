@@ -121,7 +121,7 @@ export function ErasureSheet({ e, onClose, onDecided, onDeleted }) {
 
   return (
     <div className="mid-ov" onMouseDown={(ev) => ev.target === ev.currentTarget && !busy && close()}>
-      <div className="la-form mi-form bulk-approve er-sheet" role="dialog" aria-modal="true" aria-labelledby="er-sheet-h">
+      <div className="la-form mi-form dy-form bulk-approve er-sheet" role="dialog" aria-modal="true" aria-labelledby="er-sheet-h">
         <h3 id="er-sheet-h">طلب حذف بيانات: {p.full_name}</h3>
         <div className="ba-body">
           <section aria-label="من">

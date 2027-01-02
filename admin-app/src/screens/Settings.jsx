@@ -55,12 +55,12 @@ function Totp({ user, onUser }) {
     setSetup({ secret: d.secret, uri: d.uri }); setCode(''); setError('');
   };
   const disable = async () => {
-    if (!(await confirm('سيتم تعطيل TOTP وستعتمد على رمز البريد فقط. متابعة؟', { danger: true, ok: 'عطّله' }))) return;
+    if (!(await confirm('تعطيل تطبيق المصادقة؟ يبقى دخولك برمز البريد وحده.', { danger: true, ok: 'عطّله' }))) return;
     const c = await currentCode(); if (!c) return;
     const d = await call('disable-totp', { email: user.email, code: c });
     if (!d.success) return toast('❌ ' + d.message, 'error');
     onUser({ totp_enabled: false }); setSetup(null);
-    toast('✅ تم تعطيل TOTP');
+    toast('عُطّل تطبيق المصادقة');
   };
   const confirmSetup = async (e) => {
     e.preventDefault();
@@ -69,7 +69,7 @@ function Totp({ user, onUser }) {
     const d = await call('confirm-totp', { email: user.email, code: code.trim() });
     if (!d.success) return setError(d.message);
     onUser({ totp_enabled: true }); setSetup(null);
-    toast('✅ تم تفعيل TOTP');
+    toast('فُعّل تطبيق المصادقة');
   };
 
   const on = !!user.totp_enabled;
@@ -77,22 +77,22 @@ function Totp({ user, onUser }) {
     <>
       <div className="totp-status-row"><div className="totp-status-info">
         <div className={`totp-status-dot ${on ? 'on' : 'off'}`} />
-        <div><div className="totp-status-label">{on ? 'TOTP مفعّل' : 'TOTP غير مفعّل'}</div>
+        <div><div className="totp-status-label">تطبيق المصادقة: {on ? 'مفعّل' : 'غير مفعّل'}</div>
           {/* من فعّل التطبيق يدخل برمز البريد ثم رمز التطبيق، عاملين معًا (admin-api: login_factors.ts) */}
-          <div className="totp-status-sub">{on ? 'الدخول برمز البريد ثم رمز التطبيق' : 'يستخدم رمز البريد فقط حالياً'}</div></div>
+          <div className="totp-status-sub">{on ? 'الدخول برمز البريد ثم رمز التطبيق' : 'الدخول الآن برمز البريد وحده'}</div></div>
       </div></div>
-      <div className="btn-row" style={{ marginBottom: 12 }}>
+      <div className="btn-row">
         {on ? <>
-          <button className="btn-sm ghost" onClick={reset}><Ico name="refresh" /> إعادة ربط التطبيق</button>
-          <button className="btn-sm danger" onClick={disable}>تعطيل TOTP</button>
-        </> : <button className="btn-sm primary" onClick={begin}><Ico name="lock" /> تفعيل TOTP</button>}
+          <button className="btn-sm ghost" onClick={reset}>أعد ربط التطبيق</button>
+          <button className="btn-sm danger" onClick={disable}>عطّل التطبيق</button>
+        </> : <button className="btn-sm primary" onClick={begin}>فعّل تطبيق المصادقة</button>}
       </div>
       {setup && (
         <form onSubmit={confirmSetup}>
           <div className="qr-wrap-modal">
             <Qr uri={setup.uri} />
             <div className="qr-apps"><span className="qr-app-tag">Google Authenticator</span><span className="qr-app-tag">Authy</span><span className="qr-app-tag">1Password</span></div>
-            <div style={{ fontSize: '.74rem', color: 'var(--ink-light)' }}>أو أدخل يدوياً:</div>
+            <div className="totp-status-sub">أو اكتب هذا المفتاح في التطبيق:</div>
             <div className="qr-secret-txt">{setup.secret}</div>
           </div>
           <div className="form-group">
@@ -100,7 +100,7 @@ function Totp({ user, onUser }) {
             <input id="totpConfirm" className="form-input code-input" placeholder="• • • • • •" maxLength={6} inputMode="numeric" autoFocus
               value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
           </div>
-          <button className="login-btn" type="submit">تأكيد الإعداد</button>
+          <button className="btn-sm primary set-go" type="submit">أكّد الإعداد</button>
           {error && <div className="login-error show" role="alert">{error}</div>}
         </form>
       )}
@@ -165,22 +165,22 @@ function Security({ onUser }) {
   // «ابقني داخلًا» بعد الدخول: التأكيد يحوّل هذه الجلسة إلى جلسة اطلاع (StepUp بـremember)
   const stay = async () => { if (await askIdentity({ remember: true })) loadSessions(); };
 
-  if (!sec) return <div className="pk-sub">جارٍ التحميل...</div>;
+  if (!sec) return <div className="pk-sub">لحظة…</div>;
   const here = sessions.find((x) => x.current);
   const only = !!sec.passkey_only;
   return (
     <>
-      <div className="settings-section-title" style={{ marginTop: 18 }}>
+      <div className="settings-section-title">
         <span>مفاتيح المرور</span>
-        <button className="btn-sm primary" onClick={add} disabled={adding} style={{ fontSize: '.72rem', padding: '4px 10px' }}>+ إضافة مفتاح</button>
+        <button className="btn-sm primary" onClick={add} disabled={adding}>أضف مفتاحًا</button>
       </div>
       <div className="security-note">بصمة الوجه أو الإصبع أو قفل الجهاز. يعمل في لوحة الإدارة ودخول المستشار في المصفوفة، ولا يمكن تصيّده.</div>
       <div className="pk-list">
         {sec.passkeys.length ? sec.passkeys.map((p) => (
           <div className="pk-row" key={p.id}>
             <div>
-              <div className="pk-name"><Ico name="key" /> {p.device_label || 'مفتاح مرور'}{p.backed_up ? ' · متزامن' : ''}</div>
-              <div className="pk-sub">أُضيف {fmtDate(p.created_at)}{p.last_used_at ? ` · آخر استخدام ${fmtDate(p.last_used_at)}` : ''}</div>
+              <div className="pk-name"><Ico name="key" /> {p.device_label || 'مفتاح مرور'}{p.backed_up ? '، متزامن' : ''}</div>
+              <div className="pk-sub">أُضيف {fmtDate(p.created_at)}{p.last_used_at ? `، آخر استخدام ${fmtDate(p.last_used_at)}` : ''}</div>
             </div>
             <button className="btn-sm danger" onClick={() => remove(p.id)}>حذف</button>
           </div>
@@ -196,9 +196,9 @@ function Security({ onUser }) {
         </div>
         <button className="btn-sm ghost" onClick={toggleOnly}>{only ? 'تعطيل' : 'تفعيل'}</button>
       </div>
-      <div className="settings-section-title" style={{ marginTop: 18 }}>
+      <div className="settings-section-title">
         <span>الجلسات النشطة</span>
-        <button className="btn-sm danger" onClick={revokeOthers} style={{ fontSize: '.72rem', padding: '4px 10px' }}>إنهاء الجلسات الأخرى</button>
+        <button className="btn-sm danger" onClick={revokeOthers}>أنهِ الجلسات الأخرى</button>
       </div>
       {here && !here.remembered && (
         <div className="totp-status-row">
@@ -272,7 +272,7 @@ function Users({ me, onDirty }) {
     <div className="settings-section">
       <div className="settings-section-title">
         <span>إدارة المستخدمين</span>
-        <button className="btn-sm primary" onClick={() => setForm(form ? null : { name: '', email: '', role: 'admin' })} style={{ fontSize: '.72rem', padding: '4px 10px' }}>+ إضافة</button>
+        <button className="btn-sm primary" onClick={() => setForm(form ? null : { name: '', email: '', role: 'admin' })}>أضف مستخدمًا</button>
       </div>
       {form && (
         <form className="add-user-form open" onSubmit={save}>
@@ -284,29 +284,29 @@ function Users({ me, onDirty }) {
                 <option value="admin">مدير نظام</option><option value="viewer">مراقب</option><option value="super_admin">المدير العام</option>
               </select></div>
           </div>
-          <div className="btn-row"><button className="btn-sm primary" type="submit">حفظ</button><button className="btn-sm ghost" type="button" onClick={() => setForm(null)}>إلغاء</button></div>
+          <div className="btn-row"><button className="btn-sm primary set-go" type="submit">حفظ</button><button className="btn-sm ghost" type="button" onClick={() => setForm(null)}>إلغاء</button></div>
           {error && <div className="login-error show" role="alert">{error}</div>}
         </form>
       )}
-      <div className="la-table-wrap" style={{ marginTop: 12, overflowX: 'auto' }}>
+      <div className="la-table-wrap">
         <table className="users-table">
-          <thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>TOTP</th><th>نشط</th></tr></thead>
+          <thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>وسيلة الدخول</th><th>نشط</th></tr></thead>
           <tbody>
-            {!users ? <tr><td colSpan={5} style={{ textAlign: 'center', padding: 20, color: 'var(--ink-light)' }}>جارٍ التحميل...</td></tr>
-              : !users.length ? <tr><td colSpan={5} style={{ textAlign: 'center', padding: 20, color: 'var(--ink-light)' }}>لا يوجد مستخدمون</td></tr>
+            {!users ? <tr><td colSpan={5} className="users-none">لحظة…</td></tr>
+              : !users.length ? <tr><td colSpan={5} className="users-none">لا يوجد مستخدمون</td></tr>
                 : users.map((u) => (
                   <tr key={u.id}>
-                    <td style={{ fontWeight: 500 }}>{u.name}{u.is_owner && <span className="owner-badge">المالك</span>}</td>
-                    <td style={{ fontSize: '.78rem', color: 'var(--ink-mid)', direction: 'ltr' }}>{u.email}</td>
+                    <td className="users-name">{u.name}{u.is_owner && <span className="owner-badge">المالك</span>}</td>
+                    <td><bdi dir="ltr">{u.email}</bdi></td>
                     <td>
                       <select className="role-select" value={u.role_id} disabled={u.is_owner} title={u.is_owner ? 'حساب المالك محمي' : undefined} aria-label={`دور ${u.name}`}
                         onChange={(e) => changeRole(u, e.target.value)}>
                         {Object.entries(ROLE_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                       </select>
                     </td>
-                    <td><span style={{ fontSize: '.7rem', padding: '2px 7px', borderRadius: 99, background: u.totp_enabled ? 'rgba(var(--rgb-4a7a3a), .1)' : 'var(--sand-light)', color: u.totp_enabled ? 'var(--st-ok)' : 'var(--ink-faint-text)' }}>{u.totp_enabled ? '✓ نشط' : u.passkey_only ? 'مفتاح فقط' : '—'}</span>
+                    <td><span>{u.totp_enabled ? 'تطبيق المصادقة' : u.passkey_only ? 'مفتاح المرور وحده' : 'رمز البريد'}</span>
                       {me.is_owner && !u.is_owner && (u.totp_enabled || u.passkey_only || u.passkeys > 0) && (
-                        <button className="btn-ghost-small" style={{ marginInlineStart: 6 }} title="يدخل برمز البريد ثم يضبط وسيلته من جديد"
+                        <button className="btn-sm ghost" title="يدخل برمز البريد ثم يضبط وسيلته من جديد"
                           onClick={() => resetAccess(u)}>إعادة الوصول</button>
                       )}</td>
                     <td>{u.is_owner ? <Ico name="lock" /> : (
@@ -327,11 +327,11 @@ function MobileUiToggle({ user }) {
   return (
     <div className="settings-section">
       <div className="settings-section-title">العرض</div>
-      <label className="profile-row" style={{ cursor: 'pointer', gap: 8 }}>
+      <label className="profile-row set-check">
         <input type="checkbox" checked={on} onChange={(e) => toggle(e.target.checked)} />
         <span>{MOBILE_UI_LABEL}</span>
       </label>
-      <div className="profile-key" style={{ fontSize: 12 }}>تظهر على الهاتف وحده. أطفئها لتعود إلى القديمة في حسابك على هذا الجهاز.</div>
+      <div className="totp-status-sub">تظهر على الهاتف وحده. أطفئها لتعود إلى القديمة في حسابك على هذا الجهاز.</div>
     </div>
   );
 }
@@ -345,9 +345,9 @@ export default function Settings({ user, onUser, onClose: done }) {
   useEscape(onClose);
   return (
     <div className={`modal-overlay${sheet ? ' ui-sheet-ov' : ''} open`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`settings-modal${sheet ? ' ui-sheet' : ''}`} role="dialog" aria-modal="true" aria-label="الإعدادات">
+      <div className={`settings-modal${sheet ? ' ui-sheet' : ''}`} role="dialog" aria-modal="true" aria-label="حسابي والدخول">
         <div className="modal-header">
-          <div><div className="modal-eyebrow" lang="en">Account Settings</div><div className="modal-title">الإعدادات</div></div>
+          <div><h3 className="modal-title">حسابي والدخول</h3></div>
           <button className="modal-close" onClick={onClose} aria-label="إغلاق">✕</button>
         </div>
         <div className="modal-body">

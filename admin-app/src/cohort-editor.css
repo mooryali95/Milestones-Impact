@@ -68,9 +68,6 @@
   .ce-item { flex-wrap: wrap; }
 }
 
-/* مربع اختيار المعالج بجانب نصه لا فوقه: قاعدة .la-form label (grid) كانت تغلب .wiz-check */
-.la-form label.wiz-check { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; }
-.la-form label.wiz-check input { inline-size: auto; flex: none; margin-block-start: 4px; }
 /* ومثله اختيار «لجهة» أو «لأفراد» في الخطوة الأولى */
 .la-form label.wiz-choice { display: flex; align-items: flex-start; gap: var(--c2); }
 .la-form label.wiz-choice input { inline-size: auto; flex: none; margin-block-start: var(--c1); accent-color: var(--ink); }

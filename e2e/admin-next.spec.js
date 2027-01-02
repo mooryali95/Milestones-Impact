@@ -147,14 +147,14 @@ test('الإعدادات: الملف والجلسات والمستخدمون، �
   const calls = await mock(page, { 'sessions-revoke-others': { success: true, message: 'أُنهيت الجلسات' } });
   await signIn(page);
   await page.getByRole('button', { name: 'الإعدادات', exact: true }).click();
-  const dlg = page.getByRole('dialog', { name: 'الإعدادات' });
+  const dlg = page.getByRole('dialog', { name: 'حسابي والدخول' });
   await expect(dlg.getByText('a@mi.test')).toBeVisible();
   await expect(dlg.getByText('هذا الجهاز:')).toBeVisible();
   await expect(dlg.getByText('o@mi.test')).toBeVisible();
-  await dlg.getByRole('button', { name: 'إنهاء الجلسات الأخرى' }).click();
+  await dlg.getByRole('button', { name: 'أنهِ الجلسات الأخرى' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'إلغاء' }).click();
   expect(calls.some((c) => c.action === 'sessions-revoke-others')).toBe(false);
-  await dlg.getByRole('button', { name: 'إنهاء الجلسات الأخرى' }).click();
+  await dlg.getByRole('button', { name: 'أنهِ الجلسات الأخرى' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'أنهِ الجلسات' }).click();
   await expect(page.locator('.toast[role=status]')).toContainText('أُنهيت الجلسات');   // رسالة الإشعار نفسها: مكتب اليوم خلف النافذة فيه سطور حال أخرى
   await page.keyboard.press('Escape');

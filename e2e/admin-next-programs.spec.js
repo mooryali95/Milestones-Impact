@@ -294,7 +294,7 @@ test('ملف الدفعة: رابط التسجيل ظاهر، والدفعة «�
   await expect(page.locator('[data-cohort]', { hasText: 'سفراء 2026' }).locator('.pg-st', { hasText: /بقي|مكتملة/ })).toBeVisible();
 });
 
-test('برنامج بلا دفعة: الرسالة تخص البرنامج بوضوح، وزرها يفتح المعالج عليه', async ({ page }) => {
+test('برنامج بلا دفعة: الرسالة تخص البرنامج بوضوح، وزرها يفتح «دفعة جديدة» عليه', async ({ page }) => {
   await setup(page);
   const card = page.locator('[data-program]', { hasText: 'برنامج سفراء' });
   await card.getByRole('button', { name: /^سجل النسخ/ }).click();
@@ -303,30 +303,31 @@ test('برنامج بلا دفعة: الرسالة تخص البرنامج بو�
   await page.getByRole('menuitem', { name: 'أنشئ له دفعة' }).click();
   const wiz = page.getByRole('dialog', { name: 'دفعة جديدة' });
   await wiz.getByRole('combobox', { name: 'الجهة' }).selectOption('o2');
-  await wiz.getByRole('button', { name: 'التالي' }).click();
   await expect(wiz.getByRole('combobox', { name: 'البرنامج' })).toHaveValue('pb');
 });
 
-test('معالج الدفعة الجديدة: أربع خطوات، ثم ملف الدفعة ونافذة فريقها', async ({ page }) => {
+test('«دفعة جديدة» نافذة واحدة: الناقص تحت حقله، وما سيحدث قبل الإنشاء، ثم ملف الدفعة', async ({ page }) => {
   const calls = await setup(page);
   await page.getByRole('button', { name: 'أنشئ دفعة' }).click();
   const wiz = page.getByRole('dialog', { name: 'دفعة جديدة' });
-  await expect(wiz.locator('.wiz-steps li')).toHaveCount(4);
-  // لا انتقال بلا جهة
-  await wiz.getByRole('button', { name: 'التالي' }).click();
-  await expect(wiz.getByRole('alert')).toHaveText('اختر الجهة');
+  // لا إنشاء بلا جهة: السبب تحت حقلها وعليها التركيز، ولا يُقال «ما سيحدث» قبل أن يكتمل
+  await wiz.getByRole('button', { name: 'أنشئ الدفعة' }).click();
+  await expect(wiz.getByRole('alert').first()).toHaveText('اختر الجهة');
   await expect(wiz.getByRole('combobox', { name: 'الجهة' })).toBeFocused();
+  await expect(wiz.getByTestId('wiz-effect')).toHaveCount(0);
+  expect(calls.some((c) => c.action === 'admin.cohort-save')).toBe(false);
   await wiz.getByRole('combobox', { name: 'الجهة' }).selectOption('o1');
-  await wiz.getByRole('button', { name: 'التالي' }).click();
   // دفعة الجهة القائمة يُنبَّه إليها
   await expect(wiz.locator('.wiz-notes')).toContainText('سفراء 2026');
   await wiz.getByRole('combobox', { name: 'البرنامج' }).selectOption('pa');
-  await wiz.getByRole('button', { name: 'التالي' }).click();
   await expect(wiz.getByLabel('اسم الدفعة')).toHaveValue('دفعة جمعية سفراء');
   await wiz.getByLabel('تبدأ').fill('2027-03-01');
   await wiz.getByLabel('تنتهي').fill('2027-06-01');
-  await wiz.getByRole('button', { name: 'التالي' }).click();
-  await expect(wiz).toContainText('ويدخلها منضموها تلقائيًا');
+  // التاريخ يُقرأ بيومه
+  await expect(wiz.locator('.dy-date').first()).toHaveText('الاثنين، 1 مارس 2027');
+  const effect = wiz.getByTestId('wiz-effect');
+  await expect(effect).toContainText('يدخلها تلقائيًا من يسجّل برابط «جمعية سفراء»');
+  await expect(effect).toContainText('من الاثنين، 1 مارس 2027 إلى الثلاثاء، 1 يونيو 2027');
   await wiz.getByRole('button', { name: 'أنشئ الدفعة' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-save')).toMatchObject({
     name: 'دفعة جمعية سفراء', organization_id: 'o1', program_id: 'pa', program_version_id: 'latest', status: 'open', starts_on: '2027-03-01', ends_on: '2027-06-01',
@@ -334,7 +335,7 @@ test('معالج الدفعة الجديدة: أربع خطوات، ثم ملف 
   await expect(page).toHaveURL(/#\/leaders\/programs\/c2$/);
 });
 
-test('من صفحة الجهة: «دفعة جديدة لهذه الجهة» يفتح المعالج على الجهة', async ({ page }) => {
+test('من صفحة الجهة: «دفعة جديدة لهذه الجهة» يفتح النافذة على الجهة', async ({ page }) => {
   await setup(page);
   await page.evaluate(() => { window.location.hash = '#/leaders/programs?new=o1'; });
   const wiz = page.getByRole('dialog', { name: 'دفعة جديدة' });

@@ -14,7 +14,7 @@ import GroupSessionSheet from '../../../shared/ui/GroupSessionSheet.jsx';
 import { L, weekTime as when } from '../leaders.js';
 import { timeOnly } from '../dates.js';
 import Form from '../Form.jsx';
-import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
+import { dateHint, DateRead, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { addedAr, conflictAr, formBlock, GROUP_STATE_AR, groupCountsAr, groupSections, invited, inviteLineAr, mailAr, MODE_OPTIONS, previewBody, previewGroups, previewLine, resendable, resendState, resentAr, saveBody, savedAr } from '../group-session.js';
 import { minutesAr } from '../../../supabase/functions/leaders-api/logic.js';
 import { countAr } from '../../../supabase/functions/leaders-api/count-ar.js';
@@ -96,7 +96,7 @@ export function GroupSessionCreate({ c, ids, onClose }) {
 
   const shell = (body) => (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="la-form mi-form gs-form" role="dialog" aria-modal="true" aria-labelledby="gs-title" data-testid="group-create">
+      <div className="la-form mi-form dy-form gs-form" role="dialog" aria-modal="true" aria-labelledby="gs-title" data-testid="group-create">
         <h3 id="gs-title">جلسة مع مستشار: {ids.length === 1 ? 'مشارك واحد محدد' : `${ids.length} محددين`} من {c.name}</h3>
         {body}
       </div>
@@ -134,7 +134,7 @@ export function GroupSessionCreate({ c, ids, onClose }) {
         <label className="gs-wide">عنوان الجلسة (اختياري)
           <input type="text" value={v.title_ar} onChange={set('title_ar')} maxLength={200} placeholder={req ? `جلسة جماعية: ${req.title}` : 'جلسة جماعية'} /></label>
         <label>الموعد
-          <input type="datetime-local" value={v.starts_at} onChange={set('starts_at')} /></label>
+          <input type="datetime-local" {...dateHint(v.starts_at, true)} value={v.starts_at} onChange={set('starts_at')} /><DateRead v={v.starts_at} time /></label>
         <label>المدة بالدقائق
           <input type="number" min="15" max="480" step="5" value={v.minutes} onChange={set('minutes')} /></label>
         <label>طريقة الجلسة
@@ -161,11 +161,11 @@ export function GroupSessionCreate({ c, ids, onClose }) {
         </div>
       )}
       {error && <p className="la-err" role="alert">{error}</p>}
+      <p className="la-muted small">الحفظ يرسل دعوة بالبريد لكل مدعو بموعدها ومستشارها وملف تقويم، بلا أسماء بقية المدعوين، وبريدًا واحدًا للمستشار بالعدد. جلسة مضى موعدها تُحفظ بلا بريد.</p>
       <div className="la-row">
         <button type="submit" className="btn-sm primary" disabled={busy || !fresh}>{busy ? 'يُحفظ…' : n ? `احفظ وادعُ ${n === 1 ? 'المدعو' : `المدعوين (${n})`}` : 'احفظ'}</button>
         <button type="button" className="btn-sm ghost" onClick={close} disabled={busy}>إلغاء</button>
       </div>
-      <p className="la-muted small">الحفظ يرسل دعوة بالبريد لكل مدعو بموعدها ومستشارها وملف تقويم، بلا أسماء بقية المدعوين، وبريدًا واحدًا للمستشار بالعدد. جلسة مضى موعدها تُحفظ بلا بريد.</p>
     </form>,
   );
 }
@@ -215,7 +215,7 @@ export function GroupSessionAdd({ g, onClose }) {
   };
   const shell = (body) => (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="la-form mi-form gs-form" role="dialog" aria-modal="true" aria-labelledby="gs-add-title" data-testid="group-add">
+      <div className="la-form mi-form dy-form gs-form" role="dialog" aria-modal="true" aria-labelledby="gs-add-title" data-testid="group-add">
         <h3 id="gs-add-title">أضف مدعوين إلى «{g.title}»</h3>
         {body}
       </div>
@@ -256,11 +256,11 @@ export function GroupSessionAdd({ g, onClose }) {
         <Verdicts title="لا يُضافون" list={v.ineligible} tone="bad" exceptions={exceptions} />
       </div>
       {error && <p className="la-err" role="alert">{error}</p>}
+      <p className="la-muted small">{d.session.past ? 'بدأت الجلسة، فتُحفظ الإضافة بلا بريد.' : 'تصل الدعوة بموعدها وملف تقويمها إلى من تضيفهم وحدهم. المدعوون السابقون والمستشار لا يصلهم بريد، والمستشار يرى العدد والأسماء في بوابته.'}</p>
       <div className="la-row">
         <button type="submit" className="btn-sm primary" disabled={busy || !fresh}>{busy ? 'يُضاف…' : n ? `أضف وادعُ ${n === 1 ? 'المدعو' : `المدعوين (${n})`}` : 'أضف'}</button>
         <button type="button" className="btn-sm ghost" onClick={close} disabled={busy}>إلغاء</button>
       </div>
-      <p className="la-muted small">{d.session.past ? 'بدأت الجلسة، فتُحفظ الإضافة بلا بريد.' : 'تصل الدعوة بموعدها وملف تقويمها إلى من تضيفهم وحدهم. المدعوون السابقون والمستشار لا يصلهم بريد، والمستشار يرى العدد والأسماء في بوابته.'}</p>
     </form>,
   );
 }

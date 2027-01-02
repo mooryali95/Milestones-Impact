@@ -235,7 +235,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
       {wizard && <CohortWizard preset={wizard} data={d} onClose={async (created) => { setWizard(null); if (created) { await load(); onCohort(created.id); setGroups(created); } }} />}
       {compare && (
         <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && setCompare(null)}>
-          <div className="la-form mi-form" role="dialog" aria-modal="true" aria-label="الفرق">
+          <div className="la-form mi-form dy-form" role="dialog" aria-modal="true" aria-label="الفرق">
             {!compare.r.success ? <div className="la-err">{compare.r.message}</div> : <>
               <h3>{compare.cohort ? `${compare.pin ? 'ربط' : 'ترقية'} «${compare.cohort.name}» ${compare.pin ? 'بالنسخة' : 'إلى النسخة'} ${compare.r.version.number}` : `النسخة ${compare.r.version.number} مقارنة بالبرنامج الحالي`}</h3>
               <p className="la-muted">{compare.cohort ? (compare.pin ? 'الفرق بين ما تمر به الدفعة الآن (البرنامج كما هو) وهذه النسخة. بعدها لا يصل إليها إلا ما يُنشر نسخةً.' : 'ما سيتغير على مشاركي الدفعة. تقدمهم فيما بقي من متطلبات محفوظ.') : 'ما تغيّر في البرنامج منذ هذه النسخة.'}</p>
@@ -253,7 +253,7 @@ export default function Programs({ canWrite, onEditJourney, onBoard = null, coho
       )}
       {cert && (
         <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && closeCert()}>
-          <div className="la-form mi-form" role="dialog" aria-modal="true" aria-label={`شهادة ${cert.p.name}`}>
+          <div className="la-form mi-form dy-form" role="dialog" aria-modal="true" aria-label={`شهادة ${cert.p.name}`}>
             <h3>شهادة «{cert.p.name}»</h3>
             <CertOverride cert={cert.value} onChange={(value) => setCert({ ...cert, value })} base={cert.base} what="البرنامج"
               hint="تُبنى الشهادة مرة في الإعداد العام. اكتب هنا ما يختلف في هذا البرنامج فقط، وتضيف كل جهة شعارها وتخصيصها فوقه."

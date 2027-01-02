@@ -101,7 +101,7 @@ export default function CohortExport({ cohort, onClose }) {
   }
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="la-form mi-form cv-form" role="dialog" aria-modal="true" aria-label={`تصدير مبادرات ${cohort.name}`}>
+      <div className="la-form mi-form dy-form cv-form" role="dialog" aria-modal="true" aria-label={`تصدير مبادرات ${cohort.name}`}>
         <h3>تصدير مبادرات «{cohort.name}»</h3>
         {!book && (
           <fieldset className="la-row cx-include" data-testid="cohort-export-include">

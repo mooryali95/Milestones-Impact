@@ -222,9 +222,9 @@ test('البحث الشامل والإعدادات: Tab لا يخرج منهما
 
   const gear = page.getByRole('button', { name: 'الإعدادات', exact: true });   // وفي تبويبات القادة «الإعدادات العامة»
   await gear.click();
-  const set = page.getByRole('dialog', { name: 'الإعدادات' });
+  const set = page.getByRole('dialog', { name: 'حسابي والدخول' });
   await expect(set).toBeVisible();
-  await expect.poll(() => focusedDialog(page)).toBe('الإعدادات');
+  await expect.poll(() => focusedDialog(page)).toBe('حسابي والدخول');
   expect(await tabsOutside(page, 20)).toBe(0);
   await page.keyboard.press('Escape');
   await expect(set).toBeHidden();
