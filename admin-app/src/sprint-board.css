@@ -31,7 +31,7 @@
 .sb-step-c b { min-width: 34px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .sb-step-c button { width: 34px; height: 36px; font-size: var(--fs-body); line-height: 1; }
 .sb-step-c button:disabled, .sb-mini button:disabled { opacity: .3; }
-.sb-step select { height: 38px; padding-inline: var(--sb-e); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--brand-white); }
+.sb-step select { height: 38px; padding-inline: var(--sb-e); border: 1px solid var(--brand-muted-pale); border-radius: var(--r-sm); background: var(--brand-white); }
 @media (hover: hover) { .sb-step-c button:not(:disabled):hover, .sb-mini button:not(:disabled):hover, .sb-icon:not(:disabled):hover { background: var(--sand-light); } }
 
 /* مسار بعينه */
@@ -220,7 +220,7 @@ label.sb-opt .why { grid-column: 2; }
 .sb-tpl[aria-checked="true"] { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); background: var(--sand-light); }
 .sb-new-form { display: grid; gap: var(--sb-f); }
 .sb-new-form label.sb-f { display: grid; gap: var(--sb-b); font-size: var(--fs-sm); }
-.sb-new-form input[type="text"], .sb-new-form select { width: 100%; min-height: 44px; padding: var(--sb-d) var(--sb-f); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--brand-white); font-size: var(--fs-sm); }
+.sb-new-form input[type="text"], .sb-new-form select { width: 100%; min-height: 44px; padding: var(--sb-d) var(--sb-f); border: 1px solid var(--brand-muted-pale); border-radius: var(--r-sm); background: var(--brand-white); font-size: var(--fs-sm); }
 
 @media (max-width: 1180px) {
   .sb-board { grid-template-columns: 160px minmax(0, 1fr); }

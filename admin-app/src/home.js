@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { L } from './leaders.js';
 import { ageAr, approvalIdsOf, lateAr, waitingAr } from '../../supabase/functions/leaders-api/inbox.js';
 import { BULK_APPROVE_MAX } from '../../supabase/functions/leaders-api/approval.js';
+import { countAr, unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 // سطور الأنواع وصيغ العدد والتأخر واحدة للرئيسية وللملخص اليومي (inbox.js)
 export { firstOf, kindLateAr, kindRows, lateAr, moreKindsAr, waitingAr } from '../../supabase/functions/leaders-api/inbox.js';
@@ -58,7 +59,7 @@ export function useReadyApprovals(d, canWrite) {
 export function bulkLabelAr(ready, ids) {
   if (!ids.length || (ready && !ready.ready)) return '';
   if (!ready) return 'اعتمد الجاهزين معًا';
-  return ready.ready === 1 ? 'اعتمد الجاهز' : ready.ready === 2 ? 'اعتمد جاهزَين معًا' : `اعتمد ${ready.ready} ${ready.ready <= 10 ? 'جاهزين' : 'جاهزًا'} معًا`;
+  return ready.ready === 1 ? 'اعتمد الجاهز' : ready.ready === 2 ? 'اعتمد جاهزَين معًا' : `اعتمد ${ready.ready} ${unitAr(ready.ready, 'جاهزين', 'جاهزًا')} معًا`;
 }
 
 // ── تقدم الدفعات: من تجاوز القبول من أعضاء الدفعة، من مراحل الخط نفسها (scorecard.js)، بلا الموقوفين ──
@@ -70,7 +71,7 @@ export function cohortLine(r) {
 }
 
 /** فعل كل نوع: ما يُفعل به حين يُفتح. وما ليس له فعل خاص «راجع» */
-const VERB = { attendance_check: 'سجّل', approval: 'اقبل', payment_held: 'قرّر', sponsor: 'قرّر', capstone_appeal: 'قرّر', capstone_second: 'قرّر', coaching_confirm: 'أكّد', coaching_group_confirm: 'أكّد', rater_confirm: 'أكّد' };
+const VERB = { attendance_check: 'سجّل', approval: 'اعتمد', payment_held: 'قرّر', sponsor: 'قرّر', capstone_appeal: 'قرّر', capstone_second: 'قرّر', coaching_confirm: 'أكّد', coaching_group_confirm: 'أكّد', rater_confirm: 'أكّد' };
 export const verbAr = (kind, canWrite) => (canWrite === false ? 'اعرض' : VERB[kind] || 'راجع');
 
 /** «اليوم»: ما له ساعة اليوم من جلسات admin.today، ومعها أقرب مهلة رد على طلب تواصل إن حلّت اليوم. بترتيب الوقت */
@@ -85,7 +86,7 @@ export function todayRows(t, next, { day, timeAr, leftAr, now = Date.now() }) {
   return rows.sort((a, b) => a.at - b.at).map((r) => ({ ...r, time: timeAr(new Date(r.at)) }));
 }
 
-const few = (n, one, two, some, many) => (n === 1 ? one : n === 2 ? two : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? some : many}`);
+const few = countAr;
 export const stuckAr = (n) => few(n, 'مشارك واحد توقف', 'مشاركان توقفا', 'مشاركين توقفوا', 'مشاركًا توقفوا');
 /** طلبات التواصل في سطر واحد: ما ينتظر الرد في وقته وما تأخر الرد عليه (4 ساعات عمل). n كلها، وlate ما تأخر منها */
 export function contactsAr(n, late = 0) {
@@ -99,6 +100,6 @@ export function repliesAr(n, late = 0) {
   const head = few(n, 'طلب واحد', 'طلبان', 'طلبات', 'طلبًا');
   return [head, late >= n ? (n === 1 ? 'تأخر الرد عليه' : n === 2 ? 'تأخر الرد عليهما' : 'تأخر الرد عليها كلها') : late === 1 ? 'واحد تأخر الرد عليه' : late === 2 ? 'اثنان تأخر الرد عليهما' : `${late} تأخر الرد عليها`];
 }
-/** صفحة الطلبات مصفّاة: المتأخر أولًا إن وُجد، وإلا ما ينتظر الرد في وقته فلا يبقى مرشح سابق */
-export const contactsHref = (late) => (late > 0 ? '#/contacts?late=1' : '#/contacts?status=open&late=0');
+/** العدد كل ما لم يُرد عليه، متأخرًا كان أو لا، فيفتح الرابط المفتوح كله بلا مرشح مهلة */
+export const contactsHref = () => '#/contacts?status=open';
 export const contactsAct = (n, late, canWrite) => (canWrite === false ? 'اعرضها' : late > 0 ? 'رد الآن' : n === 1 ? 'رد عليه' : n === 2 ? 'رد عليهما' : 'رد عليها');

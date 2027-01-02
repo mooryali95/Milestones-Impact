@@ -5,13 +5,14 @@
 // الأيام كلها بتوقيت الرياض. لا حالة تُخترع: «تنتظر تأكيد الحضور» لجلسة انتهت ولم تُؤكَّد، وليست حجزًا قادمًا ينتظر موافقة.
 import { dayOnly, riyadhDay, riyadhTime, weekDay } from './dates.js';
 import { isUndated } from '../../supabase/functions/leaders-api/logic.js';
+import { countAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 const DAY = 864e5;
 const ms = (d) => (d ? Date.parse(d) : NaN);
 const OPEN = ['booked', 'requested'];
 const HELD = ['attended', 'no_show'];
 const num = (n) => (n == null || !Number.isFinite(Number(n)) ? null : Number(n));
-const count = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`);
+const count = countAr;
 
 /** جلسة فردية انتهت أو بلا نهاية معروفة ولم يُؤكَّد حضورها: التعريف الواحد للرأس والعمود الجانبي وتبويب الفردية */
 export const coachWaiting = (s, now = Date.now()) => OPEN.includes(s?.status) && (!s.ends_at || ms(s.ends_at) < now);

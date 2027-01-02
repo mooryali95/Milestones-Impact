@@ -14,6 +14,7 @@
 // فلا يسقط ما وقع بين القراءة وكتابة العلامة.
 // الموعد الفعلي أول تشغيل للمهمة الساعية بعد الساعة المضبوطة: المهمة في الدقيقة 17، فملخص 9:00 يخرج نحو 9:17 بالرياض.
 import { audit, CONFIG, db, publicDb, sendMail } from './core.ts';
+import { unitAr } from './count-ar.js';
 import { digestDeskMail } from './digest-mail.ts';
 import { maskText, riyadhDay, slackConfigured, slackDeliver } from '../_shared/slack.ts';
 import { DIGEST_HOUR_RIYADH, DIGEST_SUBJECT, digestEvents, EVENT_INDEX, eventOf, screenOf } from '../_shared/notify-routing.js';
@@ -107,7 +108,7 @@ export async function digestRows(since: string, allowed: Set<string>, until = ne
 export const DIGEST_CHUNK = 600;
 // رابط سلاك باسم الشاشة لا بعنوانه الطويل. الأسماء من الفهرس فلا تحمل محارف الصيغة
 const slackLink = (href: string, label: string) => `<${href}|${label}>`;
-export const noticesAr = (n: number) => (n === 1 ? 'إشعار واحد' : n === 2 ? 'إشعاران' : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? 'إشعارات' : n % 100 >= 11 ? 'إشعارًا' : 'إشعار'}`);
+export const noticesAr = (n: number) => (n === 1 ? 'إشعار واحد' : n === 2 ? 'إشعاران' : `${n} ${unitAr(n, 'إشعارات', 'إشعارًا')}`);
 // عناصر في سطر واحد بينها فاصلة. ما زاد على حد الرسالة يبدأ سطرًا جديدًا، فلا يُقص رابط ولا عدد
 function packed(items: string[]): string[] {
   const out: string[] = [];

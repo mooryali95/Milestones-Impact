@@ -12,6 +12,7 @@ import { capstoneConfig, CAPSTONE_DEFAULTS, REVIEW_DAYS_MAX, effectiveRubric } f
 import { workDaysAr } from './capstone-stage.js';
 import { PRACTICE_MAX } from './tracking.js';
 import { DIM_AR, fmtNum, RUBRIC_SCALE, TERMS, TIER_AR } from './labels.js';
+import { unitAr } from './count-ar.js';
 
 const LEVEL_AR = RUBRIC_SCALE.levels.map((l) => l.ar);
 const lvl = (v) => { const n = Math.round(Number(v)); return n >= 1 && n <= RUBRIC_SCALE.levels.length ? n : null; };
@@ -105,7 +106,7 @@ export function selfGapView(self, scores, rubric = []) {
   const line = parts.length ? `${[parts[0].replace(/^و/, ''), ...parts.slice(1)].join('، ')}.` : '';
   return { rows, line_ar: line };
 }
-const dims = (n) => (n === 1 ? 'بُعد واحد' : n === 2 ? 'بُعدين' : n <= 10 ? `${n} أبعاد` : `${n} بُعدًا`);
+const dims = (n) => (n === 1 ? 'بُعد واحد' : n === 2 ? 'بُعدين' : `${n} ${unitAr(n, 'أبعاد', 'بُعدًا')}`);
 /** المستوى المختار باسمه للمستشار: «متقن» @param {unknown} v */
 export const selfLevelAr = (v) => (lvl(v) ? LEVEL_AR[lvl(v) - 1] : null);
 
@@ -151,7 +152,7 @@ export const ORG_VALUE_AR = Object.freeze({
 export function orgValueLineAr(o) {
   if (!o || o.value == null) return null;
   const n = o.value_count || 0;
-  const from = n === 1 ? 'من مبادرة واحدة' : n === 2 ? 'من مبادرتين' : n <= 10 ? `من ${n} مبادرات` : `من ${n} مبادرة`;
+  const from = n === 1 ? 'من مبادرة واحدة' : n === 2 ? 'من مبادرتين' : `من ${n} ${unitAr(n, 'مبادرات', 'مبادرة')}`;
   const vs = o.value_cost ? `، مقابل تكلفتها التقديرية ${fmtNum(o.value_cost)} ريال${o.value_ratio != null ? ` (${fmtNum(o.value_ratio)} ضعفها)` : ''}` : '';
   return `${fmtNum(o.value)} ريال ${from}${vs}.`;
 }

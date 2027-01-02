@@ -9,6 +9,7 @@
 //   A4 SF-1، A5     علاقتان، الفاصلة أو الفاصلة المنقوطة أو المسافة بينهما
 // الأيام تقويمية، والنشاط يشمل يومي بدايته ونهايته. يقرؤه محرك الاتساق (capstone.js) والرسوم (src/lib/brand/visuals.js).
 import { parseWhen, weekOf } from './capstone.js';
+import { daysGenAr } from './labels.js';
 
 export const DEP_TYPES = Object.freeze(['FS', 'SS', 'FF', 'SF']);
 export const DEP_AR = Object.freeze({
@@ -43,7 +44,7 @@ export const formatDeps = (deps) => (deps || []).map((d) => `${d.code}${d.type &
 
 /** نص العلاقة بالعربية لتلميح أو وصف: «يبدأ مع بدء A2 بعد 3 أيام» */
 export function depAr(d) {
-  const lag = d.lag ? (d.lag > 0 ? ` بعد ${d.lag} ${d.lag === 1 ? 'يوم' : d.lag === 2 ? 'يومين' : 'أيام'}` : ` قبل ${-d.lag} ${d.lag === -1 ? 'يوم' : 'أيام'}`) : '';
+  const lag = d.lag ? (d.lag > 0 ? ` بعد ${daysGenAr(d.lag)}` : ` قبل ${daysGenAr(-d.lag)}`) : '';
   return { FS: `يبدأ بعد انتهاء ${d.code}${lag}`, SS: `يبدأ مع بدء ${d.code}${lag}`, FF: `ينتهي مع انتهاء ${d.code}${lag}`, SF: `ينتهي بعد بدء ${d.code}${lag}` }[d.type] || d.code;
 }
 

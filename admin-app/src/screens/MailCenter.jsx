@@ -279,7 +279,7 @@ function Today({ d }) {
           </> : <div><dt>قراءته</dt><dd className="is-bad">{p.reason}</dd></div>}
           {p.usage && Object.entries(p.usage).map(([k, v]) => <div key={`u${k}`}><dt>استهلاك الحساب <bdi>{k}</bdi></dt><dd dir="ltr">{v}</dd></div>)}
           {Object.entries(p.quota).map(([k, v]) => <div key={`q${k}`}><dt>يعلنه المزوّد <bdi>{k}</bdi></dt><dd dir="ltr">{v}</dd></div>)}
-          <div><dt>التنبيه عند 70% من السقف</dt><dd>{ok(d.alert_channel, 'يصلك', 'غير مضبوط')}</dd></div>
+          <div><dt>التنبيه عند 70٪ من السقف</dt><dd>{ok(d.alert_channel, 'يصلك', 'غير مضبوط')}</dd></div>
           <div><dt>البحث بالعنوان</dt><dd>{ok(d.traceable, `يحفظ ${d.retention_days} يومًا`, 'ينتظر ترحيل قسم «البريد»')}</dd></div>
         </dl>
         {!d.alert_channel && <p className="stg-note">اضبط بوت سلاك (<bdi>LEADERS_SLACK_BOT_TOKEN</bdi> و<bdi>LEADERS_SLACK_CHANNEL</bdi>) أو رابطًا في <bdi>LEADERS_ALERT_WEBHOOK</bdi> ليصلك تنبيه عند اقتراب السقف.</p>}

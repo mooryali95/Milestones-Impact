@@ -61,7 +61,7 @@ for (const width of [390, 1440]) {
       await setup(page, CASES.ok);
       const a = page.locator('[data-product="assessment"] [data-creem]');
       await expect(a).toHaveAttribute('data-creem', 'ok');
-      await expect(a).toContainText('دفعة واحدة');
+      await expect(a).toContainText('دفع لمرة واحدة');
       await expect(a).toContainText('USD');
       await expect(a).toContainText('يُضاف عليه الضريبة');
       await expect(a).toContainText('وضع حي');

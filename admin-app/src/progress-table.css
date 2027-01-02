@@ -5,7 +5,7 @@
 /* ── المشهد ── */
 .prt .stg-line:focus { outline: none; }
 .prt-scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s5); margin-top: var(--s1); color: var(--brand-mist-dark); }
-.prt-scope .dy-sel { border-bottom: 1px solid color-mix(in srgb, var(--ui-on-fill) 30%, transparent); }
+.prt-scope .dy-sel { border-bottom: 1px solid color-mix(in srgb, var(--ui-on-fill) 45%, transparent); }
 .prt-scope .dy-sel select { color: var(--ui-on-fill); font-size: var(--fs-md); font-weight: 400; }
 .prt-scope .dy-sel::after { border-color: var(--brand-mist-dark); }
 .prt-scope option { color: var(--brand-ink-text); }
@@ -44,7 +44,7 @@
 .prt-bar .dy-end { display: flex; gap: var(--p26); }
 .prt-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s4) var(--p40); padding: var(--s5) 0 var(--s6); border-bottom: 1px solid var(--s-rule); }
 .prt-filters > div > span:first-child { display: block; color: var(--brand-muted); }
-.prt-filters .dy-sel { display: flex; border-bottom: 1px solid var(--s-rule); }
+.prt-filters .dy-sel { display: flex; border-bottom: 1px solid var(--brand-muted-pale); }
 .prt-filters .dy-sel select { width: 100%; font-size: var(--fs-md); }
 .prt-cols { position: relative; }
 .prt-menu { position: absolute; z-index: 5; inset-block-start: 100%; inset-inline-end: 0; display: grid; min-width: 250px; padding: var(--s3) var(--s5); background: var(--brand-night); color: var(--ui-on-fill); }

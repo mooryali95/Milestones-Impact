@@ -157,7 +157,7 @@ describe('المستويات ومعيار التسكين', () => {
   });
   it('وزن فارغ لا يُقرأ لقارئ الشاشة صفرًا', async () => {
     await levels();
-    expect(host.textContent).toContain('نصيب كل جانب من المؤشر: المواقف 45%، المعرفة 30%، الممارسة 25%');
+    expect(host.textContent).toContain('نصيب كل جانب من المؤشر: المواقف 45٪، المعرفة 30٪، الممارسة 25٪');
     type(field('وزن المعرفة'), '');
     expect(host.textContent).not.toMatch(/نصيب كل جانب|المعرفة 0%|مجموعها/);
   });

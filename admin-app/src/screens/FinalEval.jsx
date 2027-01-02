@@ -112,7 +112,7 @@ export function FinalEvalCard({ participantId, canWrite, gold = false }) {
   const notesRequired = NOTES_REQUIRED.includes(effectiveDecision);
 
   const main = gold ? 'stg-go' : 'stg-act';
-  const compVal = (x) => (x == null ? 'لا درجة' : `${x}%`);
+  const compVal = (x) => (x == null ? 'لا درجة' : `${x}٪`);
   // ما يغيّر قراءة الدرجة يظهر، وكيف حُسبت يُطوى تحته
   const warns = [
     d.doc_hold && <span data-testid="final-doc-hold">{d.doc_hold}.</span>,
@@ -120,9 +120,9 @@ export function FinalEvalCard({ participantId, canWrite, gold = false }) {
     live.partial && <span data-testid="final-partial">{METRIC_TIP_AR.partial}{live.partial_note && <>: <span data-testid="final-partial-note">{live.partial_note}</span></>}</span>,
     live.missing?.length > 0 && <>لم يكتمل: {live.missing.join('، ')}</>,
     live.zeroed?.length > 0 && <>انتهت الدفعة فحُسب صفرًا: {live.zeroed.join('، ')}</>,
-    live.blockers?.length > 0 && <>{live.blockers.join('، ')}. الحد الأدنى إن احتُسب الغائب صفرًا {live.floor_score != null ? `${live.floor_score}%` : 'غير محسوب'}</>,
-    live.fail_blocked && <>«لم يجتز» يحتاج تغطية {live.config.fail_min_coverage}% ودليلًا حاضرًا من المشروع أو القياس النهائي، فاقتُرح التمديد</>,
-    live.floor_capped && <>المشروع دون أرضيته {live.config.project_floor}%، فاقتُرح «{FINAL_DECISION_AR.pass_notes}»</>,
+    live.blockers?.length > 0 && <>{live.blockers.join('، ')}. الحد الأدنى إن احتُسب الغائب صفرًا {live.floor_score != null ? `${live.floor_score}٪` : 'غير محسوب'}</>,
+    live.fail_blocked && <>«لم يجتز» يحتاج تغطية {live.config.fail_min_coverage}٪ ودليلًا حاضرًا من المشروع أو القياس النهائي، فاقتُرح التمديد</>,
+    live.floor_capped && <>المشروع دون أرضيته {live.config.project_floor}٪، فاقتُرح «{FINAL_DECISION_AR.pass_notes}»</>,
     live.large_adjust && <>تعديل كبير: فرق الدرجة عن الآلية يتجاوز الحد، ويحتاج توقيعين</>,
     live.near_cut && <>قريب من الحد: على بعد {live.near_cut.gap} من حد «{FINAL_DECISION_AR[live.near_cut.key]}» ({live.near_cut.cut})، والفرق داخل هامش الخطأ، فراجع الأدلة قبل القرار</>,
   ].filter(Boolean);
@@ -145,8 +145,8 @@ export function FinalEvalCard({ participantId, canWrite, gold = false }) {
           return (
             <EditRow key={c.key} name={c.label} locked={locked} must={a?.value !== undefined}
               sub={c.zeroed ? 'صفر معلن' : c.pending ? 'معلّقة' : ''}
-              value={shown == null ? <span className="is-none">{compVal(null)}</span> : `${shown}%`}
-              note={<>وزنه {c.weight}{c.share > 0 && c.share !== Number(c.weight) && `، وفعليًا ${c.share}%`}</>}
+              value={shown == null ? <span className="is-none">{compVal(null)}</span> : `${shown}٪`}
+              note={<>وزنه {c.weight}{c.share > 0 && c.share !== Number(c.weight) && `، وفعليًا ${c.share}٪`}</>}
               extra={c.adjusted ? <>عُدّلت من {compVal(c.auto)}: «{c.adjust_reason}»</> : <span title={`المصدر: ${c.source}`}>{c.reason}{c.source && !String(c.reason).includes(c.source) && `، المصدر: ${c.source}`}</span>}>
               <label><span>القيمة المعدلة</span>
                 <input type="number" min="0" max="100" aria-label={`قيمة معدلة لـ${c.label}`} value={a?.value ?? ''} placeholder="بلا تعديل" onChange={(e) => (e.target.value === '' ? clearComp(c.key) : setComp(c.key, 'value', e.target.value))} /></label>
@@ -156,7 +156,7 @@ export function FinalEvalCard({ participantId, canWrite, gold = false }) {
           );
         })}
         {!locked && <>
-          <EditRow name="الدرجة النهائية" must={!!adj.score} value={adj.score?.value ? `${adj.score.value}%` : compVal(live.formula_score ?? live.score)} extra={adj.score ? '' : 'كما حُسبت'}>
+          <EditRow name="الدرجة النهائية" must={!!adj.score} value={adj.score?.value ? `${adj.score.value}٪` : compVal(live.formula_score ?? live.score)} extra={adj.score ? '' : 'كما حُسبت'}>
             <label><span>الدرجة النهائية</span>
               <input type="number" min="0" max="100" aria-describedby="fin-score-hint" value={adj.score?.value ?? ''} placeholder={live.formula_score ?? ''} onChange={(e) => setAdj({ ...adj, score: e.target.value === '' ? undefined : { ...(adj.score || {}), value: e.target.value } })} />
               <small id="fin-score-hint">اختيارية، وتحل محل المحسوبة. فرق فوق {live.config.large_adjust}، بها أو بالمكوّنات، يحتاج توقيعين.</small></label>
@@ -196,7 +196,7 @@ export function FinalEvalCard({ participantId, canWrite, gold = false }) {
         {canWrite && status === 'approved' && <button type="button" className="stg-act" onClick={reopen}>إعادة فتح</button>}
         <details className="la-more" data-testid="how-final">
           <summary>كيف حُسبت</summary>
-          <p>الدرجة الآلية {compVal(live.auto_score)} من مكوّنات تغطي {live.coverage}% من الأوزان{live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}%` : ''}.</p>
+          <p>الدرجة الآلية {compVal(live.auto_score)} من مكوّنات تغطي {live.coverage}٪ من الأوزان{live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}.</p>
           <p>{finalFlowAr()}</p>
           {d.frozen && <p>لقطة الرفع بإصدار المعادلة {live.config_version}{d.current_version !== live.config_version ? `، والإعداد الحالي ${d.current_version}` : ''}.</p>}
         </details>

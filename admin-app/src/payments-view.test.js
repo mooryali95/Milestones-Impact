@@ -12,7 +12,7 @@ describe('إيراد الشهر', () => {
     expect([m.key, m.prev, m.cur.length, m.before.length, m.total, m.beforeTotal]).toEqual(['2026-12', '2026-11', 24, 30, 17900, 10000]);
     expect(m.cur[0]).toBe(0);
     expect(m.cur[1]).toBe(9900);
-    expect(monthSay(m)).toBe('إيراد ديسمبر حتى اليوم، أعلى من نوفمبر كله بـ 79%');
+    expect(monthSay(m)).toBe('إيراد ديسمبر حتى اليوم، أعلى من نوفمبر كله بـ 79٪');
   });
   it('اليوم بتوقيت الرياض: ما دُفع ليلة أول الشهر من الشهر الجديد', () => {
     expect(monthLine([pay('2026-11-30T22:00:00Z', 100)], now).cur[0]).toBe(100);

@@ -135,7 +135,11 @@ Deno.test('admin.scorecard: صف لكل دفعة بعدد متعثريها، و�
     const r: any = await SCD.adminScorecard(null, {});
     assertEquals(r.success, true);
     const c1 = r.cohorts.find((c: any) => c.cohort_id === C1);
-    assertEquals([c1.members, c1.stuck, c1.impact, c1.rater], [2, 2, null, null]);
+    // المتوقف بالحكم الواحد: من خطوته عليه ولا نشاط له منذ أكثر من عشرة أيام. من ينتظر الإدارة في القائمة بلا وسم ولا يُعد متوقفًا
+    assertEquals([c1.members, c1.stuck, c1.impact, c1.rater], [2, 1, null, null]);
+    assertEquals(r.stuck_total, r.stuck.filter((s: any) => s.stopped).length);
+    assertEquals(r.listed_total, r.stuck.length);
+    assertEquals(r.stuck.find((s: any) => s.participant_id === pid(3)).stopped, false);
     assert(!r.stuck.some((s: any) => s.participant_id === pid(5)), 'حساب الاختبار خارج القائمة');
     assertEquals(r.stuck.find((s: any) => s.participant_id === pid(3)).owner, 'admin');
     assertEquals(fake.writes.length, 0, 'قراءة فقط');
@@ -196,7 +200,7 @@ Deno.test('coord.scorecard: دفعات جهته وحدها بأرقام لوحة
     assertEquals(r.cohorts.map((c: any) => c.cohort_id).sort(), [C1, C2].sort(), 'لا دفعة الجهة الأخرى');
     for (const c of r.cohorts) {
       const a = admin.cohorts.find((x: any) => x.cohort_id === c.cohort_id);
-      assertEquals([c.members, c.stuck, c.stage], [a.members, a.stuck, a.stage], 'لا يختلف رقم بين الشاشتين');
+      assertEquals([c.members, c.stage], [a.members, a.stage], 'لا يختلف رقم بين الشاشتين');
     }
     assert(r.stuck.every((s: any) => s.organization_id === ORG), 'متعثرو جهته وحدهم');
     assert(!r.stuck.some((s: any) => s.participant_id === pid(4)));

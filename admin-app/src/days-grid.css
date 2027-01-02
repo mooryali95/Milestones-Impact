@@ -21,7 +21,7 @@ button.dg-cellbtn:hover b { color: var(--brand-gold-deep); }
 .dg-field { display: grid; align-content: start; color: var(--brand-muted); }
 .dg-field.wide { grid-column: 1 / -1; margin-top: var(--s5); }
 .dg-field:not(.dg-grid *, .wide) { max-width: 320px; margin-top: var(--s2); }
-.dg :is(.dg-field :is(input, select, textarea), .dg-acts select) { width: 100%; min-width: 0; min-height: var(--s-tap); padding: 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--s-rule); border-radius: 0; background-color: transparent; box-shadow: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-body); }
+.dg :is(.dg-field :is(input, select, textarea), .dg-acts select) { width: 100%; min-width: 0; min-height: var(--s-tap); padding: 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background-color: transparent; box-shadow: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-body); }
 .dg .dg-field textarea { padding-block: var(--s2); }
 .dg .dg-acts select { min-height: var(--p32); border: 0; color: var(--brand-muted); font-size: var(--fs-md); }
 .dg-week { display: flex; flex-wrap: wrap; gap: 0 var(--p22); margin: var(--s5) 0 0; padding: 0; border: 0; color: var(--ui-text-graphite); }

@@ -8,6 +8,7 @@ import { iso } from '../use-guide-eval.js';
 import { orAr, questionsAr } from '../guidance-view.js';
 import { Pick } from './GuidanceUsage.jsx';
 import { KIND_AR, Results } from './GuidanceEval.jsx';
+import { unitAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 
 const FIELD_KIND = Object.entries(KIND_AR);
 const DIMS = [['milestone', 'المَعلم'], ['impact', 'الأثر'], ['leadership', 'القيادة']];
@@ -136,7 +137,7 @@ export default function GuidanceAccuracy({ ev, canWrite, goldApprove, side }) {
           {set.cases.map((c) => <CaseRow key={c.id} c={c} hidden={!visible.has(c.id)} open={open.includes(c.id)} editNow={goal?.id === c.id ? goal.n : 0} canWrite={canWrite && d.can_edit} onSaved={ev.changed}
             onToggle={() => setOpen((o) => (o.includes(c.id) ? o.filter((x) => x !== c.id) : [...o, c.id]))} />)}
         </ol>
-        {left > 0 && <button type="button" className="stg-act" onClick={() => setAll(true)}>اعرض {questionsAr(left)} {left === 1 ? 'آخر' : left === 2 ? 'آخرين' : left <= 10 ? 'أخرى' : 'آخر'}</button>}
+        {left > 0 && <button type="button" className="stg-act" onClick={() => setAll(true)}>اعرض {questionsAr(left)} {left === 1 ? 'آخر' : left === 2 ? 'آخرين' : unitAr(left, 'أخرى', 'آخر')}</button>}
         <details className="gx-fold"><summary>عن هذه المجموعة</summary>
           <dl className="stg-dl">
             <div><dt>النسخة</dt><dd><bdi dir="ltr">{set.version}</bdi></dd></div>

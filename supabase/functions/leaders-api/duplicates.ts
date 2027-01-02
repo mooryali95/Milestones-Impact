@@ -5,7 +5,7 @@
 // ويشمل التسجيل الذاتي برابط الدعوة دون أن يُمنع المشارك أو يُبلَّغ بشيء.
 // «ليس مكررًا» سطر تدقيق (participant.not-duplicate، المعرّف مفتاح الزوج) يُقرأ هنا فيُسقط الزوج.
 // الدمج لا يحذف صفًا: نسخة احتياطية في سطر التدقيق أولًا، ثم نقل ما ليس للمُبقى عليه مثله وحده، ثم أرشفة الآخر بمسار الحالة القائم.
-import { allFor, audit, db, Fail, must } from './core.ts';
+import { all, allFor, audit, db, Fail, must } from './core.ts';
 import { listed } from './counting.ts';
 import { followMerged } from './followups.ts';
 import { pickCohort } from './logic.js';
@@ -25,15 +25,16 @@ export const MERGE_TABLES = [
 ] as const;
 
 export async function dismissedPairs(): Promise<Set<string>> {
-  const { data, error } = await db.from('audit_log').select('entity_id').eq('action', DUP_DISMISS_ACTION).order('created_at', { ascending: false }).limit(20000);
-  if (error) { console.error('dup dismissed:', error); return new Set(); }
-  return new Set(((data || []) as any[]).map((r) => String(r.entity_id)));
+  try {
+    const rows = await all((f, t) => db.from('audit_log').select('entity_id').eq('action', DUP_DISMISS_ACTION).order('id').range(f, t));
+    return new Set(rows.map((r) => String(r.entity_id)));
+  } catch (e) { console.error('dup dismissed:', e); return new Set(); }
 }
 
 // خريطة المعرّف إلى نظرائه المشتبه بهم، بدفعة كل مشارك بالقاعدة التي تحكم رحلته (pickCohort). تعذّر القراءة: خريطة فارغة لا خطأ
 export async function suspectedDuplicates(): Promise<Map<string, string[]>> {
   try {
-    const rows = (must(await listed(db.from('participants').select('id, full_name, organization_id, status, is_demo')).limit(5000)) ?? []) as any[];
+    const rows = await all((f, t) => listed(db.from('participants').select('id, full_name, organization_id, status, is_demo')).order('id').range(f, t));
     const ids = rows.map((r) => r.id);
     const [cohorts, enr, dismissed] = await Promise.all([
       db.from('cohorts').select('id, name, status, is_default, organization_id, starts_on, created_at').then((r: any) => (r.data || []) as any[]),

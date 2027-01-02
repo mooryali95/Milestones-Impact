@@ -5,6 +5,7 @@ import { L } from './leaders.js';
 import { session } from './api.js';
 import { daysAr, riyadhDay, weekDay, weekName } from './dates.js';
 import { shiftDay } from '../../supabase/functions/leaders-api/followups.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 const EVENT = 'mi:followups';
 // ما أُنجز قبل قليل: يبقى للتراجع حيث أُنجز (home أو file) خمس دقائق، ولا يُعدّ من القائم في أي مكان
@@ -75,7 +76,7 @@ export function useFollowMarks(on = true) {
   return { people: (on && r?.success && r.people) || {}, failed: on && !!r && !r.success && r.code !== 'unknown_action', retry: tell };
 }
 
-const moreAr = (n) => (n < 1 ? '' : n === 1 ? '، ومتابعة أخرى' : n === 2 ? '، ومتابعتان أخريان' : n <= 10 ? `، و${n} متابعات أخرى` : `، و${n} متابعة أخرى`);
+const moreAr = (n) => (n < 1 ? '' : n === 1 ? '، ومتابعة أخرى' : n === 2 ? '، ومتابعتان أخريان' : `، و${n} ${unitAr(n, 'متابعات أخرى', 'متابعة أخرى')}`);
 /** سطر من يتابعه: متابعتي أولًا، ثم أقربها موعدًا. { text, late } أو null */
 export function markOf(list, today = riyadhDay(new Date())) {
   if (!list?.length) return null;

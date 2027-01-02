@@ -2,6 +2,7 @@
 import { applyFilters, sortRows } from './filters.js';
 import { awaitsReply, LATE_HOURS, replyBy, replyLate, waitedHours } from '../../supabase/functions/_shared/contact-due.js';
 import { daysAr, daysSince } from './dates.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 export const STATUS_AR = { new: 'جديد', read: 'مقروء', replied: 'تم الرد', archived: 'مؤرشف' };
 export const INTEREST_AR = {
   leaders: 'برنامج القادة', matrix: 'مصفوفة التأثير', partnership: 'شراكة استراتيجية', general: 'استشارة عامة',
@@ -39,14 +40,14 @@ export function nextReply(rows, now = new Date()) {
 export function durAr(at, now = Date.now(), gen = false) {
   const m = Math.max(1, Math.round((at - now) / 60000));
   const two = gen ? 'ين' : 'ان';
-  if (m < 60) return m === 1 ? 'دقيقة' : m === 2 ? `دقيقت${two}` : `${m} ${m <= 10 ? 'دقائق' : 'دقيقة'}`;
+  if (m < 60) return m === 1 ? 'دقيقة' : m === 2 ? `دقيقت${two}` : `${m} ${unitAr(m, 'دقائق', 'دقيقة')}`;
   const h = Math.round(m / 60);
-  if (h < 48) return h === 1 ? 'ساعة' : h === 2 ? `ساعت${two}` : `${h} ${h <= 10 ? 'ساعات' : 'ساعة'}`;
+  if (h < 48) return h === 1 ? 'ساعة' : h === 2 ? `ساعت${two}` : `${h} ${unitAr(h, 'ساعات', 'ساعة')}`;
   const d = Math.round(h / 24);
-  return d === 2 ? `يوم${two}` : `${d} ${d <= 10 ? 'أيام' : 'يومًا'}`;
+  return d === 2 ? `يوم${two}` : `${d} ${unitAr(d, 'أيام', 'يومًا')}`;
 }
 export const leftAr = (at, now = Date.now()) => { const d = durAr(at, now); return `${/يوم/.test(d) ? 'بقي' : 'بقيت'} ${d}`; };
-const waitAr = (n) => (n === 1 ? 'طلب واحد ينتظر ردك' : n === 2 ? 'طلبان ينتظران ردك' : n <= 10 ? `${n} طلبات تنتظر ردك` : `${n} طلبًا ينتظر ردك`);
+const waitAr = (n) => (n === 1 ? 'طلب واحد ينتظر ردك' : n === 2 ? 'طلبان ينتظران ردك' : `${n} ${unitAr(n, 'طلبات تنتظر ردك', 'طلبًا ينتظر ردك')}`);
 /** جملة رأس الصفحة: كم ينتظر، وكم تأخر، أو متى أول مهلة. { text, late } */
 export function contactsHead(rows, now = new Date()) {
   const n = (rows || []).filter(awaitsReply).length;

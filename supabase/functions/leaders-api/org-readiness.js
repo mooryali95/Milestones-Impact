@@ -62,7 +62,7 @@ export function orgReadiness({ org: o, access = null, journey = null, members = 
       detail: o.cert_cobrand === false ? 'الشهادة بهوية البرنامج وحده (باختيارك)' : o.logo ? 'شعار الجهة يظهر على شهادات مشاركيها' : 'بلا شعار: تصدر الشهادة بلا شعار الجهة',
     },
     {
-      key: 'approval', title: 'الاعتماد', ok: pending === 0, action: pending ? 'approve' : null,
+      key: 'approval', title: 'اعتماد المسارات', ok: pending === 0, action: pending ? 'approve' : null,
       detail: pending ? `${pending} بانتظار اعتمادك: لا يرون رحلتهم قبله` : 'لا أحد ينتظر الاعتماد',
     },
   ].filter(Boolean);

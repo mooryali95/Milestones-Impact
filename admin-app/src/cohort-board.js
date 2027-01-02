@@ -4,6 +4,7 @@
 import { isRunning } from '../../supabase/functions/leaders-api/cohort-running.js';
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 import { dayOnly, monthName } from './dates.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 const DAY = 864e5;
 const ts = (d) => Date.parse(`${String(d).slice(0, 10)}T00:00:00Z`);
@@ -20,7 +21,7 @@ export function splitCohorts(cohorts = [], today = todayIso()) {
   return { current, past: cohorts.filter(over), running: current.filter((c) => rank(c) === 0), next: current.find((c) => rank(c) === 1) || null };
 }
 
-export const inDaysAr = (n) => (n === 1 ? 'تبدأ غدًا' : n === 2 ? 'تبدأ بعد يومين' : n <= 10 ? `تبدأ بعد ${n} أيام` : `تبدأ بعد ${n} يومًا`);
+export const inDaysAr = (n) => (n === 1 ? 'تبدأ غدًا' : n === 2 ? 'تبدأ بعد يومين' : `تبدأ بعد ${n} ${unitAr(n, 'أيام', 'يومًا')}`);
 /** أيام حتى البداية، أو null لما بدأ أو لا بداية له */
 export function startsIn(c, today = todayIso()) {
   const n = c.starts_on ? Math.round((ts(c.starts_on) - ts(today)) / DAY) : 0;

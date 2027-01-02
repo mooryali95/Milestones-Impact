@@ -28,7 +28,7 @@ export function servedTotal(questions, form) {
 
 export const ONBOARDING_STEPS = ['profile', 'assessment_todo', 'assessment_doing', 'approval', 'done'];
 export const ONBOARDING_AR = {
-  profile: 'لم يكمل الملف', assessment_todo: 'لم يبدأ القياس', assessment_doing: 'القياس جارٍ', approval: 'بانتظار الاعتماد', done: 'معتمد',
+  profile: 'لم يكمل الملف', assessment_todo: 'لم يبدأ القياس', assessment_doing: 'القياس جارٍ', approval: 'بانتظار اعتماد المسار', done: 'معتمد',
 };
 
 /**

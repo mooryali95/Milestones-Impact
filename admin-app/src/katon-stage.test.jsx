@@ -132,7 +132,7 @@ it('جدول النقاط: قيمه، ومتى تربح كل درجة، وحفظ
   bank([topic('a', 'draft')]);
   await show();
   expect(all('.kt-points > li').map((r) => r.textContent)).toEqual(['أرجّح، من أصاب +1، ومن أخطأ 0', 'واثق، من أصاب +2، ومن أخطأ -2', 'متيقن، من أصاب +3، ومن أخطأ -6']);
-  expect(host.querySelector('.kt-side').textContent).toContain('فوق 67%');
+  expect(host.querySelector('.kt-side').textContent).toContain('فوق 67٪');
   await click('تعديل النقاط');
   await act(async () => { host.querySelector('form').requestSubmit(); }); await tick();
   expect(sentOf('admin.katon-points')).toEqual([{ program_id: 'pr1', points: { right: { 1: 1, 2: 2, 3: 3 }, wrong: { 1: 0, 2: -2, 3: -6 } } }]);

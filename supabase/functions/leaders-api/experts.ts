@@ -33,6 +33,7 @@ type Admin = import('./admin.ts').Admin;
 
 const shell = (title: string, body: string, preheader = '') => mailShell(title, body, { family: 'experts', preheader });
 import { firstName } from './hall.js';
+import { hoursGenAr, peopleGenAr } from './count-ar.js';
 
 // ── طلب الانضمام (مفتوح) ──
 // صفحة بلا حساب، فما يخرج منها من بريد محدود مهما كثرت الطلبات (server-sec-2، تدقيق 2026-11-11). كان كل طلب ببريد
@@ -297,7 +298,7 @@ async function fallbackGuard(expertId: string) {
   if ((await fallbackAdvisorId()) !== expertId) return;
   const { fallbackCoverage } = await import('./advisor.ts');
   const n = (await fallbackCoverage()).covered.length;
-  if (n) throw new Fail(`هذا الخبير هو المشرف الافتراضي ويغطي ${n} مشاركًا الآن. اختر مشرفًا افتراضيًا غيره من الإعدادات أولًا`, 409, 'fallback_covering', { covering: n });
+  if (n) throw new Fail(`هذا الخبير هو المشرف الافتراضي ويغطي ${peopleGenAr(n)} الآن. اختر مشرفًا افتراضيًا غيره من الإعدادات أولًا`, 409, 'fallback_covering', { covering: n });
 }
 
 // الاعتماد والإيقاف والرفض: الانتقالات المسموحة فقط، ورسالة للخبير عند الاعتماد أو الرفض
@@ -478,7 +479,7 @@ async function offerNext(req: any, pick?: any, cause: 'offer_expired' | 'decline
   await sendMail(e.email, `طلب خدمة: ${roleAr(req.role)}`, shell(`أهلًا ${firstName(e.full_name)}`,
     mailText(`رشّحك النظام لخدمة مشارك في برنامج القادة: <b>${bdi(what)}</b>.`)
     + (req.note ? mailNote(`<b>ما يحتاجه:</b> ${bdi(req.note)}`) : '')
-    + mailText(`لديك ${bdi(String(hours))} ساعة لتقبل أو تعتذر، وبعدها يُعرض الطلب على الخبير التالي.`)
+    + mailText(`لديك ${hoursGenAr(hours)} لتقبل أو تعتذر، وبعدها يُعرض الطلب على الخبير التالي.`)
     + mailButton(`${SITES.leaders}/offer?t=${token}`, 'راجع الطلب')), [], { category: 'expert_work', noteRef: `offer:${req.id}`, actionUntil: expires.toISOString(), recipient: { kind: 'expert', id: e.id }, expiresAt: expires.toISOString() })
     .catch((err) => console.error('expert offer mail', req.id, (err as Error)?.message || err));
   return { status: 'offered', expert_id: e.id, expert_name: e.full_name, expires_at: expires.toISOString() };
@@ -708,7 +709,7 @@ async function remindHalfway() {
     // العلامة (سطر التدقيق) بعد أن يُرسل التذكير أو يدخل الطابور وحده، فتعذّره تعيده الساعة التالية
     try {
       await sendMail((r as any).experts.email, `تذكير: طلب ${roleAr(r.role)} ينتظر ردك`, shell(`أهلًا ${firstName((r as any).experts.full_name)}`,
-      mailText(`ما زال طلب ${roleAr(r.role)} ينتظر ردك، وبقي نحو ${bdi(String(leftH))} ساعة قبل أن يُعرض على خبير آخر. افتح رابط الطلب في رسالتنا السابقة لتقبل أو تعتذر.`)),
+      mailText(`ما زال طلب ${roleAr(r.role)} ينتظر ردك، وبقي نحو ${hoursGenAr(leftH)} قبل أن يُعرض على خبير آخر. افتح رابط الطلب في رسالتنا السابقة لتقبل أو تعتذر.`)),
       [], { category: 'expert_work', noteRef: `offer:${r.id}`, recipient: { kind: 'expert', id: r.expert_id }, expiresAt: r.expires_at });
     } catch (e) { console.error('expert reminder', r.id, (e as Error)?.message || e); continue; }
     await audit('system', null, 'expert-request.reminded', 'expert_requests', r.id, null, { expert_id: r.expert_id });

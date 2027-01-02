@@ -6,7 +6,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import '../person-stage.css';
 import { date, dateOnly, dayMonth, DIM, DIMS, L, LVL, trackOfPlacements } from '../leaders.js';
-import { countAr, participantStatusAr, PROVISIONAL_MARK_AR, trackName } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, participantStatusAr, PROVISIONAL_MARK_AR, trackName, pointsAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { currentStages } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { journeyPhases } from '../../../supabase/functions/leaders-api/stage-move.js';
 import { Stage } from '../Stage.jsx';
@@ -96,7 +96,7 @@ export function PersonHead({ r, org, tab, onTab, onStage, primary, onPrimary, me
         {!canWrite && <span>عرض فقط</span>}
         <FileFlags flags={r.flags} quiet />
         {['stuck', 'late'].includes(verdict?.state) && (
-          <span className="is-warn" role="status" data-testid="now-verdict">{verdict.tab ? <button type="button" onClick={() => onTab(tabOf(verdict.tab))}>{verdict.text}</button> : verdict.text}</span>
+          <span className={verdict.state === 'stuck' ? 'is-late' : 'is-warn'} role="status" data-testid="now-verdict">{verdict.tab ? <button type="button" onClick={() => onTab(tabOf(verdict.tab))}>{verdict.text}</button> : verdict.text}</span>
         )}
       </div>}
       act={act && (primary.href ? <a className="stg-go" href={primary.href}>{primary.label}</a> : <button type="button" className="stg-go" onClick={onPrimary}>{primary.label}</button>)}
@@ -171,7 +171,7 @@ export function Gains({ id, latest, onTab = null, once = false }) {
   }
   return (
     <section className="stg-sec" aria-labelledby="psn-gain-h" aria-busy={!d || undefined}>
-      <h2 id="psn-gain-h">{!d || change ? 'التغيّر في القياس' : 'القياس الأول'}</h2>
+      <h2 id="psn-gain-h">{!d || change ? 'التغيّر في القياس' : 'القياس المبدئي'}</h2>
       {!d ? <Wait /> : <>
         {!d.success && <Failed what="التغيّر في القياس" again={again} />}
         {rows.length > 0 ? (
@@ -211,13 +211,13 @@ export function facts(r) {
   const seen = seenAt(p);
   return [
     // ما ينتظر الإدارة يقوله الزر الذهبي وملاحظة المسار، فلا يُكرر هنا إلا لمن لا مسار له بعد
-    (w?.who === 'participant' || (w?.who && !journey.length)) && ['waiting', 'بانتظار', w.text, w.since ? `منذ ${dayMonth(w.since)}` : '', tabOf(w.tab), w.who === 'admin' || ['stuck', 'late'].includes(now.verdict?.state) ? 'warn' : ''],
+    (w?.who === 'participant' || (w?.who && !journey.length)) && ['waiting', 'بانتظار', w.text, w.since ? `منذ ${dayMonth(w.since)}` : '', tabOf(w.tab), w.who === 'admin' || now.verdict?.state === 'late' ? 'warn' : now.verdict?.state === 'stuck' ? 'late' : ''],
     now?.next?.at && ['next', 'التالي', now.next.text, dayMonth(now.next.at), tabOf(now.next.tab, true), ''],
     now?.stage?.week && ['week', 'أسبوع الدفعة', `${now.stage.week}${now.stage.of ? ` من ${now.stage.of}` : ''}`, '', null, ''],
     ['level', 'المستوى', resultHidden(r) ? 'يثبت من عمله' : track ? (lv.length === 1 ? LVL[lv[0]] : trackName(track)) + mark : 'لم يُعتمد بعد', '', 'measure', ''],
     ['expert', 'الخبير', expert || 'لم يُسند', '', 'sessions', ''],
     ['attendance', 'الحضور', att || came ? [att && countAr(att, 'ورشة واحدة', 'ورشتان', 'ورش', 'ورشة'), came && countAr(came, 'جلسة واحدة', 'جلستان', 'جلسات', 'جلسة')].filter(Boolean).join('، ') : 'لا حضور بعد', '', 'sessions', ''],
-    ['book', 'كتاب القائد', book ? countAr(book, 'باب واحد', 'بابان', 'أبواب', 'بابًا') : 'لم يبدأ', r.points?.total ? `${r.points.total} نقطة` : '', 'learning', ''],
+    ['book', 'كتاب القائد', book ? countAr(book, 'باب واحد', 'بابان', 'أبواب', 'بابًا') : 'لم يبدأ', r.points?.total ? pointsAr(r.points.total) : '', 'learning', ''],
     ['activity', 'آخر نشاط', now?.last_activity?.text || (seen ? date(seen) : 'لم يدخل بعد'), p.last_login_at && seen && date(p.last_login_at) !== date(seen) ? `آخر دخول ${date(p.last_login_at)}` : '', 'log', now?.last_activity?.tone || ''],
   ].filter(Boolean);
 }
@@ -236,7 +236,7 @@ export function PersonSide({ r, onTab }) {
       </dl>
       <section className="stg-sec" aria-labelledby="psn-last-h">
         <h2 id="psn-last-h">آخر ما جرى</h2>
-        {last.length ? <ul className="stg-tl">{last.map((t, i) => <li key={`${t.at}-${i}`}><time dateTime={t.at} title={dateOnly(t.at)}>{dayMonth(t.at)}</time><span>{t.text}</span></li>)}</ul> : <p className="stg-m">لا أحداث بعد.</p>}
+        {last.length ? <ul className="stg-tl">{last.map((t, i) => <li key={`${t.at}-${i}`}><time dateTime={t.at} title={dateOnly(t.at)}>{dayMonth(t.at)}</time><span>{t.text}{t.detail && t.kind === 'event' && <small>{t.detail}</small>}</span></li>)}</ul> : <p className="stg-m">لا أحداث بعد.</p>}
         <button type="button" className="stg-act" onClick={() => onTab('log')}>السجل كاملًا</button>
       </section>
     </>
@@ -245,7 +245,7 @@ export function PersonSide({ r, onTab }) {
 
 const Folded = ({ onTab }) => (
   <section className="stg-sec" aria-labelledby="psn-gain-h" data-testid="psn-folded">
-    <h2 id="psn-gain-h">القياس الأول</h2>
+    <h2 id="psn-gain-h">القياس المبدئي</h2>
     <p className="stg-m">نتيجة قياسه مطوية حتى تُقرأ إجابته.</p>
     <button type="button" className="stg-act" onClick={() => onTab('measure')}>المستوى وتفصيل القياس</button>
   </section>

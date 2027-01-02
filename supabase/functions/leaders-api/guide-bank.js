@@ -9,6 +9,7 @@ import { normAr, quizLeak } from './guide.js';
 import { attendanceHold, canDo, currentStages } from './journey-map.js';
 import { dateAr } from './capstone.js';
 import { countedItems } from './optional.js';
+import { countAr } from './count-ar.js';
 
 // أطول سؤال يُجاب محليًا بالكلمات: ما زاد عليه فيه تفاصيل حالة تستحق الكتاب أو النموذج
 export const LOCAL_MAX_WORDS = 9;
@@ -37,7 +38,7 @@ export const CONSULT_AR = 'اضغط «اطلب استشارة» في التوج�
 const NO_STAGE_AR = 'لا مرحلة جارية لك الآن. افتح رحلتك لترى ما يُفتح لك بعد.';
 const quote = (s) => `«${s}»`;
 const andAr = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join('، ')} و${list.at(-1)}`);
-const nAr = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`);
+const nAr = countAr;
 
 // «مرحلة «البناء»»، وفي رحلة السبرنتات رقمه من عدده كما في رأس رحلته
 const stageAr = (st) => (st.sprint ? `${st.sprint.unit} ${st.sprint.n} من ${st.sprint.of} ${quote(st.title_ar)}` : `مرحلة ${quote(st.title_ar)}`);

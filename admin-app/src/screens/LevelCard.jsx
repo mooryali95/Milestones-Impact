@@ -13,10 +13,11 @@ import { compositeScale, flagLine, rowState } from '../placement-card.js';
 import HowToRead from '../HowToRead.jsx';
 import { HOW_TO_READ_AR, PROVISIONAL_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { PROOF_AR } from '../../../shared/ui/proof-reading.js';
+import { unitAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 
 // عدد الأسئلة بصيغة عربية سليمة: سؤال واحد، سؤالان، 3–10 أسئلة، 11+ سؤالًا
-const questionsAr = (n) => (n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالان' : n <= 10 ? `${n} أسئلة` : `${n} سؤالًا`);
-const pct = (v) => (v == null ? 'لا قياس' : `${Math.round(v)}%`);
+const questionsAr = (n) => (n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالان' : `${n} ${unitAr(n, 'أسئلة', 'سؤالًا')}`);
+const pct = (v) => (v == null ? 'لا قياس' : `${Math.round(v)}٪`);
 const TIERS = [['behavior', 'ممارسة'], ['skill', 'مواقف'], ['knowledge', 'معرفة']];
 
 // المؤشر 0–100 على خط رفيع بعلامتي حد المتوسط والاحترافي
@@ -197,7 +198,7 @@ export default function LevelCard({ prof, latest, model, effort, canWrite: canEd
       </>}
       {approving && (
         <div className="lc-approve">
-          {[[onApprove, prof?.approved ? 'تحديث الاعتماد' : 'اعتماد المسار وفتح البرنامج', gold ? 'stg-go' : 'stg-act'],
+          {[[onApprove, prof?.approved ? 'حدّث الاعتماد' : 'اعتمد المسار وافتح البرنامج', gold ? 'stg-go' : 'stg-act'],
             // في المراجعة المتتالية: يعتمد ثم يفتح ملف التالي في القائمة (review-queue.js)
             [onApproveNext, prof?.approved ? 'حدّث وانتقل للتالي' : 'اعتمد وانتقل للتالي', 'stg-act']].filter(([fn]) => fn).map(([fn, label, cls]) => (
           <button key={label} type="button" className={cls} aria-disabled={!!blocker} aria-describedby={blocker ? 'lc-block' : undefined}

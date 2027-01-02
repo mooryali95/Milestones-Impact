@@ -105,7 +105,7 @@ describe('جودة الأسئلة', () => {
     expect(formsSay(undefined)).toBe('');
   });
   it('الناقص يقول ذلك ولا يكتب NaN، والعلامة الجديدة لا تُسقط الشاشة', () => {
-    expect([pct(undefined), pct(NaN), pct(0.876)]).toEqual([null, null, '88%']);
+    expect([pct(undefined), pct(NaN), pct(0.876)]).toEqual([null, null, '88٪']);
     expect(flagAr('new_flag')).toBe('يحتاج مراجعة');
     expect(answeredAr({})).toBe('في إطاره، ولم يصل عدد إجاباته');
     expect(JSON.stringify([say([item({ n: undefined, p: undefined, discrimination: undefined, flags: undefined })], undefined), scatter([item({ p: undefined })])])).not.toMatch(/NaN|undefined/);

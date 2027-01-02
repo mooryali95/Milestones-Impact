@@ -442,7 +442,7 @@ export function Journey({ catalog, reload, canWrite, onProgram, onPatch }) {
       <Stage className="jp-scene" title="الرحلة والمتطلبات" busy={!pdata && stages.length > 0} linksClose say={<>{scene.say}</>}
         nav={<div className="jp-nav"><button type="button" className="stg-back" onClick={() => navigate({ ctx: 'leaders', tab: 'programs' })}><Icon name="back" />البرامج والدفعات</button>
           <ProgramPicker current={pid} onProgram={onProgram} programs={pdata?.success ? pdata.programs : null} /></div>}
-        links={<>{(build || fail) && board_}{!timeline.empty && link('time', 'الأنشطة على الزمن')}{link('who', 'من يصله التعديل')}{link('key', 'دليل الرموز')}</>}
+        links={<>{(build || fail) && board_}{!timeline.empty && link('time', 'الأنشطة على الزمن')}{link('who', 'من يصله التعديل')}{link('key', 'معنى الرموز')}</>}
         sub={(scene.sub || pin) && <>{scene.sub}{pin && <> <a href={scene.pin.length === 1 ? `#/leaders/programs/${encodeURIComponent(scene.pin[0].id)}?view=setup` : '#/leaders/programs'}>{scene.pin.length === 2 ? 'ثبّتهما أولًا' : 'ثبّتها أولًا'}</a></>}</>}
         act={head[0]} act2={<>{head[1]}{fail && !head.length ? <button type="button" className="stg-go2" onClick={retry}>أعد القراءة</button> : !build && !fail && board_}</>}
         fig={timeline.empty ? null : <JourneyDays model={timeline} onStage={toStage} />} />
@@ -452,7 +452,7 @@ export function Journey({ catalog, reload, canWrite, onProgram, onPatch }) {
         {panel === 'who' && <Panel title="من يصله التعديل" note={VERSION_FLOW_AR.draft} onClose={closePanel}>
           {audience ? <Audience a={audience} /> : fail ? <LoadError message={pdata.message} onRetry={retry} /> : <p className="stg-m" role="status">نقرأ الدفعات</p>}
         </Panel>}
-        {panel === 'key' && <Panel title="دليل الرموز" onClose={closePanel}><Guide /></Panel>}
+        {panel === 'key' && <Panel title="معنى الرموز" onClose={closePanel}><Guide /></Panel>}
         {stages.length > 0 && (
           <div className="jp-lead">
             <h2>{journeyLeadAr(timeline)}</h2>

@@ -6,6 +6,7 @@ import { L } from '../leaders.js';
 import { Spinner, useUI } from '../ui.jsx';
 import { RubricEditor, withRubricReason } from './CapstoneSettings.jsx';
 import { RUBRIC_LEVEL_NAMES_AR } from '../../../supabase/functions/leaders-api/capstone.js';
+import { daysAr } from '../dates.js';
 
 const FORMULA_AR = { 1: 'القائمة: قرار التقييم الختامي، والوثيقة مكوّن موزون فيه', 2: 'المركّبة: إتمام التدريب ودرجة وثيقة تبلغ العتبة' };
 const DECISION_AR = { pass: 'اجتاز', pass_notes: 'اجتاز بملاحظات', extend: 'يُمدَّد', fail: 'لم يجتز' };
@@ -47,7 +48,7 @@ export default function CohortPass({ cohortId, canWrite }) {
   return (
     <section className="ce-sec" aria-labelledby="ce-pass-h" data-testid="cohort-pass">
       <h3 id="ce-pass-h">الاجتياز والوثيقة</h3>
-      <p className="la-muted">النافذة الآن: {FORMULA_AR[d.formula]}. {d.days != null && d.days < d.short_days ? `الدفعة ${d.days} يومًا، أقصر من ثلاثة أسابيع، فيحل التقييم الختامي محل الوثيقة في المركّبة.` : ''}</p>
+      <p className="la-muted">النافذة الآن: {FORMULA_AR[d.formula]}. {d.days != null && d.days < d.short_days ? `مدة الدفعة ${daysAr(d.days)}، أقصر من ثلاثة أسابيع، فيحل التقييم الختامي محل الوثيقة في المركّبة.` : ''}</p>
       <fieldset disabled={!canWrite || !!busy} className="ce-grid">
         <label className="ce-field">الصيغة
           <select value={f.formula} onChange={(e) => setF({ ...f, formula: e.target.value })}>

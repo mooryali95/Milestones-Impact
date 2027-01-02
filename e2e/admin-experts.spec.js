@@ -101,7 +101,7 @@ test('إضافة خبير بدعوة، والسعر حقل إداري', async ({
   await page.getByLabel('البريد *').fill('m@x.com');
   await page.locator('.ex-tg', { hasText: 'موجّه' }).click();
   await page.getByLabel('سعر الساعة (ريال)').fill('0');
-  await page.getByRole('button', { name: 'إضافة وإرسال الدعوة' }).click();
+  await page.getByRole('button', { name: 'أضف وأرسل الدعوة' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.expert-save')).toMatchObject({ full_name: 'منى القحطاني', email: 'm@x.com', roles: ['coach'], hourly_rate: '0' });
 });
 

@@ -3,7 +3,7 @@
 // وتفضيل النظام الداكن معًا، ولا رمز يُستعمل بدور تختلف قيمته الداكنة فيه، ورموز الدور بقيمة أصلها نفسها فلا يتغير الحاسوب ولا الوضع الفاتح،
 // والتلميح والنص بتباين 4.5:1 على الأقل فوق كل أسطح اللوحة الداكنة.
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import postcss from 'postcss';
 import { BEGIN, COMPONENTS, DARK_MQ, MAP, PALETTE, ROLE_TOKENS, SCOPE, conflicts, render } from '../../scripts/brand/admin-phone-dark.mjs';
@@ -84,5 +84,16 @@ describe('الوضع الداكن لطبقة الهاتف', () => {
   it('كل رموز التلميح تأخذ تلميح اللوحة', () => {
     for (const t of ['ink-light', 'ink-muted', 'brand-muted', 'brand-muted-soft', 'ui-text-muted']) expect(MAP[t].body).toBe('var(--adm-dk-hint)');
     expect(css).toMatch(/--ink-light: var\(--adm-dk-hint\);/);
+  });
+
+  // الذهبي والنحاسي لا يتبدلان في الداكن، ولون النص يتبدل: رمز نص يُقلب فوق ذهبي مصمت يصير فاتحًا على فاتح (2.03)
+  it('لا رمز نص يُقلب في الداكن فوق ذهبي مصمت', () => {
+    const bad = [];
+    for (const f of readdirSync(join(ROOT, 'admin-app/src')).filter((x) => x.endsWith('.css'))) postcss.parse(read(`admin-app/src/${f}`)).walkRules((r) => {
+      let bg = '', color = '';
+      r.each((d) => { if (/^background(-color)?$/.test(d.prop || '')) bg = d.value; if (d.prop === 'color') color = d.value; });
+      if (/^var\(--(brand-copper|brand-gold|brand-gold-light|brand-gold-pale|gold)\)$/.test(bg) && /^var\(--(ui-text-graphite|brand-ink-text|ink|petrol-mid|petrol-deep)\)$/.test(color)) bad.push(`${f}: ${r.selector.slice(0, 80)}`);
+    });
+    expect(bad).toEqual([]);
   });
 });

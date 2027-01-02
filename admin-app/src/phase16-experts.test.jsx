@@ -260,7 +260,7 @@ describe('ملف الخبير', () => {
     await mount(screen({ expertId: 'e2' }));
     expect(tabOn()).toBe('xf-tab-work');
     expect(host.querySelector('.stg-go')).toBeNull();
-    for (const t of ['إرسال دعوة', 'إيقاف مؤقت', 'إيقاف']) expect(button(t)).toBeTruthy();
+    for (const t of ['أعد الدعوة', 'إيقاف مؤقت', 'إيقاف']) expect(button(t)).toBeTruthy();
     expect(host.querySelector('.ex-service').textContent).toContain('لم يُحدَّد سعر الساعة');
   });
   it('التنقل بين أقسام الملف لا يمحو ما كُتب في النموذج ولم يُحفظ', async () => {

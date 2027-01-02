@@ -10,6 +10,7 @@ import { countedItems, countedProgress } from './optional.js';
 import { ONBOARDING_AR, REMIND_GAP_DAYS, STUCK_MAIL_SUBJECT, STUCK_STEPS, stuckMailText } from './onboarding.js';
 import { attendanceHold, canDo, currentStages, handedIn, needsOf, stageEntry } from './journey-map.js';
 import { ROLE_AR } from './labels.js';
+import { unitAr } from './count-ar.js';
 
 // الحد المشترك بين كل المرسلين: لا يُذكَّر الشخص نفسه مرتين في أقل منه، أيًا كان المرسل
 // الافتراضي، وللإدارة تغييره (settings.js participant_alerts.gap_days)
@@ -28,6 +29,7 @@ export const NUDGE_OUTCOME_AR = { progressed: 'تقدّم بعده', waiting: '�
 // لماذا لا يُذكَّر: يُعرض في المعاينة قبل الإرسال
 export const NUDGE_SKIP_AR = {
   out: 'خارج البرنامج (منسحب أو موقوف)', demo: 'حساب تجريبي', no_email: 'بلا بريد', approval: 'ينتظر اعتماد الإدارة لا خطوة منه',
+  merged: 'مدموج في حساب آخر', test: 'حساب اختبار', missing: 'حسابه غير متاح',
   finished: 'أتم الرحلة', locked: 'مرحلته مقفلة بانتظار ما ليس بيده', nothing: 'لا خطوة مطلوبة منه الآن', held: 'ينتظر تسجيل حضوره من فريق البرنامج، لا خطوة منه', team: 'يذكّره فريق البرنامج في هذه المرحلة', recent: 'ذُكِّر قريبًا', failed: 'تعذّر إرسال بريده',
 };
 
@@ -106,8 +108,8 @@ const stagesAr = (titles) => titles.length < 2 ? titles[0] || '' : `${titles.sli
 export function stageText({ stage, stages = null, need, progress, days, returned = false, note = '', at = '', unit = '' }) {
   if (returned) return `رُوجع «${need}» وأُعيد إليك بملاحظة${note ? `: «${String(note).slice(0, 200)}»` : ''}. تعديل بسيط يكفي لتُعتمد وتنتقل خطوة في «${at || stage}».`;
   const where = stages && stages.length > 1
-    ? `أنت في ${stages.length > 2 ? `${stages.length} مراحل تسير` : 'مرحلتين تسيران'} معًا: «${stagesAr(stages)}»، وقطعت ${progress}% من رحلتك.`
-    : `أنت في ${unit || 'مرحلة'} «${stage}»، وقطعت ${progress}% من رحلتك.`;
+    ? `أنت في ${stages.length > 2 ? `${stages.length} مراحل تسير` : 'مرحلتين تسيران'} معًا: «${stagesAr(stages)}»، وقطعت ${progress}٪ من رحلتك.`
+    : `أنت في ${unit || 'مرحلة'} «${stage}»، وقطعت ${progress}٪ من رحلتك.`;
   const next = stages && stages.length > 1 && at ? `خطوتك التالية في «${at}»: ${need}.` : `خطوتك التالية: ${need}.`;
   if (days != null && days >= 21) return `${where} ${next} مضى على توقفك ${days} يومًا، والعودة الآن تُبقيك مع دفعتك، ونحن هنا إن احتجت عونًا.`;
   if (days != null && days >= 7) return `${where} ${next} بضع دقائق اليوم تحافظ على إيقاعك وتقرّبك ${unit ? 'من الخطوة التالية' : 'من المرحلة التالية'}.`;
@@ -132,10 +134,10 @@ export const senderAr = (n) => {
 };
 const lastView = (l, days) => ({ by: senderAr(l), sender: l.sender, at: l.created_at, days });
 
-/** «ذكّره المرشد قبل يومين»: سطر واحد يراه كل مرسل قبل أن يرسل */
+/** «ذكّره المرشد منذ يومين»: سطر واحد يراه كل مرسل قبل أن يرسل */
 export function lastLine(last) {
   if (!last) return '';
-  const ago = last.days === 0 ? 'اليوم' : last.days === 1 ? 'أمس' : last.days === 2 ? 'قبل يومين' : last.days <= 10 ? `قبل ${last.days} أيام` : `قبل ${last.days} يومًا`;
+  const ago = last.days === 0 ? 'اليوم' : last.days === 1 ? 'أمس' : last.days === 2 ? 'منذ يومين' : `منذ ${last.days} ${unitAr(last.days, 'أيام', 'يومًا')}`;
   return `ذكّره ${last.by} ${ago}`;
 }
 
@@ -174,6 +176,25 @@ export function groupPreview(items) {
     groups.get(k).people.push({ id: it.id, name: it.name, step: it.nudge.step, days: it.nudge.days, last: it.last || null });
   }
   return { groups: [...groups.values()], skipped, count: [...groups.values()].reduce((n, g) => n + g.people.length, 0) };
+}
+
+/** معاينات دفعات متتالية في معاينة واحدة: المجموعة نفسها تُضم، والمتخطَّون يُجمعون. لا حد للمختارين
+ * @param {any[]} parts ردود admin.nudge-preview */
+export function mergePreviews(parts) {
+  const groups = new Map(), only = { muted: [], bounced: [] }, skipped = [];
+  for (const r of parts) {
+    for (const g of r.groups || []) { const at = groups.get(g.key); if (at) at.people.push(...g.people); else groups.set(g.key, { ...g, people: [...g.people] }); }
+    skipped.push(...(r.skipped || []));
+    for (const k of Object.keys(only)) only[k].push(...(r.platform_only?.[k] || []));
+  }
+  const all = [...groups.values()];
+  return { success: true, groups: all, skipped, platform_only: only, count: all.reduce((n, g) => n + g.people.length, 0) };
+}
+/** المستثنَون مجموعين بالسبب، الأكثر أولًا: كل سبب بعدده وأسمائه */
+export function skippedByReason(skipped) {
+  const by = new Map();
+  for (const x of skipped || []) { if (!by.has(x.why)) by.set(x.why, { why: x.why, reason: x.reason || NUDGE_SKIP_AR[x.why] || x.why, people: [] }); by.get(x.why).people.push(x); }
+  return [...by.values()].sort((a, b) => b.people.length - a.people.length);
 }
 
 // التذكير الأسبوعي (cron الأحد): حدود التشغيلة الواحدة، ومصدرها الواحد للخادم واختباره

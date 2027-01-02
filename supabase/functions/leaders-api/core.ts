@@ -17,7 +17,7 @@ import { route, SLACK_DOWN_MS, SLACK_DOWN_SUBJECT, slackStateOf } from '../_shar
 import { notifySettings } from '../_shared/notify-settings.ts';
 import { passOk, reserveAttempt, signPass } from './guards.js';
 import { POLICY_DIGEST } from './policy-digest.js';
-import { BLOCKING_MAIL_AR, CARD_MAIL_AR, DIM_AR, doerAr, doerKind, isAdvisorKind, LEVEL_AR, MAIL_CATEGORIES, mailAudience, POLICY_MATERIAL_VERSION, STAFF_MESSAGES_TEXT } from './labels.js';
+import { BLOCKING_MAIL_AR, CARD_MAIL_AR, DIM_AR, doerAr, doerKind, isAdvisorKind, LEVEL_AR, MAIL_CATEGORIES, mailAudience, POLICY_MATERIAL_VERSION, STAFF_MESSAGES_TEXT, daysGenAr } from './labels.js';
 import { mailPlan, prefsUrl, unsubHeaders, unsubToken, unsubUrl, verifyUnsubToken, withPrefsFooter } from './mail-prefs.js';
 import { shouldHold } from './decision-queue.js';
 import { BLOCKING_MAILED_ACTION, blockingKey, isBlockingRef, threadHeaders, withinWindow } from './blocking-mail.js';
@@ -217,12 +217,12 @@ export async function startedChapters(participantId: string): Promise<Set<string
 
 export async function allFor(ids: string[] | null, make: () => any, col = 'participant_id') {
   if (!ids) return all((f, t) => make().range(f, t));
-  const out: any[] = [];
-  for (let i = 0; i < ids.length; i += 150) {
-    const part = ids.slice(i, i + 150);
-    out.push(...await all((f, t) => make().in(col, part).range(f, t)));
-  }
-  return out;
+  const parts: string[][] = [];
+  for (let i = 0; i < ids.length; i += 150) parts.push(ids.slice(i, i + 150));
+  // أربع دفعات معًا: ألفا مشارك 14 دفعة، فلا تنتظر كل واحدة ما قبلها. الترتيب ترتيب المعرّفات كما كان
+  const got: any[][] = [];
+  for (let i = 0; i < parts.length; i += 4) got.push(...await Promise.all(parts.slice(i, i + 4).map((part) => all((f, t) => make().in(col, part).range(f, t)))));
+  return got.flat();
 }
 
 // السجل ليس اختياريًا: إن تعذّر إدراج الأثر فشلت العملية برمز audit_failed ويُبلَّغ المالك فورًا،
@@ -889,7 +889,7 @@ export function finalSignMail(name: string, seat: string, { reminder = false, ho
   const role = seat === 'deputy' ? 'نائبًا معتمدًا' : 'قائدًا للفريق';
   const days = Math.max(1, Math.round(hoursLeft / 24));
   const body = reminder
-    ? `ما زال التقييم الختامي لـ ${bdi(name)} ينتظر توقيعك ${role}. إن لم يصل صوتك خلال ${days === 1 ? 'يوم' : days === 2 ? 'يومين' : `${days} أيام`} يجوز للمدير أن يوقّع مكان مقعدك بسبب مكتوب.`
+    ? `ما زال التقييم الختامي لـ ${bdi(name)} ينتظر توقيعك ${role}. إن لم يصل صوتك خلال ${daysGenAr(days)} يجوز للمدير أن يوقّع مكان مقعدك بسبب مكتوب.`
     : `رُفع التقييم الختامي لـ ${bdi(name)}، وهو ينتظر توقيعك ${role}. الاعتماد في هذه الدفعة للجميع، فإن لم يصل صوتك خلال سبعة أيام يجوز للمدير أن يوقّع مكان مقعدك بسبب مكتوب.`;
   return { subject, html: shell('experts', subject, mailText(body) + mailButton(`${SITES.admin}/#/leaders/participants/${encodeURIComponent(participantId)}`, 'افتح التقييم'), subject) };
 }
@@ -1394,13 +1394,13 @@ export function coordinatorWeeklyMail(name: string | null, org: string, k: Recor
     mailText(`${hello(name)} هذا ملخص مشاركي جهتك في برنامج القادة.`)
     + weeklyAsks(asks || [])
     + mailRows([['المشاركون', k.total], ['انضموا هذا الأسبوع', k.joined_week], ['نشطون هذا الأسبوع', k.active_week],
-      ['اعتُمد مسارهم', k.approved], ['أنهوا البرنامج', k.completed], ['متوسط الإنجاز', `${k.avg_progress}%`],
+      ['اعتُمد مسارهم', k.approved], ['أنهوا البرنامج', k.completed], ['متوسط الإنجاز', `${k.avg_progress}٪`],
       ...(k.seats ? [['مقاعد العقد', `${k.seats_used} من ${k.seats}`] as [string, unknown]] : []),
       ...(k.seats_waiting ? [['بانتظار قرار الرعاية', k.seats_waiting] as [string, unknown]] : [])])
     + weeklyRatersBlock(raters)
     + mailButton(`${CONFIG.appUrl}/org`, 'التفاصيل في لوحة الجهة'),
     // الفئة coord_digest جماعية (bulk) يشملها إلغاء الاشتراك بنقرة، فالمنسق يوقفه بنفسه
-    `${k.active_week} نشطون · متوسط الإنجاز ${k.avg_progress}%`, 'يصلك هذا الملخص كل أسبوع، ويمكنك إيقافه من رابط إلغاء الاشتراك أسفل الرسالة.');
+    `${k.active_week} نشطون · متوسط الإنجاز ${k.avg_progress}٪`, 'يصلك هذا الملخص كل أسبوع، ويمكنك إيقافه من رابط إلغاء الاشتراك أسفل الرسالة.');
 }
 
 // إشعار المشارك حين تُفتح لجهته صلاحية تكشف بياناته. يبقى مطفأً ما دام SHOW_ORG_VISIBILITY=false فبطاقة زره مخفية
@@ -1664,8 +1664,8 @@ export const MAIL_GALLERY: { key: string; family: MailFamily; label: string; sub
   { key: 'pay-refund', family: 'journey', label: 'إشعار الاسترداد للعميل (بمفتاح)', subject: 'استُردّت دفعتك', html: () => paymentRefundMail('سارة', 'القياس المبدئي', '1.99 USD') },
   { key: 'pay-refund-partial', family: 'journey', label: 'إشعار الاسترداد الجزئي للعميل (بمفتاح)', subject: 'استُردّ جزء من دفعتك', html: () => paymentRefundMail('سارة', 'رسم البرنامج', '20.00 USD', '99.00 USD') },
   { key: 'pay-abandon', family: 'journey', label: 'تذكير من لم يكمل الدفع (يدوي)', subject: 'دفعك لم يكتمل', html: () => paymentAbandonMail('سارة', 'القياس المبدئي') },
-  { key: 'pay-owner', family: 'admin', label: 'تنبيه الإدارة بدفعة مالية (بمفتاح)', subject: 'دفعة مالية جديدة', html: () => paymentOwnerMail('دفعة مالية جديدة', [['المشارك', 'سارة الأحمد'], ['البند', 'القياس المبدئي'], ['المبلغ', '1.99 USD']]) },
-  { key: 'pay-owner-over', family: 'admin', label: 'تنبيه الإدارة بدفعة مالية أعلى من المطلوب', subject: 'دفعة مالية أعلى من المطلوب', html: () => paymentOwnerMail('دفعة مالية أعلى من المطلوب', [['المشارك', 'سارة الأحمد'], ['البند', 'القياس المبدئي'], ['المطلوب', '1.00 USD'], ['المدفوع قبل الضريبة', '1.99 USD'], ['الضريبة', '0.30 USD'], ['المدفوع', '2.29 USD'], ['القرار', 'مُنح الحق، واسترداد الفرق قرارك من لوحة Creem'], ['رقم الطلب', 'ord_123']]) },
+  { key: 'pay-owner', family: 'admin', label: 'تنبيه الإدارة بعملية دفع (بمفتاح)', subject: 'عملية دفع جديدة', html: () => paymentOwnerMail('عملية دفع جديدة', [['المشارك', 'سارة الأحمد'], ['البند', 'القياس المبدئي'], ['المبلغ', '1.99 USD']]) },
+  { key: 'pay-owner-over', family: 'admin', label: 'تنبيه الإدارة بعملية دفع أعلى من المطلوب', subject: 'عملية دفع أعلى من المطلوب', html: () => paymentOwnerMail('عملية دفع أعلى من المطلوب', [['المشارك', 'سارة الأحمد'], ['البند', 'القياس المبدئي'], ['المطلوب', '1.00 USD'], ['المدفوع قبل الضريبة', '1.99 USD'], ['الضريبة', '0.30 USD'], ['المدفوع', '2.29 USD'], ['القرار', 'مُنح الحق، واسترداد الفرق قرارك من لوحة Creem'], ['رقم الطلب', 'ord_123']]) },
   { key: 'pay-reminder', family: 'journey', label: 'تذكير إكمال التسجيل', subject: 'مسارك المعتمد بانتظارك', html: () => payReminderMail('سارة', 3) },
   { key: 'review-ok', family: 'journey', label: 'اعتماد عمل', subject: 'اعتُمد بند في رحلتك', html: () => reviewMail('سارة', 'خطة التطوير الشخصية', false) },
   { key: 'review-returned', family: 'journey', label: 'إعادة عمل بملاحظة', subject: 'ملاحظة من المستشار على رحلتك', html: () => reviewMail('سارة', 'خطة التطوير الشخصية', true, 'أضف مؤشرًا قابلًا للقياس لكل هدف.') },

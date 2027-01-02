@@ -54,7 +54,7 @@ function rowWords(i, ev, evidenceOk) {
   const sub = i.kind === 'approval' ? '' : i.sub;
   const name = rowKindAr(i.kind);
   const named = NAMED.has(i.kind) && sub;
-  const proof = i.kind !== 'requirement' || !evidenceOk ? '' : ev?.preview?.file ? 'معه ملف' : ev?.preview ? 'معه إجابة' : ev?.cls === 'self' ? 'بلا دليل' : '';
+  const proof = i.kind !== 'requirement' || !evidenceOk ? '' : ev?.preview?.file ? 'معه دليل' : ev?.preview ? 'معه إجابة' : ev?.cls === 'self' ? 'بلا دليل' : '';
   return { org, what: named ? sub : name, why: [i.soon && 'موعده قريب', named ? name : sub !== name && sub, proof, i.why_ar].filter(Boolean).join('، ') };
 }
 
@@ -65,7 +65,7 @@ function Replies({ contacts, late, canWrite }) {
     <section className="stg-sec" aria-labelledby="wt-rep-h" data-testid="inbox-contacts">
       <h2 id="wt-rep-h">طلبات التواصل</h2>
       <p>{head}{tail && <>، <span className="stg-late">{tail}</span></>}</p>
-      <a className="stg-act" href={contactsHref(late)}>{contactsAct(n, late, canWrite)}</a>
+      <a className="stg-act" href={contactsHref()}>{contactsAct(n, late, canWrite)}</a>
     </section>
   );
 }

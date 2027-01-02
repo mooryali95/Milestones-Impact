@@ -49,7 +49,7 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
     await setup(page);
     await page.getByText('خالد العمر').click();
     await heading(page, 'خالد العمر');
-    await expect(nav(page)).toContainText('2 من 3 · بانتظار الاعتماد');
+    await expect(nav(page)).toContainText('2 من 3 · بانتظار اعتماد المسار');
     await nav(page).getByRole('button', { name: /التالي/ }).click();
     await heading(page, 'منى السالم');
     await expect(nav(page).getByRole('button', { name: /التالي/ })).toBeDisabled();
@@ -94,7 +94,7 @@ test('«اعتمد وانتقل للتالي» يعتمد ثم يفتح التا
   await expect.poll(() => calls.find((c) => c.action === 'admin.approve')?.participant_id).toBe('p2');
   await heading(page, 'منى السالم');
   await expect(page.getByRole('button', { name: 'اعتمد وانتقل للتالي' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'اعتماد المسار وفتح البرنامج' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'اعتمد المسار وافتح البرنامج' })).toBeVisible();
 });
 
 test('ملف مفتوح برابط مباشر بلا قائمة: لا شريط تنقل، والعودة كما كانت', async ({ page }) => {

@@ -13,7 +13,7 @@ function Card({ c, spot, attempts }) {
   const known = c.right_pct != null;
   return (
     <li>
-      {known ? <p className="stg-v"><span className="sr-only">صوابها </span>{c.right_pct}<span className="lx-pc">%</span></p> : <p className="stg-m lx-blank">لم تُوضع بعد</p>}
+      {known ? <p className="stg-v"><span className="sr-only">صوابها </span>{c.right_pct}<span className="lx-pc">٪</span></p> : <p className="stg-m lx-blank">لم تُوضع بعد</p>}
       <div>
         <p className="stg-n">{c.code && <><bdi dir="ltr">{c.code}</bdi> </>}{c.label}</p>
         <p className="stg-m">مكانها: {spot(c)}</p>

@@ -9,6 +9,7 @@ import { OPEN_UNOFFERED_HOURS } from './logic.js';
 import { pendingKindAr, QUEUE_KIND_AR } from './labels.js';
 import { workingDaysSince } from './working-days.js';
 import { GRADE_SLA_DAYS } from './grade-wait.js';
+import { unitAr } from './count-ar.js';
 
 export const INBOX_KINDS = {
   approval: { label: pendingKindAr('approval'), tab: 'participants', sla: 2 },
@@ -149,7 +150,7 @@ export function kindRows(d) {
 export function moreKindsAr(rows) {
   const n = rows.length, late = rows.filter((r) => r.late > 0).length;
   if (n === 1) return late ? 'ونوع آخر متأخر' : 'ونوع آخر';
-  const head = n === 2 ? 'ونوعان آخران' : n <= 10 ? `و${n} أنواع أخرى` : `و${n} نوعًا آخر`;
+  const head = n === 2 ? 'ونوعان آخران' : `و${n} ${unitAr(n, 'أنواع أخرى', 'نوعًا آخر')}`;
   return !late ? head : `${head}، ${late === n ? (n === 2 ? 'كلاهما متأخر' : 'كلها متأخرة') : late === 1 ? 'منها واحد متأخر' : late === 2 ? 'منها اثنان متأخران' : `منها ${late} متأخرة`}`;
 }
 export const kindLateAr = (r) => (r.n === 1 ? 'متأخر' : r.late === r.n ? 'كلها متأخرة' : r.late === 1 ? 'واحدة متأخرة' : r.late === 2 ? 'اثنتان متأخرتان' : `${r.late} متأخرة`);
@@ -159,11 +160,10 @@ export const oldestDays = (items) => firstOf(items)?.days ?? null;
 export function waitingAr(n, plus = '') {
   if (!plus && n === 1) return 'قرار واحد ينتظرك';
   if (!plus && n === 2) return 'قراران ينتظرانك';
-  const r = n % 100;
-  return `${n}${plus} ${r >= 3 && r <= 10 ? 'قرارات تنتظرك' : r >= 11 ? 'قرارًا ينتظرك' : 'قرار ينتظرك'}`;
+  return `${n}${plus} ${unitAr(n, 'قرارات تنتظرك', 'قرارًا ينتظرك')}`;
 }
 export const lateAr = (late, n) => (n === 1 ? 'تأخر عن مهلته' : late === n ? 'كلها تأخرت' : late === 1 ? 'واحد منها تأخر' : late === 2 ? 'اثنان منها تأخرا' : `${late} منها تأخرت`);
-export const ageAr = (days) => (days == null ? '' : days === 0 ? 'اليوم' : days === 1 ? 'منذ يوم' : days === 2 ? 'منذ يومين' : days <= 10 ? `منذ ${days} أيام` : `منذ ${days} يومًا`);
+export const ageAr = (days) => (days == null ? '' : days === 0 ? 'اليوم' : days === 1 ? 'منذ يوم' : days === 2 ? 'منذ يومين' : `منذ ${days} ${unitAr(days, 'أيام', 'يومًا')}`);
 
 // «اعتمد الجاهزين» من الصندوق: المنتظرون الأقدم أولًا (ترتيب الصندوق) حتى حد الطلب الواحد
 export const approvalIdsOf = (items, max) => (items || []).filter((i) => i.kind === 'approval').map((i) => i.id).slice(0, max);

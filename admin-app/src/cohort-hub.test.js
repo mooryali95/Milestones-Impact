@@ -112,7 +112,7 @@ describe('عرض تبويب «الإعداد»', () => {
     expect(done({ ...base, team_expert_ids: ['e1'] }, 'advisor')).toEqual(['د. سلمان', '']);
     expect(done(base, 'members')).toEqual(['29 مشاركًا', '']);
     expect(done({ ...base, capacity: 30, enrolled: 1 }, 'members')).toEqual(['29 من 30 مقعدًا', 'واحد أُلحق يدويًا']);
-    expect(done(base, 'intake')[0]).toBe('مفتوح برابط الجهة');
+    expect(done(base, 'intake')[0]).toBe('مفتوح برابط تسجيل الجهة');
     expect(done({ ...base, status: 'closed' }, 'intake')[0]).toBe('مغلق');
     expect(done({ ...base, organization_id: null }, 'intake')[0]).toBe('بإلحاق يدوي');
   });
@@ -125,9 +125,9 @@ describe('عرض تبويب «الإعداد»', () => {
     expect(done({ ...base, session_plan: { total: 9, set: 9, later: ['أ'], missing: [] } }, 'sessions')).toEqual(['9 من 9 لها موعد أو طريق حجز', 'موعد واحد يُحدد لاحقًا']);
   });
   it('الناقص بفعل يسمي ما يفعله، وما كان في «عن الدفعة» لا يضيع معه', () => {
-    expect(miss({ ...base, pending_approval: 1 }, 'approval')).toEqual(['مشارك واحد لا يرى رحلته قبل اعتمادك.', 'اعتمده', 'approve']);
-    expect(miss({ ...base, pending_approval: 2 }, 'approval')).toEqual(['اثنان لا يريان رحلتهما قبل اعتمادك.', 'اعتمدهما', 'approve']);
-    expect(miss({ ...base, pending_approval: 14 }, 'approval', { canWrite: false })).toEqual(['14 لا يرون رحلتهم قبل الاعتماد.', 'اعرضهم', 'approve']);
+    expect(miss({ ...base, pending_approval: 1 }, 'approval')).toEqual(['مشارك واحد لا يرى رحلته قبل اعتمادك.', 'اعتمد المسار', 'approve']);
+    expect(miss({ ...base, pending_approval: 2 }, 'approval')).toEqual(['اثنان لا يريان رحلتهما قبل اعتمادك.', 'اعتمد المسارين', 'approve']);
+    expect(miss({ ...base, pending_approval: 14 }, 'approval', { canWrite: false })).toEqual(['14 لا يرون رحلتهم قبل الاعتماد.', 'اعرض الأسماء', 'approve']);
     expect(miss({ ...base, advisor_expert_id: null }, 'advisor')).toEqual(['لا أحد في هذا الدور بعد.', 'عيّن مستشارًا', 'advisor']);
     expect(miss({ ...base, advisor_expert_id: null }, 'advisor', { canWrite: false })[1]).toBe('افتح الفريق');
     const p = miss({ ...base, starts_on: null, ends_on: null }, 'period', { state: 'مخطط لها' });
@@ -190,7 +190,7 @@ describe('مقاعد الدفعة تنبيه لا منع', () => {
   it('تجاوزها نقص في بند الأعضاء بزر، وبلا مقاعد لا تنبيه', () => {
     const over = cohortHub({ cohort: { ...base, capacity: 25 }, cohorts: [base], orgs: [org], programs: [prog] }).items.find((x) => x.key === 'members');
     expect(over).toMatchObject({ ok: false, action: 'participants' });
-    expect(over.detail).toContain('29 عضوًا وسعة الدفعة التشغيلية 25');
+    expect(over.detail).toContain('29 مشاركًا وسعة الدفعة التشغيلية 25');
     const fits = cohortHub({ cohort: { ...base, capacity: 40 }, cohorts: [base], orgs: [org], programs: [prog] }).items.find((x) => x.key === 'members');
     expect(fits).toMatchObject({ ok: true });
     expect(fits.detail).toContain('40 مقعدًا');

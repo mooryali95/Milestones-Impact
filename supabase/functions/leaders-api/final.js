@@ -9,6 +9,7 @@
 // وبعد انتهائها يُحسب المشروع والقياس الغائبان صفرًا بإعلان (الملحق 5 §4.2).
 
 import { configForFormula, docScoreLineAr, PASS_FORMULA, passingDecision, passOutcome, PASSING } from './pass.js';
+import { daysGenAr } from './labels.js';
 
 export const FINAL_COMPONENT_AR = {
   continuous: 'التقييم المستمر طوال التأهيل',
@@ -260,7 +261,7 @@ export function finalComponents(src = {}, config = null) {
     {
       key: 'milestones', value: m?.total ? clamp(Math.round(((m.done - penalty * lateAll) / m.total) * 100), 0, 100) : null, source: 'المعالم',
       reason: !m?.total ? 'لا معالم في البرنامج'
-        : `أنجز ${m.done} من ${m.total}${m.done_late ? `، منها ${m.done_late} بعد موعده (أقصاه ${m.max_done_late} يومًا)` : ''}${m.late ? `، ومتأخر في ${m.late} لم يُنجز (أقصاه ${m.max_late} يومًا)` : ''}${penaltyAr}`,
+        : `أنجز ${m.done} من ${m.total}${m.done_late ? `، منها ${m.done_late} بعد موعده (أقصاه ${daysGenAr(m.max_done_late)})` : ''}${m.late ? `، ومتأخر في ${m.late} لم يُنجز (أقصاه ${daysGenAr(m.max_late)})` : ''}${penaltyAr}`,
     },
     projectComponent(cap),
     // تعذر الحساب (D06): المقارنة فشلت، فلا يُستعاض باختبار خام غير معادل، ويُحجب اقتراح القرار

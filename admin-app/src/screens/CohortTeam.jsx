@@ -77,7 +77,7 @@ function AddMember({ d, preset, onDone, onCancel }) {
     const who = mode === 'invite' ? inv.full_name.trim() : picked.full_name;
     // الإعلام بالبريد: أُرسل، أو تعذّر (يبقى التكليف محفوظًا)، أو لا تكليف جديد فلا بريد
     const mail = r.notified === true ? ' وأُبلغ بالبريد' : r.notified === false ? '، وتعذّر إبلاغه بالبريد فأبلغه بنفسك' : '';
-    if (replaced || (asDeputy && r.success && !r.invited)) { toast(`أُضيف ${who} نائبًا بانتظار الاعتماد (يعتمده مدير غير الذي أسنده)${r.info ? `. ${r.info}` : ''}`); return onDone(); }
+    if (replaced || (asDeputy && r.success && !r.invited)) { toast(`أُضيف ${who} نائبًا بانتظار الاعتماد (يعتمده شخص آخر من الإدارة)${r.info ? `. ${r.info}` : ''}`); return onDone(); }
     toast(r.invited ? `أُرسلت الدعوة إلى ${inv.email.trim()}، وأُضيف ${who} إلى الفريق` : `أُضيف ${who} إلى الفريق${mail}.${r.over ? ` تنبيه: ${OVER_AR}` : ''}${r.info ? ` ${r.info}` : ''}`);
     onDone();
   };
@@ -155,7 +155,7 @@ function AddMember({ d, preset, onDone, onCancel }) {
         {picked?.load && <p className={`small ${picked.load.full ? 'ct-warn' : 'la-muted'}`} role={picked.load.full ? 'status' : undefined}>{picked.load.full ? `${OVER_AR}. ` : ''}{joinAr([loadText(picked.load)])}</p>}
         {err && <div className="la-err" role="alert">{err}</div>}
         <div className="la-row">
-          <button className="btn-sm primary" type="submit" disabled={busy}>{busy ? 'لحظة…' : mode === 'invite' ? 'ادعُ وأضف' : 'أضف'}</button>
+          <button className="btn-sm primary" type="submit" disabled={busy}>{busy ? 'لحظة…' : mode === 'invite' ? 'أضف وأرسل الدعوة' : 'أضف'}</button>
           <button className="btn-sm ghost" type="button" onClick={onCancel}>إلغاء</button>
         </div>
       </form>

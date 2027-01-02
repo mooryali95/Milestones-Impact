@@ -104,7 +104,8 @@ const BookText = forwardRef(function BookText({ id, label, html, keys, prefs, sp
     const to = Math.min(Math.max(0, y - v.top + v.y - off), v.max);
     chosen.current = keep && { y: to, ...keep };
     const glide = smooth && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    v.to({ top: to, behavior: glide ? 'smooth' : 'auto' });
+    // instant لا auto: الثانية تتبع scroll-behavior في الأنماط، فيصير الهبوط حركة يضيع الموضع إن تغيّر العرض أثناءها
+    v.to({ top: to, behavior: glide ? 'smooth' : 'instant' });
     rest.current = glide ? null : { y: view().y, key, part };
     return top != null;
   }, [heads, spread]);

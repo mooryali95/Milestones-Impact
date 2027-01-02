@@ -39,9 +39,9 @@ export const dateAr = (d) => (d ? new Date(d).toLocaleDateString('ar-SA-u-ca-gre
 const ago = (d) => {
   const m = Math.round((Date.now() - Date.parse(d)) / 6e4);
   if (m < 1) return 'الآن';
-  if (m < 60) return `قبل ${m} دقيقة`;
+  if (m < 60) return `منذ ${countAr(m, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة')}`;
   const h = Math.round(m / 60);
-  if (h < 24) return `قبل ${h} ساعة`;
+  if (h < 24) return `منذ ${countAr(h, 'ساعة', 'ساعتين', 'ساعات', 'ساعة')}`;
   return dateAr(d);
 };
 const initials = (n) => String(n || '؟').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('');

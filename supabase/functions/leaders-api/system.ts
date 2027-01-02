@@ -30,6 +30,7 @@ import { MODEL_DIGEST_ACTION } from './model-digest.ts';
 import { DIGEST_ACTION } from './digest.ts';
 import { codeState } from './sponsor-codes.js';
 import { FOLLOW_KEEP_DAYS, shiftDay } from './followups.js';
+import { unitAr, countAr } from './count-ar.js';
 
 // ── تنظيف دوري (مع التذكير الأسبوعي) ──
 // بيانات تشغيلية بعناوين IP ومعرّفات أجهزة لا حاجة لها بعد 90 يومًا: رموز الدخول، الجلسات
@@ -348,7 +349,7 @@ export async function mailWeek(weekAgo = new Date(Date.now() - 7 * 864e5).toISOS
   const oldest_hours = at ? Math.floor((Date.now() - Date.parse(at)) / 36e5) : waiting === 0 ? 0 : null;
   return { waiting, oldest_hours, expired, dropped, blocked, rejected };
 }
-const hoursAr = (h: number) => (h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h >= 3 && h <= 10 ? `${h} ساعات` : `${h} ساعة`);
+const hoursAr = (h: number) => (h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : `${h} ${unitAr(h, 'ساعات', 'ساعة')}`);
 const num = (v: number | null) => (v == null ? 'غير مقروء' : String(v));
 
 // سطر تقرير الأسبوع في سلسلة التنبيهات: أعداد وأسماء ترحيلات وأسرار وحدها، بلا اسم ولا بريد، وأي ستة أرقام قائمة بنفسها تُطمس احتياطًا،
@@ -396,7 +397,7 @@ export async function weeklyHealth({ sponsorExpired = 0 }: { sponsorExpired?: nu
     ...(left ? [`تُرك من طابور البريد هذا الأسبوع بلا إرسال: ${left} (فات أوانها: ${mail.expired}، وفشلت ${QUEUE_MAX_ATTEMPTS} مرات: ${mail.dropped})`] : []),
     ...(mail.rejected ? [`رفض مزوّد البريد هذا الأسبوع: ${mail.rejected}. راجع حالة النطاق في قسم «البريد»`] : []),
     ...(mail.blocked ? [`حُجب بحصة البريد اليومية هذا الأسبوع: ${mail.blocked}. إن تكرر فارفع LEADERS_MAIL_DAILY_CAP بعد التأكد من خطة Resend`] : []),
-    ...(pending ? [`${pending} مشاركًا ينتظرون اعتماد مستواهم`] : []),
+    ...(pending ? [countAr(pending, 'مشارك واحد ينتظر اعتماد مساره', 'مشاركان ينتظران اعتماد مساريهما', 'مشاركين ينتظرون اعتماد مساراتهم', 'مشاركًا ينتظرون اعتماد مساراتهم')] : []),
     ...(sponsorExpired ? [`${sponsorExpired} وثيقة انتهت مهلة راعيها: أعد الدعوة أو اعتمدها دون تأييد من «وثائق المبادرات»`] : []),
   ];
   const event = issues.length ? 'weekly_health_action' : 'weekly_health';

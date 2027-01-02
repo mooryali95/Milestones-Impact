@@ -15,7 +15,7 @@ import { undatedAr, usesHandbook } from '../../supabase/functions/leaders-api/co
 import { planDaysOf, planPinned, planSchedule } from '../../supabase/functions/leaders-api/stage-windows.js';
 
 export const KIND_AR = {
-  org: 'دفعة جهة: يدخلها تلقائيًا كل من يسجّل برابط الجهة',
+  org: 'دفعة جهة: يدخلها تلقائيًا كل من يسجّل برابط تسجيل الجهة',
   open: 'الدفعة المفتوحة: يدخلها تلقائيًا كل من يسجّل بلا جهة',
   individuals: 'دفعة أفراد: لا رابط لها، يدخلها من تلحقه بها يدويًا',
 };
@@ -24,7 +24,7 @@ export const KIND_AR = {
 export { cohortKind, cohortReadiness, hubSummary, intake } from '../../supabase/functions/leaders-api/cohort-readiness.js';
 
 // أسماء بنود الجاهزية في اللوحة كلها: «الإعداد» و«المتابعة» وقائمة الدفعات ومعالج الدفعة الجديدة. وأسماء الخادم تبقى له ولاختباراته
-export const SETUP_TITLE_AR = { intake: 'التسجيل', program: 'البرنامج', period: 'مدة الدفعة', schedule: 'خطة المراحل', advisor: 'مستشار الدفعة', sessions: 'الجلسات', members: 'الأعضاء', approval: 'اعتماد المشاركين' };
+export const SETUP_TITLE_AR = { intake: 'التسجيل', program: 'البرنامج', period: 'مدة الدفعة', schedule: 'خطة المراحل', advisor: 'مستشار الدفعة', sessions: 'الجلسات', members: 'الأعضاء', approval: 'اعتماد المسارات' };
 const setupTitle = (i) => SETUP_TITLE_AR[i.key] || i.title;
 
 /** ملف الدفعة: بنود جاهزيتها (cohortReadiness) بأسمائها ورابط تسجيل جهتها
@@ -41,8 +41,8 @@ export function cohortHub(d) {
 
 export const DEPUTY_PENDING_AR = {
   chip: 'نائب بانتظار الاعتماد',
-  note: 'نائب الفريق بانتظار الاعتماد: لا يقرّر حتى يعتمده مدير غير الذي أسنده.',
-  count: (n) => (n === 1 ? 'دفعة واحدة فيها نائب بانتظار الاعتماد' : n === 2 ? 'دفعتان فيهما نائب بانتظار الاعتماد' : `${n} دفعات فيها نائب بانتظار الاعتماد`),
+  note: 'نائب الفريق بانتظار الاعتماد: لا يقرّر حتى يعتمده شخص آخر من الإدارة.',
+  count: (n) => countAr(n, 'دفعة واحدة فيها نائب بانتظار الاعتماد', 'دفعتان فيهما نائب بانتظار الاعتماد', 'دفعات فيها نائب بانتظار الاعتماد', 'دفعة فيها نائب بانتظار الاعتماد'),
 };
 /** عدد الدفعات التي فيها نائب بانتظار الاعتماد */
 export const deputyPendingCount = (cohorts = []) => cohorts.filter((c) => c?.deputy_pending === true).length;
@@ -52,7 +52,7 @@ export const VIS_AR = 'ما يراه المستشار والخبير';
 export const IDENT_AR = 'هويتها في وثيقة المبادرة';
 // اسم فعل البند في «المتابعة» وفي «قبل الدفعة القادمة»، وما يفتحه من يطّلع ولا يكتب
 export const ACTION_LABEL = {
-  edit: 'تحرير الدفعة', plan: 'افتح الرحلة', team: 'افتح الفريق', participants: 'المشاركون', approve: 'اعتمدهم',
+  edit: 'تحرير الدفعة', plan: 'افتح الرحلة', team: 'افتح الفريق', participants: 'المشاركون', approve: 'اعتمد المسارات',
   org: 'افتح الجهة', other: 'افتح الدفعة الأحدث', journey: 'حرّر الرحلة', upgrade: 'رقِّ النسخة', pin: 'اربطها بنسخة', activities: 'أضف جلسة',
 };
 export const OPEN_TO_ALL = new Set(['participants', 'approve', 'org', 'other', 'journey', 'activities', 'team', 'plan']);
@@ -78,7 +78,7 @@ const SEE_AR = { ...FIX_AR, journey: 'افتح الرحلة', activities: 'اف�
 function fixOf(x, c, canWrite) {
   if (!x.action || (!canWrite && !OPEN_TO_ALL.has(x.action))) return null;
   const n = Number(c.pending_approval) || 0;
-  if (x.key === 'approval') return { run: 'approve', label: canWrite ? theirs(n, 'اعتمده', 'اعتمدهما', 'اعتمدهم') : theirs(n, 'اعرضه', 'اعرضهما', 'اعرضهم') };
+  if (x.key === 'approval') return { run: 'approve', label: canWrite ? theirs(n, 'اعتمد المسار', 'اعتمد المسارين', 'اعتمد المسارات') : theirs(n, 'اعرض الاسم', 'اعرض الاسمين', 'اعرض الأسماء') };
   // الدفعة المفتوحة بلا فريق خاص (team.ts يرفض الإضافة)، فلا وعد بتعيين فيها
   if (x.key === 'advisor') return canWrite && !c.is_default ? { run: 'advisor', label: c.advisor_expert_id ? 'غيّر المستشار' : 'عيّن مستشارًا' } : { run: 'team', label: SEE_AR.team, soft: true };
   if (canWrite && x.action === 'edit' && x.key === 'period') return { run: 'edit', label: 'حدّد المدة' };
@@ -97,7 +97,7 @@ function valueOf(x, { c, kind, name, program, version, newer, state }) {
   const n = Number(c.members) || 0;
   switch (x.key) {
     case 'intake': return c.status === 'closed' ? { value: 'مغلق', note: 'لا تستقبل أحدًا', open: 'edit' }
-      : kind === 'org' ? { value: 'مفتوح برابط الجهة', note: 'من يسجّل به يدخلها تلقائيًا', open: 'org' }
+      : kind === 'org' ? { value: 'مفتوح برابط تسجيل الجهة', note: 'من يسجّل به يدخلها تلقائيًا', open: 'org' }
         : kind === 'open' ? { value: 'مفتوح لمن بلا جهة', note: '', open: 'edit' } : { value: 'بإلحاق يدوي', note: '', open: 'participants' };
     case 'program': return { value: joinAr([name, version && `النسخة ${version.number}`]), open: 'journey', upgrade: x.action === 'upgrade',
       note: joinAr([program?.requirements > 0 && countAr(program.requirements, 'متطلب واحد', 'متطلبان', 'متطلبات', 'متطلبًا'), newer && `والأحدث النسخة ${newer.number}`]), locked: !!c.version_locked && VERSION_LOCK_AR.chip };

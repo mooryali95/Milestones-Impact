@@ -81,7 +81,7 @@
 .dy-txt:disabled { opacity: .55; cursor: default; }
 /* حقول النافذة: تسمية فوق خط واحد، بلا صندوق */
 .dy-dlg .dy-field { display: grid; gap: var(--y1); margin-top: var(--y5); color: var(--brand-muted); }
-.dy-dlg .dy-field :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { width: 100%; min-height: var(--y-tap); padding: var(--y2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-body); }
+.dy-dlg .dy-field :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { width: 100%; min-height: var(--y-tap); padding: var(--y2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-body); }
 
 /* اختيار البرنامج قبل إعداد وثيقته: أسماء بخطوط رفيعة */
 .ds-pick ul { margin: 0; padding: 0; list-style: none; }

@@ -13,7 +13,7 @@ import { INITIATIVE_MOVE_AR } from '../../../supabase/functions/leaders-api/labe
 import TableWrap from '../TableWrap.jsx';
 
 export const HEALTH_CHIP = { green: 'ok', amber: 'warn', red: 'bad', stale: 'warn', pending: '', closed: 'ok' };
-const pct = (v) => (v == null ? '·' : `${v}%`);
+const pct = (v) => (v == null ? '·' : `${v}٪`);
 
 // متابعة مبادرة واحدة، في صفحة الوثيقة عند المستشار
 export function TrackingPanel({ t }) {
@@ -32,7 +32,7 @@ export function TrackingPanel({ t }) {
       </div>
       <TableWrap><table className="la-table">
         <thead><tr><th>المنفعة</th><th>خط الأساس</th><th>المستهدف</th><th>الفعلي</th><th>التحقق</th></tr></thead>
-        <tbody>{t.state.benefits.map((b) => <tr key={b.key}><td>{b.title}</td><td>{b.baseline || '·'}</td><td>{b.target || '·'}</td><td>{b.value ?? '·'}</td><td>{b.realization == null ? '·' : `${Math.round(b.realization * 100)}%`}</td></tr>)}</tbody>
+        <tbody>{t.state.benefits.map((b) => <tr key={b.key}><td>{b.title}</td><td>{b.baseline || '·'}</td><td>{b.target || '·'}</td><td>{b.value ?? '·'}</td><td>{b.realization == null ? '·' : `${Math.round(b.realization * 100)}٪`}</td></tr>)}</tbody>
       </table></TableWrap>
       <TableWrap><table className="la-table">
         <thead><tr><th>المَعلم</th><th>المستهدف</th><th>الحالة</th><th>ملاحظة</th></tr></thead>

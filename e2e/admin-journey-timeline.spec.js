@@ -79,8 +79,8 @@ test('البرنامج على الحاسوب: المحاور والمراحل ا
   // تفصيل الأنشطة الزمني خلف رابط الرأس «الأنشطة على الزمن»
   await openTimeline(page);
   await expect(tl).toBeVisible();
-  // دليل الرموز: أيقونة لكل نوع نشاط باسمه من ACTIVITY_KIND_AR (4.3 البند 4)
-  await openPanel(page, 'دليل الرموز');
+  // معنى الرموز: أيقونة لكل نوع نشاط باسمه من ACTIVITY_KIND_AR (4.3 البند 4)
+  await openPanel(page, 'معنى الرموز');
   const key = page.locator('.jp-kinds [data-kind="workshop"]');
   await expect(key.locator('svg')).toHaveCount(1);
   await expect(key).toHaveText('جلسة جماعية');

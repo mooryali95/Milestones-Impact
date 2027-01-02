@@ -8,9 +8,10 @@
 import { initiativeTracks } from './capstone-stage.js';
 import { readinessShown } from './doc-summary.js';
 import { readinessHeadAr } from './capstone.js';
+import { IDLE_WARN_DAYS } from './now.js';
 
 export const PROGRESS_PER = 50;
-export const PROGRESS_IDLE_DAYS = 14;
+export const PROGRESS_IDLE_DAYS = IDLE_WARN_DAYS;
 const DAY = 864e5;
 /** آخر نشاط كما يعرضه صف «المتابعة»: آخر استعمال للجلسة، وإلا آخر دخول */
 export const seenOf = (m) => m?.last_active_at || m?.last_login_at || null;

@@ -8,8 +8,9 @@ import { L } from './leaders.js';
 import { dateTime } from './dates.js';
 import { useCopy, useUI } from './ui.jsx';
 import { DEMO_LINK_DAYS, DEMO_LINK_DEFAULT_DAYS, DEMO_LINK_LABEL_MAX } from '../../supabase/functions/leaders-api/demo-links.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
-export const demoDaysAr = (d) => (d === 1 ? 'يوم واحد' : d === 2 ? 'يومان' : d <= 10 ? `${d} أيام` : `${d} يومًا`);
+export const demoDaysAr = (d) => (d === 1 ? 'يوم واحد' : d === 2 ? 'يومان' : `${d} ${unitAr(d, 'أيام', 'يومًا')}`);
 // أسماء الروابط النشطة كما تُذكر في تأكيد إعادة الضبط: «مدير الدفعة»، «مسؤول الجهة»
 export const linkNamesAr = (links) => (links || []).map((l) => `«${l.label}»`).join('، ');
 export const resetConfirmAr = (links) => ((links || []).length

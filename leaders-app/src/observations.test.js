@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { AUDIT_AR, auditAr, auditLabel, cleanObservation, flagsOf, timelineOf } from '../../supabase/functions/leaders-api/observations.js';
+import { AUDIT_AR, auditAr, auditLabel, changeDetail, cleanObservation, flagsOf, timelineOf } from '../../supabase/functions/leaders-api/observations.js';
 
 const read = (p) => readFileSync(join(__dirname, '../..', p), 'utf8');
 const NOW = Date.parse('2026-11-13T12:00:00Z');
@@ -13,14 +13,14 @@ describe('ملف المشارك: الملاحظات والأعلام والخط 
     expect(cleanObservation({ kind: 'hack', body: 'حضر متأخرًا', visible: 'yes' })).toEqual({ kind: 'note', body: 'حضر متأخرًا', title: null, visible: false });
     expect(cleanObservation({ kind: 'commendation', title: '  عرض   ممتاز ', body: 'قدّم عرضًا واضحًا', visible: true })).toMatchObject({ kind: 'commendation', title: 'عرض ممتاز', visible: true });
   });
-  it('الأعلام تُشتق من مصادرها: استعجال، إعادة، تأخر، غياب، نماذج معادة، توقف، وتنبيهات السجل', () => {
+  it('الأعلام تُشتق من مصادرها: استعجال، إعادة، تأخر، غياب، نماذج معادة، وتنبيهات السجل', () => {
     const f = flagsOf({
       participant: { status: 'placed', last_login_at: '2026-10-20T00:00:00Z' },
       effort: { level: 'low', note: '46 من 60' }, retake: { requested_at: '2026-11-13' },
       milestone_summary: { late: 2, max_late: 9 }, sessions: [{ status: 'no_show' }, { status: 'attended' }],
       models: [{ status: 'returned' }], observations: [{ kind: 'warning' }, { kind: 'commendation' }],
     }, NOW);
-    expect(f.map((x) => x.key)).toEqual(['retake', 'effort', 'late', 'no_show', 'returned', 'idle', 'warnings', 'praise']);
+    expect(f.map((x) => x.key)).toEqual(['retake', 'effort', 'late', 'no_show', 'returned', 'warnings', 'praise']);
     expect(f.find((x) => x.key === 'late')).toMatchObject({ tone: 'bad', label: 'مَعلمان متأخران', detail: 'أقصاها 9 أيام' });
     expect(f.find((x) => x.key === 'no_show').label).toBe('غاب عن جلسة توجيه');
   });
@@ -39,12 +39,22 @@ describe('ملف المشارك: الملاحظات والأعلام والخط 
     expect(t[1]).toMatchObject({ tone: 'warn', by: 'النظام' });
     expect(auditAr('unknown.action')).toBe('unknown.action');
   });
+  it('السجل يقول من كذا إلى كذا، وما لم يُعرف سابقه لا يُخترع', () => {
+    const c = (action, before, after) => changeDetail({ action, before, after });
+    expect(c('participant.status', { status: 'enrolled' }, { status: 'suspended', reason: 'طلب الجهة' })).toMatch(/^من «.+» إلى «موقوف»، السبب: طلب الجهة$/);
+    expect(c('participant.status', null, { status: 'suspended' })).toBe('إلى «موقوف»');
+    expect(c('participant.cohort', { name: 'الأولى' }, { name: 'الثانية' })).toBe('من «الأولى» إلى «الثانية»');
+    expect(c('participant.cohort', null, {})).toBe('');
+    // التعديل بأسماء الحقول وحدها، لا بقيمها
+    expect(c('participant.edit', { full_name: 'أ' }, { full_name: 'خالد', phone: '0501234567' })).not.toMatch(/خالد|0501234567/);
+    expect(c('participant.edit', {}, { full_name: 'خالد' })).not.toBe('');
+  });
   it('P8: لا رمز خام في الخط الزمني: الحالة باسمها، والفعل غير المسمى بوصف عام، وكل فعل على المشارك مسمى', () => {
     const t = timelineOf({ history: [
       { created_at: '2026-11-12T10:00:00Z', action: 'participant.status', actor_type: 'admin', after: { status: 'suspended' } },
       { created_at: '2026-11-11T10:00:00Z', action: 'some.new-action', actor_type: 'robot' },
     ] });
-    expect(t[0].detail).toBe('الحالة: موقوف');
+    expect(t[0].detail).toBe('إلى «موقوف»');
     expect(t[1]).toMatchObject({ text: 'إجراء في السجل', by: '' });
     expect(auditLabel('placement.approve')).toBe('اعتُمد مستواه');
     // كل فعل يُسجَّل على كيان participants في الخادم له تسمية في AUDIT_AR
@@ -76,7 +86,7 @@ describe('قواعد التنبيه الآلي', () => {
       expect(r.title && r.body.length > 20 && r.visible === true).toBe(true);
       expect(`${r.title} ${r.body}`).not.toMatch(/غش|إهمال|تقصير|اكتشف/);
     }
-    expect(all[1].body).toContain('«خطة التطبيق» تجاوز موعده بـ6 يومًا');
+    expect(all[1].body).toContain('«خطة التطبيق» تجاوز موعده منذ 6 أيام');
     expect(all[2].body).toContain('للمرة الثانية');
     expect(all[4].body).toContain('السبب: طلب الجهة الراعية');
   });

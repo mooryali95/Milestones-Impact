@@ -15,6 +15,7 @@ import { completionSource, isUndated, SESSION_TBD_AR, sessionsMax } from './logi
 import { addDays, daysBetween } from './milestones.js';
 import { countedSessions, eachWorkshop, optionalReq, optionalSession } from './optional.js';
 import { cohortPlan, planDaysOnly, planOffKeys, planSchedule, planService, planTrack, planWithRules } from './stage-windows.js';
+import { unitAr } from './count-ar.js';
 
 // تسمية الأسبوع المختصرة على المسطرة: «أ» ورقم الأسبوع بالأرقام العربية المشرقية («أ١»، «أ١٢»)
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
@@ -51,7 +52,7 @@ const isoToday = (t) => sessionDay(t ?? Date.now());
 const aboutWeeksAr = (n) => `نحو ${countAr(n, 'أسبوع', 'أسبوعين', 'أسابيع', 'أسبوعًا')}`;
 const round = (x) => Math.round(x * 100) / 100;
 // «موعد واحد يُحدد لاحقًا»، «موعدان يُحددان لاحقًا»، «3 مواعيد تُحدد لاحقًا»، «12 موعدًا يُحدد لاحقًا»
-export const undatedAr = (n) => (n === 1 ? 'موعد واحد يُحدد لاحقًا' : n === 2 ? 'موعدان يُحددان لاحقًا' : n <= 10 ? `${n} مواعيد تُحدد لاحقًا` : `${n} موعدًا يُحدد لاحقًا`);
+export const undatedAr = (n) => (n === 1 ? 'موعد واحد يُحدد لاحقًا' : n === 2 ? 'موعدان يُحددان لاحقًا' : `${n} ${unitAr(n, 'مواعيد تُحدد لاحقًا', 'موعدًا يُحدد لاحقًا')}`);
 // مدة المحور: بالحروف إن كانت أسابيع أو أشهرًا تامة، وإلا تقريبًا «نحو 3 أشهر» بدل «97 يومًا»
 const approxAr = (d) => (d % 30 === 0 || d % 7 === 0 || d < 14 ? durationAr(d) || daysAr(d)
   : d >= 56 ? `نحو ${countAr(Math.round(d / 30), 'شهر', 'شهرين', 'أشهر', 'شهرًا')}` : aboutWeeksAr(Math.round(d / 7)));

@@ -30,7 +30,7 @@
 
 .crx-pg .ce-split { gap: var(--w-form-gap); margin: 0; }
 .crx-pg .ce-form .ce-grid { gap: var(--s5) var(--s6); margin: var(--s5) 0; }
-.crx-pg .ce-form input:not([type="checkbox"]):not([type="file"]) { min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; font-size: var(--fs-body); }
+.crx-pg .ce-form input:not([type="checkbox"]):not([type="file"]) { min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background: none; font-size: var(--fs-body); }
 .crx-pg .ce-form input:not([type="checkbox"]):not([type="file"]):focus { border-bottom-color: var(--brand-gold); }
 .crx-pg .ce-form :is(.of-label, .ce-grid label > span) { color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
 .crx-pg .ce-form small { font-size: var(--fs-md); }

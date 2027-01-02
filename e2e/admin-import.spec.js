@@ -91,6 +91,6 @@ test('أسطر الفواصل الفارغة لا تظهر صفوفًا ولا �
   await expect(dlg.getByLabel('ملخص الصفوف')).not.toContainText('ناقص');
   await expect(dlg.getByRole('alert')).toHaveCount(0);
   await dlg.getByRole('button', { name: 'تحقق من المسجلين' }).click();
-  await expect(dlg.getByRole('button', { name: 'أضف 300 مشاركًا' })).toBeVisible();
+  await expect(dlg.getByRole('button', { name: 'أضف 300 مشارك' })).toBeVisible();
   expect(calls[0].rows).toHaveLength(300);
 });

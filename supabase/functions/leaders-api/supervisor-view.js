@@ -7,6 +7,7 @@
 import { backlogOf, bucketOf, COUNT_KINDS, countsOf, lateDays } from './expert-counts.js';
 import { ITEM_KIND_AR, ROLE_AR, XP_SUP_AR } from './labels.js';
 import { ownerOf } from './ownership.js';
+import { unitAr } from './count-ar.js';
 
 export const SUPERVISOR_ROLE_AR = ROLE_AR.supervisor;
 const DAY = 864e5;
@@ -47,8 +48,8 @@ export const remindOpen = (at, now = Date.now()) => { const t = Date.parse(at ||
 export const remindable = (x) => x.bucket === 'blocking' && x.late > 0 && !x.team && !x.unreviewed;
 
 const daysSince = (iso, now) => (iso ? Math.max(0, Math.floor((now - Date.parse(iso)) / DAY)) : null);
-const lateWord = (n) => (n === 1 ? 'بيوم' : n === 2 ? 'بيومين' : n <= 10 ? `بـ${n} أيام` : `بـ${n} يومًا`);
-const waitWord = (n) => (n === 0 ? 'اليوم' : n === 1 ? 'منذ يوم' : n === 2 ? 'منذ يومين' : n <= 10 ? `منذ ${n} أيام` : `منذ ${n} يومًا`);
+const lateWord = (n) => (n === 1 ? 'بيوم' : n === 2 ? 'بيومين' : `بـ${n} ${unitAr(n, 'أيام', 'يومًا')}`);
+const waitWord = (n) => (n === 0 ? 'اليوم' : n === 1 ? 'منذ يوم' : n === 2 ? 'منذ يومين' : `منذ ${n} ${unitAr(n, 'أيام', 'يومًا')}`);
 /** «تجاوز المهلة بيومين» */
 export const overdueAr = (late) => `تجاوز المهلة ${lateWord(late)}`;
 export const waitingAr = (days) => (days == null ? '' : waitWord(days));

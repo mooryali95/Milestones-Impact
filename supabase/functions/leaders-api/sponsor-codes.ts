@@ -7,6 +7,7 @@
 // قبل الترحيل: غياب الجدول يُعامل كرمز غير معروف، وأفعال الإدارة ترد not_migrated.
 import { audit, db, Fail, must } from './core.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
+import { peopleAr } from './count-ar.js';
 import {
   cleanExpiry, cleanMaxUses, codePrefix, codeState, formatCode, NOTE_MAX, normalizeSponsorCode, CUSTOM_CODE_RE, RANDOM_CHARS, SPONSOR_CODE_RE, SPONSOR_CODE_RULE_AR, SPONSOR_CODE_SPENT_AR,
 } from './sponsor-codes.js';
@@ -171,7 +172,7 @@ export async function adminUpdate(a: { email: string }, b: Body) {
     const m = cleanMaxUses(b.max_uses);
     if (m.error) throw new Fail(m.error);
     // خفض الحد دون ما استُعمل لا يسحب ربطًا قائمًا، فيُرد ليُفهم
-    if (m.value != null && m.value < Number(cur.used || 0)) throw new Fail(`استعمل الرمز ${cur.used} مشاركًا، فلا يقل الحد عن ذلك`);
+    if (m.value != null && m.value < Number(cur.used || 0)) throw new Fail(`استعمل الرمز ${peopleAr(Number(cur.used))}، فلا يقل الحد عن ذلك`);
     patch.max_uses = m.value;
   }
   if ('expires_at' in b) {

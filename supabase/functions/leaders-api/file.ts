@@ -279,7 +279,7 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     const file = { ...base, journey, journey_ledger: ledger, ...common, ...rest, observations, advisor_reads_notes: !!cohort && (await visibilityOfCohort(cohort.id)).adv_observations_read === true, guidance: await guideCounts(base.participant.id) };
     // «أين هو الآن» (المرحلة 2): أربع حقائق من دالة واحدة تقرؤها قائمة المشاركين أيضًا
     const waiting = waitingCounts({ status: base.participant.status, requirements: requirement_states, models: base.models || [], capstone: rest.capstone });
-    const now = whereNow({ participant: base.participant, journey: base.journey || [], cohort, waiting, sessions: extra.sessions || [], milestones: base.milestones || [], initiative: initiativeOf(base.models || [], rest.capstone) });
+    const now = whereNow({ participant: base.participant, onboarding: (base as any).onboarding || null, journey: base.journey || [], cohort, waiting, sessions: extra.sessions || [], milestones: base.milestones || [], initiative: initiativeOf(base.models || [], rest.capstone) });
     // الإدارة ترى كل شيء، والعلامة لتطوي الشاشة نتيجة القياس عن مدير قد يكون هو القارئ
     return { ...file, now, flags: flagsOf(unread ? { ...file, effort: null } : file), timeline: timelineOf({ history: base.history || [], observations }), ...(unread ? { level_proof: { ...((file as any).level_proof || {}), hidden: true } } : {}) };
   }
@@ -981,7 +981,7 @@ export async function participantTimeline(b: Body) {
     assessments: safe(assessments), placements: safe(placements), models: safe(models),
     attendance: safe(attendance).map((x: any) => ({ at: x.checked_in_at, title: x.workshop_sessions?.title_ar || null })),
     sessions: safe(sessions).map((s: any) => ({ status: s.status, starts_at: s.starts_at, expert: s.experts?.full_name || null })),
-    capstone: capstone.error ? null : capstone.data || null, history: safe(history), observations: observations as any[],
+    capstone: capstone.error ? null : capstone.data || null, history: await OB.namedHistory(safe(history)), observations: observations as any[],
   }, { before, types, limit });
   return { success: true, rows, next };
 }

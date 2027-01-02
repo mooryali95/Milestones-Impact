@@ -75,7 +75,7 @@ export default function InsightMatrix({ data, group, noun, only = null, listHref
                     {g.stages[k] ? <a className="ins-cell" href={listHref(g.key, k)} title={`${PIPELINE_AR[k]}، ${g.name}`}>{g.stages[k]}</a> : <span className="sr-only">0</span>}
                   </td>
                 ))}
-                {RATES.map(([k, l, v]) => <td role="cell" key={k} data-l={l}>{g[v]}%</td>)}
+                {RATES.map(([k, l, v]) => <td role="cell" key={k} data-l={l}>{g[v]}٪</td>)}
               </tr>
             );
           })}

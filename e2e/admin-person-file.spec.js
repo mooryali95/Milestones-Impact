@@ -83,7 +83,7 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
 test('المنتظر اعتماده يفتح على القياس، والإجراء الأهم «اعتمد مستواه»', async ({ page }) => {
   await setup(page, 'pending_approval');
   await expect(tab(page, 'القياس والأثر')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tabpanel').getByRole('button', { name: 'اعتماد المسار وفتح البرنامج' })).toBeVisible();
+  await expect(page.getByRole('tabpanel').getByRole('button', { name: 'اعتمد المسار وافتح البرنامج' })).toBeVisible();
   await tab(page, 'السجل').click();
   await page.locator('.stg-acts').getByRole('button', { name: 'اعتمد مستواه' }).click();
   await expect(tab(page, 'القياس والأثر')).toHaveAttribute('aria-selected', 'true');
@@ -144,13 +144,13 @@ test('سجل التذكير في الملف: ما سيصله، ومن ذكّره
   const card = page.getByRole('region', { name: /التذكيرات/ });
   await expect(card).toContainText('· 2 · تقدّم بعد 1');
   await expect(card.locator('.nd-sample')).toContainText('خطوتك التالية: خطة المبادرة');
-  await expect(card).toContainText('ذكّره المرشد قبل 5 أيام');
+  await expect(card).toContainText('ذكّره المرشد منذ 5 أيام');
   await expect(card.locator('.nd-list li')).toHaveCount(2);
   await expect(card.locator('.nd-list li').first()).toContainText('لم يتقدم بعد');
   await expect(card.locator('.nd-list li').nth(1)).toContainText('تقدّم بعده');
   await expect(card.locator('.nd-list li').nth(1)).toContainText('رآه في الموقع');
-  await card.getByRole('button', { name: 'ذكّره الآن' }).click();
-  await expect(page.getByRole('alertdialog')).toContainText('ذكّره المرشد قبل 5 أيام');
+  await card.getByRole('button', { name: 'أرسل التذكير الآن' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('ذكّره المرشد منذ 5 أيام');
   await expect(page.getByRole('alertdialog')).toContainText('يصله بريد بخطوته التالية');
   await page.getByRole('alertdialog').getByRole('button', { name: 'أرسل التذكير' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.nudge')?.participant_ids).toEqual(['p1']);
@@ -160,7 +160,7 @@ test('حد الإدارة: ذكّرته أمس فالزر معطل، ويقول 
   await setup(page, 'enrolled', undefined, { 'admin.nudge-ledger': ledger(false) });
   await tab(page, 'الرسائل').click();
   const card = page.getByRole('region', { name: /التذكيرات/ });
-  await expect(card.getByRole('button', { name: 'ذكّره الآن' })).toBeDisabled();
+  await expect(card.getByRole('button', { name: 'أرسل التذكير الآن' })).toBeDisabled();
   await expect(card).toContainText('ذكّره المرشد أمس');
   await expect(card.getByTestId('nd-why')).toContainText('الزر متوقف: بين كل تذكيرين من الإدارة 3 أيام، ويُتاح');
   await expect(card.getByTestId('nd-why')).toContainText('23');

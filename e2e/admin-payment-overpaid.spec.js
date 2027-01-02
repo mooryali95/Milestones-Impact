@@ -58,12 +58,12 @@ for (const width of [390, 1440]) {
       expect(over).toBeLessThanOrEqual(0);
     });
 
-    test('الإعداد: السعر هو ما يراه المتدرب، بلا «حد أدنى»', async ({ page }) => {
+    test('الإعداد: السعر هو ما يراه المشارك، بلا «حد أدنى»', async ({ page }) => {
       await setup(page);
       await openSettings(page);
       const help = page.locator('[data-price-help]');
       await expect(help).toBeVisible();
-      await expect(help).toContainText('السعر الذي يراه المتدرب');
+      await expect(help).toContainText('السعر الذي يراه المشارك');
       await expect(help).toContainText('سعر المنتج في Creem');
       await expect(help).toContainText('ما يخصمه Creem قبل الضريبة');
       await expect(page.getByText('حد أدنى')).toHaveCount(0);

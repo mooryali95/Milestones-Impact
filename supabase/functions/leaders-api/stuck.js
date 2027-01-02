@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // التصور: docs/content/2026-11-14-تصور-مرافق-بناء-المبادرة-v1.md. لا تتبع إضافي ولا جدول جديد: الإشارة تُشتق مما يرسله
 // الخادم أصلًا (حالة البطاقة، وفحوص الاتساق، وآخر حفظ لكل فصل). منطق خالص يقرؤه تطبيق المشارك واختباراته.
+import { daysGenAr } from './labels.js';
 
 export const STUCK_DAYS = Object.freeze({ check: 7, draft: 14 });
 
@@ -43,7 +44,7 @@ export function stuckSignals({ sections = [], checks = [], card = null, now = Da
     // بدأه ثم توقف أسبوعين؛ ما لم يُبدأ بعد ليس تعثرًا
     if (d == null || d < STUCK_DAYS.draft) continue;
     if (out.some((x) => x.chapter?.key === s.key)) continue;
-    out.push({ key: `draft:${s.key}`, kind: 'draft', title: `«${s.title}» متوقف منذ ${d} يومًا`, detail: s.missing ? `بقي فيه ${s.missing} من الحقول.` : null, chapter: s, days: d });
+    out.push({ key: `draft:${s.key}`, kind: 'draft', title: `«${s.title}» متوقف منذ ${daysGenAr(d)}`, detail: s.missing ? `بقي فيه ${s.missing} من الحقول.` : null, chapter: s, days: d });
   }
   return out;
 }

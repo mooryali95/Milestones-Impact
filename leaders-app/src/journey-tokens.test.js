@@ -24,7 +24,7 @@ describe('رموز الرحلة', () => {
   it('المحرر يبقى يرى الرمز (بلا neutral)، و journeyCtx يحمل مدة القياس من رد الإدارة', () => {
     expect(renderJourneyText('{assessment_minutes}', {})).toBe('{assessment_minutes}');
     const ctx = journeyCtx({ stage_requirements: reqs, assessment_minutes: 9 }, { duration_days: 7 });
-    expect(renderJourneyText('{assessment_minutes} {duration}', ctx)).toBe('9 دقيقة أسبوع');
+    expect(renderJourneyText('{assessment_minutes} {duration}', ctx)).toBe('9 دقائق أسبوع');
     expect(unresolvedTokens('{assessment_minutes}', {})).toEqual(['assessment_minutes']);
   });
   it('journeyCoherence يلاحظ «قيمة لم تُضبط» حين تعرف الإدارة القيم', () => {

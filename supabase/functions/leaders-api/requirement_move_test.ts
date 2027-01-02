@@ -110,7 +110,7 @@ Deno.test('النقل: نشاط له تقدم أو في نسخة محفوظة ي
   try {
     const e = await assertRejects(() => A.requirementMove(ADMIN, { id: U(2), program_id: PROG, stage_key: 'ojt', expect_stage: 'training', expect_sort: 2, target_ids: [U(4), U(5)] }), Fail) as any;
     assertEquals([e.status, e.code, e.extra.progress, e.extra.versions], [409, 'confirm', 2, 1]);
-    assert(e.message.includes('أكمله 2'));
+    assert(e.message.includes('أكمله مشاركان'));
     assertEquals(writesTo(w, 'stage_requirements').length, 0);
     const r: any = await A.requirementMove(ADMIN, { id: U(2), program_id: PROG, stage_key: 'ojt', expect_stage: 'training', expect_sort: 2, target_ids: [U(4), U(5)], confirm: true });
     assertEquals(r.success, true);

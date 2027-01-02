@@ -14,9 +14,9 @@ export const PRESETS = PROGRESS_PRESETS.map((p) => ({ key: p.key, label: T.prese
 /** الجاهزية كما تُعرض: جاهزة أو غير جاهزة قبل الإرسال، ورقمها المحفوظ بعده */
 export function readyAr(r) {
   if (!r?.derived || r.readiness == null) return '';
-  if (r.ready === true) return `${T.ready.yes} ${r.readiness}%`;
-  if (r.ready === false) return `${T.ready.no} ${r.readiness}%`;
-  return r.readiness_shown ? `${r.readiness}% ${T.ready.after}` : '';
+  if (r.ready === true) return `${T.ready.yes} ${r.readiness}٪`;
+  if (r.ready === false) return `${T.ready.no} ${r.readiness}٪`;
+  return r.readiness_shown ? `${r.readiness}٪ ${T.ready.after}` : '';
 }
 
 /** @param {{ date: (d: any) => string }} fmt */
@@ -130,7 +130,7 @@ export function writePrefs(v, store = globalThis.localStorage) {
   try { store?.setItem(PREFS_KEY, JSON.stringify({ hidden: v.hidden || [], density: v.density === 'comfy' ? 'comfy' : 'compact' })); } catch { /* محجوب: للجلسة وحدها */ }
 }
 // أسماء العروض في صف التبويبات، وما لم يُذكر باسمه في PROGRESS_TABLE_AR.summary. والاسم الكامل في title
-const TAB_AR = { card_ok_doc_not: 'البطاقة دون الوثيقة', ready_unsent: 'جاهز ولم يُرسل', complete_waiting: 'ينتظر الاعتماد' };
+const TAB_AR = { card_ok_doc_not: 'البطاقة دون الوثيقة', ready_unsent: 'جاهز ولم يُرسل', complete_waiting: 'وثيقة للاعتماد' };
 const TAB_ORDER = ['late', 'card_ok', 'card_ok_doc_not', 'doc_ok', 'ready_unsent', 'complete_waiting', 'idle'];
 /** عروض الخادم الجاهزة نفسها بأعدادها (res.counts)، والنقر يطبق العرض. count غائب: لم يُحسب بعد */
 export const summaryOf = (counts = {}) => [...PROGRESS_PRESETS].sort((a, b) => TAB_ORDER.indexOf(a.key) - TAB_ORDER.indexOf(b.key))

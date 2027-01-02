@@ -35,7 +35,7 @@
 .ru-v { font-size: var(--f-lim); font-weight: 200; line-height: 1.2; color: var(--ui-text-graphite); white-space: nowrap; }
 .ru-v small { margin-inline-start: var(--s1); }
 .ru-edit { display: flex; align-items: center; gap: var(--p14); }
-.ru-pg .ru-edit input { --adm-fs-self: var(--f-lim); flex: none; width: var(--w-in); height: auto; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 2px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; color: var(--ui-text-graphite); font-family: inherit; font-size: var(--f-lim) !important; font-weight: 200; line-height: 1.2; direction: ltr; text-align: right; appearance: textfield; }
+.ru-pg .ru-edit input { --adm-fs-self: var(--f-lim); flex: none; width: var(--w-in); height: auto; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 2px solid var(--brand-muted-pale); border-radius: 0; background: none; box-shadow: none; color: var(--ui-text-graphite); font-family: inherit; font-size: var(--f-lim) !important; font-weight: 200; line-height: 1.2; direction: ltr; text-align: right; appearance: textfield; }
 .ru-pg .ru-edit input::-webkit-inner-spin-button { display: none; }
 /* تركيزه خطه الذهبي: إطار حول الرقم الكبير يغطي ما فوقه */
 .ru-pg .ru-edit input:is(:focus, :focus-visible) { outline: none !important; border-bottom-color: var(--brand-gold); box-shadow: 0 1px 0 var(--brand-gold); }

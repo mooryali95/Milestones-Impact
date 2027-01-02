@@ -216,9 +216,9 @@ export async function seatAlerts(org: { id: string; name: string }) {
   const { count } = await db.from('audit_log').select('id', { count: 'exact', head: true }).eq('action', 'seats.alert').eq('entity_id', org.id).eq('after->>level', String(level)).eq('after->>seats', String(o.seats));
   if (count) return;
   await audit('system', 'seats', 'seats.alert', 'organizations', org.id, null, { level, seats: o.seats, used });
-  await notifyOrg(org, level === 1 ? `اكتملت مقاعد ${org.name}` : `استُهلك ${Math.round(level * 100)}% من مقاعد ${org.name}`,
+  await notifyOrg(org, level === 1 ? `اكتملت مقاعد ${org.name}` : `استُهلك ${Math.round(level * 100)}٪ من مقاعد ${org.name}`,
     `استُهلك ${used} من ${o.seats} مقعدًا في عقد ${bdi(org.name)}.${level === 1 ? ' التسجيلات التالية تنتظر قرار الرعاية.' : ''}`,
-    level === 1 ? '💺 اكتملت مقاعد عقد جهة' : `💺 استُهلك ${Math.round(level * 100)}% من مقاعد عقد جهة`);
+    level === 1 ? '💺 اكتملت مقاعد عقد جهة' : `💺 استُهلك ${Math.round(level * 100)}٪ من مقاعد عقد جهة`);
 }
 
 // المنسق يُخطَر ببوابة جهته (لا يدخل لوحة الإدارة) كما كان، والمالك بجدول التوجيه (seat_limit_owner): سطر Slack بلا اسم

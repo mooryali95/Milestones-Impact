@@ -602,8 +602,8 @@ Deno.test('عدّاد اتفاق التعلم في ملف الدفعة: مقام
     w.tables.enrollments.push({ id: U(42), participant_id: TESTER, cohort_id: C1, status: 'active', created_at: now });
     w.tables.agreement_confirmations = [];
     const c1 = ((await G.list()) as any).cohorts.find((c: Row) => c.id === C1);
-    // العضوان وحساب الاختبار في عدد الأعضاء، والمقام العضوان وحدهما
-    assertEquals(c1.members, 3);
+    // العدد ما تفتحه قائمة الدفعة (isOrgVisible): العضوان بلا حساب الاختبار، والمقام نفسه
+    assertEquals(c1.members, 2);
     assertEquals(c1.agreements, { submitted: 0, confirmed: 0, of: 2 });
   } finally { w.restore(); }
 });

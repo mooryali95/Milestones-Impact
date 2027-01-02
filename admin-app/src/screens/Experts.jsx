@@ -128,7 +128,7 @@ function ExpertForm({ initial, isNew, canWrite, onSaved, onCancel, guard }) {
         <label className="of-field"><span className="of-label">ملاحظة داخلية</span><textarea rows={2} value={v.admin_note || ''} onChange={set('admin_note')} maxLength={2000} /></label>
       </fieldset>
       <ActionError message={err} />
-      {canWrite && <div className="stg-line-acts ex-save"><button className="stg-do" disabled={busy}>{busy ? 'لحظة…' : isNew ? 'إضافة وإرسال الدعوة' : 'حفظ الملف'}</button>
+      {canWrite && <div className="stg-line-acts ex-save"><button className="stg-do" disabled={busy}>{busy ? 'لحظة…' : isNew ? 'أضف وأرسل الدعوة' : 'حفظ الملف'}</button>
         {onCancel && <button type="button" className="stg-act quiet" onClick={async () => { if (await leave()) onCancel(); }}>إلغاء</button>}</div>}
     </form>
   );
@@ -253,7 +253,7 @@ function Profile({ id, canWrite, onBack }) {
         more={committeeApplication(e) && <p className="stg-sub ex-app">{CONTENT_TRACK_AR}: {committeeApplicationAr(e).replace(' · ', '، ')}</p>}
         act={main && <button type="button" className="stg-go" onClick={() => move(main[0], main[1])}>{main[1]}</button>}
         links={canWrite && <>
-          {['applied', 'invited', 'active', 'paused'].includes(e.status) && <button type="button" onClick={invite}>إرسال دعوة</button>}
+          {['applied', 'invited', 'active', 'paused'].includes(e.status) && <button type="button" onClick={invite}>{e.status === 'applied' ? 'أرسل الدعوة' : 'أعد الدعوة'}</button>}
           {moves.filter((x) => x !== main).map(([to, l]) => <button key={to} type="button" onClick={() => move(to, l)}>{l}</button>)}
         </>}
         tabs={PROFILE_TABS.map(([key, label]) => ({ key, label }))} on={on} onTab={pickTab} tabsLabel="أقسام ملف الخبير" />

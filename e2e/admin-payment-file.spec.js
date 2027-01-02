@@ -52,10 +52,10 @@ test('العملية المدفوعة: تفاصيلها وعميلها وأزر�
   await expect(page.getByText('tran_1')).toBeVisible();
   await expect(page.getByText('Sara A')).toBeVisible();
   await expect(page.getByRole('link', { name: 'واتساب' })).toHaveAttribute('href', 'https://wa.me/966501234567');
-  await expect(page.getByRole('link', { name: 'راسله بالبريد' })).toHaveAttribute('href', 'mailto:s@x.com');
+  await expect(page.getByRole('link', { name: 'راسل بالبريد' })).toHaveAttribute('href', 'mailto:s@x.com');
   await expect(page.getByRole('link', { name: /استردّها من Creem/ })).toHaveAttribute('rel', /noopener/);
   await expect(page.locator('.payf-line li')).toHaveCount(2);
-  await expect(page.getByRole('button', { name: 'ذكّره بإكمال الدفع' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'أرسل تذكيرًا بإكمال الدفع' })).toHaveCount(0);
 });
 
 test('الملاحظة تُحفظ، والمعلّقة تُذكَّر بعد تأكيد', async ({ page }) => {
@@ -63,7 +63,7 @@ test('الملاحظة تُحفظ، والمعلّقة تُذكَّر بعد ت�
   await page.getByLabel('ملاحظة الإدارة على العملية').fill('اتصلت به وسيدفع غدًا');
   await page.getByRole('button', { name: 'احفظ الملاحظة' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.payment-note')).toMatchObject({ id: 'pay2', note: 'اتصلت به وسيدفع غدًا' });
-  await page.getByRole('button', { name: 'ذكّره بإكمال الدفع' }).click();
+  await page.getByRole('button', { name: 'أرسل تذكيرًا بإكمال الدفع' }).click();
   await expect(page.getByRole('alertdialog')).toHaveAccessibleName(/عمر علي/);
   expect(calls.some((c) => c.action === 'admin.payment-remind')).toBe(false);
   await page.getByRole('alertdialog').getByRole('button', { name: 'أرسل البريد' }).click();
@@ -108,7 +108,7 @@ test('مفاتيح بريد الدفع مغلقة أصلًا وتُحفظ مع �
 test('القارئ يرى العملية بلا أفعال', async ({ page }) => {
   await setup(page, '#/leaders/payments/pay2', 'viewer');
   await expect(page.getByLabel('ملاحظة الإدارة على العملية')).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'ذكّره بإكمال الدفع' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'أرسل تذكيرًا بإكمال الدفع' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'احفظ الملاحظة' })).toHaveCount(0);
 });
 
@@ -120,7 +120,7 @@ test('المعلّقة: سببها بلغة واضحة وقراراها بتأك
   await expect(held).toContainText('السعر 99 دولارًا');
   await expect(page.getByTestId('payment-held')).toContainText('تُسجّل 50 دولارًا إيرادًا');
   await expect(held.getByRole('button', { name: 'أغلقها بلا فتح' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'ذكّره بإكمال الدفع' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'أرسل تذكيرًا بإكمال الدفع' })).toHaveCount(0);
   if (process.env.SHOTS_DIR) { await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS_DIR}/held.png`, fullPage: true }); }
   await held.getByRole('button', { name: /اقبلها وافتح/ }).click();
   await expect(page.getByRole('alertdialog')).toHaveAccessibleName(/نورة سالم/);

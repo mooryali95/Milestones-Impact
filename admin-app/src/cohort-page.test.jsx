@@ -186,7 +186,7 @@ describe('تبويب الإعداد', () => {
     const went = await setup({ advisor: no('team'), approval: no('approve') }, { c: org({ pending_approval: 2 }) });
     expect(lead()).toBe('بقي أمران لتكتمل الدفعة');
     expect(golds()).toEqual(['عيّن مستشارًا']);
-    await press(button('اعتمدهما'));
+    await press(button('اعتمد المسارين'));
     expect(went).toEqual(['approve']);
     await press(button('عيّن مستشارًا'));
     expect(host.querySelector('#cohort-tab-team').getAttribute('aria-selected')).toBe('true');
@@ -224,7 +224,7 @@ describe('تبويب الإعداد', () => {
     await setup(all, { c: org({ pending_approval: 12 }) });
     expect(lead()).toBe('بقيت ثمانية أمور لتكتمل الدفعة');
     expect(host.querySelectorAll('[data-testid="setup-missing"] > li')).toHaveLength(3);
-    expect([...host.querySelectorAll('[data-testid="setup-rest"] > li button')].map((b) => b.textContent)).toEqual(['حدّد تاريخ البداية', 'عيّن مستشارًا', 'أضف جلسة', 'افتح المشاركين', 'اعتمدهم']);
+    expect([...host.querySelectorAll('[data-testid="setup-rest"] > li button')].map((b) => b.textContent)).toEqual(['حدّد تاريخ البداية', 'عيّن مستشارًا', 'أضف جلسة', 'افتح المشاركين', 'اعتمد المسارات']);
     expect(golds()).toEqual(['حرّر الدفعة']);
     expect(host.querySelector('[data-testid="setup-done"]')).toBeNull();
   });

@@ -131,6 +131,9 @@ export const COMPONENTS = [
     'background-color': P('surface'),
     'background-image': 'linear-gradient(to left, var(--adm-dk-surface) 30%, rgba(var(--rgb-brand-graphite), 0)), linear-gradient(to right, var(--adm-dk-surface) 30%, rgba(var(--rgb-brand-graphite), 0)), radial-gradient(farthest-side at 0 50%, rgba(var(--rgb-brand-mist), .16), rgba(var(--rgb-brand-mist), 0)), radial-gradient(farthest-side at 100% 50%, rgba(var(--rgb-brand-mist), .16), rgba(var(--rgb-brand-mist), 0))',
   }],
+  // شريط المراجعة وقاعه جرافيت في الوضعين: الرجوع وعدد المتأخر ورسالة الخطأ بلون مقروء فوقه
+  ['.rvw-back', { color: P('hint') }],
+  ['.rvw-queue em, .rvw-foot .rvw-err', { color: 'var(--brand-gold-pale)' }],
 ];
 const scoped = (sel) => sel.split(',').map((x) => `${SCOPE} ${x.trim()}`).join(',\n    ');
 

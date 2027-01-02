@@ -64,7 +64,7 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
     await expect(det.getByRole('button', { name: 'أضف ملاحظة' })).toBeVisible();
     // مقياس المؤشر بحدود المستويات من النموذج
     await expect(card(page).getByRole('img', { name: 'المؤشر 48 من 100. حد متوسط 55، وحد احترافي 80' })).toBeVisible();
-    await expect(card(page).getByRole('img', { name: 'ممارسة 90%' })).toBeVisible();
+    await expect(card(page).getByRole('img', { name: 'ممارسة 90٪' })).toBeVisible();
     // المسار باسمه في الرأس، و«عن المسار» يكشف الملخص
     await expect(page.getByText('ملخص المسار الطويل')).toHaveCount(0);
     await card(page).getByRole('button', { name: 'عن المسار' }).click();
@@ -89,7 +89,7 @@ test('بطاقة المستوى بلوحة المفاتيح: Enter يفتح ال
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('مستوى إدارة المشروعات')).toBeFocused();
   await page.getByLabel('مستوى إدارة المشروعات').selectOption('advanced');
-  const btn = page.getByRole('button', { name: 'اعتماد المسار وفتح البرنامج' });
+  const btn = page.getByRole('button', { name: 'اعتمد المسار وافتح البرنامج' });
   await expect(btn).toHaveAttribute('aria-disabled', 'true');
   await expect(page.locator('#lc-block')).toHaveText('اكتب سبب مخالفة المستوى المحسوب في إدارة المشروعات (10 أحرف على الأقل)');
   await btn.focus();
@@ -110,5 +110,5 @@ test('بطاقة المستوى لدور العرض: المستوى نصًا ب�
   await row(page, 'تمكين القائد').click();
   await expect(card(page).locator('#lc-det-leadership')).toContainText('المستوى: احترافي');
   await expect(page.getByLabel('مستوى تمكين القائد')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'اعتماد المسار وفتح البرنامج' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'اعتمد المسار وافتح البرنامج' })).toHaveCount(0);
 });

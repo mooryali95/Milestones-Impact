@@ -42,7 +42,7 @@ function Response({ r }) {
   return (
     <section aria-labelledby="f3-resp">
       <h2 id="f3-resp">استجابة المقيّمين</h2>
-      <p className="stg-v f3-pct"><bdi dir="ltr">{r.pct}%</bdi></p>
+      <p className="stg-v f3-pct"><bdi dir="ltr">{r.pct}٪</bdi></p>
       <p className="stg-m">أرسل {r.submitted} من {r.invited}</p>
       <ul className="f3-groups">
         {r.groups.map((g) => (

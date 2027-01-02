@@ -34,7 +34,7 @@
 .tm-marks .is-t1, .tm-key .is-t1::before { color: var(--brand-muted); opacity: .8; }
 .tm-marks .is-t2, .tm-key .is-t2::before { color: var(--brand-muted); opacity: .4; }
 .tm-marks :is(.is-warn, .is-bad, .is-none) { background: linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat; }
-.tm-marks .is-warn { color: var(--brand-gold); }
+.tm-marks .is-warn { color: var(--brand-gold-deep); }
 .tm-marks .is-bad { color: var(--st-bad); }
 .tm-marks .is-none, .tm-key .is-none::before { color: var(--brand-muted); }
 .tm-marks.is-solid { gap: var(--p2); }

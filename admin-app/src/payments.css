@@ -67,7 +67,7 @@
 .pay-prices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--y5) var(--y8); margin-top: var(--y4); }
 .pay-prices > div { border-top: 2px solid var(--ui-edge-graphite); padding-top: var(--y4); }
 .pay-set label:not(.la-check) { display: grid; gap: var(--y1); color: var(--brand-muted); font-size: var(--fs-sm); margin-bottom: var(--y4); }
-.pay-set label:not(.la-check) input { width: 100%; min-height: var(--y-tap); box-sizing: border-box; padding: 0; border: 0; border-bottom: 1px solid var(--s-rule); border-radius: 0; background: none; box-shadow: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-md); text-align: end; }
+.pay-set label:not(.la-check) input { width: 100%; min-height: var(--y-tap); box-sizing: border-box; padding: 0; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background: none; box-shadow: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-md); text-align: end; }
 .pay-prices label:first-child input { font-size: var(--y-price); font-weight: 200; }
 .pay-set label input:focus { outline: none; border-bottom-color: var(--brand-gold); }
 .pay-set .pay-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--y4) var(--y8); align-items: end; margin: var(--y5) 0 0; }
@@ -145,7 +145,7 @@
 .pay-rq .pay-rq-note { padding-top: var(--y5); }
 .pay-why { display: grid; gap: var(--y3); max-width: 640px; padding: var(--y2) 0 var(--y4); }
 .pay-why label { display: grid; gap: var(--y1); color: var(--brand-muted); }
-.pay-rq textarea { box-sizing: border-box; width: 100%; min-height: var(--y-tap); padding: var(--y2) 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-body); resize: none; field-sizing: content; }
+.pay-rq textarea { box-sizing: border-box; width: 100%; min-height: var(--y-tap); padding: var(--y2) 0; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background: none; box-shadow: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-body); resize: none; field-sizing: content; }
 .pay-rq textarea:is(:focus, :focus-visible) { outline: none; border-bottom-color: var(--brand-gold); }
 .pay-why-a, .pay-rq .sp-bulk .la-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--y1) var(--y6); }
 /* قرار المحددين يبقى في الشاشة مهما نزلت القائمة، وفعله هو الذهبي الواحد */

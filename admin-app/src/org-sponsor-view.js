@@ -6,6 +6,7 @@ import { date, dayOnly, riyadhDay } from './dates.js';
 
 import { CATEGORY_AR, contractEnding, contractState, EXCEPTION_AR, localDay } from '../../supabase/functions/leaders-api/org-sponsor.js';
 import { countAr, ORG_SEATS_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 export { CATEGORY_AR, EXCEPTION_AR };
 export { breakdownAddsUp } from '../../supabase/functions/leaders-api/org-sponsor.js';
@@ -116,7 +117,7 @@ export const exceptionAr = (r) => (r.exception_kind ? `${EXCEPTION_AR[r.exceptio
 
 // ── تبويب الرعاية: المقاعد ومدة العقد في المشهد، والقائمة الواحدة تحته ──
 /** صيغة الكلمة بعد رقم مكتوب وحده: [مفرد، مثنى، جمع من 3 إلى 10، ما فوقها] */
-const wordOf = (n, [one, two, few, many]) => { const r = n % 100; return n === 1 ? one : n === 2 ? two : r >= 3 && r <= 10 ? few : many; };
+const wordOf = (n, [one, two, few, many]) => (n === 1 ? one : n === 2 ? two : unitAr(n, few, many));
 const SEAT_WORDS = {
   fixed: ['مثبت', 'مثبتان', 'مثبتة', 'مثبتًا'], held: ['مشغول', 'مشغولان', 'مشغولة', 'مشغولًا'],
   wait: ['ينتظر قرارك', 'ينتظران قرارك', 'ينتظرون قرارك', 'ينتظرون قرارك'],
@@ -197,7 +198,7 @@ export const pendingFirst = (rows) => [...rows].sort((a, b) => (RANK[a.reg?.cate
 
 // اليوم مختصرًا في السطر، وسنته تُكتب حين تبتعد. والتاريخ كاملًا في التفصيل
 export const shortDay = (d) => (d ? dayOnly(riyadhDay(d)) : '');
-const VIA_ROW = { link: 'برابط الجهة', domain: 'بنطاق الجهة', admin: 'بنقل يدوي' };
+const VIA_ROW = { link: 'برابط التسجيل', domain: 'بنطاق الجهة', admin: 'بنقل يدوي' };
 /** سطر الشخص: متى سُجّل وكيف رُبط، ثم حال رعايته وما يشرحها. من اعتمد يُعرض في التفصيل وحده (يصل عنوان بريد لا اسمًا) */
 export function personLine(x) {
   const { reg: r, fin: f } = x;

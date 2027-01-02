@@ -124,7 +124,7 @@
 .gx-form-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--g-form), 1fr)); gap: var(--s4) var(--s6); }
 .gx-pg :is(.gx-f, .of-field) { display: grid; gap: 0; min-width: 0; margin: 0; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
 .gx-pg .of-label { color: inherit; font-size: inherit; font-weight: inherit; }
-.gx-pg.gx-pg :is(input:not([type="checkbox"]), select, textarea) { box-sizing: border-box; width: 100%; min-height: var(--s-tap); padding-block: var(--s2); padding-inline-start: 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; box-shadow: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-body); line-height: 1.7; }
+.gx-pg.gx-pg :is(input:not([type="checkbox"]), select, textarea) { box-sizing: border-box; width: 100%; min-height: var(--s-tap); padding-block: var(--s2); padding-inline-start: 0; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background-color: transparent; box-shadow: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-body); line-height: 1.7; }
 .gx-pg.gx-pg textarea { display: block; padding-inline: 0; resize: vertical; }
 .gx-pg.gx-pg :is(input, select, textarea):focus { border-bottom-color: var(--brand-gold); }
 .gx-count { display: flex; flex-wrap: wrap; gap: 0 var(--s4); color: var(--brand-muted); font-size: var(--fs-sm); }
