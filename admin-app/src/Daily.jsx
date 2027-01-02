@@ -5,16 +5,16 @@
 // الجماعي. فعل ذهبي واحد في الشاشة: حين يظهر شريط المحددين يصير الذهبي فيه، ويختفي ذهبي المشهد (daily.css).
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useEscape } from './ui.jsx';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 /** كم مضى: «اليوم» و«يوم» و«يومان» كلمة، ومن الثلاثة رقم كبير ووحدته */
 export function Days({ n }) {
   if (n == null) return <p className="dy-d" />;
   if (n < 3) return <p className="dy-d is-word">{['اليوم', 'يوم', 'يومان'][Math.max(0, n)]}</p>;
-  const r = n % 100;
-  return <p className="dy-d"><bdi>{n}</bdi> <small>{r >= 3 && r <= 10 ? 'أيام' : r >= 11 ? 'يومًا' : 'يوم'}</small></p>;
+  return <p className="dy-d"><bdi>{n}</bdi> <small>{unitAr(n, 'أيام', 'يومًا')}</small></p>;
 }
 
-const pickedAr = (n) => { const r = n % 100; return n === 1 ? 'محدد' : n === 2 ? 'محددان' : r >= 3 && r <= 10 ? 'محددين' : r >= 11 ? 'محددًا' : 'محدد'; };
+const pickedAr = (n) => (n === 1 ? 'محدد' : n === 2 ? 'محددان' : unitAr(n, 'محددين', 'محددًا'));
 
 /** قائمة اختيار بشكل نص وسهم، بلا حقل. label: اسمها المسموع */
 export function PickList({ label, value, onChange, className = '', children, ...rest }) {

@@ -49,7 +49,7 @@
 .stg-pg .bk-none { padding: var(--p22) 0; color: var(--brand-muted); }
 
 /* ── ما يراه صاحب مسار ── */
-.bk-sel { position: relative; display: block; border-bottom: 1px solid var(--s-rule); }
+.bk-sel { position: relative; display: block; border-bottom: 1px solid var(--brand-muted-pale); }
 .bk-pg .bk-sel select { appearance: none; display: block; box-sizing: border-box; width: 100%; min-height: var(--s-tap); padding: 0; padding-inline-end: var(--p24); border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ui-text-graphite); font-family: inherit; font-size: var(--fs-body); text-overflow: ellipsis; cursor: pointer; }
 .bk-sel::after, .bk-book summary::after { content: ''; width: var(--k-arr); height: var(--k-arr); border: solid var(--brand-muted); border-width: 0 var(--k-line) var(--k-line) 0; transform: rotate(45deg); pointer-events: none; }
 .bk-sel::after { position: absolute; inset-inline-end: var(--s1); top: calc(50% - var(--k-arr)); }

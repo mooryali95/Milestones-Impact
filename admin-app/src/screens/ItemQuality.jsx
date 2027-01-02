@@ -49,7 +49,7 @@ function Item({ x, on, onOpen }) {
             {(x.options || []).map((o, i) => (
               <li key={o.k ?? i} className={top > 0 && o.score === top ? 'is-good' : undefined}>
                 <span>{o.label}{o.score > 0 && <small> درجته {o.score}</small>}</span>
-                {!none && <><u aria-hidden="true" style={{ '--w': pct(o.share) || '0%' }} /><b><Num v={pct(o.share)} /></b></>}
+                {!none && <><u aria-hidden="true" style={{ '--w': `${Math.round((o.share || 0) * 100)}%` }} /><b><Num v={pct(o.share)} /></b></>}
               </li>
             ))}
           </ul>

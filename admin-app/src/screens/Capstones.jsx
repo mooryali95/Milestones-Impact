@@ -19,6 +19,7 @@ import CapStage, { CapRows, capTabs, viewOptions } from './CapStage.jsx';
 import { Stage, StagePage } from '../Stage.jsx';
 import { CARD_STATE_KEYS, INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL, initiativeStageLabel } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { docCompleteness, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
+import { unitAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 // حالة الفصل في صفحة الوثيقة بصيغة الفريق المحايدة (المرحلة 4 من تقرير خبراء الوثيقة): لا «رحلتك» بلسان المشارك في شاشة
 // الإدارة. التقديم محتسب للقائد، والإعادة بفعل الفصل المذكر نفسه (يحتاج تعديلًا) لا اسم حالة الوثيقة المؤنث
 export const SECTION_STATUS_AR = { ...SUBMISSION_STATUS_ADMIN, submitted: SUBMISSION_STATUS_STAFF_AR.submitted, reviewed: SUBMISSION_STATUS.reviewed };
@@ -680,7 +681,7 @@ export function ChapterLevel({ s }) {
     <span className="cps-lvl">
       {LEVEL_AR[s.level] && <span className="la-chip" title={crit ? `معيار المستوى (الدرجة العليا)\n${crit}` : undefined}>{LEVEL_AR[s.level]}</span>}
       <StatusChip status={s.standing} labels={CHAPTER_STANDING_AR} tones={CHAPTER_STANDING_TONE} />
-      {s.kept_fields > 0 && <span className="la-chip warn">{s.kept_fields === 1 ? 'حقل باقٍ مما كتبه' : `${s.kept_fields} حقول باقية مما كتبه`}</span>}
+      {s.kept_fields > 0 && <span className="la-chip warn">{countAr(s.kept_fields, 'حقل باقٍ مما كتبه', 'حقلان باقيان مما كتبه', 'حقول باقية مما كتبه', 'حقلًا باقيًا مما كتبه')}</span>}
     </span>
   );
 }
@@ -1652,7 +1653,7 @@ export const CAP_SORT_AR = (ready, view = '') => [
   ...[['-waited', 'الأطول انتظارًا أولًا'], ['waited', 'الأقصر انتظارًا أولًا'], ['-at', 'الأحدث تسليمًا أولًا'], ['at', 'الأقدم تسليمًا أولًا'], ['-score', 'الأعلى درجة أولًا'], ['score', 'الأدنى درجة أولًا'], ['name', 'بالاسم'], ['-name', 'بالاسم، عكسي'],
     ...(ready ? [['-ready', 'الأعلى جاهزية أولًا'], ['ready', 'الأدنى جاهزية أولًا']] : [])].filter(([k]) => k !== capSort({ view }) && !(k === '-at' && !capSort({ view }))),
 ];
-const countNoun = (n) => (n >= 3 && n <= 10 ? 'مبادرات' : 'مبادرة');
+const countNoun = (n) => (unitAr(n, 'مبادرات', 'مبادرة'));
 // القائمة مقصوصة عند السقف (المرحلة 0): تنبيه صريح بأن العدادات والتصدير جزئية، حتى تنتقل الصفحات إلى الخادم
 export const capExportCapped = (cap, total) => `الملف يضم أول ${cap} وثيقة من أصل ${total}؛ ضيّق الفلاتر لتنزيل الباقي`;
 export function CapTruncated({ cap, total }) {
@@ -2069,20 +2070,20 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
 }
 
 // «اعتماد المقبولة المعلقة» (قرار المالك 2026-12-02): العدد من الخادم أولًا، ثم تأكيد صريح، ثم سطر تدقيق لكل وثيقة.
-// تُستثنى الوثيقة دون العتبة ونافذة إعادة التقديم مفتوحة لها، وما في نافذة التظلم، فتُعتمد وحدها بعد انقضائها
+// تُستثنى الوثيقة دون العتبة ونافذة إعادة التقديم مفتوحة لها، وما في نافذة التظلّم، فتُعتمد وحدها بعد انقضائها
 export function ApprovePending({ onDone }) {
   const { toast, confirm } = useUI();
   const [n, setN] = useState(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { L('admin.capstone-approve-pending', { dry: true }).then((r) => setN(r?.success ? r : null)); }, []);
   if (!n || (!n.count && !n.appeal_window)) return null;
-  // قرار المالك 2026-12-03: ما في نافذة التظلم مستثنى افتراضيًا، وللإدارة اعتماده بتأكيد صريح يذكر عدده
+  // قرار المالك 2026-12-03: ما في نافذة التظلّم مستثنى افتراضيًا، وللإدارة اعتماده بتأكيد صريح يذكر عدده
   // المعلقة للرأي الثاني (المرحلة الرابعة) بقرار الإدارة في صفحة كل وثيقة، لا بهذا الزر
   const others = (n.held || 0) - (n.appeal_window || 0) - (n.second || 0);
   const run = async (withWindow) => {
     const total = n.count + (withWindow ? n.appeal_window : 0);
     const lines = [
-      ...(withWindow ? [`منها ${n.appeal_window} ما زالت نافذة التظلم مفتوحة لها، فتُعتمد قبل انقضائها`] : n.appeal_window ? [`تُستثنى ${n.appeal_window} ما زالت نافذة التظلم مفتوحة لها`] : []),
+      ...(withWindow ? [`منها ${n.appeal_window} ما زالت نافذة التظلّم مفتوحة لها، فتُعتمد قبل انقضائها`] : n.appeal_window ? [`تُستثنى ${n.appeal_window} ما زالت نافذة التظلّم مفتوحة لها`] : []),
       ...(others > 0 ? [`تُستثنى ${others} دون العتبة في مهلة إعادة التقديم أو بتظلم مفتوح`] : []),
     ];
     if (!(await confirm(`تُعتمد ${total} من الوثائق المقبولة المعلقة بقرار المراجع، وتُمنح نقاط الاعتماد ويُبلَّغ أصحابها. متابعة؟`, { lines, ok: `اعتمد ${total}` }))) return;
@@ -2095,9 +2096,9 @@ export function ApprovePending({ onDone }) {
   };
   return (
     <div className="la-row" data-testid="approve-pending">
-      <span>مقبولة معلقة بانتظار الاعتماد: <b>{n.count}</b>{n.appeal_window ? <small className="la-muted"> · {n.appeal_window} في نافذة التظلم</small> : null}{others > 0 ? <small className="la-muted"> · {others} في مهلة إعادة التقديم أو التظلم</small> : null}{n.second ? <small className="la-muted"> · {n.second} بانتظار قرار الرأي الثاني</small> : null}</span>
+      <span>مقبولة معلقة بانتظار الاعتماد: <b>{n.count}</b>{n.appeal_window ? <small className="la-muted"> · {n.appeal_window} في نافذة التظلّم</small> : null}{others > 0 ? <small className="la-muted"> · {others} في مهلة إعادة التقديم أو التظلّم</small> : null}{n.second ? <small className="la-muted"> · {n.second} بانتظار قرار الرأي الثاني</small> : null}</span>
       {n.count ? <button type="button" className="btn-sm primary" disabled={busy} onClick={() => run(false)}>{busy ? 'لحظة…' : 'اعتماد المقبولة المعلقة'}</button> : null}
-      {n.appeal_window ? <button type="button" className="btn-sm" disabled={busy} data-testid="approve-pending-window" onClick={() => run(true)}>اعتماد مع ما في نافذة التظلم</button> : null}
+      {n.appeal_window ? <button type="button" className="btn-sm" disabled={busy} data-testid="approve-pending-window" onClick={() => run(true)}>اعتماد مع ما في نافذة التظلّم</button> : null}
     </div>
   );
 }

@@ -51,7 +51,7 @@
 .lp-read .pfr-level input { width: 20px; height: 20px; margin: var(--p7) 0 0; accent-color: var(--ui-text-graphite); }
 .lp-read .pfr-note { grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--s2); font-weight: 400; color: var(--brand-muted); }
 .lp-read .pfr-note small { grid-area: 1 / 2; align-self: end; font-size: inherit; }
-.lp-read .pfr-note textarea { grid-column: 1 / -1; grid-row: 2; field-sizing: content; min-height: 44px; padding: var(--s2) 0; border: 0; border-bottom: 1px solid var(--s-rule); border-radius: 0; background: none; font-size: var(--fs-body); }
+.lp-read .pfr-note textarea { grid-column: 1 / -1; grid-row: 2; field-sizing: content; min-height: 44px; padding: var(--s2) 0; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background: none; font-size: var(--fs-body); }
 .lp-read .pfr-btn { min-height: var(--s-tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-gold-deep); font-size: var(--fs-md); }
 .lp-read .pfr-btn.primary { justify-self: end; min-height: 48px; padding: 0 var(--p26); background: var(--brand-copper); color: var(--brand-night); font-size: var(--fs-body); }
 /* الحقل يطول بما يُكتب فيه، فلا مقبض */

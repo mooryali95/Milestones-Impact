@@ -123,7 +123,7 @@ function Doc({ r, parts, label }) {
 }
 function Ready({ r, checks }) {
   if (!readyAr(r)) return null;
-  const n = <bdi dir="ltr">{r.readiness}%</bdi>;
+  const n = <bdi dir="ltr">{r.readiness}٪</bdi>;
   if (r.ready === false) return <button type="button" className="stg-act" aria-expanded={checks.open} aria-controls={checks.panel} onClick={checks.toggle} data-testid="pt-ready-toggle"><span>{T.ready.no} {n}</span></button>;
   if (r.ready === true) return <Word tone="ok">{T.ready.yes} {n}</Word>;
   return <>{n}<small>{T.ready.after}</small></>;

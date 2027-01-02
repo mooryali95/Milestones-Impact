@@ -45,7 +45,7 @@ export const HINT_AR = Object.freeze({
   approval: 'تصل القائمة هنا حين يرسلها المشارك للاعتماد.', closed: 'يصل التقرير هنا حين تُغلق نافذة مقيّميه.', open: 'تُفتح النافذة بعد اعتماد القائمة.',
   nominating: 'يظهر المشارك هنا حين يبدأ تقييمه في رحلته.', released: 'يظهر التقرير هنا بعد تسليمه.', all: 'تظهر الدورة هنا حين يبدأ المشارك تقييمه في رحلته.',
 });
-const by = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`);
+const by = countAr;
 export function sayOf(tab, n, canWrite = true) {
   if (!n) return EMPTY_AR[tab];
   const mine = canWrite ? 'اعتمادك' : 'الاعتماد';

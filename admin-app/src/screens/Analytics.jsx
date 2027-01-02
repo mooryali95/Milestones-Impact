@@ -71,7 +71,7 @@ function Path({ o, reviews, org, orgs, onStatus, onOrg, onTab }) {
       {f && <Steps f={f} names={FUNNEL} />}
       <ul className="stg-rows im-says stg-sec" role="list">
         {early > 0 && <Say text={countAr(early, 'مشارك واحد سجّل ولم يكمل القياس', 'مشاركان سجّلا ولم يكملا القياس', 'مشاركين سجّلوا ولم يكملوا القياس', 'مشاركًا سجّلوا ولم يكملوا القياس')} href={people('view=stuck', org)} act="اعرضهم وذكّرهم" />}
-        {wait !== 0 && <Say k="awaiting_approval" text={countAr(wait, 'مشارك واحد أنهى القياس وينتظر الاعتماد', 'مشاركان أنهيا القياس وينتظران الاعتماد', 'أنهوا القياس وينتظرون الاعتماد', 'أنهوا القياس وينتظرون الاعتماد')} href={people('view=approval', org)} act="راجعهم" />}
+        {wait !== 0 && <Say k="awaiting_approval" text={countAr(wait, 'مشارك واحد أنهى القياس وينتظر اعتماد المسار', 'مشاركان أنهيا القياس وينتظران اعتماد المسار', 'أنهوا القياس وينتظرون الاعتماد', 'أنهوا القياس وينتظرون الاعتماد')} href={people('view=approval', org)} act="راجعهم" />}
         <Say k="in_program" text={countAr(inside, 'مشارك واحد في البرنامج الآن', 'مشاركان في البرنامج الآن', 'في البرنامج الآن', 'في البرنامج الآن')} sub={o.active_week != null ? `النشطون هذا الأسبوع ${o.active_week}` : null} href={people(`view=${PROGRAM_VIEW}`, org)} act="اعرضهم" />
         {todo > 0 && <Say k="to_review" text={countAr(todo, 'عمل واحد ينتظر المراجعة', 'عملان ينتظران المراجعة', 'أعمال تنتظر المراجعة', 'عملًا ينتظر المراجعة')} sub={bk ? `متطلبات ${reqN}، ونماذج ${bk.to_review}` : null} href="#/leaders/waiting" act="افتح القائمة" />}
         {o.stale_cards > 0 && <Say k="stale_cards" text={countAr(o.stale_cards, 'بطاقة واحدة تنتظر المستشار', 'بطاقتان تنتظران المستشار', 'بطاقات تنتظر المستشار', 'بطاقة تنتظر المستشار')} sub="أكثر من يومي عمل بلا قرار" href="#/leaders/capstones" act="افتح المبادرات" />}
@@ -96,7 +96,7 @@ function Path({ o, reviews, org, orgs, onStatus, onOrg, onTab }) {
         </section>
         <section>
           <h2>مصدر الانتساب</h2>
-          <p className="stg-m">كيف وصل المشارك إلى جهته: رابط الجهة، أو موقعها، أو نقل يدوي من الإدارة.</p>
+          <p className="stg-m">كيف وصل المشارك إلى جهته: رابط تسجيل الجهة، أو موقعها، أو نقل يدوي من الإدارة.</p>
           {o.via ? <Lines rows={Object.entries(VIA_ALL).filter(([k]) => o.via[k]).map(([k, l]) => [l, o.via[k]])} /> : <p className="stg-m">{LATER}</p>}
         </section>
         <section>
@@ -104,7 +104,7 @@ function Path({ o, reviews, org, orgs, onStatus, onOrg, onTab }) {
           {bk ? <>
             <dl className="im-nums is-book">
               <div><dt>قرّاء</dt><dd>{bk.readers}</dd></div><div><dt>أبواب مكتملة</dt><dd>{bk.chapters}</dd></div>
-              <div><dt>دقة الأسئلة</dt><dd>{bk.accuracy != null ? `${bk.accuracy}%` : '·'}</dd></div><div><dt>نماذج مُرسلة</dt><dd>{bk.submitted}</dd></div>
+              <div><dt>دقة الأسئلة</dt><dd>{bk.accuracy != null ? `${bk.accuracy}٪` : '·'}</dd></div><div><dt>نماذج مُرسلة</dt><dd>{bk.submitted}</dd></div>
               <div><dt>متوسط التقييم</dt><dd>{bk.rating ?? '·'}</dd></div><div><dt>متوسط النقاط</dt><dd>{bk.points_avg}</dd></div>
             </dl>
             <Lines rows={Object.entries(bk.ranks || {})} />
@@ -131,7 +131,7 @@ function Levels({ o, onTrack }) {
       {o.overall ? (
         <ul className="im-levels" role="list">{high.map((l) => {
           const n = o.overall[l] || 0;
-          return <li key={l} data-k={l}><b>{pct(n, placed)}%</b><i aria-hidden="true"><u style={{ inlineSize: `${pct(n, placed)}%` }} /></i><p>{LVL[l]}<small>{n ? countAr(n, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا') : 'لا أحد'}</small></p></li>;
+          return <li key={l} data-k={l}><b>{pct(n, placed)}٪</b><i aria-hidden="true"><u style={{ inlineSize: `${pct(n, placed)}%` }} /></i><p>{LVL[l]}<small>{n ? countAr(n, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا') : 'لا أحد'}</small></p></li>;
         })}</ul>
       ) : <p className="stg-m">{LATER}</p>}
       <div className="im-two stg-sec">
@@ -156,12 +156,12 @@ function Levels({ o, onTrack }) {
         </section>
       </div>
       <section className="stg-sec">
-        <h2>القياس القبلي</h2>
+        <h2>القياس المبدئي</h2>
         <p className="stg-m">متوسط النسبة المركبة (معرفة ومهارة وسلوك) لكل إطار.</p>
         {baseline.length ? <div className="im-two">{baseline.map((x) => (
           <div key={x.key}>
             <h3 className="im-inst"><bdi dir="ltr">{x.key}</bdi><small>{x.active ? 'مفعّلة، ' : ''}أنهاها {x.n}</small></h3>
-            <Lines top={100} rows={DIMS.map((dm) => [DIM[dm], x.avg?.[dm] || 0, x.avg?.[dm] != null ? `${x.avg[dm]}%` : '·'])} />
+            <Lines top={100} rows={DIMS.map((dm) => [DIM[dm], x.avg?.[dm] || 0, x.avg?.[dm] != null ? `${x.avg[dm]}٪` : '·'])} />
           </div>
         ))}</div> : <p className="stg-m">{o.instruments ? 'لم يُنهِ أحد القياس بعد.' : LATER}</p>}
       </section>

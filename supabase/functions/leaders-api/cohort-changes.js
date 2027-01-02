@@ -9,6 +9,7 @@
 // النافذة (since, now]: ما وقع بعد «منذ» حتى لحظة القراءة. ما وقع في لحظة «منذ» نفسها عُدّ في النافذة السابقة.
 
 import { countsItem, countedSessions } from './optional.js';
+import { countAr } from './count-ar.js';
 
 const DAY = 864e5;
 export const CHANGES_FLOOR_DAYS = 31;
@@ -94,7 +95,7 @@ export function changeFacts(journey, { now = Date.now(), floorDays = CHANGES_FLO
 }
 
 // ── السطور ──
-const nAr = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`);
+const nAr = countAr;
 // بعد «من»: مجرور (من عضوين)
 const peopleFromAr = (n) => nAr(n, 'عضو واحد', 'عضوين', 'أعضاء', 'عضوًا');
 export const activitiesAr = (n) => nAr(n, 'نشاط واحد', 'نشاطان', 'أنشطة', 'نشاطًا');

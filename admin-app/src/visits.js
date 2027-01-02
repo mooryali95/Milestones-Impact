@@ -9,6 +9,7 @@
 
 import { K_MIN, OTHER, VISIT_CHANNELS, VISIT_CLASSES, VISIT_DEVICES, VISIT_EVENTS, VISIT_SITE_URLS, MAX_DAYS, delta, visitFilters } from '../../supabase/functions/leaders-api/visit-report.js';
 import { ROBOTS_POLICY } from '../../workers/collect/ai-agents.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 const DAY = 864e5;
 const RIYADH = 3 * 3600e3;
@@ -78,7 +79,7 @@ export function weekCompare(weeks, k, now = Date.now()) {
 export function compareText(c) {
   if (!c) return 'لا أسبوعان مكتملان للمقارنة بعد';
   if (c.dir === 'same') return `${c.cur}، مثل الأسبوع السابق`;
-  const by = `${c.dir === 'up' ? 'زيادة' : 'نقص'} ${Math.abs(c.diff)}${c.pct == null ? '' : ` (${Math.abs(c.pct)}%)`}`;
+  const by = `${c.dir === 'up' ? 'زيادة' : 'نقص'} ${Math.abs(c.diff)}${c.pct == null ? '' : ` (${Math.abs(c.pct)}٪)`}`;
   return `${c.cur}، ${by} عن الأسبوع السابق (${c.prev})`;
 }
 
@@ -104,7 +105,7 @@ export function weekRows(weeks, keys) {
   return out;
 }
 /** «N أسابيع بلا نشاط» */
-export const gapLabel = (n) => (n === 2 ? 'أسبوعان بلا نشاط' : n <= 10 ? `${n} أسابيع بلا نشاط` : `${n} أسبوعًا بلا نشاط`);
+export const gapLabel = (n) => (n === 2 ? 'أسبوعان بلا نشاط' : `${n} ${unitAr(n, 'أسابيع بلا نشاط', 'أسبوعًا بلا نشاط')}`);
 
 /** عدد أسبوعي صغير (1 أو 2) يُعرض «أقل من 3» لمن لا يرى المشاركين، فلا يُستدل به على شخص */
 export const maskSmall = (n, hide) => (hide && Number(n) > 0 && Number(n) < 3 ? 'أقل من 3' : String(Number(n) || 0));
@@ -240,7 +241,7 @@ export const filtersText = (f = {}, on = true) => {
   return list.join(' · ');
 };
 /** رقائق المرشحات المفعلة: [مفتاح، نص] */
-export const activeFilters = (f = {}) => FILTER_KEYS.filter((k) => requestOf(f)[k]).map((k) => [k, `${FILTER_AR[k]}: ${k === 'class' ? (f.class === 'all' ? 'كل الفئات' : CLASS_AR[f.class]) : k === 'min_conf' ? `${f[k]}%` : labelOf(k, f[k])}`]);
+export const activeFilters = (f = {}) => FILTER_KEYS.filter((k) => requestOf(f)[k]).map((k) => [k, `${FILTER_AR[k]}: ${k === 'class' ? (f.class === 'all' ? 'كل الفئات' : CLASS_AR[f.class]) : k === 'min_conf' ? `${f[k]}٪` : labelOf(k, f[k])}`]);
 
 /** هل الفرق صغير لا يُلوَّن نموًا ولا هبوطًا (دون SMALL_N في الطرفين) */
 export const deltaNeutral = (d) => !!d && Math.max(Math.abs(d.cur), Math.abs(d.prev)) < SMALL_N;
@@ -249,7 +250,7 @@ export function deltaText(d) {
   if (!d || (!d.cur && !d.prev)) return 'لا بيانات للمقارنة';
   if (d.diff && deltaNeutral(d)) return `${d.diff > 0 ? '+' : '−'}${Math.abs(d.diff)} عن الفترة السابقة (عدد صغير)`;
   if (!d.diff) return 'مثل الفترة السابقة';
-  return `${d.diff > 0 ? '+' : '−'}${Math.abs(d.diff)}${d.pct == null ? '' : ` (${Math.abs(d.pct)}%)`} عن الفترة السابقة`;
+  return `${d.diff > 0 ? '+' : '−'}${Math.abs(d.diff)}${d.pct == null ? '' : ` (${Math.abs(d.pct)}٪)`} عن الفترة السابقة`;
 }
 /** معدل التفاعل: الزيارات المتفاعلة من الزيارات التي وصل حدث خروجها (لا من كل الزيارات، فالمسار القديم بلا تفاعل) */
 export const engageRate = (t = {}) => (Number(t.engage_known) > 0 ? Math.round((Number(t.engaged || 0) / Number(t.engage_known)) * 100) : null);
@@ -286,7 +287,7 @@ export function reportRows(d, on = true) {
     const pm = PREV_DIM[dim] ? pb[PREV_DIM[dim]] : null;
     for (const x of list) add(['channel', 'source', 'campaign', 'medium'].includes(dim) ? 'الاكتساب' : 'الجمهور', DIM_AR[dim] || dim, labelOf(dim, x.label), x.visits, '', pm && x.label !== OTHER ? pm[x.label] : '');
   }
-  for (const x of d?.landing || []) add('صفحات الهبوط', on && x.engaged != null && x.label !== OTHER ? `تفاعل ${pct(x.engaged, x.visits)}%` : '', labelOf('', x.label), x.visits, '', x.label === OTHER ? '' : pb.landing?.[x.label]);
+  for (const x of d?.landing || []) add('صفحات الهبوط', on && x.engaged != null && x.label !== OTHER ? `تفاعل ${pct(x.engaged, x.visits)}٪` : '', labelOf('', x.label), x.visits, '', x.label === OTHER ? '' : pb.landing?.[x.label]);
   // المحتوى
   for (const x of d?.pages || []) add('الصفحات', x.label === OTHER ? '' : siteName(x.site), x.label === OTHER ? OTHER_AR : x.path, x.visits, x.views, x.label === OTHER ? '' : pb.pages?.[`${x.site}\u0000${x.path}`]);
   if (on) {
@@ -388,7 +389,7 @@ export function chipText(k, v) {
     return `القسم يبدأ بـ ${shown} (مطابقة تقريبية)`;
   }
   if (k === 'class') return `${FILTER_AR.class}: ${v === 'all' ? 'كل الفئات' : CLASS_AR[v] || v}`;
-  if (k === 'min_conf') return `${FILTER_AR.min_conf}: ${v}%`;
+  if (k === 'min_conf') return `${FILTER_AR.min_conf}: ${v}٪`;
   return `${FILTER_AR[k] || k}: ${labelOf(k, v)}`;
 }
 /**
@@ -457,7 +458,7 @@ export function rowChange(row, prevMap, key = row?.label) {
   if (p == null) return null;
   return delta(row.visits, p);
 }
-export const changeText = (dl) => (!dl ? '' : !dl.diff ? 'كما هي' : `${dl.diff > 0 ? '▲' : '▼'} ${dl.pct == null ? Math.abs(dl.diff) : `${Math.abs(dl.pct)}%`}`);
+export const changeText = (dl) => (!dl ? '' : !dl.diff ? 'كما هي' : `${dl.diff > 0 ? '▲' : '▼'} ${dl.pct == null ? Math.abs(dl.diff) : `${Math.abs(dl.pct)}٪`}`);
 
 // ── من الزيارة إلى التسجيل: زيارات بلغت كل خطوة (لا تسلسل صارم)، من مجمع الأحداث القائم ──
 export const FUNNEL = ['cta_click', 'pricing_view', 'signup_start', 'signup_done'];

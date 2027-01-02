@@ -6,6 +6,7 @@
 // المراحل ثلاث بعد قرار المالك 2026-12-02: بناء الفصول، ثم مراجعة المستشار، ثم الاعتماد. الراعي لا يؤيد.
 import { CHARTER_KEY, cardGate, dateAr, sponsorState } from './capstone.js';
 import { CARD_STATE_AR, DOC_STATE_AR, TERMS } from './labels.js';
+import { unitAr } from './count-ar.js';
 
 /** مراحل الشريط: البناء ثم المراجعة ثم الاعتماد */
 export const STAGE_STEPS = Object.freeze([['build', 'بناء الفصول'], ['review', 'مراجعة المستشار'], ['approved', 'الاعتماد']]);
@@ -85,7 +86,7 @@ export function expectLineAr(key, days, at) {
   return `يصلك القرار عادةً خلال ${workDaysAr(n)}${at ? `، وقُدّمت في ${dateAr(String(at).slice(0, 10))}` : ''}.`;
 }
 /** «يوم عمل واحد، يومي عمل، 3 أيام عمل، 11 يوم عمل» (doc-loop.js يعيد تصديرها) @param {number} n */
-export const workDaysAr = (n) => (n === 1 ? 'يوم عمل واحد' : n === 2 ? 'يومي عمل' : n >= 3 && n <= 10 ? `${n} أيام عمل` : `${n} يوم عمل`);
+export const workDaysAr = (n) => (n === 1 ? 'يوم عمل واحد' : n === 2 ? 'يومي عمل' : `${n} ${unitAr(n, 'أيام عمل', 'يوم عمل')}`);
 
 /** سياق الحالة من صف الوثيقة كما يخزنه الخادم: إعادة التقديم والتظلم من doc_options.review */
 export function stageCtxOf(row, extra = {}) {

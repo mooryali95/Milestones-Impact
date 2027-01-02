@@ -80,6 +80,23 @@ export function withIdle(stuck, { rows, cohortOf, now = Date.now() }) {
   return [...(stuck || []), ...idle].sort((a, b) => (b.days ?? -1) - (a.days ?? -1) || String(a.name).localeCompare(String(b.name), 'ar'));
 }
 
+/**
+ * قائمة الإدارة: كل صف من stuckRows ومعه stopped (الحكم الواحد في now.js) وأيام سكوته، ويُضاف من توقف بعد الاعتماد بلا سبب آخر («idle»).
+ * المتوقفون أولًا ثم الأقدم. where: ناتج whereNowFor لكل مشارك
+ * @param {any[]} stuck @param {{ rows: any[], cohortOf: (p: any) => ({ key: string, name: string }), where: Map<string, any> }} o
+ */
+export function deskRows(stuck, { rows, cohortOf, where }) {
+  const mark = (id) => { const w = where.get(id); return { stopped: w?.verdict?.state === 'stuck', quiet_days: w?.quiet_days ?? null }; };
+  const has = new Set((stuck || []).map((s) => s.participant_id));
+  const more = (rows || []).filter((p) => !has.has(p.id) && mark(p.id).stopped).map((p) => {
+    const c = cohortOf(p), m = mark(p.id);
+    return { participant_id: p.id, name: p.full_name || '', organization_id: p.organization_id || null, cohort_id: c.key, cohort: c.name,
+      reason: 'idle', since: null, days: m.quiet_days, owner: 'participant', remindable: true, ...m };
+  });
+  return [...(stuck || []).map((s) => ({ ...s, ...mark(s.participant_id) })), ...more]
+    .sort((a, b) => Number(b.stopped) - Number(a.stopped) || ((b.stopped ? b.quiet_days : b.days) ?? -1) - ((a.stopped ? a.quiet_days : a.days) ?? -1) || String(a.name).localeCompare(String(b.name), 'ar'));
+}
+
 /** عدد من توقف لكل دفعة وسبب من القائمة كاملة: مصدر كل رقم «متوقفون» في صفحة الجهة */
 export function stuckCounts(stuck) {
   const m = new Map();

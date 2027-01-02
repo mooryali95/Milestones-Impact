@@ -21,8 +21,8 @@
 .people-body .flt-calm :is(.flt-more, .flt-link, .refresh-btn, .pf-more-btn, .flt-chip-clear):hover { background: none; color: var(--brand-ink-text); text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 .flt-calm .flt-head .pl-add { color: var(--brand-gold-deep); font-weight: 600; }
 .flt-calm .flt-panel { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--p2) var(--p5); padding: var(--p3) 0; border-bottom: 1px solid var(--brand-line); }
-.flt-calm .filter-select { min-block-size: var(--p-tap); inline-size: 100%; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; color: var(--brand-ink-text); font-size: var(--fs-md); }
-.flt-calm .filter-select.on { border-color: var(--brand-copper); background-color: transparent; font-weight: 600; }
+.flt-calm .filter-select { min-block-size: var(--p-tap); inline-size: 100%; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background-color: transparent; color: var(--brand-ink-text); font-size: var(--fs-md); }
+.flt-calm .filter-select.on { border-color: var(--brand-gold); background-color: transparent; font-weight: 600; }
 
 /* ── العروض: تبويبات بخط واحد ── */
 .flt-calm .flt-presets { gap: 0 var(--p6); margin-top: var(--p3); border-bottom: 1px solid var(--brand-line-strong); }
@@ -65,6 +65,7 @@
 .people-body .pt-table td small[dir="ltr"] { text-align: end; overflow-wrap: anywhere; }
 .people-body .pt-table .col-now { width: 250px; min-width: 200px; }
 .people-body .pt-table small.late { color: var(--st-bad); }
+.people-body .pt-table small.due { color: var(--st-warn-text); }
 .people-body .pt-table .col-act { width: 74px; }
 .people-body .pt-table .col-pick { width: 44px; min-width: 44px; padding-inline-end: var(--p3); }
 /* مربع التحديد (PickBox في Daily.jsx) بمقاسه في بقية القوائم، وموضع لمسه أوسع منه */
@@ -83,7 +84,7 @@
 .pl-line { position: relative; display: flex; align-items: center; justify-content: space-between; min-width: 170px; max-width: 460px; height: 22px; margin-inline: var(--p1); --pl: var(--brand-gold); }
 .pl-line.late { --pl-now: var(--st-bad); }
 .pl-line::before { content: ''; position: absolute; inset-inline: 6px; top: 50%; height: 1px; background: var(--brand-line-strong); }
-.pl-line i { position: relative; box-sizing: border-box; width: 10px; height: 10px; transform: rotate(45deg); border: 1px solid var(--brand-muted-faint); background: var(--brand-cream-faint); }
+.pl-line i { position: relative; box-sizing: border-box; width: 10px; height: 10px; transform: rotate(45deg); border: 1px solid var(--brand-muted-pale); background: var(--brand-cream-faint); }
 .pl-line .full { border-color: var(--pl); background: var(--pl); }
 .pl-line .now { width: 15px; height: 15px; border-color: var(--pl-now, var(--pl)); background: linear-gradient(225deg, var(--pl-now, var(--pl)) 50%, var(--brand-cream-faint) 0); }
 

@@ -14,6 +14,7 @@ import { openedDates } from './level-view.ts';
 import { coordPermissions } from './logic.js';
 import { COORD_NUDGE_DAILY, COORD_NUDGE_GROUPS, inCoordGroup } from './coord-groups.js';
 import { listed } from './counting.ts';
+import { addressHash } from '../_shared/mail.ts';
 
 export const NUDGE_MAX = 50; // في الطلب الواحد، كحد الإجراء الجماعي في اللوحة
 export type Sender = { kind: 'admin' | 'mentor' | 'assistant' | 'coordinator' | 'auto' | 'expert'; label: string; by: string; ref?: string | null; signature?: string };
@@ -86,6 +87,24 @@ async function subjects(ids: string[], lanes = 6) {
   return out;
 }
 
+/** استثناء الإدارة قبل الحد: الحساب المدموج لا يُذكَّر، وحساب الاختبار يُذكَّر وحده لا ضمن جماعة. قرار واحد للمعاينة وللإرسال فلا يختلفان */
+const deskSkip = (kind: string, p: any, many: boolean) => (kind !== 'admin' ? null : p.merged_into ? 'merged' : many && p.is_test ? 'test' : null);
+/** من لا يصله البريد وتصله الرسالة داخل المنصة: أوقف بريد التذكيرات، أو بريده مرتد. تعذّر القراءة يُسقط السطر لا المعاينة */
+async function platformOnly(people: { id: string; name: string }[], rows: Map<string, any>) {
+  const out = { muted: [] as any[], bounced: [] as any[] };
+  if (!people.length) return out;
+  const { stoppedHashes } = await import('./mail-delivery.ts');
+  const [prefs, stop] = await Promise.all([
+    db.from('participant_mail_prefs').select('participant_id, muted').in('participant_id', people.map((x) => x.id)).then((r: any) => (r.data || []) as any[], () => [] as any[]),
+    stoppedHashes().catch(() => new Set<string>()),
+  ]);
+  const muted = new Set(prefs.filter((x) => (x.muted || []).includes('reminders')).map((x) => x.participant_id));
+  for (const x of people) {
+    if (muted.has(x.id)) out.muted.push(x);
+    else if (stop.size && rows.get(x.id)?.email && stop.has(await addressHash(rows.get(x.id).email))) out.bounced.push(x);
+  }
+  return out;
+}
 /** ما سيصل كل واحد قبل الإرسال، مجمّعًا بالمرحلة، ومن يُتخطى ولماذا (ومنه «ذكّره المرشد قبل يومين») */
 // org: لمنسق الجهة، فالمرحلة باسم محطتها عند الجهة (orgView) لا باسم سبرنت يكشف المستوى. ومن أنهى المشترك (view.wait) لا تذكّره
 // جهته، أكان له سبرنت خاص أم لا: «أُرسل» لواحد و«مقفلة» لآخر تكشف من له أكثر. ويذكّره فريق البرنامج ومرشده والأسبوعي كما هم
@@ -93,11 +112,17 @@ const forOrg = (own: any, view: any) => (view?.wait || own.why === 'held' ? { ok
 export async function previewNudges(ids: string[], kind: Sender['kind'] = 'mentor', { org = false } = {}) {
   const subs = await subjects(ids);
   const l = await lastBy(subs.map((s) => s.p));
-  return groupPreview(subs.map(({ p, nudge: own, org: view }) => {
-    const nudge = org ? forOrg(own, view) : own;
+  const items = subs.map(({ p, nudge: own, org: view }) => {
+    const no = deskSkip(kind, p, ids.length > 1);
+    const nudge = no ? { ok: false, why: no } : org ? forOrg(own, view) : own;
     const g = gateFor(kind, p.id, l);
     return { id: p.id, name: p.full_name, nudge: nudge.ok && !g.ok ? { ok: false, why: 'recent' } : nudge, last: gate(l.last.get(p.id)).last || null };
-  }));
+  });
+  if (kind !== 'admin') return groupPreview(items);
+  // كل من اختير إما يصله أو يُقال سبب استثنائه: ما لم يُقرأ (حذف أو حساب عرض) سبب معدود لا غياب صامت
+  const found = new Set(subs.map((s) => s.p.id));
+  const r = groupPreview([...items, ...ids.filter((id) => !found.has(id)).map((id) => ({ id, name: 'حساب غير متاح', nudge: { ok: false, why: 'missing' }, last: null }))]);
+  return { ...r, platform_only: await platformOnly(r.groups.flatMap((g: any) => g.people.map((x: any) => ({ id: x.id, name: x.name }))), new Map(subs.map((s) => [s.p.id, s.p]))) };
 }
 
 /** الإرسال: المحرك نفسه، والحد المشترك، ثم البريد والسجل. يعيد كم أُرسل وكم تُخطّي ولماذا */
@@ -106,14 +131,14 @@ export async function sendNudges(sender: Sender, ids: string[]) {
   const subs = await subjects(ids);
   const l = await lastBy(subs.map((s) => s.p));
   const ledger = l.ledger;
-  let sent = 0;
+  let sent = 0, platform = 0;
   const skipped: Record<string, number> = {};
   const sign = sender.signature ?? (sender.kind === 'auto' ? '' : `— ${sender.label}`);
   for (const { p, nudge: own, org: view } of subs) {
     // السجل يحفظ مرحلة المشارك نفسه (own)، والجهة لا تقرؤه
     const nudge = sender.kind === 'coordinator' && view?.wait ? forOrg(own, view) : own;
     const g = gateFor(sender.kind, p.id, l);
-    const why = !nudge.ok ? nudge.why : !g.ok ? 'recent' : null;
+    const why = deskSkip(sender.kind, p, ids.length > 1) || (!nudge.ok ? nudge.why : !g.ok ? 'recent' : null);
     if (why) { skipped[why] = (skipped[why] || 0) + 1; continue; }
     const now = new Date().toISOString();
     // البريد أولًا ثم السجل: تذكير تعذّر بريده لا يُكتب مرسَلًا ولا يستهلك الحد، ولا يوقف بقية الدفعة.
@@ -142,8 +167,10 @@ export async function sendNudges(sender: Sender, ids: string[]) {
     if (!ledger) await db.from('participants').update({ reminded_at: now }).eq('id', p.id);
     await audit(sender.kind === 'admin' ? 'admin' : 'system', sender.by, 'participant.nudge', 'participants', p.id, null, { sender: sender.kind, stage: nudge.key });
     sent += 1;
+    if (r === 'muted' || r === 'bounced' || r === 'capped') platform += 1;
   }
-  return { success: true, sent, skipped, gap_days: l.gap };
+  if (sender.kind === 'admin' && ids.length > subs.length) skipped.missing = ids.length - subs.length;
+  return { success: true, sent, ...(sender.kind === 'admin' && platform ? { platform } : {}), skipped, gap_days: l.gap };
 }
 
 /** سجل التذكير لملف المشارك: كل تذكير بمرسله ومرحلته وأثره، والتذكير الذي يناسبه الآن وهل يُسمح به */

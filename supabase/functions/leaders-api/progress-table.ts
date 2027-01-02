@@ -17,6 +17,7 @@ import { contactFor, type Admin } from './admin.ts';
 import { readinessChecksFor } from './capstone.ts';
 import { cachedScope } from './list-cache.ts';
 import { cleanQuery, cursorOf, matcher, needsDerived, offsetOf, presetCounts, PROGRESS_PER, progressRow, sortProgress, withDerived } from './progress-table.js';
+import { peopleAr } from './count-ar.js';
 
 type Body = Record<string, any>;
 type Row = Record<string, any>;
@@ -69,7 +70,7 @@ type Base = { cohort: any; members: Row[]; inits: Map<string, Row>; readyMin: Ma
 async function baseOf(cohortId: string): Promise<Base> {
   const r = await cohortRoster(cohortId);
   if (!r) throw new Fail('الدفعة غير موجودة', 404);
-  if ('over' in r) throw new Fail(`الدفعة أكبر من أن يُحسب جدولها هنا (${r.over} عضوًا، والحد ${COHORT_JOURNEY_MAX})`, 413);
+  if ('over' in r) throw new Fail(`الدفعة أكبر من أن يُحسب جدولها هنا (${peopleAr(r.over)}، والحد ${COHORT_JOURNEY_MAX})`, 413);
   const members = (r.roster || []) as Row[];
   const ids = members.map((m) => m.id as string);
   const [initRows, tracks, readyMin] = await Promise.all([initiativeRowsFor(ids), tracksFor(ids), readyMinFor(ids, r.cohort)]);

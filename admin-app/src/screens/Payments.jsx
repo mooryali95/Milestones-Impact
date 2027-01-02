@@ -25,6 +25,7 @@ import { PRODUCT_WARN } from '../../../supabase/functions/_shared/creem-product.
 import { applyFilters, sortRows } from '../filters.js';
 import TableWrap from '../TableWrap.jsx';
 import { parseRoute, pathOf, readQuery, writeQuery } from '../route.js';
+import { unitAr, countAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 
 // فتح التبويب برابط (#/leaders/payments?tab=requests&org=…): زر «راجع طلبات الرعاية» في صفحة الجهة
 const PAY_TABS = ['payments', 'requests', 'entitlements', 'sponsors', 'settings'];
@@ -49,7 +50,7 @@ function CreemLine({ c, id }) {
     <div className={`pay-creem small ${warns.length ? 'bad' : 'ok'}`} data-creem={warns.length ? 'warn' : 'ok'}>
       {c.state === 'ok' && (
         <p>
-          <span>{c.billing === 'recurring' ? 'اشتراك متكرر' : c.billing === 'onetime' ? 'دفعة واحدة' : 'نوع الفوترة غير معروف'}</span>
+          <span>{c.billing === 'recurring' ? 'اشتراك متكرر' : c.billing === 'onetime' ? 'دفع لمرة واحدة' : 'نوع الفوترة غير معروف'}</span>
           {' · '}<bdi dir="ltr">{c.currency || '?'}</bdi>
           {' · '}<span>{c.tax_mode === 'inclusive' ? 'شامل الضريبة' : c.tax_mode === 'exclusive' ? 'يُضاف عليه الضريبة' : 'نمط الضريبة غير معروف'}</span>
           {' · '}<span>{MODE_AR[c.mode] ? `وضع ${MODE_AR[c.mode]}` : 'الوضع غير معروف'}</span>
@@ -102,7 +103,7 @@ function PaySettings({ d, canWrite, reload, onBack, guard }) {
     const moved = Object.keys(ITEM).filter((k) => cents[k] !== s[`${k}_cents`]);
     const lines = moved.map((k) => `سعر ${ITEM[k]} الجديد ${amountAr(cents[k])}`);
     if (enabled && !s.enabled && !(await confirm('تفعيل الدفع يجعل القياس والبرنامج مدفوعين لكل مشارك جديد غير مرعي من جهة. المشاركون الحاليون معفون. تفعّل؟', { lines, ok: 'فعّل الدفع' }))) return;
-    if (enabled === s.enabled && moved.length && !(await confirm(moved.length === 1 ? `${lines[0]} يسري على كل دفعة تُفتح بعد الآن` : 'السعران الجديدان يسريان على كل دفعة تُفتح بعد الآن', { lines: moved.length > 1 ? lines : [], ok: 'احفظ السعر' }))) return;
+    if (enabled === s.enabled && moved.length && !(await confirm(moved.length === 1 ? `${lines[0]} يسري على كل عملية دفع تُفتح بعد الآن` : 'السعران الجديدان يسريان على كل عملية دفع تُفتح بعد الآن', { lines: moved.length > 1 ? lines : [], ok: 'احفظ السعر' }))) return;
     setErr('');
     setBusy(true);
     const r = await L('admin.payment-settings', { enabled, assessment_product: v.assessment_product, program_product: v.program_product,
@@ -112,7 +113,7 @@ function PaySettings({ d, canWrite, reload, onBack, guard }) {
     if (r.success && r.creem_check) setCheck(r.creem_check);
     const note = r.success && anyUnreachable(r.creem_check) ? '. تعذّر التحقق من Creem الآن' : '';
     if (!r.success && enabled === s.enabled) setErr(r.message);
-    else toast(r.success ? (enabled && !s.enabled ? (r.grandfathered ? `الدفع مفعّل، وأُعفي ${r.grandfathered} مشاركًا قائمًا` : 'الدفع مفعّل') : 'حُفظت الإعدادات') + note : r.message, !r.success && 'error');
+    else toast(r.success ? (enabled && !s.enabled ? (r.grandfathered ? `الدفع مفعّل، وأُعفي ${countAr(r.grandfathered, 'مشارك قائم واحد', 'مشاركان قائمان', 'مشاركين قائمين', 'مشاركًا قائمًا')}` : 'الدفع مفعّل') : 'حُفظت الإعدادات') + note : r.message, !r.success && 'error');
     if (r.success) { saved.current = true; try { await reload(); } finally { setBusy(false); } }
   };
   // الإيقاف وحده يُرسل: ما عُدّل في الصفحة ولم يُحفظ يبقى فيها، والأسعار المحفوظة لا تتغير
@@ -136,7 +137,7 @@ function PaySettings({ d, canWrite, reload, onBack, guard }) {
         <h2>الربط مع <bdi>Creem</bdi></h2>
         <ul className="pay-health">
           {row(h.api_key, 'مفتاح Creem', h.api_key ? (h.mode === 'test' ? 'وضع الاختبار' : 'وضع الإنتاج') : 'أضف CREEM_API_KEY في أسرار الدالة')}
-          {s.enabled && h.mode === 'test' && row(false, 'المفتاح تجريبي والدفع مفعّل', 'الدفعات التجريبية تمنح وصولًا حقيقيًا بلا تحصيل. بدّل المفتاح وسرّ الإشعارات إلى الحيّين قبل استقبال مشاركين')}
+          {s.enabled && h.mode === 'test' && row(false, 'المفتاح تجريبي والدفع مفعّل', 'عمليات الدفع التجريبية تمنح وصولًا حقيقيًا بلا تحصيل. بدّل المفتاح وسرّ الإشعارات إلى الحيّين قبل استقبال مشاركين')}
           {row(h.webhook_secret, 'سرّ الإشعارات', h.webhook_secret ? 'موجود' : 'أضف CREEM_WEBHOOK_SECRET')}
           {row(!!h.last_event, 'آخر إشعار', h.last_event ? `${h.last_event.type}، ${when(h.last_event.received_at)}` : 'لم يصل إشعار بعد')}
           {row(!h.failed_events, 'معالجة الإشعارات', h.failed_events ? `${h.failed_events} إشعار تعذّرت معالجته من آخر 20` : 'سليمة')}
@@ -163,7 +164,7 @@ function PaySettings({ d, canWrite, reload, onBack, guard }) {
           <p className="la-muted small">لمن دخل المنظومة أول مرة من المخطِّط أو <bdi>SSPDF</bdi> أو المصفوفة. صفر يطفئ الخصم، والقياس خارجه.</p>
         </div>
       )}
-      <p className="la-muted small" data-price-help>هذا هو السعر الذي يراه المتدرب، وهو ما يخصمه Creem قبل الضريبة. لا يُستعمل سعر المنتج في Creem.</p>
+      <p className="la-muted small" data-price-help>هذا هو السعر الذي يراه المشارك، وهو ما يخصمه Creem قبل الضريبة. لا يُستعمل سعر المنتج في Creem.</p>
         <div className="stg-sec">
           <h2>بريد الدفع</h2>
       <><p className="la-muted small">كل بريد مغلق حتى تفتحه، والمفتوح يُرسل آليًا.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>كل بريد مغلق حتى تفتحه. المفتوح يُرسل آليًّا ويُحسب من سقف البريد اليومي. تذكير من لم يكمل الدفع فعل يدوي من صفحة العملية ولا مفتاح له.</p></details></>
@@ -174,7 +175,7 @@ function PaySettings({ d, canWrite, reload, onBack, guard }) {
           <label key={k} className="la-check"><input type="checkbox" checked={!!notify[k]} disabled={!canWrite} onChange={(e) => setNotify({ ...notify, [k]: e.target.checked })} /> <span><b>{n.label}</b><br /><small className="la-muted">{n.hint}</small></span></label>
         ))}
       </div>
-      <p className="la-muted small" data-moved="owner">إشعار الإدارة بكل دفعة واسترداد في «قواعد التنبيهات» بقسم «البريد»: سطر فوري في Slack ويدخل الملخص اليومي.{s.notify?.owner ? ' والمفتاح القديم مفتوح، فيصل معه بريد حتى يُحفظ صفاهما هناك.' : ''}</p>
+      <p className="la-muted small" data-moved="owner">إشعار الإدارة بكل عملية دفع واسترداد في «قواعد التنبيهات» بقسم «البريد»: سطر فوري في Slack ويدخل الملخص اليومي.{s.notify?.owner ? ' والمفتاح القديم مفتوح، فيصل معه بريد حتى يُحفظ صفاهما هناك.' : ''}</p>
         </div>
         {/* الزران بعد أول تعديل وحده، فيُعرف أن شيئًا لم يُحفظ بعد */}
         {err && <ActionError message={err} />}
@@ -209,7 +210,7 @@ const NARROW = ['q', 'status', 'item', 'month', 'mark'];
 export const payView = (s) => (MARKS[s.view] ? { ...s, view: 'all', mark: s.view } : !s.view && NARROW.some((k) => s[k]) ? { ...s, view: 'all' } : s);
 const PAY_SORT_AR = [['', 'الترتيب المعتاد'], ['-at', 'الأحدث أولًا'], ['at', 'الأقدم أولًا'], ['-amount', 'الأعلى مبلغًا'], ['who', 'بالاسم'], ['item', 'بالبند'], ['status', 'بالحالة']];
 const PAGE = 40;
-const heldAr = (n) => (n === 1 ? 'قرّر في الدفعة المعلّقة' : n === 2 ? 'قرّر في دفعتين معلّقتين' : `قرّر في ${n} ${n <= 10 ? 'مدفوعات' : 'دفعة'} معلّقة`);
+const heldAr = (n) => (n === 1 ? 'قرّر في العملية المعلّقة' : n === 2 ? 'قرّر في عمليتين معلّقتين' : `قرّر في ${n} ${unitAr(n, 'عمليات', 'عملية')} معلّقة`);
 const PAY_SORTS = { at: payAt, who: (p) => p.participants?.full_name || p.email, item: (p) => ITEM[p.item], amount: (p) => p.amount_cents || 0, status: (p) => PAY_ST[p.status]?.[0] || p.status };
 const ENT_FIELDS = [
   { key: 'item', label: 'البنود', aria: 'البند', get: (e) => e.item, options: Object.entries(ITEM) },
@@ -365,7 +366,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
               : <PayRows rows={rows.slice(0, more)} view={view} canWrite={canWrite} onOpen={onOpen} onCheck={reconcile} />}
             {view !== 'held' && rows.length > more && <button type="button" className="stg-act" onClick={() => setMore(more + PAGE)}>اعرض {Math.min(PAGE, rows.length - more)} بعدها</button>}
             {!rows.length && (!allPay.length ? <Empty compact title="لا عمليات دفع بعد" hint="تظهر هنا كل عملية لحظة بدئها، وتتأكد بإشعار Creem." />
-              : inView.length ? <NoMatch what="عمليات" /> : <p className="pay-none">{view === 'held' ? 'لا دفعة تنتظر قرارك.' : 'لا عمليات هنا.'}</p>)}
+              : inView.length ? <NoMatch what="عمليات" /> : <p className="pay-none">{view === 'held' ? 'لا عملية دفع تنتظر قرارك.' : 'لا عمليات هنا.'}</p>)}
 
             {view === 'held' && live.length > 0 && (
               <section className="stg-sec">
@@ -395,7 +396,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
                   <div><dt>الإيراد المؤكد</dt><dd>{amountOf(k.revenue_cents)}<small>{unitOf(k.revenue_cents)}</small></dd></div>
                   <div><dt>المسترد</dt><dd>{amountOf(k.refunds_cents)}<small>{unitOf(k.refunds_cents)}</small></dd></div>
                   <div><dt>دفعوا القياس</dt><dd>{k.assessment_paid}</dd></div>
-                  <div><dt>دفعوا البرنامج</dt><dd>{k.program_paid}{k.conversion != null && <small>{k.conversion}% ممن دفعوا القياس</small>}</dd></div>
+                  <div><dt>دفعوا البرنامج</dt><dd>{k.program_paid}{k.conversion != null && <small>{k.conversion}٪ ممن دفعوا القياس</small>}</dd></div>
                   <div><dt>منح إدارية</dt><dd>{k.grants}</dd></div>
                 </dl>
               </section>
@@ -630,12 +631,12 @@ export function SponsorRequests({ canWrite, onPerson, onChange, onRead, startOrg
                   {x.suggestions.length > 0 && <optgroup label="الأقرب">{x.suggestions.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</optgroup>}
                   <optgroup label="كل الجهات">{d.orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</optgroup>
                 </PickList>
-                {near && <p className="dy-s">تطابق {Math.round(near.score * 100)}%</p>}</div></>
+                {near && <p className="dy-s">تطابق {Math.round(near.score * 100)}٪</p>}</div></>
             ) : x.reason ? <p className="dy-s">{x.reason}</p> : null}
         </div>
         <div className="dy-a">
           {!wait || !canWrite ? <span className={tone ? `is-${tone}` : 'dy-s'}>{st}</span> : !ids.length && !form && <>
-            <button type="button" className={next === x.id ? 'dy-gold' : 'stg-act'} onClick={() => decide(x, true)}>{x.exception ? 'قبول استثنائي' : isSeat(x) ? 'اقبل وأعفِ' : 'اربط وأعفِ'}</button>
+            <button type="button" className={next === x.id ? 'dy-gold' : 'stg-act'} onClick={() => decide(x, true)}>{x.exception ? 'اقبل استثناءً' : isSeat(x) ? 'اقبل وأعفِ' : 'اربط وأعفِ'}</button>
             <button type="button" className="stg-act quiet" onClick={() => decide(x, false)}>{isSeat(x) ? 'دفع فردي' : 'ارفض'}</button>
           </>}
         </div>

@@ -79,6 +79,8 @@ import { inboxRows as groupInboxRows } from './coaching-groups.ts';
 import { inboxRows as attendanceInboxRows } from './attendance-care.ts';
 import { adminAwaitingRaters } from './impact.ts';
 import { waitingRows as proofInboxRows } from './level-proofs.ts';
+import { peopleAr, peopleGenAr } from './count-ar.js';
+import { namedHistory } from './observations.ts';
 
 type Body = Record<string, any>;
 // id وowner وsessionHash لشاشة المساعد: المالك يقرؤها، والتحقق الإضافي مربوط بهاش الجلسة نفسها (agent-admin.ts)
@@ -575,37 +577,54 @@ export async function participants(b: Body, a: Admin | null = null) {
   const enrBy = new Map<string, any[]>();
   for (const e of enr as any[]) { if (!enrBy.has(e.participant_id)) enrBy.set(e.participant_id, []); enrBy.get(e.participant_id)!.push(e); }
   const cohortId = (r: any) => pickCohort({ enrollments: enrBy.get(r.id) || [], cohorts, organizationId: r.organization_id || null }).cohort?.id || null;
-  // عمود «بانتظار» من دالة «أين هو الآن» نفسها (now.js) وبحالات التسليم نفسها التي يقرؤها ملف المشارك
   const ids = rows.map((r) => r.id);
-  const [wReqs, wModels, wCaps] = await Promise.all([
-    allFor(ids, () => db.from('participant_requirements').select('participant_id, status').in('status', ['submitted', 'returned']).order('participant_id').order('requirement_id')).catch(() => [] as any[]),
-    allFor(ids, () => db.from('model_submissions').select('participant_id, status, learning_models(capstone_sort)').in('status', ['submitted', 'returned']).order('participant_id').order('id')).catch(() => [] as any[]),
-    allFor(ids, () => db.from('capstones').select('participant_id, status').in('status', ['submitted', 'returned']).order('participant_id')).catch(() => [] as any[]),
-  ]);
-  const by = (xs: any[]) => { const m = new Map<string, any[]>(); for (const x of xs) { if (!m.has(x.participant_id)) m.set(x.participant_id, []); m.get(x.participant_id)!.push(x); } return m; };
-  const [reqBy, modBy, capBy] = [by(wReqs as any[]), by(wModels as any[]), by(wCaps as any[])];
-  // المبادرة بكل حالاتها (لا المسلَّم والمُعاد وحدهما): ما لم يُسلَّم بعد يظهر «عند المشارك» لا «لا شيء معلق» (تصور 2026-12-13).
-  // قراءتان متسامحتان: تعذرهما يعيد العمود كما كان
-  const [iCards, iDocs] = await Promise.all([
-    allFor(ids, () => db.from('model_submissions').select('participant_id, status, submitted_at, updated_at, learning_models!inner(key)').eq('learning_models.key', CARD_KEY).order('participant_id').order('id')).catch(() => [] as any[]),
-    allFor(ids, () => db.from('capstones').select('participant_id, status, readiness, updated_at').order('participant_id')).catch(() => [] as any[]),
-  ]);
-  const [cardBy, docBy] = [by(iCards as any[]), by(iDocs as any[])];
   const cohortOf = new Map((cohorts || []).map((c: any) => [c.id, c]));
-  // brief: البحث السريع واختيار الأسماء لا يعرضان الحكم، فلا تُبنى له رحلة كل مشارك
-  const journeys = b?.brief ? new Map<string, any[]>() : await sprintJourneys(rows, (r) => cohortOf.get(cohortId(r)) || null);
-  const waitingOf = (r: any) => {
-    const w = whereNow({ journey: journeys.get(r.id) || [], participant: { ...r, last_active_at: active[r.id] ?? r.last_login_at ?? null }, cohort: cohortOf.get(cohortId(r)) || null, waiting: waitingCounts({ status: r.status, requirements: reqBy.get(r.id) || [], models: modBy.get(r.id) || [], capstone: capBy.get(r.id)?.[0] || null }), initiative: initiativeOf(cardBy.get(r.id) || [], docBy.get(r.id)?.[0] || null) });
-    return { ...w.waiting_on, verdict: w.verdict };
-  };
+  const onboarding = new Map(rows.map((r) => [r.id, onboardingOf({ ...r, level_provisional: approvalOf(r.placements).provisional }, progress[r.id]?.id ? progress[r.id] : null)]));
+  // عمود «بانتظار» وحكمه من دالة «أين هو الآن» (whereNowFor). brief: البحث السريع واختيار الأسماء لا يعرضان الحكم، فلا تُبنى له رحلة كل مشارك
+  const where = await whereNowFor(rows, { cohortFor: (r) => cohortOf.get(cohortId(r)) || null, active, onboarding, journeys: !b?.brief });
   // effort وretake من سجل القياس نفسه (المصدر الواحد): وسم المستعجل وفلتره، وطلب الإعادة القائم
   // جهة العمل والدولة بقراءة مستقلة: قبل الترحيل 20261130300000 تغيب فتُعرض فارغة ولا تسقط القائمة
   // «قد يكون مكررًا» للإدارة وحدها (duplicates.ts): نظراء كل حساب بالاسم المطبَّع في جهته ودفعته
   const [emp, dups] = await Promise.all([employerRows(ids), suspectedDuplicates()]);
   return { success: true, participants: contactFor(a, rows).map((r) => {
     const g = progress[r.id] || null;
-    return { ...r, initiative_stage: init[r.id]?.stage ?? null, employer_name: emp.get(r.id)?.employer_name ?? null, country: emp.get(r.id)?.country ?? null, last_active_at: active[r.id] ?? r.last_login_at ?? null, cohort_id: cohortId(r), org_cohort: orgCohortState(r.organization_id, cohortOf.get(cohortId(r)) || null), waiting: waitingOf(r), onboarding: onboardingOf({ ...r, level_provisional: approvalOf(r.placements).provisional }, g?.id ? g : null), effort: g?.status === 'submitted' ? g.effort || null : null, retake: g?.retake || null, can_retake: canRequestRetake(r, g?.id ? g : null), maybe_duplicate_of: dups.get(r.id) || [] };
+    return { ...r, initiative_stage: init[r.id]?.stage ?? null, employer_name: emp.get(r.id)?.employer_name ?? null, country: emp.get(r.id)?.country ?? null, last_active_at: active[r.id] ?? r.last_login_at ?? null, cohort_id: cohortId(r), org_cohort: orgCohortState(r.organization_id, cohortOf.get(cohortId(r)) || null), waiting: where.get(r.id), onboarding: onboarding.get(r.id), effort: g?.status === 'submitted' ? g.effort || null : null, retake: g?.retake || null, can_retake: canRequestRetake(r, g?.id ? g : null), maybe_duplicate_of: dups.get(r.id) || [] };
   }), cohorts: cohorts.map((c) => ({ id: c.id, name: c.name })), track_titles: Object.fromEntries(Object.entries(shownTitles).filter(([, v]) => v?.ar).map(([k, v]) => [k, v.ar])), ...capInfo(fetched) };
+}
+
+/**
+ * «أين هو الآن» لصفوف مشاركين: من ينتظر من، والحكم (now.js). مصدر واحد لقائمة المشاركين ولعدد المتوقفين في الرئيسية وصفحتهم،
+ * فلا يختلف الرقمان. failed: تعذّرت قراءة ما يحكم به، فلا يُقال عن أحد «متوقف» بلا علم
+ */
+export async function whereNowFor(rows: any[], { cohortFor, active, onboarding, journeys = true, now = Date.now() }: { cohortFor: (r: any) => any; active: Record<string, string | null>; onboarding: Map<string, any>; journeys?: boolean; now?: number }) {
+  const ids = rows.map((r) => r.id);
+  let failed = false;
+  const miss = () => { failed = true; return [] as any[]; };
+  const [wReqs, wModels, iCards, iDocs] = await Promise.all([
+    allFor(ids, () => db.from('participant_requirements').select('participant_id, status').in('status', ['submitted', 'returned']).order('participant_id').order('requirement_id')).catch(miss),
+    allFor(ids, () => db.from('model_submissions').select('participant_id, status, learning_models(capstone_sort)').in('status', ['submitted', 'returned']).order('participant_id').order('id')).catch(miss),
+    // المبادرة بكل حالاتها (لا المسلَّم والمُعاد وحدهما): ما لم يُسلَّم بعد يظهر «عند المشارك» لا «لا شيء معلق» (تصور 2026-12-13)
+    allFor(ids, () => db.from('model_submissions').select('participant_id, status, submitted_at, updated_at, learning_models!inner(key)').eq('learning_models.key', CARD_KEY).order('participant_id').order('id')).catch(miss),
+    allFor(ids, () => db.from('capstones').select('participant_id, status, readiness, updated_at').order('participant_id')).catch(miss),
+  ]);
+  const by = (xs: any[]) => { const m = new Map<string, any[]>(); for (const x of xs) { if (!m.has(x.participant_id)) m.set(x.participant_id, []); m.get(x.participant_id)!.push(x); } return m; };
+  const [reqBy, modBy, cardBy, docBy] = [by(wReqs as any[]), by(wModels as any[]), by(iCards as any[]), by(iDocs as any[])];
+  const one = (r: any, journey: any[]) => whereNow({
+    journey, participant: { ...r, last_active_at: active[r.id] ?? r.last_login_at ?? null }, cohort: cohortFor(r), onboarding: onboarding.get(r.id) || null,
+    waiting: waitingCounts({ status: r.status, requirements: reqBy.get(r.id) || [], models: modBy.get(r.id) || [], capstone: docBy.get(r.id)?.[0] || null }),
+    initiative: initiativeOf(cardBy.get(r.id) || [], docBy.get(r.id)?.[0] || null),
+  }, now);
+  const sprints = journeys ? await sprintJourneys(rows, cohortFor) : new Map<string, any[]>();
+  const got = new Map(rows.map((r) => [r.id, one(r, sprints.get(r.id) || [])]));
+  // من بدا متوقفًا وهو في البرنامج تُقرأ رحلته: قد يكون ما يوقفه حضورًا لم تسجله الإدارة، فالكرة عندها (attendanceHold) كما في ملفه
+  const check = journeys ? rows.filter((r) => got.get(r.id)?.verdict.state === 'stuck' && ['placed', 'enrolled'].includes(r.status) && !sprints.has(r.id)) : [];
+  for (const [id, journey] of await readJourneys(check.map((r) => r.id))) got.set(id, one(rows.find((r) => r.id === id), journey));
+  const out = new Map<string, any>();
+  for (const [id, w] of got) {
+    const verdict = failed && w.verdict.state === 'stuck' ? { state: 'none', text: '' } : w.verdict;
+    out.set(id, { ...w.waiting_on, verdict, quiet_days: w.last_activity.quiet_days });
+  }
+  return Object.assign(out, { failed });
 }
 
 // رحلات من هم في برنامج سبرنتات وحدهم، لحكم «متأخر» في القائمة كما في الملف (overdueSprint في now.js). بلا برنامج سبرنتات لا يُقرأ إلا
@@ -617,16 +636,24 @@ async function sprintJourneys(rows: any[], cohortFor: (r: any) => any): Promise<
     if (!programs.size) return out;
     const ids = rows.filter((r) => ['placed', 'enrolled'].includes(r.status)).filter((r) => { const c = cohortFor(r); return c?.starts_on && !c.is_default && programs.has(c.program_id); }).map((r) => r.id);
     if (!ids.length) return out;
+    return await readJourneys(ids);
+  } catch (e) { console.error('participants sprints', e); }
+  return out;
+}
+// رحلات معرّفات من القائمة المصفاة نفسها، بقراءة مجمّعة. رحلة تعذّرت لا تُسقط حكم غيرها
+async function readJourneys(ids: string[]): Promise<Map<string, any[]>> {
+  const out = new Map<string, any[]>();
+  if (!ids.length) return out;
+  try {
     // counting-exempt: صفوف معرّفات من القائمة المصفاة نفسها (listFilter)، لا عدّ
     const full = await allFor(ids, () => db.from('participants').select('*').order('id'), 'id') as any[];
     const defs = new Map();
     await withBatchedReads(ids, () => Promise.all(Array.from({ length: 8 }, async () => {
       for (let p = full.shift(); p; p = full.shift()) {
-        // رحلة تعذّرت لا تُسقط حكم غيرها
-        try { out.set(p.id, ((await journeyFor(p, { lite: true, defs })) as any).journey || []); } catch (e) { console.error('participants sprints', p.id, e); }
+        try { out.set(p.id, ((await journeyFor(p, { lite: true, defs })) as any).journey || []); } catch (e) { console.error('participants journey', p.id, e); }
       }
     })));
-  } catch (e) { console.error('participants sprints', e); }
+  } catch (e) { console.error('participants journeys', e); }
   return out;
 }
 
@@ -829,7 +856,7 @@ export async function participant(b: Body) {
     program: state.program || null,   // دفعته وبرنامجه كما يراهما الخادم (للعرض والتسجيل الصريح في دفعة)
     assessments, requirements: rowsWithoutAnswers(await readableReqTitles(reqs.data || [])), last_view: views.data?.[0]?.viewed_at || null,
     placement_model: model || DEFAULT_MODEL,   // حدود مقياس المؤشر في بطاقة المستوى (للعرض وحده)
-    history: audits.data || [],
+    history: await namedHistory(audits.data || []),
     // اتفاق التعلم: «أكّده مديرك» بجانب حالته حيث تظهر (تأكيد المدير الاختياري، agreement-confirm.ts)
     points: pts, book: book || [], models: await withAgreementConfirm(p.id, subs || []), labs,
   };
@@ -1417,7 +1444,7 @@ export async function changeStatus(a: Admin, b: Body, { notify = true, seatRetur
       continue;
     }
     must(res);
-    await audit('admin', a.email, 'participant.status', 'participants', pid, null, { status: b.status, ...(reason ? { reason } : {}), ...(bulk ? { bulk: ids.length } : {}) });
+    await audit('admin', a.email, 'participant.status', 'participants', pid, { status: was.get(pid) ?? null }, { status: b.status, ...(reason ? { reason } : {}), ...(bulk ? { bulk: ids.length } : {}) });
     // إحياء حساب مدموج (دمج خاطئ): يُرفع وسم merged_into فيعود إلى أرقام الجهة، ويُسجَّل الرفع
     if (mergedInto.get(pid) && ['suspended', 'withdrawn'].includes(was.get(pid)!) && !['suspended', 'withdrawn'].includes(b.status)) {
       must(await db.from('participants').update({ merged_into: null }).eq('id', pid));
@@ -2380,12 +2407,12 @@ export async function remove(a: Admin, b: Body) {
   if (b.entity === 'handbook_modules') {
     // حذف الباب يمحو تقدم قرائه ونتائج اختبارهم (cascade)، فلا يُحذف باب له قراء
     const { count } = await db.from('handbook_progress').select('module_id', { count: 'exact', head: true }).eq('module_id', b.id);
-    if (count) throw new Fail(`أتمّ هذا الباب ${count} مشارك، وحذفه يمحو تقدمهم ونقاطهم. حرّر محتواه بدل حذفه`, 409, 'in_use');
+    if (count) throw new Fail(`أتمّ هذا الباب ${peopleAr(count)}، وحذفه يمحو تقدمهم ونقاطهم. حرّر محتواه بدل حذفه`, 409, 'in_use');
   }
   if (b.entity === 'stage_requirements') {
     // الإخفاء هو الافتراضي (المرحلة 22): النشاط مرجع لتقدم المشاركين وللنسخ المحفوظة، فلا يُحذف نهائيًا إلا ما لم يدخل شيئًا منهما
     const { count } = await db.from('participant_requirements').select('requirement_id', { count: 'exact', head: true }).eq('requirement_id', b.id);
-    if (count) throw new Fail(`لهذا النشاط تقدم ${count} مشارك؛ أخفه بدل حذفه حتى يبقى تقدمهم`, 409, 'in_use');
+    if (count) throw new Fail(`لهذا النشاط تقدم ${peopleGenAr(count)}؛ أخفه بدل حذفه حتى يبقى تقدمهم`, 409, 'in_use');
     const { data: req } = await db.from('stage_requirements').select('program_id').eq('id', b.id).limit(1);
     const { data: vs } = req?.[0] ? await db.from('program_versions').select('data').eq('program_id', req[0].program_id) : { data: [] };
     if ((vs || []).some((v: any) => (v.data?.requirements || []).some((r: any) => String(r.id) === String(b.id)))) throw new Fail('هذا النشاط في نسخة محفوظة من البرنامج؛ أخفه بدل حذفه', 409, 'in_version');
@@ -2401,7 +2428,7 @@ export async function remove(a: Admin, b: Body) {
       db.from('participants').select('id', { count: 'exact', head: true }).eq('organization_id', b.id),
       db.from('reports').select('id', { count: 'exact', head: true }).eq('organization_id', b.id),
     ]);
-    if (ps || rs) throw new Fail(`للجهة ${ps || 0} مشارك و${rs || 0} تقرير؛ انقلهم أولًا أو أوقف الجهة بدل حذفها`, 409, 'org_in_use');
+    if (ps || rs) throw new Fail(`للجهة ${peopleAr(ps || 0)} و${countAr(rs || 0, 'تقرير واحد', 'تقريران', 'تقارير', 'تقريرًا')}؛ انقلهم أولًا أو أوقف الجهة بدل حذفها`, 409, 'org_in_use');
   }
   // قفل الحفظ نفسه (D07): حذف معيار التسكين تغيير له، فلا يمر أثناء دفعة جارية إلا بما يمر به الحفظ
   const runningReason = b.entity === 'placement_model' ? await placementRunningLock(a, b) : null;
@@ -2535,7 +2562,7 @@ export async function requirementMove(a: Admin, b: Body) {
   const { data: versions } = await db.from('program_versions').select('id, data').eq('program_id', pid);
   const frozen = (versions || []).filter((v: any) => (v.data?.requirements || []).some((r: any) => String(r.id) === id)).length;
   if ((done || frozen) && !b.confirm) {
-    const lines = [done ? `أكمله ${done} مشاركًا أو بدأه في مرحلته الحالية، ويبقى تقدمهم محفوظًا.` : '', frozen ? `هو في ${frozen} نسخة محفوظة؛ الدفعات التي عليها لا يصلها النقل حتى تنشر نسخة.` : ''].filter(Boolean);
+    const lines = [done ? `أكمله ${peopleAr(done)} أو بدأه في مرحلته الحالية، ويبقى تقدمهم محفوظًا.` : '', frozen ? `هو في ${frozen} نسخة محفوظة؛ الدفعات التي عليها لا يصلها النقل حتى تنشر نسخة.` : ''].filter(Boolean);
     throw new Fail(lines.join(' '), 409, 'confirm', { progress: done || 0, versions: frozen });
   }
   await withGuard(pid, (list) => list);

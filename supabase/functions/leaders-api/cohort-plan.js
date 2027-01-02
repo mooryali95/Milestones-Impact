@@ -17,6 +17,7 @@ import { SYSTEM_REQUIREMENT_CODES } from './content-lock.js';
 import { foldOffSprints, isSprint, SPRINT_LIVE_KINDS, sprintSettings } from './sprint.js';
 import { blockedAt, freeBetween, freeEnd, rangesIn } from './blackout.js';
 import { daysInWindow, sprintDayItems, SPRINT_WEEKDAYS } from './nadwa-days.js';
+import { unitAr } from './count-ar.js';
 
 // الوحدات (القرار 9): أيام وأسابيع، والأسبوع 7 أيام. «أيام العمل» في R5
 export const PLAN_UNITS = Object.freeze({ days: 1, weeks: 7 });
@@ -757,10 +758,10 @@ function foldsOf(stages, stopped, after, titleOf) {
 }
 
 // سطور نافذة الأثر بالعربية، من planImpact وحده، فتقول اللوحة ما يقوله الخادم بالكلمات نفسها
-export const peopleAr = (n) => (n === 1 ? 'مشارك واحد' : n === 2 ? 'مشاركان' : n <= 10 ? `${n} مشاركين` : `${n} مشاركًا`);
-const msAr = (n) => (n === 1 ? 'مَعلم واحد' : n === 2 ? 'مَعلمان' : n <= 10 ? `${n} معالم` : `${n} مَعلمًا`);
-const msgAr = (n) => (n === 1 ? 'رسالة واحدة' : n === 2 ? 'رسالتان' : n <= 10 ? `${n} رسائل` : `${n} رسالة`);
-const sessionsAr = (n) => (n === 1 ? 'جلسة واحدة محجوزة' : n === 2 ? 'جلستان محجوزتان' : n <= 10 ? `${n} جلسات محجوزة` : `${n} جلسة محجوزة`);
+export const peopleAr = (n) => (n === 1 ? 'مشارك واحد' : n === 2 ? 'مشاركان' : `${n} ${unitAr(n, 'مشاركين', 'مشاركًا')}`);
+const msAr = (n) => (n === 1 ? 'مَعلم واحد' : n === 2 ? 'مَعلمان' : `${n} ${unitAr(n, 'معالم', 'مَعلمًا')}`);
+const msgAr = (n) => (n === 1 ? 'رسالة واحدة' : n === 2 ? 'رسالتان' : `${n} ${unitAr(n, 'رسائل', 'رسالة')}`);
+const sessionsAr = (n) => (n === 1 ? 'جلسة واحدة محجوزة' : n === 2 ? 'جلستان محجوزتان' : `${n} ${unitAr(n, 'جلسات محجوزة', 'جلسة محجوزة')}`);
 /** opts.notify: «أبلغ المشاركين» مختار في نافذة الحفظ (القرار 13)، فيقول سطر البريد ما سيصل ومن يصله
  * @param {any} impact @param {(d: string) => string} [fmt] @param {{ notify?: boolean }} [opts] */
 export function impactLines(impact, fmt = (d) => d, { notify = false } = {}) {

@@ -278,7 +278,7 @@ async function notifyPaid(payId: string, obj: any = null) {
     if (sent) await saveLedger(pay.id, { receipt_sent_at: new Date().toISOString() });
   }
   // لا يُنتظر سلاك: رد الخطاف لمزود الدفع لا يتأخر بمهلته
-  const title = over ? 'دفعة مالية أعلى من المطلوب' : 'دفعة مالية جديدة';
+  const title = over ? 'عملية دفع أعلى من المطلوب' : 'عملية دفع جديدة';
   const shown = paid?.total || amount;
   const rows: [string, string][] = [['المشارك', who.name || who.email], ['البند', ITEM_AR[pay.item as Item]],
     ...(over ? [['المطلوب', money(over.expected, pay.currency)], ['المدفوع قبل الضريبة', money(over.paid, pay.currency)]] as [string, string][] : []),
@@ -297,7 +297,7 @@ async function notifyRefunded(pay: any, cents: number | null, partial = false, o
   const amount = money(cents ?? pay.amount_cents, pay.currency);
   const of = partial ? money(pay.amount_cents, pay.currency) : '';
   const subject = partial ? 'استُردّ جزء من دفعتك' : 'استُردّت دفعتك';
-  const title = partial ? 'استرداد جزئي' : 'دفعة مالية مستردة';
+  const title = partial ? 'استرداد جزء من عملية دفع' : 'استرداد عملية دفع';
   if (on.refund && who.email) await sendMail(who.email, subject, paymentRefundMail(who.name, ITEM_AR[pay.item as Item], amount, of, opened), [], { category: 'essential', ref: `participant:${pay.participant_id}` }).catch((e) => console.error('pay refund mail', e));
   ownerNoticeLater('payment_refund', {
     line: `↩️ ${title} · ${ITEM_AR[pay.item as Item]} · ${amount}`, ref: `payment:${pay.id}`, settings: await ownerSettings(on.owner),
@@ -682,7 +682,7 @@ export async function adminHeld(a: Admin, b: Body) {
   if (!isId(b.id) || !['accept', 'close'].includes(String(b.decision))) throw new Fail('بيانات ناقصة');
   const pay = must(await db.from('payments').select('*').eq('id', String(b.id)).maybeSingle()) as any;
   if (!pay) throw new Fail('العملية غير موجودة', 404);
-  const decided = () => new Fail('قُرِّر في هذه الدفعة من قبل، فحدّث الصفحة', 409, 'not_held');
+  const decided = () => new Fail('قُرِّر في هذه العملية من قبل، فحدّث الصفحة', 409, 'not_held');
   if (!isHeld(pay)) throw decided();
   if (b.decision === 'close') {
     const up = await db.from('payments').update({ status: 'failed', note: decidedNote(pay.note, 'closed') }).eq('id', pay.id).eq('note', pay.note).in('status', SETTLEABLE).select('id');
@@ -692,11 +692,11 @@ export async function adminHeld(a: Admin, b: Body) {
     return { success: true, decision: 'close' };
   }
   const obj = await paidObject(pay);
-  if (!Number.isFinite(Number(obj?.order?.amount ?? NaN))) throw new Fail('لم يصل مبلغ هذه الدفعة. راجعها في Creem، ثم امنح الحق من ملف المشارك وأغلقها هنا', 409, 'no_amount');
+  if (!Number.isFinite(Number(obj?.order?.amount ?? NaN))) throw new Fail('لم يصل مبلغ هذه العملية. راجعها في Creem، ثم امنح الحق من ملف المشارك وأغلقها هنا', 409, 'no_amount');
   // السبب من الحمولة نفسها لا من الملاحظة المحفوظة وحدها
   const stop = acceptBlock({ note: heldNote(paidIssues(pay, obj)) }) || acceptBlock(pay);
   if (stop) throw new Fail(stop, 409, 'not_acceptable');
-  if (Number(pay.refund_cents) >= Number(obj.order.amount)) throw new Fail('استُرد مبلغ هذه الدفعة كاملًا، فأغلقها بلا فتح', 409, 'refunded');
+  if (Number(pay.refund_cents) >= Number(obj.order.amount)) throw new Fail('استُرد مبلغ هذه العملية كاملًا، فأغلقها بلا فتح', 409, 'refunded');
   const patch = { order_id: obj.order.id || pay.order_id || null, customer_id: obj.customer?.id || null, amount_cents: Number(obj.order.amount), currency: obj.order.currency || pay.currency, note: decidedNote(pay.note, 'accepted') };
   if (!(await settleAtomic(pay, patch))) throw decided();
   await saveLedger(pay.id, ledgerFields(obj));
@@ -710,7 +710,7 @@ async function paidObject(pay: any): Promise<any> {
     .order('received_at', { ascending: false }).limit(1);
   const obj = data?.[0]?.payload?.object || data?.[0]?.payload?.data;
   if (obj?.order) return obj;
-  if (!pay.checkout_id) throw new Fail('لم نجد إشعار هذه الدفعة ولا صفحتها في Creem', 404);
+  if (!pay.checkout_id) throw new Fail('لم نجد إشعار هذه العملية ولا صفحتها في Creem', 404);
   return await readCheckout(pay);
 }
 

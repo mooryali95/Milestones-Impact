@@ -2,6 +2,8 @@
 // التاريخ في لوحة الإدارة: مصدر واحد للصيغة (يحرسه dates.test.js)
 // ════════════════════════════════════════════════════════════════
 // ── صيغة التاريخ الواحدة في اللوحة: ميلادي بأرقام لاتينية وأشهر عربية، ولا تعريف آخر في أي شاشة ──
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
+
 const DLOC = 'ar-SA-u-ca-gregory-nu-latn';
 const valid = (d) => d && !Number.isNaN(new Date(d).getTime());
 /** 13 نوفمبر 2026 */
@@ -40,7 +42,7 @@ export const dayLong = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00Z
 // ── التاريخ النسبي (مشترك: طلبات التواصل الآن، والزيارات والمصفوفة لاحقًا) ──
 const DAY = 86400000;
 /** عدد الأيام بجمع عربي صحيح: يوم، يومين، 3 أيام، 11 يومًا */
-export const daysAr = (n) => (n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n >= 3 && n <= 10 ? `${n} أيام` : `${n} يومًا`);
+export const daysAr = (n) => (n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : `${n} ${unitAr(n, 'أيام', 'يومًا')}`);
 /** الأيام الكاملة بين لحظتين بتقويم الرياض (لا بفرق الساعات): أمس 23:00 واليوم 01:00 يوم واحد */
 export const daysSince = (d, now = new Date()) => (valid(d) ? Math.max(0, Math.round((new Date(riyadhDay(now)) - new Date(riyadhDay(d))) / DAY)) : null);
 /** 13 نوفمبر 2026، 2:30 م بتوقيت الرياض: للوصف الكامل (aria-label وtitle) */
@@ -57,9 +59,9 @@ export function relDate(d, now = new Date()) {
   if (ms < 60000 && ms > -60000) return 'الآن';
   if (ms > 0 && days === 0) {
     const m = Math.floor(ms / 60000);
-    if (m < 60) return m === 1 ? 'قبل دقيقة' : m === 2 ? 'قبل دقيقتين' : m <= 10 ? `قبل ${m} دقائق` : `قبل ${m} دقيقة`;
+    if (m < 60) return m === 1 ? 'قبل دقيقة' : m === 2 ? 'قبل دقيقتين' : `قبل ${m} ${unitAr(m, 'دقائق', 'دقيقة')}`;
     const h = Math.floor(m / 60);
-    return h === 1 ? 'قبل ساعة' : h === 2 ? 'قبل ساعتين' : h <= 10 ? `قبل ${h} ساعات` : `قبل ${h} ساعة`;
+    return h === 1 ? 'قبل ساعة' : h === 2 ? 'قبل ساعتين' : `قبل ${h} ${unitAr(h, 'ساعات', 'ساعة')}`;
   }
   if (days === 1) return 'أمس';
   if (days > 1 && days <= 7) return `قبل ${daysAr(days)}`;

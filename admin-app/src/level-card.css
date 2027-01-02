@@ -46,7 +46,7 @@
 .lc-why p { max-width: 62ch; }
 .lc .lc-flags { padding: 0; list-style: none; color: var(--brand-gold-deep); }
 .lc-field { display: grid; gap: 0; width: min(100%, 380px); color: var(--brand-muted); }
-.lc-field :is(select, input) { width: 100%; min-height: var(--s-tap); padding: var(--s1) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-body); }
+.lc-field :is(select, input) { width: 100%; min-height: var(--s-tap); padding: var(--s1) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-body); }
 .lc-field input[aria-invalid="true"] { border-bottom-color: var(--st-warn-text); }
 
 /* ── أفعال تحت الأسطر، والاعتماد ── */

@@ -20,6 +20,7 @@ import { docOrder } from './doc-order.js';
 import { CHECK_CHAPTERS } from './stuck.js';
 import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, minLevelOf, RESUBMIT_DAYS_DEFAULT } from './pass.js';
 import { workingDaysSince } from './working-days.js';
+import { unitAr } from './count-ar.js';
 
 export { workingDaysSince };
 
@@ -543,7 +544,7 @@ export const pageNumberOf = (/** @type {any[][]} */ pages, /** @type {string} */
 
 // مشروع المسار التطبيقي من مصدره الوحيد: فصول الوثيقة نفسها بمستوى المشارك
 // ونطاقه، وما يتعمق فيه منها بمحور أولويته. لا نص يُكتب يدويًا لكل مسار.
-const chaptersWord = (n) => (n === 1 ? 'فصل واحد' : n === 2 ? 'فصلين' : n <= 10 ? `${n} فصول` : `${n} فصلًا`);
+const chaptersWord = (n) => (n === 1 ? 'فصل واحد' : n === 2 ? 'فصلين' : `${n} ${unitAr(n, 'فصول', 'فصلًا')}`);
 /** @param {any[]} models @param {any} levels @param {any} scope @param {any} priority @param {Set<string> | null} [kept] @param {any} [config] إعداد البرنامج */
 export function trackProject(models, levels, scope, priority, kept = null, config = null) {
   const mine = capstoneModels(models, levels, scope, kept, config);
@@ -1315,7 +1316,7 @@ export function submitTasks(state, config = null) {
   const deferred = (editable ? state.sections || [] : []).filter((/** @type {any} */ s) => s.deferred).map((/** @type {any} */ s) => ({ key: `section:${s.key}`, title: s.title, opens_at: s.opens_at || null, deferred_ar: s.deferred_ar || null, section: s.key }));
   return { required, improve, deferred };
 }
-const countMissing = (/** @type {number} */ n) => (n === 1 ? 'حقل واحد ناقص' : n === 2 ? 'حقلان ناقصان' : n <= 10 ? `${n} حقول ناقصة` : `${n} حقلًا ناقصًا`);
+const countMissing = (/** @type {number} */ n) => (n === 1 ? 'حقل واحد ناقص' : n === 2 ? 'حقلان ناقصان' : `${n} ${unitAr(n, 'حقول ناقصة', 'حقلًا ناقصًا')}`);
 
 // من أعاد الوثيقة المعادة: الأحدث بين رفض الراعي ومراجعة المستشار. حالة الراعي لا تُصفَّر بإعادة التسليم
 // (تبقى في السجل)، فبعد «قبول ← رفض الراعي ← إعادة تسليم ← إعادة من المستشار» كانت الواجهة تعرض ملاحظة الراعي

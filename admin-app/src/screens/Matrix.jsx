@@ -87,7 +87,7 @@ function Overview({ regs: all, procs }) {
     <>
       <div className="stats-grid">
         <StatLink href={regsHref({ view: 'real' })} label="الجهات المسجلة" value={regs.length} sub="في مصفوفة التأثير" />
-        <StatLink href={regsHref({ view: 'submitted' })} label="خطط مكتملة" value={done} tone="s-replied" sub={`${regs.length ? Math.round((done / regs.length) * 100) : 0}% من المسجلين`} />
+        <StatLink href={regsHref({ view: 'submitted' })} label="خطط مكتملة" value={done} tone="s-replied" sub={`${regs.length ? Math.round((done / regs.length) * 100) : 0}٪ من المسجلين`} />
         <StatLink href={regsHref({ view: 'reopen' })} label="تطلب إعادة الفتح" value={att.reopen.length} tone="s-new" sub="بانتظار قرارك" />
         <StatLink href={regsHref({ view: 'idle' })} label="متوقفة" value={att.idle.length} sub={`لم تُقدَّم ولم تُعدَّل منذ ${IDLE_DAYS} يومًا`} />
       </div>
@@ -442,10 +442,10 @@ function Stats({ regs, procs }) {
       <h3>توزيع المسارات</h3>
       {!any ? <p className="la-muted">لم تحدد أي جهة موعدًا بعد، فلا توزيع للمسارات.</p> : (
         <div className="la-funnel mx-tracks">{rows.map(({ track: tr, count, pct }) => (
-          <a key={tr.id} className="la-fn mx-track" href={regsHref({ track: tr.id })} aria-label={`${tr.nameAr}: ${apptsAr(count)}، ${pct}% من الممكن. اعرض الجهات`}>
+          <a key={tr.id} className="la-fn mx-track" href={regsHref({ track: tr.id })} aria-label={`${tr.nameAr}: ${apptsAr(count)}، ${pct}٪ من الممكن. اعرض الجهات`}>
             <span className="la-fn-l" style={{ color: tr.color }}>{tr.nameAr}</span>
             <span className="la-fn-bar mx-track-bar"><i style={{ width: `${pct}%`, background: tr.color }} /></span>
-            <span className="mx-num mx-track-v">{count} · {pct}% من الممكن</span>
+            <span className="mx-num mx-track-v">{count} · {pct}٪ من الممكن</span>
           </a>
         ))}</div>
       )}

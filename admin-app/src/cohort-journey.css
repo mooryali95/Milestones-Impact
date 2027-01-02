@@ -139,7 +139,7 @@
 .jx-opts dl { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3) var(--p40); }
 .jx-opts dt { color: var(--brand-muted); }
 .jx-opts dd { display: flex; min-height: var(--s-tap); }
-.dash-body.calm .jx .jx-opts select, .jx-date span { box-sizing: border-box; max-width: 260px; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--s-rule); border-radius: 0; background-color: transparent; box-shadow: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-body); }
+.dash-body.calm .jx .jx-opts select, .jx-date span { box-sizing: border-box; max-width: 260px; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background-color: transparent; box-shadow: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-body); }
 .dash-body.calm .jx .jx-opts select { padding-inline-end: var(--s6); }
 .jx-date { position: relative; }
 .jx-date span { display: flex; align-items: center; }
@@ -355,7 +355,7 @@
 .cj-gen-q > :is(label, fieldset), .cj-gen-adv { width: 100%; }
 .cj-gen label { display: grid; color: var(--brand-muted); }
 .cj-gen small { font-size: var(--fs-md); color: var(--brand-muted); }
-.dash-body.calm .cj-gen :is(input:not([type="checkbox"]), select) { width: 100%; min-width: 0; min-height: var(--y-tap); padding: 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; box-shadow: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-body); }
+.dash-body.calm .cj-gen :is(input:not([type="checkbox"]), select) { width: 100%; min-width: 0; min-height: var(--y-tap); padding: 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background-color: transparent; box-shadow: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-body); }
 .cj-gen input:disabled { color: var(--brand-muted); }
 .cj-gen fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .cj-gen legend { padding: 0; color: var(--brand-muted); }

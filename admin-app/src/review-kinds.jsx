@@ -253,7 +253,7 @@ export const REVIEW_KINDS = {
       const x = d.row, held = heldSponsor(x), why = heldWhy(x)?.label;
       const after = () => window.dispatchEvent(new Event('leaders:sponsor-decided'));
       return [
-        { key: 'approve', label: held ? (x.exception ? 'اقبل استثناءً' : 'اقبل') : 'اربطه بالجهة', send: held ? undefined : 'اربط وأعفِ', done: 'قُبلت الرعاية', note: stayNote, effect: 'يُعفى المشارك من الرسوم ويصله بريد', after,
+        { key: 'approve', label: held ? (x.exception ? 'اقبل استثناءً' : 'اقبل وأعفِ') : 'اربط وأعفِ', send: held ? undefined : 'اربط وأعفِ', done: 'قُبلت الرعاية', note: stayNote, effect: 'يُعفى المشارك من الرسوم ويصله بريد', after,
           fields: held ? (why ? [{ name: 'reason', label: 'سبب القبول', hint: why, min: 5, max: 300 }] : null)
             : [{ name: 'org', label: 'الجهة', value: x.suggestions[0]?.id || '', options: [...x.suggestions.map((g) => ({ value: g.id, label: g.name, group: 'الأقرب' })), ...d.orgs.filter((o) => !x.suggestions.some((g) => g.id === o.id)).map((o) => ({ value: o.id, label: o.name, group: 'كل الجهات' }))] }],
           request: (v) => ['admin.sponsor-decide', { id: x.id, approve: true, organization_id: held ? x.organization_id : v.org, reason: (v.reason || '').trim() }] },
@@ -280,7 +280,7 @@ export const REVIEW_KINDS = {
   rater_confirm: {
     load: (i) => pick(L('admin.raters-awaiting'), (r) => r.raters.find((x) => x.id === i.id)),
     view: (d) => ({ title: d.row.full_name || d.row.email, who: [d.row.relation_ar, d.row.participant && `دعاه ${d.row.participant}`],
-      notes: d.row.flags_ar || [], blocks: [{ h: 'البريد', text: d.row.email, ltr: true }, { h: 'لماذا وصلك', text: d.row.no_confirmer ? 'لا مستشار ولا منسق يؤكده' : 'تجاوز مهلة من يؤكده' }] }),
+      notes: d.row.flags_ar || [], blocks: [{ h: 'البريد', text: d.row.email, ltr: true }, { h: 'لماذا وصلك', text: d.row.no_confirmer ? 'لا مستشار ولا مسؤول جهة يؤكده' : 'تجاوز مهلة من يؤكده' }] }),
     decisions: (d) => [
       { key: 'confirm', label: 'أكّد المقيّم', done: 'أُكّد المقيّم', effect: 'تصله دعوة التقييم برابط خاص به', request: () => ['admin.rater-confirm', { id: d.row.id, decision: 'confirm' }] },
       { key: 'reject', label: 'لا يُعتمد', send: 'أرسل القرار', done: 'لم يُعتمد المقيّم', effect: 'يصل المشارك بريد بالسبب ليختار غيره',

@@ -139,7 +139,7 @@ export function exceptionRows({ ops = null, h = null, orgs = [], canWrite = true
       out.push({ key: p.key, level: 'warn', where: 'جاهزية الإطلاق', href: healthAt(p.key), text: `جاهزية الإطلاق ${all.filter((x) => x.ok).length} من ${all.length}` });
     } else if (p.key === 'orgs') {
       const n = orgsReadinessRows(orgs).filter((x) => x.r.missing > 0).length;
-      out.push({ key: p.key, level: 'warn', where: 'جاهزية الجهات', href: healthAt(p.key), text: n === 1 ? 'جهة واحدة غير جاهزة' : `${n} جهات غير جاهزة` });
+      out.push({ key: p.key, level: 'warn', where: 'جاهزية الجهات', href: healthAt(p.key), text: countAr(n, 'جهة واحدة غير جاهزة', 'جهتان غير جاهزتين', 'جهات غير جاهزة', 'جهة غير جاهزة') });
     }
   }
   if (ph && !ph.success) out.push({ key: 'ph-unread', level: 'warn', where: 'الفحوص التشغيلية', href: healthAt('ph-unread'), text: 'تعذّرت قراءة فحوص المنصة' });

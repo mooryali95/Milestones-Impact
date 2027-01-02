@@ -1439,7 +1439,8 @@ export async function cohortEnroll(a: Admin, b: Body) {
   }
   const initiatives = moveArchiver(a.email, finished, b.initiative, graduates);
   // من ينتقل فعلًا (إلحاق قائم في دفعة غير الهدف): تمديد مواعيد مراحله مُنح لنافذة دفعته السابقة، فيُلغى بعد النقل
-  const movedIds = new Set(await movingFrom(ids, c.id));
+  const movedFrom = await movingFrom(ids, c.id);
+  const movedIds = new Set(movedFrom.keys());
   // من هو من الجهة سلفًا وبقي عليه إعفاء جهة سابقة أو طلبها من نقل لم يكتمل: يُسوّى مع هذا النقل
   const members = org ? ids.filter((id) => !joining.includes(id)) : [];
   const { stale, missing } = org ? await unsettled(members, org.id) : { stale: [] as string[], missing: new Map<string, string | null>() };
@@ -1490,9 +1491,9 @@ export async function cohortEnroll(a: Admin, b: Body) {
   const again = done.filter((id) => missing.has(id));
   const s = joined.length || stale.length || again.length ? await settleOrgChange(a.email, [...joined, ...again], new Map([...orgBefore, ...missing]), org!.id, { stale: stale.filter((id) => done.includes(id)), decided })
     // التسوية تُعاد مع إعادة النقل (unsettled)، وأثر الانتقال لا يُعاد: من انتقل لا يُعد منتقلًا ثانية، فيُنفَّذ الآن
-    .catch(async (e) => { await afterCohortMove(a, done.filter((id) => movedIds.has(id)), c.id); throw e; }) : null;
+    .catch(async (e) => { await afterCohortMove(a, done.filter((id) => movedIds.has(id)), c.id, movedFrom); throw e; }) : null;
   await audit('admin', a.email, 'cohort.enroll', 'cohorts', c.id, null, { participants: done.length, ...(s ? { organization_id: org!.id, joined_org: joined.length, revoked_sponsor: s.revoked, pinned: pinned(s.pins), closed_requests: s.closed } : {}) });
-  await afterCohortMove(a, done.filter((id) => movedIds.has(id)), c.id);
+  await afterCohortMove(a, done.filter((id) => movedIds.has(id)), c.id, movedFrom);
   if (broke || full) {
     if (broke) console.error('cohort enroll stopped:', broke);
     // تعذّر القرار أول مرة ثم سُجّل في التسوية: انتقلوا كلهم، فلا باقين يُعاد نقلهم
@@ -1530,12 +1531,12 @@ async function orgMoveFacts(org: MoveOrg, cohort: string, joining: string[], bef
 }
 
 // من بين ids من له إلحاق قائم في دفعة غير الهدف (ينتقل فعلًا). تعذّر القراءة يعيد الجميع، فلا يبقى تمديد قديم بصمت
-async function movingFrom(ids: string[], cohortId: string): Promise<string[]> {
+async function movingFrom(ids: string[], cohortId: string): Promise<Map<string, string | null>> {
   try {
     const rows = await allFor(ids, () => db.from('enrollments').select('participant_id, cohort_id, status').order('id'));
-    const moving = new Set(rows.filter((e: any) => e.cohort_id !== cohortId && e.status !== 'withdrawn').map((e: any) => e.participant_id));
-    return ids.filter((id) => moving.has(id));
-  } catch { return ids; }
+    const moving = new Map<string, string | null>(rows.filter((e: any) => e.cohort_id !== cohortId && e.status !== 'withdrawn').map((e: any) => [e.participant_id, e.cohort_id]));
+    return new Map(ids.filter((id) => moving.has(id)).map((id) => [id, moving.get(id) ?? null]));
+  } catch { return new Map(ids.map((id) => [id, null])); }
 }
 
 // قرار المالك (2026-12-17): نقل المشارك إلى دفعة أخرى يُلغي تمديد مواعيد مراحله في برنامج الدفعة الهدف (participant_due_extensions)،

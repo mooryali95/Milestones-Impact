@@ -11,7 +11,7 @@
 //   peer       ← peer_answers بحالة confirmed/corrected: إسهام للزملاء أكّده الخبير (كامل) أو صحّحه (جزئي)، بخريطة PEER_PCT
 // تقدير الخبراء بعد الجلسات (انخراط) يُعرض منفصلًا ولا يدخل المؤشر (الملحق 5 §3.2).
 // لا يدخل المصدر المؤشر قبل حد أدنى من الأحداث (min_events، وللاختبارات min_quiz_items سؤالًا) (§3.4).
-import { CONTINUOUS_SOURCE_AR, ENGAGEMENT_AR, EXPERT_RATING_PCT, KATON_ENABLED, MILESTONE_RUBRIC, RUBRIC_NA, RUBRIC_PCT, RUBRIC_SCALE, returnSuspended } from './labels.js';
+import { CONTINUOUS_SOURCE_AR, ENGAGEMENT_AR, EXPERT_RATING_PCT, KATON_ENABLED, MILESTONE_RUBRIC, RUBRIC_NA, RUBRIC_PCT, RUBRIC_SCALE, returnSuspended, pointsAr } from './labels.js';
 import { peerEvents } from './peer.js';
 
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
@@ -110,7 +110,7 @@ export function continuousAssessment({ quizzes = [], models = [], ratings = [], 
   // ما يحتاج انتباه الخبير: مكوّن دون 50، أو هبوط واضح
   const flags = [
     ...have.filter((c) => c.value < 50).map((c) => `${c.label} دون المنتصف (${c.value}٪)`),
-    ...(trend?.dir === 'down' ? [`هبوط في آخر التقييمات بـ ${-trend.delta} نقطة`] : []),
+    ...(trend?.dir === 'down' ? [`هبوط في آخر التقييمات مقداره ${pointsAr(-trend.delta)}`] : []),
   ];
   return { index, components, engagement, trend, flags, events: events.slice(-8).reverse(), count: events.length, min_events, min_quiz_items };
 }

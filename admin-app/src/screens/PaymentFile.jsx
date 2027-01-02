@@ -13,7 +13,7 @@ import { HeldBar } from '../PayStage.jsx';
 import { amountAr, amountOf, heldGap, heldSay, unitOf } from '../payments-view.js';
 import { acceptBlock, heldReasons, isHeld, money, payNoteAr, unopened } from '../../../supabase/functions/leaders-api/payments-ledger.js';
 
-export const PAY_ST = { paid: ['مدفوع', 'ok'], pending: ['معلّق', 'warn'], refunded: ['مسترد', 'bad'], failed: ['تعذّر', 'bad'], expired: ['انتهى', ''] };
+export const PAY_ST = { paid: ['مدفوع', 'ok'], pending: ['لم يكتمل', 'warn'], refunded: ['مسترد', 'bad'], failed: ['تعذّر', 'bad'], expired: ['انتهى', ''] };
 // حال العملية جملةً تحت مبلغها
 const SAY = { paid: 'دُفعت', pending: 'لم يكتمل دفعها', refunded: 'استُردّت', failed: 'تعذّر دفعها', expired: 'انتهت بلا دفع' };
 
@@ -56,7 +56,7 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
     saved.current = note.trim(); setNote(saved.current); load();
   };
   const remind = async () => {
-    if (!(await confirm(`إرسال بريد إلى ${who?.full_name || p.email} يذكّره بأن دفعه لم يكتمل؟`, { ok: 'أرسل البريد' }))) return;
+    if (!(await confirm(`إرسال بريد إلى ${who?.full_name || p.email} يذكّر بأن الدفع لم يكتمل؟`, { ok: 'أرسل البريد' }))) return;
     act('admin.payment-remind', {}, 'أُرسل التذكير');
   };
   const reconcile = async () => {
@@ -73,8 +73,8 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
   const say = held ? heldSay(p, d.item_ar) : '';
   const decide = async (decision) => {
     const ask = decision === 'accept'
-      ? `قبول الدفعة وفتح «${d.item_ar}» لـ${name}؟ تدخل الإيراد بالمبلغ الذي دُفع فعلًا.`
-      : `إغلاق الدفعة بلا فتح «${d.item_ar}» لـ${name}؟ لا يُسترد المبلغ من هنا، والاسترداد من Creem.`;
+      ? `قبول العملية وفتح «${d.item_ar}» لـ${name}؟ تدخل الإيراد بالمبلغ الذي دُفع فعلًا.`
+      : `إغلاق العملية بلا فتح «${d.item_ar}» لـ${name}؟ لا يُسترد المبلغ من هنا، والاسترداد من Creem.`;
     if (!(await confirm(ask, { ok: decision === 'accept' ? 'اقبلها وافتح' : 'أغلقها' }))) return;
     // سبب القرار المكتوب يُحفظ معه: إن تعذّر حفظه لا يُتخذ القرار بلا سببه
     if (note.trim() !== (p.admin_note || '').trim()) {
@@ -83,7 +83,7 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
       if (!n.success) { setBusy(false); toast(n.message, 'error'); return; }
       saved.current = note.trim(); setNote(saved.current);
     }
-    act('admin.payment-held', { decision }, decision === 'accept' ? `قُبلت الدفعة وفُتح «${d.item_ar}»` : 'أُغلقت الدفعة بلا فتح');
+    act('admin.payment-held', { decision }, decision === 'accept' ? `قُبلت العملية وفُتح «${d.item_ar}»` : 'أُغلقت العملية بلا فتح');
   };
   const row = (k, v, ltr) => (v == null || v === '' ? null : <div><dt>{k}</dt><dd>{ltr ? <bdi dir="ltr">{v}</bdi> : v}</dd></div>);
   const at = dateTime(p.paid_at || p.created_at);
@@ -94,7 +94,7 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
         {...(held ? { say } : { num: amountOf(p.amount_cents), unit: unitOf(p.amount_cents, cur) })}
         sub={held ? <>{say.startsWith('المدفوع') ? '' : `${d.item_ar}، `}{name}، {at}</> : <>{SAY[p.status] || p.status}{p.status === 'paid' && p.refund_cents > 0 ? `، واستُرد منها ${amountAr(p.refund_cents, cur)}` : ''}، {d.item_ar}{p.mode === 'test' ? '، وضع الاختبار' : ''}<br />{name}، {at}</>}
         act={held ? canWrite && !block && <button type="button" className="stg-go" disabled={busy} onClick={() => decide('accept')}>اقبلها وافتح {d.item_ar}</button>
-          : nudge && <button type="button" className="stg-go" disabled={busy} onClick={remind}>ذكّره بإكمال الدفع</button>}
+          : nudge && <button type="button" className="stg-go" disabled={busy} onClick={remind}>أرسل تذكيرًا بإكمال الدفع</button>}
         act2={held && canWrite && <button type="button" className="stg-go2" disabled={busy} onClick={() => decide('close')}>أغلقها بلا فتح</button>}
         links={<>
           {canWrite && ['pending', 'expired'].includes(p.status) && <button type="button" disabled={busy} onClick={reconcile}>تحقق من Creem</button>}
@@ -130,7 +130,7 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
         {who ? (
           <div className="stg-line-acts payf-contact">
             {d.whatsapp && <a className="stg-act" href={d.whatsapp} target="_blank" rel="noopener noreferrer">واتساب</a>}
-            <a className="stg-act" href={`mailto:${who.email}`}>راسله بالبريد</a>
+            <a className="stg-act" href={`mailto:${who.email}`}>راسل بالبريد</a>
           </div>
         ) : <p className="stg-note">حُذف حساب صاحب العملية، وبقي سجلها.</p>}
         <section className="stg-sec">

@@ -12,6 +12,7 @@
 // برنامج بلا rules.sprint لا يمر بشيء هنا: تعيد الدوال مدخلها نفسه، فلا تتغير رحلة قائمة بحرف.
 
 import { DIMENSION_SHORT_AR, DIMENSIONS, TRACK_COUNT } from './labels.js';
+import { unitAr } from './count-ar.js';
 
 /** @typedef {{ for: string[] | null, ask: string, unit: string, cap: number, min: number, auto: boolean }} SprintRule */
 
@@ -357,7 +358,7 @@ export function sprintLayout(stages, requirements) {
 
 // ── الفحص ──
 /** @param {number} n */
-const tracksAr = (n) => (n === 1 ? 'مسار واحد' : n === 2 ? 'مسارين' : n <= 10 ? `${n} مسارات` : `${n} مسارًا`);
+const tracksAr = (n) => (n === 1 ? 'مسار واحد' : n === 2 ? 'مسارين' : `${n} ${unitAr(n, 'مسارات', 'مسارًا')}`);
 // الساعات تقدير من عدد الكلمات وزمن الحقول، فزيادة عشر دقائق على الحد لا تستحق تنبيهًا
 export const SPRINT_CAP_SLACK = 1 / 6;
 /** ما يمنع حفظ التوزيع (error) وما ينبه إليه (warn)، بسبب وحل. يقرؤه الخادم واللوحة من هنا فلا يختلفان
@@ -414,7 +415,7 @@ export function sprintIssues(sprints, { library = { modules: [], models: [] }, l
   }
   for (const [i, hs] of [...heavy].sort((a, b) => a[0] - b[0])) add('warn', 'heavy', i, `${name(i)} يبلغ ${Math.max(...hs).toFixed(1)} ساعة في ${tracksAr(hs.length)}، والحد ${cap}`);
   const left = library.modules.filter((m) => !seen.has(`read:${m.id}`)).length;
-  if (left) add('warn', 'unplaced', null, `${left === 1 ? 'باب واحد' : left === 2 ? 'بابان' : left <= 10 ? `${left} أبواب` : `${left} بابًا`} من الكتاب خارج البرنامج`, 'place');
+  if (left) add('warn', 'unplaced', null, `${left === 1 ? 'باب واحد' : left === 2 ? 'بابان' : `${left} ${unitAr(left, 'أبواب', 'بابًا')}`} من الكتاب خارج البرنامج`, 'place');
   return out;
 }
 

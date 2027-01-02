@@ -56,11 +56,11 @@ function Preview({ orgId, id, onClose }) {
           {!d ? <Spinner /> : !d.success ? <div className="la-err">{d.message}</div> : (
             <>
               <p className="la-muted">هذه البيانات نفسها التي يراها مسؤول الجهة بصلاحياته الحالية، ولا شيء غيرها يصل إليه.</p>
-              <div className="cp-kpis">{[['المشاركون', d.kpis.total], ['انضموا هذا الأسبوع', d.kpis.joined_week], ['نشطون هذا الأسبوع', d.kpis.active_week], ['متوسط الإنجاز', `${d.kpis.avg_progress}%`]].map(([l, n]) => <span key={l}><b>{n}</b>{l}</span>)}</div>
+              <div className="cp-kpis">{[['المشاركون', d.kpis.total], ['انضموا هذا الأسبوع', d.kpis.joined_week], ['نشطون هذا الأسبوع', d.kpis.active_week], ['متوسط الإنجاز', `${d.kpis.avg_progress}٪`]].map(([l, n]) => <span key={l}><b>{n}</b>{l}</span>)}</div>
               {d.permissions.list === false ? <p className="la-muted">بلا صلاحية «قائمة المشاركين»: لا يرى صفًا فرديًا ولا اسمًا، والمبادرات بلا أسماء أصحابها.</p> : <div className="table-wrap"><table className="data-table">
                 <thead><tr><th>الاسم</th><th>المسمى</th>{d.permissions.scores && <th>المسار</th>}<th>المرحلة</th><th>الإنجاز</th>{d.permissions.contact && <th>التواصل</th>}{d.permissions.scores && <th>المستويات</th>}</tr></thead>
                 <tbody>{d.participants.map((p) => (
-                  <tr key={p.id}><td>{p.full_name}</td><td>{p.job_title}</td>{d.permissions.scores && <td>{markProvisional(p.track_title, p.level_provisional) || '·'}</td>}<td>{statusAr(p)}</td><td>{p.progress}%</td>
+                  <tr key={p.id}><td>{p.full_name}</td><td>{p.job_title}</td>{d.permissions.scores && <td>{markProvisional(p.track_title, p.level_provisional) || '·'}</td>}<td>{statusAr(p)}</td><td>{p.progress}٪</td>
                     {d.permissions.contact && <td dir="ltr">{p.email}</td>}
                     {d.permissions.scores && <td>{p.levels ? Object.values(p.levels).length : 0}/3</td>}</tr>
                 ))}</tbody>
@@ -105,7 +105,7 @@ function AddViewer({ orgId, onDone, onCancel }) {
           </select><small className="la-muted">{TEMPLATE_HINT[v.template]}</small></label>
         <label className="of-field"><span className="of-label">ينتهي الاطلاع في</span><input type="date" value={v.expires_at} onChange={(e) => setV({ ...v, expires_at: e.target.value })} /><small className="la-muted">فارغ = حتى يُوقف</small></label>
       </div>
-      <div className="la-row"><button className="stg-do" disabled={busy}>{busy ? 'لحظة…' : 'إضافة وإرسال الدعوة'}</button><button type="button" className="stg-act" onClick={onCancel}>إلغاء</button></div>
+      <div className="la-row"><button className="stg-do" disabled={busy}>{busy ? 'لحظة…' : 'أضف وأرسل الدعوة'}</button><button type="button" className="stg-act" onClick={onCancel}>إلغاء</button></div>
     </form>
   );
 }
@@ -175,7 +175,7 @@ export default function CoordinatorPanel({ org, canWrite, onEdit }) {
             {canWrite && <>
               {c.id === list[0]?.id && <button className="stg-act" onClick={onEdit} title="أول مسؤول هو جهة التواصل في بطاقة الجهة">تعديل البيانات</button>}
               {c.id !== list[0]?.id && <button className="stg-act" onClick={async () => { if (await confirm(`حذف مسؤول الجهة ${c.full_name || c.email}؟ تُنهى جلساته فورًا.`, { danger: true, ok: 'حذف' })) { await act('admin.coordinator-remove', {}, 'حُذف مسؤول الجهة'); setPick(null); } }}>حذف مسؤول الجهة</button>}
-              {c.status !== 'suspended' && <button className="stg-act" onClick={() => act('admin.coordinator-invite', {}, 'أُرسلت الدعوة')}>إعادة إرسال الدعوة</button>}
+              {c.status !== 'suspended' && <button className="stg-act" onClick={() => act('admin.coordinator-invite', {}, 'أُرسلت الدعوة')}>أعد الدعوة</button>}
               {live.length > 0 && <button className="stg-act" onClick={async () => { if (await confirm(`إنهاء ${live.length} جلسة مفتوحة لمسؤول الجهة؟ سيحتاج للدخول من جديد.`, { danger: true, ok: 'أنهِ الجلسات' })) act('admin.coordinator-revoke', {}, 'أُنهيت الجلسات'); }}>إنهاء الجلسات</button>}
               {c.status === 'suspended'
                 ? <button className="stg-act" onClick={() => act('admin.coordinator-status', { suspended: false }, 'أُعيد تفعيل الحساب')}>إعادة التفعيل</button>

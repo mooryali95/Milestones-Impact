@@ -83,7 +83,7 @@ export default function KatonBank({ canWrite, programId }) {
   const editPoints = () => setForm({
     title: `جدول نقاط «كاتون»${d.program_name ? `، ${d.program_name}` : ''}`,
     fields: [1, 2, 3].flatMap((c) => [
-      { name: `right${c}`, label: `${CONF_AR[c]} وأصاب`, type: 'number', dir: 'ltr', help: c === 1 ? 'الافتراضي: للصواب 1 ثم 2 ثم 3، وللخطأ 0 ثم \u2066-2\u2069 ثم \u2066-6\u2069. فيكسب «واثق» أكثر حين يكون توقع الصواب فوق 67%، و«متيقن» فوق 80%.' : undefined },
+      { name: `right${c}`, label: `${CONF_AR[c]} وأصاب`, type: 'number', dir: 'ltr', help: c === 1 ? 'الافتراضي: للصواب 1 ثم 2 ثم 3، وللخطأ 0 ثم \u2066-2\u2069 ثم \u2066-6\u2069. فيكسب «واثق» أكثر حين يكون توقع الصواب فوق 67٪، و«متيقن» فوق 80٪.' : undefined },
       { name: `wrong${c}`, label: `${CONF_AR[c]} وأخطأ`, type: 'number', dir: 'ltr' },
     ]),
     values: Object.fromEntries([1, 2, 3].flatMap((c) => [[`right${c}`, d.points.right?.[c]], [`wrong${c}`, d.points.wrong?.[c]]])),

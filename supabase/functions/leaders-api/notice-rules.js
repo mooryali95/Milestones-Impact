@@ -4,6 +4,7 @@
 // المصدر الواحد لنص كل تنبيه آلي ولحدّه. كل قاعدة تُكتب عبر observations.ts record() بمفتاحها ومرجع واقعتها،
 // فلا تتكرر للواقعة نفسها. ست قواعد لا أكثر عمدًا: كثرة التنبيه تُفقد المهم قيمته (تصور 2026-11-13).
 // النصوص تصف الواقعة وما يُنتظر بعدها، ولا تتهم.
+import { daysGenAr } from './labels.js';
 const dayAr = (iso) => { try { return new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }); } catch { return ''; } };
 
 export const QUIZ_LOW_SHARE = 0.5;     // درجة الباب دون النصف «منخفضة»
@@ -18,7 +19,7 @@ export const RULES = {
   }),
   milestone_late: (m) => ({
     kind: 'warning', visible: true, title: 'مَعلم متأخر في رحلتك',
-    body: `مَعلم «${m?.title || 'في رحلتك'}» تجاوز موعده${m?.late_days ? ` بـ${m.late_days} يومًا` : ''}. ابدأ به، أو اطلب استشارة إن احتجت دعمًا.`,
+    body: `مَعلم «${m?.title || 'في رحلتك'}» تجاوز موعده${m?.late_days ? ` منذ ${daysGenAr(m.late_days)}` : ''}. ابدأ به، أو اطلب استشارة إن احتجت دعمًا.`,
   }),
   model_returned_again: (m) => ({
     kind: 'warning', visible: true, title: 'نموذج أُعيد للمرة الثانية',

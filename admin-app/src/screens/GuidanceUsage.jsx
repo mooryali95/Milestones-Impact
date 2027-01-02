@@ -44,7 +44,7 @@ function Confirmed({ w }) {
         <p className="gx-big"><bdi>{Number(w.confirm_rate)}</bdi><bdi>%</bdi></p>
         {/* المقياس حتى 20٪، فحد المراجعة في منتصفه */}
         <div className="gx-meter" aria-hidden="true" style={{ '--v': `${Math.min(100, (Number(w.confirm_rate) / (REVIEW_PCT * 2)) * 100)}%` }}><i /><u /></div>
-        <p className={over ? 'gx-err' : 'stg-m'}>{countAr(Number(w.confirmed) || 0, 'رد واحد', 'ردّان', 'ردود', 'ردًا')}، {over ? 'والنسبة فوق 10%، فيُراجع السبب قبل التوسيع' : 'ويُراجع السبب إن تجاوزت 10%'}</p>
+        <p className={over ? 'gx-err' : 'stg-m'}>{countAr(Number(w.confirmed) || 0, 'رد واحد', 'ردّان', 'ردود', 'ردًا')}، {over ? 'والنسبة فوق 10٪، فيُراجع السبب قبل التوسيع' : 'ويُراجع السبب إن تجاوزت 10٪'}</p>
       </> : <p className="stg-m">لا ردود تُحسب منها النسبة.</p>}
     </div>
   );
@@ -62,7 +62,7 @@ function Spend({ d, w }) {
         {days.map((x, i) => <i key={x.day} className={i === days.length - 1 ? 'is-now' : undefined} title={`${dayMonth(x.day)}: ${money(x.usd)} دولار`} style={{ '--v': `${x.v}%` }} />)}
       </div>}
       {(known(today) || known(w.usd)) && <p className="stg-m">
-        {known(today) ? `اليوم ${money(today)}${known(cap) ? ` من سقف ${money(cap)} (${c.pct}%)` : '، والسقف غير محدد'}` : 'لم يصل إنفاق اليوم'}
+        {known(today) ? `اليوم ${money(today)}${known(cap) ? ` من سقف ${money(cap)} (${c.pct}٪)` : '، والسقف غير محدد'}` : 'لم يصل إنفاق اليوم'}
         {known(w.usd) && Number(w.asked) > 0 ? `، والسؤال بنحو ${money(w.usd / w.asked)}` : ''}
       </p>}
       {c.warn && <p className="gx-err" role="status">إنفاق اليوم {c.warn}{c.full ? '، فلا يجيب المساعد بالنموذج حتى الغد' : ''}.</p>}

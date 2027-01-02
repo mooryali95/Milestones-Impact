@@ -8,6 +8,7 @@
 //   أخضر: ما سواهما.
 import { ALERT_AT } from '../_shared/mail-budget.js';
 import { countAr, FALLBACK_ALARM_AR } from './labels.js';
+import { unitAr } from './count-ar.js';
 
 export const OPS = {
   // رموز متتالية لم تصل (تعذّرت أو حُجبت) من آخرها: من هذا العدد فأكثر عطل لا عنوان خاطئ
@@ -42,9 +43,9 @@ export function codeStreak(events) {
 export const minutesAr = (m) => {
   const n = Math.max(1, Math.round(m));
   if (n >= 60) return hoursAr(Math.floor(n / 60));
-  return n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتين' : n <= 10 ? `${n} دقائق` : `${n} دقيقة`;
+  return n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتين' : `${n} ${unitAr(n, 'دقائق', 'دقيقة')}`;
 };
-export const hoursAr = (h) => (h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h >= 3 && h <= 10 ? `${h} ساعات` : `${h} ساعة`);
+export const hoursAr = (h) => (h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : `${h} ${unitAr(h, 'ساعات', 'ساعة')}`);
 
 // رمز خطأ سلاك كما يرده chat.postMessage: معناه بالعربية (يتصدر السطر) وإرشاد إصلاحه، والرمز نفسه تفصيل ثانوي
 export const SLACK_LABEL = {
@@ -81,7 +82,7 @@ export const attemptsAr = (n) => countAr(n, 'محاولة واحدة', 'محاو
 // آخر رموز دخول لم تصل: المفرد والمثنى بأفعالهما، ثم الجمع (3 إلى 10) والتمييز المفرد (11 فأكثر)
 export const lostCodesAr = (n) => (n === 1 ? 'آخر رمز دخول لم يصل (تعذّر أو حُجب)'
   : n === 2 ? 'آخر رمزي دخول لم يصلا (تعذّرا أو حُجبا)'
-  : n >= 3 && n <= 10 ? `آخر ${n} رموز دخول لم تصل (تعذّرت أو حُجبت)` : `آخر ${n} رمز دخول لم تصل (تعذّرت أو حُجبت)`);
+  : `آخر ${n} ${unitAr(n, 'رموز دخول لم تصل (تعذّرت أو حُجبت)', 'رمز دخول لم تصل (تعذّرت أو حُجبت)')}`);
 
 export const LEVEL_AR = { green: 'يعمل', amber: 'يحتاج متابعة', red: 'عطل الآن' };
 export const TITLE_AR = { green: 'البريد والتنبيه يعملان', amber: 'البريد والتنبيه: يحتاج متابعتك', red: 'البريد والتنبيه: عطل الآن' };

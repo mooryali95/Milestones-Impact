@@ -7,6 +7,7 @@ import { PARALLEL_SERVICE_AR, PHASE_AR, STAGE_MODE_AR } from './labels.js';
 import { plainInt } from './digits.js';
 import { countedDef, countedItems } from './optional.js';
 import { cleanSprintRule, isSprint, sprintRule } from './sprint.js';
+import { unitAr } from './count-ar.js';
 
 // ════════════════════════════════════════════════════════════════
 // نصوص الرحلة من الإعدادات: لا رقم جلسات أو مدة يُكتب في وصف
@@ -18,12 +19,12 @@ import { cleanSprintRule, isSprint, sprintRule } from './sprint.js';
 const FEM = { 3: 'ثلاث', 4: 'أربع', 5: 'خمس', 6: 'ست', 7: 'سبع', 8: 'ثماني', 9: 'تسع', 10: 'عشر' };
 const MASC = { 3: 'ثلاثة', 4: 'أربعة', 5: 'خمسة', 6: 'ستة', 7: 'سبعة', 8: 'ثمانية', 9: 'تسعة', 10: 'عشرة' };
 // عدد مجهول أو غير صالح يُعرض «—» لا «undefined أيام»، والصفر وما لا كلمة له في words يُكتب رقمًا (تدقيق اللوحة 2026-11-23)
-const counted = (n, one, two, few, many, words) => (!Number.isFinite(n) ? '—' : n === 1 ? one : n === 2 ? two : n <= 10 ? `${(words && words[n]) || n} ${few}` : `${n} ${many}`);
+const counted = (n, one, two, few, many, words) => (!Number.isFinite(n) ? '—' : n === 1 ? one : n === 2 ? two : `${(words && words[n]) || n} ${unitAr(n, few, many)}`);
 export const sessionsAr = (n) => counted(n, 'جلسة واحدة', 'جلستان', 'جلسات', 'جلسة', FEM);
 export const daysAr = (n) => counted(n, 'يوم واحد', 'يومان', 'أيام', 'يومًا', MASC);
 // بعد حرف جر («بعد يومين»): المثنى مجرور، والمجهول «؟ يومًا»
 const afterDaysAr = (n) => (n == null ? '؟ يومًا' : n === 2 ? 'يومين' : daysAr(n));
-export const minutesAr = (n) => `${n} دقيقة`;
+export const minutesAr = (n) => counted(n, 'دقيقة واحدة', 'دقيقتان', 'دقائق', 'دقيقة');
 export function durationAr(days) {
   const d = Number(days) || 0;
   if (!d) return '';
@@ -597,7 +598,7 @@ export function serviceAvailAr(stage, title = (k) => k) {
 /** عدد الجلسات للمشارك بجملة: «حتى جلستين للمشارك» @param {number|null} n */
 export function sessionsMaxAr(n) {
   if (!n) return '';
-  return `حتى ${n === 1 ? 'جلسة واحدة' : n === 2 ? 'جلستين' : n <= 10 ? `${n} جلسات` : `${n} جلسة`} للمشارك`;
+  return `حتى ${n === 1 ? 'جلسة واحدة' : n === 2 ? 'جلستين' : `${n} ${unitAr(n, 'جلسات', 'جلسة')}`} للمشارك`;
 }
 
 // القاعدة بجملة يقرؤها الأدمن على بطاقة المرحلة

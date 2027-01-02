@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 import { completionSource, durationAr, stageRules, stageRuleSummary } from '../../supabase/functions/leaders-api/logic.js';
 import { ACTIVITY_KIND_AR, COMPLETION_AR, countAr, daysCountAr, daysGenAr, JOURNEY_KEY_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 export const joinAr = (parts) => parts.filter(Boolean).join('، ');
 const FEW = { 3: 'ثلاث', 4: 'أربع', 5: 'خمس', 6: 'ست', 7: 'سبع', 8: 'ثماني', 9: 'تسع', 10: 'عشر' };
@@ -59,7 +60,7 @@ export function issuesByOwner(issues = []) {
 }
 
 /** الوحدة وحدها بجانب الرقم الكبير: «يومًا» أو «أيام» */
-export const dayUnitAr = (n) => (n <= 10 ? 'أيام' : 'يومًا');
+export const dayUnitAr = (n) => (unitAr(n, 'أيام', 'يومًا'));
 export const stageDaysAr = (days) => (Number(days) > 0 ? durationAr(days) || daysCountAr(Number(days)) : '');
 
 /** موعد المَعلم: «نهاية المرحلة 3» أو «بعد نهاية الدفعة بيومين». fmt يصوغ التاريخ المحدد */

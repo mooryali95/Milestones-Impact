@@ -20,6 +20,7 @@ import {
 } from '../notify-rules.js';
 import { agoAr, slackLabel } from '../../../supabase/functions/leaders-api/ops-health.js';
 import { CHANNEL_AR, CHANNELS, DEFAULT_PRESET, EVENTS, paymentFallback, PRESETS, TIER_AR } from '../../../supabase/functions/_shared/notify-routing.js';
+import { unitAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 
 const dayAt = (iso) => agoAr(iso) || dateTime(iso);
 
@@ -133,7 +134,7 @@ function AdminRules({ d, tab, onTab, onSaved }) {
         <StagePage className="nt-pg" side={side} sideLabel="موعد الملخص والقنوات">
           {err && <p className="la-err" role="alert">{err}</p>}
           <NotReady ready={d.ready} text="مخزن الإعدادات لم يُرحَّل بعد، فيعمل «متوازن» ولا يُحفظ تعديل." />
-          {d.legacy_payment_owner && !d.saved && <p className="nt-note is-warn">مفتاح «تنبيه الإدارة عند كل دفعة» القديم مفتوح، فتنبيه الدفعة المالية واستردادها بالبريد مع Slack. عدّلهما هنا واحفظ ليحل المركز محله.</p>}
+          {d.legacy_payment_owner && !d.saved && <p className="nt-note is-warn">مفتاح «تنبيه الإدارة عند كل عملية دفع» القديم مفتوح، فتنبيه عملية الدفع واستردادها بالبريد مع Slack. عدّلهما هنا واحفظ ليحل المركز محله.</p>}
           {d.count_errors?.length > 0 && <p className="nt-note">تعذّرت قراءة بعض المصادر ({d.count_errors.join('، ')})، {flow.now ? 'فالأعداد في الرسم ناقصة' : 'فلا أعداد في الرسم'}.</p>}
           {d.capped && flow.now && <p className="nt-note">بلغ السجل سقف القراءة، فالأعداد الفعلية أكبر مما في الرسم.</p>}
           <Columns name="nt-preset" label="الإعداد الجاهز" note={DEFAULT_PRESET} value={draft.preset} disabled={!canEdit}
@@ -151,7 +152,7 @@ function AdminRules({ d, tab, onTab, onSaved }) {
     </section>
   );
 }
-const countCustom = (n) => (n <= 10 ? `${n} معدّلة` : `${n} معدّلًا`);
+const countCustom = (n) => (`${n} ${unitAr(n, 'معدّلة', 'معدّلًا')}`);
 
 const toRoute = (id) => navigate({ ctx: 'leaders', tab: 'mailcenter', id });
 

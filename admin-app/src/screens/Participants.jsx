@@ -2,6 +2,7 @@
 // المشاركون: القائمة بفلاترها وتصديرها والنقل الجماعي، وملف المشارك
 // ════════════════════════════════════════════════════════════════
 import { IN_PROGRAM, PROGRAM_VIEW } from '../today.js';
+import { isStopped } from '../../../supabase/functions/leaders-api/now.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteFollowUp } from '../erase-follow.js';
 import { useFollows } from '../follow-up.js';
@@ -85,7 +86,6 @@ export function rovingNext(key, i, n) {
   if (key === 'End') return n - 1;
   return null;
 }
-const ACTIVE = IN_PROGRAM;
 // «قد يكون مكررًا» (حماية التكرار): نظراء الحساب بالاسم المطبَّع في جهته ودفعته، من الخادم (duplicates.ts). للإدارة وحدها
 export const DUP_VIEW = 'dup';
 // البحث أصاب البريد لا الاسم: يظهر البريد في السطر
@@ -96,18 +96,17 @@ export const isMaybeDup = (p) => (p.maybe_duplicate_of || []).length > 0;
 export const GAP_VIEW = 'org_gap';
 // من مستواه مبدئي لا تُقال جدية إجابته في القائمة ولا مرشحها ولا ملفها: قارئ إثباته لا يراها قبل قراءته
 const effortOf = (p) => (isProvisional(p) ? undefined : p.effort?.level);
-const isIdle = (p, now = Date.now()) => ACTIVE.includes(p.status) && (!seenAt(p) || now - Date.parse(seenAt(p)) > 14 * DAY);
 const PRESETS = [
   // ما ينتظر قرار الإدارة أيًّا كان (waiting من whereNow في الخادم)
   { key: 'needs', label: 'ينتظرون قرارك', main: true, test: (p) => actOf(p) === 'review' },
-  { key: 'approval', label: 'بانتظار الاعتماد', main: true, test: (p) => p.status === 'pending_approval' },
+  { key: 'approval', label: 'بانتظار اعتماد المسار', main: true, test: (p) => p.status === 'pending_approval' },
   // متعثر قبل الاعتماد: لم يكمل ملفه، أو لم يبدأ القياس، أو بدأه ولم يسلّمه (onboarding من الخادم، onboarding.js)
   { key: 'stuck', label: 'لم يكمل التسجيل', main: true, test: (p) => STUCK_STAGES.includes(pipelineStage(p)) },
   // وسم المستعجل من مؤشر الجهد المحفوظ على القياس (assessments.effort)، وطلب الإعادة القائم من القياس الملغى نفسه
   { key: 'rushed', label: 'أجابوا باستعجال', test: (p) => effortOf(p) === 'low' },
   { key: 'retake', label: 'طُلبت منهم الإعادة', test: (p) => !!p.retake },
   { key: 'tentative', label: 'مستوى مبدئي', test: (p) => (p.placements || []).some((x) => !x.approved_at) },
-  { key: 'idle', label: 'متوقف 14 يومًا', main: true, test: (p, now) => isIdle(p, now) },
+  { key: 'idle', label: 'متوقفون', main: true, test: isStopped },
   { key: 'new', label: 'جدد هذا الأسبوع', test: (p, now) => now - Date.parse(p.created_at) <= 7 * DAY },
   { key: DUP_VIEW, label: 'قد يكون مكررًا', test: isMaybeDup },
   { key: 'orphan', label: 'بلا جهة', test: (p) => !p.organization_id },
@@ -373,9 +372,9 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     if (href) window.location.hash = href; else toast(`الحد ${BROADCAST_MAX} مستلم في الإرسال الواحد`);
   };
   const clearPicked = () => setPicked(new Set());
-  const remindPicked = () => setNudging({ ids: [...picked].slice(0, BULK_MAX), bulk: true });
-  const remindText = picked.size > BULK_MAX ? `ذكّر أول ${BULK_MAX}` : 'ذكّر';
-  const remindHint = picked.size > BULK_MAX ? `التذكير ${BULK_MAX} في كل مرة: يُذكَّر أول ${BULK_MAX} من المحددين، ثم حدّد الباقين` : 'بريد يسمّي لكل واحد مرحلته وخطوته التالية، بمعاينة قبل الإرسال';
+  const remindPicked = () => setNudging({ ids: [...picked], bulk: true });
+  const remindText = 'ذكّر';
+  const remindHint = 'بريد يسمّي لكل واحد مرحلته وخطوته التالية، بمعاينة قبل الإرسال';
   const tight = !wide && outside > 0;   // على الهاتف يأخذ «خارج القائمة» موضع «ذكّر»، فينزل إلى «إجراءات أخرى»
   // ما نُقل أو تغيّر يفرغ التحديد، والمتوقف في منتصفه يبقيه ليُنقل الباقون
   const bulkDone = (r) => { if (r?.code !== 'partial_move') setPicked(new Set()); load(serverQ); };
@@ -407,7 +406,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const first = waitingFirst[0] || null;
   return (
     <>
-      <PeopleStage people={list && !error ? visibleBase(everyone, '') : null} failed={!!error} counts={counts} view={f.view || ''} onTab={(k) => setF({ view: k })} isIdle={isIdle}
+      <PeopleStage people={list && !error ? visibleBase(everyone, '') : null} failed={!!error} counts={counts} view={f.view || ''} onTab={(k) => setF({ view: k })}
         first={first && { onClick: () => open(first.id, 'needs') }} onAdd={canWrite ? () => setAdding(true) : null}
         links={<>
           {canWrite && <MoreMenu text="أضف مشاركين ▾" label="إضافة المشاركين" items={[{ label: 'مشارك واحد', run: () => setAdding(true) }, { label: 'استيراد من قائمة', run: () => setImporting(true) }]} />}
@@ -431,14 +430,14 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
       <ErasureBanner data={erasures} isSuper={isSuperAdmin()} onOpen={onOpen} />
       {canWrite && !picked.size && (f.view === 'approval' || f.view === 'needs') && shownPending.length > 0 && (
         <p className="ppl-hint" role="note">
-          <span>{shownPending.length === 1 ? 'واحد' : shownPending.length} بانتظار الاعتماد.</span>
+          <span>{shownPending.length === 1 ? 'واحد' : shownPending.length} بانتظار اعتماد المسار.</span>
           <button type="button" className="stg-act" title="يُعتمد المتسق بمستواه المحسوب، ويبقى غيره لمراجعتك" onClick={() => setBulkApprove(shownPending.slice(0, BULK_MAX))}>اعتمد المتسقين{shownPending.length > BULK_MAX ? ` (أول ${BULK_MAX})` : ''}</button>
         </p>
       )}
       {gaps && <EmployerGaps onClose={() => setGaps(false)} onOpen={(id) => { setGaps(false); onOpen(id); }} />}
       {report && <NudgeReport onClose={() => setReport(false)} onOpen={(id) => { setReport(false); onOpen(id); }} />}
       {/* تذكير واحد من سطره لا يمس المحددين */}
-      {nudging && <NudgeSheet ids={nudging.ids} onClose={(sent) => { setNudging(null); if (sent && nudging.bulk) setPicked(new Set()); }} />}
+      {nudging && <NudgeSheet ids={nudging.ids} onClose={(sent) => { setNudging(null); if (sent && nudging.bulk) setPicked((p) => new Set([...p].filter((id) => !sent.includes(id)))); }} />}
       {comparing && <DupCompare a={comparing[0]} b={comparing[1]} canWrite={canWrite} flagged={peers(...comparing)} orgName={(p) => orgOf(p)?.name || p.organization_name} cohortName={(p) => listCohorts.find((c) => c.id === p.cohort_id)?.name}
         onClose={(changed) => { setComparing(null); if (changed) load(serverQ); }} />}
       {bulkApprove && <BulkApprove ids={bulkApprove} onPerson={onOpen} onClose={(changed) => { setBulkApprove(null); if (changed) { setPicked(new Set()); load(serverQ); } }} />}
@@ -479,7 +478,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
                       <td className="col-now" title={at.full || undefined}>{at.text ? <span className="pl-now">{at.text}</span> : <StatusChip status={p.status} />}
                         {compact ? extra.length > 0 && <> <span className="la-chip" title={extra.map(([, l, t]) => (t ? `${l}: ${t}` : l)).join('، ')}>+{extra.length}<span className="sr-only">: {extra.map((x) => x[1]).join('، ')}</span></span></>
                           : extra.map(([tone, l, t]) => <React.Fragment key={l}> <span className={`la-chip${tone ? ` ${tone}` : ''}`} title={t}>{l}</span></React.Fragment>)}
-                        {at.sub && <>{' '}<small className={at.late ? 'late' : undefined}>{at.sub}</small></>}</td>
+                        {at.sub && <>{' '}<small className={at.late ? 'late' : at.due ? 'due' : undefined}>{at.sub}</small></>}</td>
                       <td className="col-act">{act === 'review' ? <button type="button" className="pl-act" aria-label={`راجع ${p.full_name}`} onClick={(e) => { e.stopPropagation(); open(p.id); }}>راجع</button>
                         : act === 'nudge' && canWrite ? <button type="button" className="pl-act" aria-label={`ذكّر ${p.full_name}`} onClick={(e) => { e.stopPropagation(); setNudging({ ids: [p.id] }); }}>ذكّر</button> : null}</td>
                       <td data-label="المسار" className="col-track">{code ? <span className="pt-track" title={code}>{tn(code)}<span className="sr-only"> ({code})</span></span> : <span className="la-muted">·</span>}</td>
@@ -833,7 +832,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
             <div className="la-row between"><h3 id="pf-book-h">كتاب القائد والنماذج</h3><span className="rank-chip">{pts.rank.title} · {pts.total} نقطة</span></div>
             <div className="la-book-kpis">
               <span><b>{book.length}</b>باب أتمّه</span>
-              <span><b>{sc[1] ? Math.round((sc[0] / sc[1]) * 100) : 0}%</b>دقة الاختبارات</span>
+              <span><b>{sc[1] ? Math.round((sc[0] / sc[1]) * 100) : 0}٪</b>دقة الاختبارات</span>
               <span><b>{learnModels.filter((x) => x.status !== 'draft').length}</b>نموذج سلّمه</span>
             </div>
             {/* «التوجيه والإرشاد» G3: أعداد بلا نص، والمحادثة خاصة بالمشارك */}
@@ -855,9 +854,9 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                 <h4 className="la-phase">المختبر</h4>
                 <ul className="la-reqs la-labs">{r.labs.map((x) => (
                   <li key={x.item_id}>
-                    <span>{x.title} <span className={`la-chip ${x.best >= LAB_MASTERY ? 'ok' : ''}`}>أفضل نتيجة {x.best}%</span></span>
+                    <span>{x.title} <span className={`la-chip ${x.best >= LAB_MASTERY ? 'ok' : ''}`}>أفضل نتيجة {x.best}٪</span></span>
                     <small className="la-muted">
-                      {x.attempts === 1 ? 'محاولة واحدة' : x.attempts === 2 ? 'محاولتان' : `${x.attempts} محاولات`}{x.first != null && x.attempts > 1 ? ` (الأولى ${x.first}%)` : ''}
+                      {x.attempts === 1 ? 'محاولة واحدة' : x.attempts === 2 ? 'محاولتان' : `${x.attempts} محاولات`}{x.first != null && x.attempts > 1 ? ` (الأولى ${x.first}٪)` : ''}
                       {x.hints ? ` · عدد التلميحات ${x.hints}` : ''}
                       {x.mix ? ` · أكثر خلط: من ${x.mix.expected_ar} إلى ${x.mix.chosen_ar} (${x.mix.n})` : ''}
                     </small>
@@ -887,7 +886,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
               <p className="stg-line-acts">
                 {canWrite && p.email && <a className="stg-act" href={`#/leaders/mailcenter?who=${encodeURIComponent(p.id)}`}>لم يصله بريد؟</a>}
                 {canWrite && <a className="stg-act" href={SEND_HREF} onClick={(e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) seedBroadcast([p.id], backHere(`ملف ${p.full_name || 'المشارك'}`)); }}>أرسل تنبيهًا</a>}
-                {p.email && <a className="stg-act" href={`mailto:${p.email}`}>راسله من بريدك</a>}
+                {p.email && <a className="stg-act" href={`mailto:${p.email}`}>أرسل من بريدك</a>}
               </p>
             </section>
           </>)}
@@ -906,7 +905,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                 <dt>النطاق</dt><dd>{SCOPE[p.work_scope] || 'لم يحدد'}</dd>
                 <dt>LinkedIn</dt><dd>{p.linkedin_url && <a href={p.linkedin_url} target="_blank" rel="noopener noreferrer">فتح</a>}</dd>
                 <dt>السيرة</dt><dd>{!p.cv_path ? 'لم تُرفع' : canWrite
-                  ? <button className="la-link" onClick={() => evidence(p.cv_path)}>فتح (رابط مؤقت، يُسجَّل الفتح)</button>
+                  ? <button className="la-link" title="رابط مؤقت، ويُسجَّل الفتح" onClick={() => evidence(p.cv_path)}>افتح السيرة</button>
                   : <span className="la-muted">مرفوعة · فتحها للمدير</span>}</dd>
                 <dt>سجّل</dt><dd>{date(p.created_at)}</dd>
                 <dt>آخر نشاط</dt><dd>{seenAt(p) ? date(seenAt(p)) : 'لم يدخل'}</dd>

@@ -17,6 +17,7 @@ import Form from '../Form.jsx';
 import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { addedAr, conflictAr, formBlock, GROUP_STATE_AR, groupCountsAr, groupSections, invited, inviteLineAr, mailAr, MODE_OPTIONS, previewBody, previewGroups, previewLine, resendable, resendState, resentAr, saveBody, savedAr } from '../group-session.js';
 import { minutesAr } from '../../../supabase/functions/leaders-api/logic.js';
+import { countAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 
 export const NOT_READY_AR = 'الجلسة الجماعية مع المستشار غير مفعّلة بعد. تعمل بعد تحديث قاعدة البيانات القادم.';
 const placeAr = (g) => (g.mode === 'in_person' ? g.location || 'حضوري' : g.join_url ? 'عن بعد برابط' : 'عن بعد، والرابط يُضاف لاحقًا');
@@ -32,7 +33,7 @@ function Verdicts({ title, list, tone = '', exceptions, onToggle, hint }) {
           <span className="gs-who"><b>{m.name || 'حساب'}</b>
             {(m.reason || m.test || m.busy) && <small className="la-muted">{[m.reason, m.test ? 'حساب اختبار: يُدعى ولا يصله بريد' : '', m.busy ? 'له جلسة أخرى في هذا الوقت' : ''].filter(Boolean).join(' · ')}</small>}
             {m.category === 'ok' && m.max != null && <small className="la-muted">رصيده {m.used} من {m.max}</small>}</span>
-          {onToggle && <label className="la-check gs-ex"><input type="checkbox" checked={exceptions.has(m.id)} onChange={() => onToggle(m.id)} /> أضفه استثناءً</label>}
+          {onToggle && <label className="la-check gs-ex"><input type="checkbox" checked={exceptions.has(m.id)} onChange={() => onToggle(m.id)} /> أضف استثناءً</label>}
         </li>
       ))}</ul>
     </section>
@@ -302,7 +303,7 @@ function GroupCard({ g, canWrite, trainers, reload }) {
   const again = resendable(g);
   const resend = async (m) => {
     if (sending) return;
-    if (!m && !(await confirm(`تُعاد الدعوة بموعدها وملف تقويمها إلى ${again.length === 1 ? 'مدعو واحد لم يُسجَّل حضوره' : `${again.length} مدعوين لم يُسجَّل حضورهم`}. من أُرسلت له قبل أقل من ${g.resend_minutes || 60} دقيقة لا تُعاد له.`, { ok: 'أعد الدعوة' }))) return;
+    if (!m && !(await confirm(`تُعاد الدعوة بموعدها وملف تقويمها إلى ${countAr(again.length, 'مدعو واحد لم يُسجَّل حضوره', 'مدعوَّين لم يُسجَّل حضورهما', 'مدعوين لم يُسجَّل حضورهم', 'مدعوًا لم يُسجَّل حضورهم')}. من أُرسلت له قبل أقل من ${g.resend_minutes || 60} دقيقة لا تُعاد له.`, { ok: 'أعد الدعوة' }))) return;
     setSending(m ? m.id : 'all');
     const r = await L('admin.coaching-group-resend', { id: g.id, ...(m ? { participant_id: m.id } : {}) });
     setSending('');

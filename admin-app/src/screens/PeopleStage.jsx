@@ -7,6 +7,7 @@ import React from 'react';
 import { Stage } from '../Stage.jsx';
 import { stationOf } from '../people-line.js';
 import { PROGRAM_VIEW } from '../today.js';
+import { isStopped } from '../../../supabase/functions/leaders-api/now.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import '../people-stage.css';
 
@@ -16,18 +17,18 @@ const TABS = [['needs', 'ينتظرون قرارك'], ['idle', 'متوقفون']
 export const isTab = (view) => TABS.some(([k]) => k === (view || ''));
 
 // الثلاث الأولى قبل القبول، والبقية في البرنامج، والأخيرة لمن اعتُمدت مبادرته وبقي في الرحلة
-export const STOPS = Object.freeze(['الملف', 'القياس', 'القبول', 'البطاقة', 'الوثيقة', 'الاعتماد', 'اكتملت']);
+export const STOPS = Object.freeze(['الملف', 'القياس', 'المسار', 'البطاقة', 'الوثيقة', 'المبادرة', 'اكتملت']);
 const LINES = 26;
 /** كم مشاركًا في كل محطة، وكم منهم متوقف بقاعدة تبويب «متوقفون» نفسها. من خرج أو أنهى أو لم تُقرأ مرحلته لا يُرسم
-    @param {any[]} people @param {(p: any) => boolean} isIdle */
-export function stopsOf(people, isIdle) {
+    @param {any[]} people */
+export function stopsOf(people) {
   const out = STOPS.map((label, i) => ({ label, before: i < 3, n: 0, late: 0 }));
   for (const p of people) {
     const { done, now, unknown } = stationOf(p);
     if (unknown || (now == null && (done < 6 || !isLive(p)))) continue;
     const at = out[now ?? 6];
     at.n += 1;
-    if (isIdle(p)) at.late += 1;
+    if (isStopped(p)) at.late += 1;
   }
   return out;
 }
@@ -55,8 +56,8 @@ const inAr = (n) => countAr(n, 'مشارك واحد في الرحلة الآن',
 const idleAr = (n) => (n === 1 ? 'واحد توقف تقدمه' : n === 2 ? 'اثنان توقف تقدمهما' : `${n} توقف تقدمهم`);
 const needAr = (n) => (n === 1 ? 'واحد ينتظر قرارك' : n === 2 ? 'اثنان ينتظران قرارك' : `${n} ينتظرون قرارك`);
 
-/** @param {{ people: any[]|null, failed?: boolean, counts: Record<string, number>, view: string, onTab: (k: string) => void, isIdle: (p: any) => boolean, first?: any, onAdd?: (() => void)|null, links?: any }} p */
-export default function PeopleStage({ people, failed, counts, view, onTab, isIdle, first, onAdd, links }) {
+/** @param {{ people: any[]|null, failed?: boolean, counts: Record<string, number>, view: string, onTab: (k: string) => void, first?: any, onAdd?: (() => void)|null, links?: any }} p */
+export default function PeopleStage({ people, failed, counts, view, onTab, first, onAdd, links }) {
   if (failed) return <Stage low title="المشاركون" say="تعذّرت قراءة المشاركين" />;
   if (!people) return <Stage title="المشاركون" busy say="نقرأ المشاركين" />;
   if (!people.length) return <Stage low title="المشاركون" say="لا مشاركين بعد" links={links} act={onAdd && <button type="button" className="stg-go" onClick={onAdd}>أضف مشاركًا</button>} />;
@@ -65,7 +66,7 @@ export default function PeopleStage({ people, failed, counts, view, onTab, isIdl
     <Stage title="المشاركون" className="ppl-stg" links={links} say={live ? inAr(live) : 'لا أحد في الرحلة الآن'}
       sub={idle || needs ? <>{idle > 0 && <button type="button" className="stg-in-link is-late" onClick={() => onTab('idle')}>{idleAr(idle)}</button>}{idle > 0 && needs > 0 && '، و'}{needs > 0 && needAr(needs)}</> : 'لا أحد متوقف، ولا شيء ينتظر قرارك'}
       act={first && <button type="button" className="stg-go" onClick={first.onClick}>ابدأ بمن ينتظرك</button>}
-      fig={<Stops stops={stopsOf(people, isIdle)} />}
+      fig={<Stops stops={stopsOf(people)} />}
       tabs={TABS.map(([key, label]) => ({ key, label, n: counts[key] ?? 0 }))} on={isTab(view) ? view : null} onTab={onTab} tabsLabel="المشاركون بحالهم" />
   );
 }

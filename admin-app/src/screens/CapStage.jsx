@@ -74,7 +74,7 @@ export const viewOptions = (counts) => [
 /** الرقم الكبير واسمه: ما ينتظر بأيامه، وما يُكتب بنسبته، وما قُيّم بدرجته. null حين لا رقم صادق */
 export function bigOf(x) {
   if (x.turn === 'rated' || x.turn === 'approved') return x.score != null ? { n: x.score, unit: 'من 100' } : null;
-  if (x.turn === 'owners') return x.completeness?.total ? { n: `${Math.round((x.completeness.done / x.completeness.total) * 100)}%`, unit: 'كُتب من الوثيقة' } : null;
+  if (x.turn === 'owners') return x.completeness?.total ? { n: `${Math.round((x.completeness.done / x.completeness.total) * 100)}٪`, unit: 'كُتب من الوثيقة' } : null;
   if (x.waited_days == null) return null;
   return x.waited_days === 0 ? { n: 'اليوم', word: true, unit: 'وصلت' } : { n: x.waited_days, unit: countAr(x.waited_days, 'يوم في الانتظار', 'يومان في الانتظار', 'أيام في الانتظار', 'يومًا في الانتظار').replace(/^\d+ /, '') , late: !!x.waiting?.over };
 }

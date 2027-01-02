@@ -221,7 +221,7 @@ function ExtraFilters({ d, f, set, on }) {
         {sel('device', DIM_AR.device, (d.dims?.device || []).filter((x) => filterable('device', x.label)).map((x) => [x.label, labelOf('device', x.label)]))}
         {on && sel('event', 'الحدث', (d.events || []).filter((x) => filterable('event', x.label)).map((x) => [x.label, labelOf('event', x.label)]))}
         {EXTRA_DIMS.filter((k) => on || !EDGE_ONLY_DIMS.includes(k)).map((k) => sel(k, DIM_AR[k], opts(k).map((x) => [x.label, labelOf(k, x.label)])))}
-        {on && sel('min_conf', 'أدنى ثقة', [['50', '50%'], ['70', '70%'], ['90', '90%']])}
+        {on && sel('min_conf', 'أدنى ثقة', [['50', '50٪'], ['70', '70٪'], ['90', '90٪']])}
       </div>
     </details>
   );
@@ -322,9 +322,9 @@ function Overview({ d, f, set, pick, site, on, chips }) {
             text={(x) => (x.diff ? `${x.diff > 0 ? '+' : '−'}${(Math.abs(x.diff) / 10).toFixed(1)} عن الفترة السابقة` : 'مثل الفترة السابقة')} />
           <Stat label="متوسط الزوار الفريدين يوميًا" value={av == null ? NO_DATA : av} cur={av} prev={pav} small={small}
             pending={!on} sub={on ? 'منذ تفعيل الجامع وحده' : undefined} note={on ? `الزائر يُعد مرة في اليوم الواحد${site ? '' : ' ولكل موقع على حدة'}؛ والأيام الأقل من 5 زيارات مقدرة، فإن كثرت لم يُحسب` : undefined} />
-          <Stat label="معدل التفاعل" value={er == null ? NO_DATA : `${er}%`} small={small} pending={!on} sub="من الزيارات التي وصل حدث خروجها"
+          <Stat label="معدل التفاعل" value={er == null ? NO_DATA : `${er}٪`} small={small} pending={!on} sub="من الزيارات التي وصل حدث خروجها"
             cur={er == null || per == null || pSmall ? null : er} prev={per}
-            text={(x) => (x.diff ? `${x.diff > 0 ? '+' : '−'}${Math.abs(x.diff)} نقطة عن الفترة السابقة` : 'مثل الفترة السابقة')} />
+            text={(x) => (x.diff ? `${x.diff > 0 ? 'أعلى بمقدار' : 'أقل بمقدار'} ${countAr(Math.abs(x.diff), 'نقطة واحدة', 'نقطتين', 'نقاط', 'نقطة')} عن الفترة السابقة` : 'مثل الفترة السابقة')} />
         </div>
       )}
       {unknownOnly && (
@@ -342,7 +342,7 @@ function Overview({ d, f, set, pick, site, on, chips }) {
         <section className="la-card">
           <h3>من الزائر</h3>
           <p className="la-muted vs-note">كل الفئات للموقع والمدة، بلا مرشحات الجمهور. فئات أقل من 5 لا تظهر وتُستبعد من النسب.</p>
-          <DimRows dim="class" rows={(d.classes || []).map((c) => ({ label: c.label, visits: c.visits, small: c.small, extra: c.avg_conf != null && c.label !== 'unknown' ? `ثقة ${c.avg_conf}%` : '' }))} total={classTotal} pick={(v) => pick('class', v)} />
+          <DimRows dim="class" rows={(d.classes || []).map((c) => ({ label: c.label, visits: c.visits, small: c.small, extra: c.avg_conf != null && c.label !== 'unknown' ? `ثقة ${c.avg_conf}٪` : '' }))} total={classTotal} pick={(v) => pick('class', v)} />
         </section>
         <section className="la-card">
           <DimList title="القنوات" dim="channel" rows={d.dims?.channel} pick={pick} total={visits} top={5} teaser prevMap={d.prev_by?.channel} />
@@ -365,7 +365,7 @@ function Funnel({ d }) {
       <p className="la-muted vs-note">زيارات بلغت كل خطوة في المدة، لا تسلسل صارم بين الخطوات. والتسجيل الفعلي أسبوعًا بأسبوع في <a className="la-link" href={TREND_HREF}>اتجاه البرنامج</a>.</p>
       {none ? <p className="la-muted">{NO_EVENTS_AR}.</p> : (
         <ol className="vs-list vs-steps">{steps.map((s) => (
-          <li key={s.key}><span>{s.label}</span><span className="vs-share"><b className="tnum">{s.visits == null ? SMALL_AR : s.visits}</b>{s.key !== 'visits' && s.visits != null && total ? <bdi dir="ltr" className="la-muted tnum">{pct(s.visits, total)}%</bdi> : null}</span></li>
+          <li key={s.key}><span>{s.label}</span><span className="vs-share"><b className="tnum">{s.visits == null ? SMALL_AR : s.visits}</b>{s.key !== 'visits' && s.visits != null && total ? <bdi dir="ltr" className="la-muted tnum">{pct(s.visits, total)}٪</bdi> : null}</span></li>
         ))}</ol>
       )}
     </section>
@@ -578,7 +578,7 @@ function Security({ d, f, set, on }) {
       <div className="stats-grid vs-stats">
         <Stat label="طلبات مرفوضة" value={sum(rej, 'n')} sub="عند الجامع، بلا هوية" pending={!on} />
         <Stat label="أعلى دقيقة" value={Math.max(0, ...(d.rejections_daily || []).map((x) => Number(x.peak_minute || 0)))} sub="مرفوض في دقيقة واحدة، تقريبي" pending={!on} />
-        <Stat label="من مراكز البيانات" value={known ? `${pct(dcAll, known)}%` : NA} sub="من الزيارات معروفة الشبكة" pending={!on} />
+        <Stat label="من مراكز البيانات" value={known ? `${pct(dcAll, known)}٪` : NA} sub="من الزيارات معروفة الشبكة" pending={!on} />
         <Stat label="ساعات شاذة" value={(d.anomalies || []).length} sub="زيارات أعلى كثيرًا من المعتاد في آخر 4 أسابيع" />
       </div>
       <div className="la-grid2">
@@ -595,7 +595,7 @@ function Security({ d, f, set, on }) {
         {!on ? <p className="la-muted">{PENDING_AR}</p> : !dc.length ? <p className="la-muted">لا بيانات شبكة في هذه المدة (تبدأ مع الجامع).</p> : (
           <TableWrap><table className="la-table" tabIndex={0} aria-label="مراكز البيانات يومًا بيوم">
             <thead><tr><SortTh k="day" label="اليوم" sort={f.sort} keys={['day', 'dc']} set={set} /><SortTh k="dc" label="من مراكز البيانات" sort={f.sort} keys={['day', 'dc']} set={set} /><th scope="col">النسبة</th></tr></thead>
-            <tbody>{dc.map((x) => <tr key={x.day}><td>{dateOnly(String(x.day).slice(0, 10))}</td><td className="tnum">{cellText(x.dc, x.small)}</td><td className="tnum"><bdi dir="ltr">{x.small ? NA : `${pct(x.dc, x.known)}%`}</bdi></td></tr>)}</tbody>
+            <tbody>{dc.map((x) => <tr key={x.day}><td>{dateOnly(String(x.day).slice(0, 10))}</td><td className="tnum">{cellText(x.dc, x.small)}</td><td className="tnum"><bdi dir="ltr">{x.small ? NA : `${pct(x.dc, x.known)}٪`}</bdi></td></tr>)}</tbody>
           </table></TableWrap>
         )}
       </section>
@@ -661,7 +661,7 @@ function Landing({ rows, pick, total: t0, on = true, prevMap }) {
       {on && list.some((x) => x.engaged != null) && <p className="la-muted vs-note">نسبة التفاعل من كل زيارات الصفحة.</p>}
       {!list.length ? <p className="la-muted">لا صفحات هبوط في هذه المدة.</p> : (
         <>
-          <DimRows dim="" filterDim="landing" rows={shown.map((x) => ({ ...x, extra: on && x.engaged != null && x.label !== OTHER ? `تفاعل ${pct(x.engaged, x.visits)}%` : '' }))} total={total} ltr pick={(v) => pick('landing', v)} prevMap={prevMap} />
+          <DimRows dim="" filterDim="landing" rows={shown.map((x) => ({ ...x, extra: on && x.engaged != null && x.label !== OTHER ? `تفاعل ${pct(x.engaged, x.visits)}٪` : '' }))} total={total} ltr pick={(v) => pick('landing', v)} prevMap={prevMap} />
           {list.length > TOP && <button type="button" className="btn-sm ghost" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `أفضل ${TOP}` : `عرض الكل (${list.length})`}</button>}
         </>
       )}
@@ -865,7 +865,7 @@ function DailyChart({ daily }) {
 // الخلية المخفية (أقل من 5) بلا رقم ولا نسبة ولا شريط
 const Share = ({ n, total, small = false }) => (small || n == null
   ? <span className="vs-share"><b className="la-muted">{SMALL_AR}</b></span>
-  : <span className="vs-share"><span className="vs-share-bar" aria-hidden="true" style={{ width: `${pct(n, total)}%` }} /><b className="tnum">{n}</b><bdi dir="ltr" className="la-muted tnum">{pct(n, total)}%</bdi></span>);
+  : <span className="vs-share"><span className="vs-share-bar" aria-hidden="true" style={{ width: `${pct(n, total)}%` }} /><b className="tnum">{n}</b><bdi dir="ltr" className="la-muted tnum">{pct(n, total)}٪</bdi></span>);
 
 function Pages({ pages, site }) {
   const [all, setAll] = useState(false);
@@ -912,7 +912,7 @@ function Devices({ devices }) {
     <>
       <h3>بأي جهاز</h3>
       {!total ? <p className="la-muted">لا أجهزة في هذه المدة.</p> : (
-        <p className="vs-devices tnum">{[...devices].sort((a, b) => b.visits - a.visits).map((r, i) => <React.Fragment key={r.label || i}>{i > 0 && '، '}{DEVICE[r.label] || r.label || 'غير معروف'} <bdi dir="ltr">{pct(r.visits, total)}%</bdi></React.Fragment>)}</p>
+        <p className="vs-devices tnum">{[...devices].sort((a, b) => b.visits - a.visits).map((r, i) => <React.Fragment key={r.label || i}>{i > 0 && '، '}{DEVICE[r.label] || r.label || 'غير معروف'} <bdi dir="ltr">{pct(r.visits, total)}٪</bdi></React.Fragment>)}</p>
       )}
     </>
   );

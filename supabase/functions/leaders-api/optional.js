@@ -18,6 +18,8 @@
 // الحارس optional_guard_test.ts يقرأ ملفات الخادم: كل قراءة لـrequired أو لجلسات الورش والحضور تمر من هنا أو تحمل سببها.
 // بلا اعتماد على شيء: يستورده logic.js وjourney.js وما فوقهما، ولوحتا الإدارة والقادة.
 
+import { unitAr } from './count-ar.js';
+
 export const COUNTING = Object.freeze(['mandatory', 'optional']);
 export const COUNTING_AR = Object.freeze({ mandatory: 'إلزامية', optional: 'اختيارية' });
 // سطر واحد لكل اختيار، يُعرض تحت الاختيار في نموذج الورشة وفي نافذة التغيير
@@ -67,8 +69,8 @@ export function countedProgress(items) {
 // required_of: من تصير مطلوبة منهم. completes: من يكتمل نشاطهم بها. progress_up وprogress_down: من تتغير نسبة تقدمهم.
 export const NO_IMPACT = Object.freeze({ members: 0, preserved: 0, required_of: 0, completes: 0, progress_up: 0, progress_down: 0 });
 // المعدود بعد حرف جر أو مضاف (من مشاركَين، تقدم 3 مشاركين)، ومرفوعًا بين قوسين
-const peopleOf = (n) => (n === 1 ? 'مشارك واحد' : n === 2 ? 'مشاركَين' : n >= 3 && n <= 10 ? `${n} مشاركين` : `${n} مشاركًا`);
-const peopleN = (n) => (n === 1 ? 'مشارك واحد' : n === 2 ? 'مشاركان' : n >= 3 && n <= 10 ? `${n} مشاركين` : `${n} مشاركًا`);
+const peopleOf = (n) => (n === 1 ? 'مشارك واحد' : n === 2 ? 'مشاركَين' : `${n} ${unitAr(n, 'مشاركين', 'مشاركًا')}`);
+const peopleN = (n) => (n === 1 ? 'مشارك واحد' : n === 2 ? 'مشاركان' : `${n} ${unitAr(n, 'مشاركين', 'مشاركًا')}`);
 /** سطور المعاينة قبل الحفظ، بالأرقام نفسها التي تُكتب في السجل
  * @param {{ members?: number, preserved?: number, required_of?: number, completes?: number, progress_up?: number, progress_down?: number } | null | undefined} impact
  * @param {'mandatory'|'optional'} to الوسم بعد الحفظ @returns {string[]} */

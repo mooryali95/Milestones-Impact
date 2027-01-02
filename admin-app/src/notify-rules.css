@@ -74,7 +74,7 @@
 .nt-sw:checked::before { background: var(--ui-text-graphite); }
 .nt-sw:checked::after { inset-inline-start: 24px; background: var(--brand-gold); }
 .nt-sw:disabled { opacity: .6; }
-.nt-c input::before { content: ''; position: absolute; inset: 12px; box-sizing: border-box; border: 1.5px solid color-mix(in srgb, var(--ui-text-graphite) 46%, transparent); }
+.nt-c input::before { content: ''; position: absolute; inset: 12px; box-sizing: border-box; border: 1.5px solid color-mix(in srgb, var(--ui-text-graphite) 50%, transparent); }
 .nt-c input:checked::before { border-color: var(--ui-text-graphite); background: var(--ui-text-graphite); }
 .nt-c input:checked::after { content: ''; position: absolute; top: 15px; left: 19px; box-sizing: content-box; width: 4px; height: 9px; border: solid var(--brand-copper); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .nt-c input:disabled::before { opacity: .5; }

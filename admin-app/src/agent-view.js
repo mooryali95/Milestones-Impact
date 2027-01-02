@@ -6,6 +6,7 @@ import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 import { EVAL_ESTIMATE_MICROS, KEY_ERROR_AR, pct, peakDay, ringLevel, seriesScale, usd } from './agent-admin.js';
 import { normState, normUsage } from './agent-data.js';
 import { dayOnly, riyadhDay } from './dates.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const read = (x) => (x === null || x === undefined || x === '' || typeof x === 'boolean' || !Number.isFinite(Number(x)) ? null : Number(x));
@@ -19,7 +20,7 @@ export const money = (micros) => {
   return d.toFixed(d !== 0 && Math.abs(d) < 0.01 ? 4 : 2);
 };
 // النسبة بالرمز نفسه في الرقم الكبير والسطر
-export const share = (x) => pct(x).replace('٪', '%');
+export const share = (x) => pct(x);
 export const casesAr = (n) => countAr(n, 'حالة واحدة', 'حالتان', 'حالات', 'حالة');
 export const messagesAr = (n) => (n ? countAr(n, 'رسالة واحدة', 'رسالتان', 'رسائل', 'رسالة') : 'بلا رسائل');
 
@@ -163,7 +164,7 @@ export function monthNums(u) {
   const none = u.conversations === 0;
   const all = [
     ['محادثة', 'عدد المحادثات', u.conversations], ['حُوّلت إلى الفريق', 'عدد المحوّلة', u.handoffs],
-    ['أجوبة جاهزة بلا تكلفة', 'نسبة الأجوبة الجاهزة', u.canned_share == null ? null : Math.round(u.canned_share * 100), '%'],
+    ['أجوبة جاهزة بلا تكلفة', 'نسبة الأجوبة الجاهزة', u.canned_share == null ? null : Math.round(u.canned_share * 100), '٪'],
     ['دولار للمحادثة', 'متوسط التكلفة', money(u.avg_cost_micros)],
   ];
   const shown = none ? [] : all;
@@ -171,7 +172,7 @@ export function monthNums(u) {
 }
 
 // ── الإتاحة ──
-const orgsFor = (n) => (n === 1 ? 'لجهة واحدة' : n === 2 ? 'لجهتين' : n <= 10 ? `لـ${n} جهات` : `لـ${n} جهة`);
+const orgsFor = (n) => (n === 1 ? 'لجهة واحدة' : n === 2 ? 'لجهتين' : `لـ${n} ${unitAr(n, 'جهات', 'جهة')}`);
 const pilotsAr = (n) => countAr(n, 'دفعة واحدة مفعّلة', 'دفعتان مفعّلتان', 'دفعات مفعّلة', 'دفعة مفعّلة');
 /** orgs وcohorts: قائمتان، أو null لما لم يصل أو لم يُرحَّل. act: ما ينقص الإتاحة (org أو pilot) */
 export function accessSay(orgs, cohorts) {

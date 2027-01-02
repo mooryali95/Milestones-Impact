@@ -15,6 +15,7 @@ import { ORG_VIEW_AR } from '../../../supabase/functions/leaders-api/org-view-te
 import '../cohort-editor.css';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { advisorChoices, ORG_DEFAULT_ADVISOR_AR, ORG_DEFAULT_ADVISOR_HELP_AR, ORG_DEFAULT_ADVISOR_NONE_AR, orgDefaultGains, orgDefaultResultAr } from '../team.js';
+import { unitAr, countAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 
 export const SWATCHES = ['#12414E', '#0B272F', '#A97A2E', '#2E7D5B', '#1F5FA8', '#7A3E9D', '#A8322D', '#B26B00', '#4A6A72', '#00897B'];
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -41,7 +42,7 @@ export function validateOrg(v, coord, prevCode = '') {
 // سطر الحالة عند الحفظ مع حقول غير صالحة: لا يكون الحفظ صامتًا (تدقيق الهاتف)
 export function saveErrorLine(n) {
   if (!n) return '';
-  const what = n === 1 ? 'حقلًا واحدًا' : n === 2 ? 'حقلين' : n <= 10 ? `${n} حقول` : `${n} حقلًا`;
+  const what = n === 1 ? 'حقلًا واحدًا' : n === 2 ? 'حقلين' : `${n} ${unitAr(n, 'حقول', 'حقلًا')}`;
   return `تعذّر الحفظ: راجع ${what}`;
 }
 
@@ -302,7 +303,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
     const gains = advisorChanged && next.default_advisor_expert_id ? orgDefaultGains(orgCohorts) : [];
     if (org && gains.length) {
       const who = advisors.find((x) => x.id === next.default_advisor_expert_id)?.full_name || 'المستشار';
-      if (!(await confirm(`سيُكتب ${who} مستشارًا على ${gains.length === 1 ? 'دفعة واحدة' : `${gains.length} دفعات`} ليس لها مستشار: ${gains.map((c) => c.name).join('، ')}. لا يُستبدل مستشار عيّنته لدفعة. المتابعة؟`, { ok: 'احفظ' }))) return;
+      if (!(await confirm(`سيُكتب ${who} مستشارًا على ${countAr(gains.length, 'دفعة واحدة', 'دفعتين', 'دفعات', 'دفعة')} بلا مستشار: ${gains.map((c) => c.name).join('، ')}. لا يُستبدل مستشار عيّنته لدفعة. المتابعة؟`, { ok: 'احفظ' }))) return;
     }
     setBusy(true); setServerErr('');
     const known = org?.id || made.id;
@@ -342,7 +343,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
     onClose(true);
   };
   const suspend = async () => {
-    if (!(await confirm(`إيقاف ${org.name}؟ يتعطل رابط الدعوة وحساب مسؤول الجهة، وتبقى البيانات كما هي.`, { ok: 'إيقاف' }))) return;
+    if (!(await confirm(`إيقاف ${org.name}؟ يتعطل رابط التسجيل وحساب مسؤول الجهة، وتبقى البيانات كما هي.`, { ok: 'إيقاف' }))) return;
     await save(null, { status: 'inactive' });
   };
 
@@ -382,10 +383,10 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
                   <button type="button" aria-label="زيادة" onClick={() => setV({ ...v, seats: Number(v.seats || 0) + 1 })}>+</button>
                 </div>
               </Field>
-              <Field label="رمز رابط الدعوة" hint={org ? 'تغييره يعطّل الرابط القديم' : 'اتركه فارغًا ليُولَّد تلقائيًا'} error={err('invite_code')}>
+              <Field label="رمز رابط التسجيل" hint={org ? 'تغييره يعطّل الرابط القديم' : 'اتركه فارغًا ليُولَّد تلقائيًا'} error={err('invite_code')}>
                 <input dir="ltr" value={v.invite_code} onChange={(e) => { setV({ ...v, invite_code: e.target.value.toLowerCase() }); setTouched({ ...touched, invite_code: true }); }} placeholder="مثل moe-leaders-2026" />
               </Field>
-              <div className="of-link wide"><small>رابط الدعوة</small><code dir="ltr">{preview}</code></div>
+              <div className="of-link wide"><small>رابط التسجيل</small><code dir="ltr">{preview}</code></div>
               <Field group label="نطاقات الجهة" hint="من يصل من موقعها، أو يسجّل ببريد وظيفي عليها (مثل name@moe.gov.sa)، يُربط بها ويُعفى تلقائيًا. النطاقات العامة كـ gmail لا تربط أحدًا. اكتب النطاق واضغط Enter." wide>
                 <Domains list={v.domains} onChange={(domains) => setV({ ...v, domains })} />
               </Field>
@@ -504,7 +505,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
               <Field label="الاسم بالإنجليزية" hint="للسطر الإنجليزي في الشهادة" wide><input dir="ltr" value={v.name_en} onChange={set('name_en')} maxLength={200} /></Field>
               <Field label="اسم مختصر" hint="يظهر في الشارات والجداول" error={err('short_name')}><input value={v.short_name} onChange={set('short_name')} maxLength={40} /></Field>
               <Field label="القطاع"><input value={v.sector} onChange={set('sector')} placeholder="حكومي، خاص، غير ربحي…" /></Field>
-              <Field group label="الحالة" hint={v.status === 'active' ? 'رابط الدعوة وحساب مسؤول الجهة يعملان' : 'الرابط والحساب معطّلان، والبيانات محفوظة'} wide>
+              <Field group label="الحالة" hint={v.status === 'active' ? 'رابط التسجيل وحساب مسؤول الجهة يعملان' : 'الرابط والحساب معطّلان، والبيانات محفوظة'} wide>
                 <label className="of-switch"><input type="checkbox" checked={v.status === 'active'} onChange={(e) => setV({ ...v, status: e.target.checked ? 'active' : 'inactive' })} />
                   <span>{v.status === 'active' ? 'نشطة' : 'موقوفة'}</span></label>
               </Field>

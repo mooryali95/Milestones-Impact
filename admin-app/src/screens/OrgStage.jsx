@@ -118,7 +118,7 @@ function AccessLine({ o, canWrite, onEdit, toast }) {
     const r = await L('admin.coordinator-invite', { organization_id: o.id, id: a.id });
     toast(r.success ? `أُعيدت الدعوة إلى ${a.email}` : r.message, !r.success && 'error');
   };
-  const [text, run] = a.state === 'invited' ? ['أعد الدعوة', resend] : [a.state === 'contact' ? 'فعّل حسابه وادعه' : 'أضف مسؤولًا', () => onEdit(o)];
+  const [text, run] = a.state === 'invited' ? ['أعد الدعوة', resend] : [a.state === 'contact' ? 'فعّل الحساب وأرسل الدعوة' : 'أضف مسؤولًا', () => onEdit(o)];
   return (
     <p className="og-access">{ACCESS[a.state]}{a.state === 'invited' && a.invited_at ? ` (${date(a.invited_at)})` : ''}
       {canWrite && <button type="button" className="stg-act" aria-label={`${text}: ${o.name}`} onClick={run}>{text}</button>}</p>
@@ -160,7 +160,7 @@ export function OrgRows({ rows, canWrite, phoneUi, onOpen, onEdit, copy, toast }
               <div className="og-more">
                 {phoneUi && canWrite && <button type="button" className="stg-act og-edit" aria-label={`تحرير جهة «${o.name}»`} onClick={() => onEdit(o)}>تحرير</button>}
                 <MoreMenu label={`إجراءات: جهة «${o.name}»`} items={[
-                  { label: 'نسخ رابط الدعوة', run: () => copy(inviteUrl(o), 'نُسخ رابط الدعوة') },
+                  { label: 'نسخ رابط التسجيل', run: () => copy(inviteUrl(o), 'نُسخ رابط التسجيل') },
                   !phoneUi && canWrite && { label: 'تحرير', run: () => onEdit(o) },
                 ]} />
               </div>
@@ -254,7 +254,7 @@ export function OrgHead({ o, summary, fn, members, seatsUsed, links, tabs, on, o
   const sponsor = !isNone && on === 'sponsor';
   const act = a?.requests ? [sponsor && a.settle ? settleText(summary.pending.sponsorship) : alertText(a), alertHref(o, a)] : fn.pending_approval > 0 && !isNone ? ['اعتمد المسارات المنتظرة', approveHref(o.id)] : null;
   const rest = [
-    fn.pending_approval > 0 && countAr(fn.pending_approval, 'مسار واحد بانتظار الاعتماد', 'مساران بانتظار الاعتماد', 'مسارات بانتظار الاعتماد', 'مسارًا بانتظار الاعتماد'),
+    fn.pending_approval > 0 && countAr(fn.pending_approval, 'مسار واحد ينتظر اعتمادك', 'مساران ينتظران اعتمادك', 'مسارات تنتظر اعتمادك', 'مسارًا بانتظار الاعتماد'),
     fn.provisional > 0 && `${fn.provisional} ${PROVISIONAL_STATUS_AR}`,
     fn.withdrawn > 0 && `${fn.withdrawn} منسحب أو موقوف`,
   ].filter(Boolean);
@@ -275,14 +275,14 @@ export function OrgHead({ o, summary, fn, members, seatsUsed, links, tabs, on, o
   );
 }
 
-/** رابط الدعوة وحملاته ومواقع الجهة، في العمود الجانبي */
+/** رابط التسجيل وحملاته ومواقع الجهة، في العمود الجانبي */
 export function InviteBox({ o, canWrite, copy, campaign, setCampaign, onCampaign }) {
   const sites = domainsOf(o);
   return (
     <section aria-labelledby="og-inv">
-      <h2 id="og-inv">رابط الدعوة</h2>
+      <h2 id="og-inv">رابط التسجيل</h2>
       <p className="og-url" dir="ltr">{inviteUrl(o)}</p>
-      <button type="button" className="stg-act" onClick={() => copy(inviteUrl(o), 'نُسخ رابط الدعوة')}>انسخ الرابط</button>
+      <button type="button" className="stg-act" onClick={() => copy(inviteUrl(o), 'نُسخ رابط التسجيل')}>انسخ الرابط</button>
       <p className="stg-m">من يسجّل به يُنسب إلى الجهة، ويبقى انتسابه محفوظًا 30 يومًا حتى يسجّل.</p>
       <div className="stg-sec">
         <h2>رابط لحملة</h2>

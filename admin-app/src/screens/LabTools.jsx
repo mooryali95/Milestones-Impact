@@ -32,7 +32,7 @@ function Numbers({ it, items, mastery }) {
       <p className="stg-v lx-avg">{s.avg_best != null && <>{s.avg_best}<span className="lx-pc">%</span></>}<small className="lx-lab">متوسط أفضل نتيجة</small></p>
       <div className="lx-who">
         <i aria-hidden="true" style={{ '--w': `${bar.width}%`, '--v': `${bar.done}%` }} />
-        <p><span className="lx-lab">أتقنها <span className="sr-only">({mastery}% فأكثر) </span></span>{s.mastered ?? 0} من {s.people}</p>
+        <p><span className="lx-lab">أتقنها <span className="sr-only">({mastery}٪ فأكثر) </span></span>{s.mastered ?? 0} من {s.people}</p>
         {s.attempts > 0 && <p className="stg-m">{triesAr(s.attempts)}</p>}
       </div>
     </>
@@ -82,7 +82,7 @@ export function LabTools({ data, items, saves, canWrite, onOpen }) {
   if (!items.length) return <Empty compact title="لا أدوات في المختبر بعد" hint="تظهر هنا أدوات العمل ومواقف المحاكاة بعد إضافتها إلى المحتوى، مع من جرّبها ومن أتقنها." />;
   return (
     <>
-      <div className="lx-h" aria-hidden="true"><span>الأداة</span><span>متوسط أفضل نتيجة</span><span>أتقنها، {data.mastery ?? MASTERY}% فأكثر</span><span>مفعّلة</span></div>
+      <div className="lx-h" aria-hidden="true"><span>الأداة</span><span>متوسط أفضل نتيجة</span><span>أتقنها، {data.mastery ?? MASTERY}٪ فأكثر</span><span>مفعّلة</span></div>
       <ul className="stg-rows lx-tools" aria-label="أدوات المختبر">
         {items.map((it) => <Tool key={it.id} item={it} items={items} data={data} saves={saves} canWrite={canWrite} onOpen={onOpen} />)}
       </ul>

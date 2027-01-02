@@ -132,3 +132,21 @@ export async function ack(p: { id: string }, b: Body) {
   if (data?.length) await audit('participant', p.id, 'observation.ack', 'participants', p.id, null, { id: data[0].id });
   return { success: true, notices: await noticesFor(p.id) };
 }
+
+/** أسماء الدفعات والجهات لأسطر النقل في السجل: المخزَّن معرّفات وحدها، والاسم اسمها الآن. تعذّر قراءته يترك السطر بلا «من وإلى» */
+export async function namedHistory(rows: any[]): Promise<any[]> {
+  const KEY: Record<string, [string, string]> = { 'participant.cohort': ['cohorts', 'cohort_id'], 'participant.org': ['organizations', 'org'] };
+  const want: Record<string, Set<string>> = {};
+  for (const h of rows) { const k = KEY[h.action]; if (k) for (const x of [h.before, h.after]) if (x?.[k[1]]) (want[k[0]] ||= new Set()).add(x[k[1]]); }
+  if (!Object.keys(want).length) return rows;
+  const names = new Map<string, string>();
+  await Promise.all(Object.entries(want).map(async ([table, ids]) => {
+    const { data } = await db.from(table).select('id, name').in('id', [...ids].slice(0, 200));
+    for (const x of (data || []) as any[]) names.set(x.id, x.name);
+  }));
+  return rows.map((h) => {
+    const k = KEY[h.action];
+    const named = (x: any) => (x?.[k[1]] && names.has(x[k[1]]) ? { ...x, name: names.get(x[k[1]]) } : x);
+    return k ? { ...h, before: named(h.before), after: named(h.after) } : h;
+  });
+}

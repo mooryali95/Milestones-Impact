@@ -48,7 +48,7 @@ export async function insightBase(withExperts = true) {
   const [progress, orgs, cohorts, enr, experts, finals, provisional] = await Promise.all([
     baselineProgress(ids),
     db.from('organizations').select('id, name').then((r) => (must(r) ?? []) as any[]),
-    db.from('cohorts').select('id, name, status, is_default, organization_id, starts_on, ends_on, created_at').then((r) => (must(r) ?? []) as any[]),
+    db.from('cohorts').select('id, name, status, is_default, organization_id, program_id, starts_on, ends_on, created_at').then((r) => (must(r) ?? []) as any[]),
     all((f, t) => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id').order('cohort_id').range(f, t)) as Promise<any[]>,
     withExperts ? expertLoadNow() : Promise.resolve([] as any[]),
     all((f, t) => db.from('final_evaluations').select('participant_id, status, decision').eq('status', 'approved').order('participant_id').range(f, t)) as Promise<any[]>,
@@ -91,7 +91,7 @@ const COHORT_CHUNK = 40;   // أعضاء في كل طلب: معرّفاتهم و
 const quoted = (v: string) => `"${String(v).replace(/[\\"]/g, '\\$&')}"`;
 export async function adminChanges(b: Body = {}) {
   const base = () => {
-    let q = db.from('audit_log').select('id, actor_type, actor, action, entity, entity_id, after, created_at').order('created_at', { ascending: false }).limit(CHANGES_PAGE + 1);
+    let q = db.from('audit_log').select('id, actor_type, actor, action, entity, entity_id, before, after, created_at').order('created_at', { ascending: false }).limit(CHANGES_PAGE + 1);
     if (b.before) q = q.lt('created_at', String(b.before));
     if (['admin', 'participant', 'system', 'coordinator', 'expert'].includes(b.actor_type)) q = q.eq('actor_type', b.actor_type);
     if (b.area && /^[a-z_]{2,30}$/.test(String(b.area))) {
@@ -130,7 +130,8 @@ export async function adminChanges(b: Body = {}) {
     }
     got = [...seen.values()].sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at) || String(y.created_at).localeCompare(String(x.created_at)));
   } else got = (must(await base()) ?? []) as any[];
-  const page = got.slice(0, CHANGES_PAGE);
+  const { namedHistory } = await import('./observations.ts');
+  const page = await namedHistory(got.slice(0, CHANGES_PAGE));
   const pids = [...new Set(page.filter((h) => h.entity === 'participants' && isUuid(h.entity_id)).map((h) => h.entity_id))] as string[];
   const names: Record<string, string> = {};
   // counting-exempt: أسماء لسطور سجل التغييرات المعروضة، لا عدّ

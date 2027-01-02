@@ -5,6 +5,7 @@
 // نفسه، فما تراه الإدارة في المعاينة هو ما يصل المشارك حرفيًا.
 import { filterHandbookMd, handbookModulesFor, lintHandbookMd, lintQuiz, modelsFor, parseQuiz, POINTS } from '../../supabase/functions/leaders-api/logic.js';
 import { RUBRIC_SCALE, rubricLevelAr, SUBMISSION_STATUS_ADMIN, TRACK_COUNT } from '../../supabase/functions/leaders-api/labels.js';
+import { peopleAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 export { filterHandbookMd, lintHandbookMd, lintQuiz, parseQuiz };
 export const RANK = { beginner: 1, intermediate: 2, advanced: 3 };
@@ -30,7 +31,7 @@ export const chapterLabs = (catalog, m) => (catalog.lab_links || []).filter((l) 
 // ما يترتب على حذف الباب، يُعرض قبل التأكيد. الخادم يرفض حذف باب له قراء
 export function deleteNotice(catalog, m) {
   const done = catalog.book_stats?.chapters?.[m.id]?.done || 0;
-  if (done) return { blocked: true, text: `أتمّ هذا الباب ${done} مشارك، وحذفه يمحو تقدمهم ونقاطهم. حرّر محتواه بدل حذفه.` };
+  if (done) return { blocked: true, text: `أتمّ هذا الباب ${peopleAr(done)}، وحذفه يمحو تقدمهم ونقاطهم. حرّر محتواه بدل حذفه.` };
   const labs = chapterLabs(catalog, m);
   return {
     blocked: false,

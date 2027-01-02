@@ -29,7 +29,7 @@ function Transfer({ rows }) {
       <h2>انتقال التعلم إلى العمل</h2>
       <p className="stg-m">بيئة التطبيق (Kirkpatrick المستوى 3): ضعف الدعم أو الفرص يفسّر غياب الأثر أحيانًا أكثر من جودة التدريب.</p>
       <ul className="stg-rows im-said" role="list" aria-label="انتقال التعلم إلى العمل">{rows.map((t) => (
-        <li key={t.code}><b className="stg-v">{t.agree_pct != null ? `${t.agree_pct}%` : '·'}</b>
+        <li key={t.code}><b className="stg-v">{t.agree_pct != null ? `${t.agree_pct}٪` : '·'}</b>
           <p className="stg-n">{t.text}<small>يوافقون من {dash(t.n, 0)}، والمتوسط {dash(t.mean, '·')} من 4</small></p></li>
       ))}</ul>
     </section>
@@ -51,7 +51,7 @@ function Reaction({ s }) {
         const dist = [1, 2, 3, 4, 5].map((k) => q.dist?.[k] || 0), top = Math.max(1, ...dist);
         return (
           <li key={q.key}><b className="stg-v">{q.mean ?? '·'}</b>
-            <p className="stg-n">{q.label}<small>المتوسط من 5، أجاب {q.n}{q.top2_pct != null && `، و${q.top2_pct}% أعطوا 4 أو 5`}</small></p>
+            <p className="stg-n">{q.label}<small>المتوسط من 5، أجاب {q.n}{q.top2_pct != null && `، و${q.top2_pct}٪ أعطوا 4 أو 5`}</small></p>
             <span className="im-dist" role="img" aria-label={`التوزيع من 1 إلى 5: ${dist.join('، ')}`}>{dist.map((n, i) => <i key={i} title={`${i + 1}: ${n}`}><u style={{ blockSize: `${(n / top) * 100}%` }} />{i + 1}</i>)}</span></li>
         );
       })}</ul>

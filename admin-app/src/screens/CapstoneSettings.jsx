@@ -7,7 +7,7 @@ import { isSuperAdmin, L, withRunningReason } from '../leaders.js';
 import { ActionError, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { capstoneConfig, capstoneSettingsDiff, rubricPreview } from '../../../supabase/functions/leaders-api/capstone.js';
 import { daysAr } from '../../../supabase/functions/leaders-api/journey.js';
-import { countAr, DIM_AR, LEVELS, RUBRIC_ONE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, DIM_AR, LEVELS, RUBRIC_ONE_AR, daysGenAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { INITIATIVE_TYPES, INITIATIVE_TYPE_OTHER } from '../../../supabase/functions/leaders-api/initiative-type.js';
 import { AI_AGREEMENT_MIN, AI_AR, AI_EVAL_DEFAULT_DOCS, AI_EVAL_MAX_DOCS, AI_EVAL_MIN_DOCS } from '../../../supabase/functions/leaders-api/capstone-ai.js';
 import { calPct, SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
@@ -41,8 +41,8 @@ function customList(c) {
   if ('blocking' in x) out.push(`فحوص مانعة: ${x.blocking.length}`);
   if ('rubric' in x) out.push(`معيار مخصص: ${x.rubric.length} معايير`);
   if ('doc_threshold' in x) out.push(`عتبة الوثيقة ${x.doc_threshold}`);
-  if ('resubmit_days' in x) out.push(`مهلة إعادة التقديم ${x.resubmit_days} يومًا`);
-  if ('appeal_days' in x) out.push(`مهلة التظلم ${x.appeal_days} أيام`);
+  if ('resubmit_days' in x) out.push(`مهلة إعادة التقديم ${daysGenAr(x.resubmit_days)}`);
+  if ('appeal_days' in x) out.push(`مهلة التظلّم ${daysGenAr(x.appeal_days)}`);
   if ('sla_reviewer_days' in x) out.push(`مهلة المراجع ${daysAr(x.sla_reviewer_days)}`);
   if ('sla_participant_days' in x) out.push(`مهلة المشارك ${daysAr(x.sla_participant_days)}`);
   if ('sla_sponsor_days' in x) out.push(`مهلة الراعي ${daysAr(x.sla_sponsor_days)}`);
@@ -105,7 +105,7 @@ export function RubricPreview({ before, after }) {
       ))}</ul>}
       <table className="la-table" data-testid="rubric-preview-weights"><caption className="la-muted">{RUBRIC_ONE_AR.weightsTitle}</caption>
         <thead><tr><th scope="col">المعيار</th>{p.weights.map((w) => <th key={w.priority || 'none'} scope="col">{w.priority ? RUBRIC_ONE_AR.priorityOf(dimName(w.priority)) : RUBRIC_ONE_AR.noPriority}</th>)}</tr></thead>
-        <tbody>{p.weights[0].rows.map((r, i) => <tr key={r.key}><th scope="row">{r.title || '—'} <small className="la-muted">({dimName(r.dimension)})</small></th>{p.weights.map((w) => <td key={w.priority || 'none'}>{w.rows[i].share}%</td>)}</tr>)}</tbody></table>
+        <tbody>{p.weights[0].rows.map((r, i) => <tr key={r.key}><th scope="row">{r.title || '—'} <small className="la-muted">({dimName(r.dimension)})</small></th>{p.weights.map((w) => <td key={w.priority || 'none'}>{w.rows[i].share}٪</td>)}</tr>)}</tbody></table>
     </div>
   );
 }
@@ -337,12 +337,12 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
               <p className="sd-help">درجة الوثيقة من 100 بالمعيار. في الصيغة المركّبة يجتاز المشارك بإتمام أيام التدريب ودرجة وثيقة تبلغ العتبة، وتخرج الوثيقة من أوزان المنصة.</p>
               <Row label="عتبة اجتياز الوثيقة" hint="من 0 إلى 100"><input className="sd-num" type="number" min="0" max="100" value={c.doc_threshold} onChange={(e) => setC({ ...c, doc_threshold: e.target.value })} data-testid="doc-threshold" /></Row>
               <Row label="مهلة إعادة التقديم الواحدة (أيام)" hint="من التقييم، من 1 إلى 60"><input className="sd-num" type="number" min="1" max="60" value={c.resubmit_days} onChange={(e) => setC({ ...c, resubmit_days: e.target.value })} /></Row>
-              <Row label="مهلة التظلم (أيام)" hint="من التقييم، من 1 إلى 30"><input className="sd-num" type="number" min="1" max="30" value={c.appeal_days} onChange={(e) => setC({ ...c, appeal_days: e.target.value })} /></Row>
+              <Row label="مهلة التظلّم (أيام)" hint="من التقييم، من 1 إلى 30"><input className="sd-num" type="number" min="1" max="30" value={c.appeal_days} onChange={(e) => setC({ ...c, appeal_days: e.target.value })} /></Row>
               <RubricEditor value={c.rubric} base={d.rubric_base} limits={d.rubric_limits} levels={d.rubric_levels} current={d.settings.rubric ?? null} lock={d.rubric_lock} onChange={(rubric) => setC({ ...c, rubric })} />
               {d.weights_preview && (
                 <div className="sd-table"><table className="la-table" data-testid="weights-preview"><caption className="la-muted">حصص الأوزان حين تخرج الوثيقة منها (إعادة تطبيع نسبية)</caption>
                   <thead><tr><th scope="col">المكوّن</th><th scope="col">الآن</th><th scope="col">بلا الوثيقة</th></tr></thead>
-                  <tbody>{d.weights_preview.map((w) => <tr key={w.key}><th scope="row">{WEIGHT_AR[w.key] || w.key}</th><td>{w.before}%</td><td>{w.after}%{w.diff ? <small className="la-muted"> ({w.diff > 0 ? '+' : ''}{w.diff})</small> : null}</td></tr>)}</tbody></table></div>
+                  <tbody>{d.weights_preview.map((w) => <tr key={w.key}><th scope="row">{WEIGHT_AR[w.key] || w.key}</th><td>{w.before}٪</td><td>{w.after}٪{w.diff ? <small className="la-muted"> ({w.diff > 0 ? '+' : ''}{w.diff})</small> : null}</td></tr>)}</tbody></table></div>
               )}
             </Fold>
             {/* نوع المبادرة (م6): يغيّر الأمثلة وحدها للتأسيسي، لا المطلوب ولا الفحوص ولا الدرجة */}
@@ -375,7 +375,7 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
               <table className="la-table"><thead><tr><th scope="col">المستوى</th>{Object.values(SCOPE_AR).map((x) => <th key={x} scope="col">{x}</th>)}<th scope="col">المستهدف</th></tr></thead>
                 <tbody>{d.preview.map((p) => (
                   <tr key={p.level}><th scope="row">{levelAr(p.level)}</th>{Object.keys(SCOPE_AR).map((s) => <td key={s}>{p.minutes[s]} د</td>)}
-                    <td>{p.target} د{p.over && <small className="la-err"> يتجاوز بأكثر من 20%</small>}</td></tr>
+                    <td>{p.target} د{p.over && <small className="la-err"> يتجاوز بأكثر من 20٪</small>}</td></tr>
                 ))}</tbody></table>
             </div>
           </Fold>

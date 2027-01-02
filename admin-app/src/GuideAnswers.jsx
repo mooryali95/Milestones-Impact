@@ -9,6 +9,7 @@ import { LoadError, useUI } from './ui.jsx';
 import { useLeaveGuard } from './leave-guard.js';
 import { countAr, daysCountAr } from '../../supabase/functions/leaders-api/labels.js';
 import { StagePage } from './Stage.jsx';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 const STATUS_AR = { draft: 'مسودة', published: 'منشورة', paused: 'موقوفة' };
 const SUMMARY_MAX = 300;
@@ -138,7 +139,7 @@ export function GuideUnanswered({ d, canWrite, onConvert, onRetry }) {
       {!groups.length ? <p>لا سؤال تكرر بما يكفي بعد.</p> : (
         <ul className="stg-rows gx-un" aria-label="أسئلة بلا إجابة">{groups.map((g) => (
           <li key={g.text}>
-            <p className="stg-v"><bdi>{g.count}</bdi> <small>{g.count >= 3 && g.count <= 10 ? 'مشاركين' : 'مشاركًا'}</small></p>
+            <p className="stg-v"><bdi>{g.count}</bdi> <small>{unitAr(g.count, 'مشاركين', 'مشاركًا')}</small></p>
             <p className="stg-n">{g.text}</p>
             {canWrite && <button type="button" className="stg-act" onClick={() => onConvert({ text: g.text, n: Date.now() })}>حوّلها إلى بطاقة</button>}
           </li>

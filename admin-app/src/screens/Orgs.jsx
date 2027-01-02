@@ -29,13 +29,13 @@ import { navigate, readQuery, writeQuery } from '../route.js';
 import { ALL_TAB, InviteBox, NONE_TAB, ORG_PRESETS, OrgHead, OrgRows, OrgsHead, orgTabs } from './OrgStage.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
 import { waitingOf } from '../org-sponsor-view.js';
+import { unitAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 
 export { Funnel, FUNNEL_UNIT, OrgAlert, RegisterLine } from './OrgStage.jsx';
 export { REGISTER_COLS, SponsorRegister } from './OrgFinance.jsx';
 
 // ترتيب الأسطر من قائمة في الشريط
 // معدود الأعداد من 3 إلى 10 جمع، وما فوقها مفرد منصوب
-const few = (n) => n >= 3 && n <= 10;
 const ORG_SORTS = { name: (o) => o.name, total: (o) => o.stats?.total || 0, pending: (o) => waitingOf(o).n, active: (o) => o.stats?.active_week || 0 };
 
 // تبويب «بلا جهة»: ليست جهة بل عمل ينتظر. ما كتبوه في خانة الجهة يُربط بجهته بنقرة، والبقية من قائمتهم. يختفي عند الصفر، ومن لا
@@ -124,7 +124,7 @@ function OrgList({ data, canWrite, onOpen, onEdit, onAdd, reload }) {
           {on === NONE_TAB ? (un.total ? <UnassignedTask un={un} list={list} canWrite={canWrite} onOpen={openOrg} onLinked={reload} /> : <p className="og-none" role="status">لا أحد بلا جهة.</p>)
             : !list.length ? <Empty title="لا جهات بعد" hint="الجهة ترعى مشاركيها: لها رابط دعوة ومقاعد ومسؤول يتابعهم." /> : (<>
               <FilterBar scope="orgs" calm state={{ ...f, tab: '' }} set={setF} clear={clearList} replace={replaceF} fields={fields} inline={['sector', 'sort']} quiet={['view']}
-                shown={shown.length} total={inTab} noun={few(inTab) ? 'جهات' : 'جهة'} placeholder="ابحث باسم الجهة أو القطاع أو النطاق أو جهة التواصل"
+                shown={shown.length} total={inTab} noun={unitAr(inTab, 'جهات', 'جهة')} placeholder="ابحث باسم الجهة أو القطاع أو النطاق أو جهة التواصل"
                 sorts={[['', 'الترتيب: الأحدث'], ['name', 'بالاسم'], ['-total', 'الأكثر مشاركين'], ['-pending', 'الأكثر انتظارًا لاعتمادك'], ['-active', 'الأنشط هذا الأسبوع']]} />
               {shown.length ? <OrgRows rows={shown} {...{ canWrite, phoneUi, onEdit, copy, toast }} onOpen={openOrg} />
                 : isFiltered({ ...f, tab: '', view: '', sort: '' }) ? <NoMatch what="جهات" /> : <p className="og-none" role="status">لا جهة هنا الآن.</p>}
@@ -154,7 +154,7 @@ function Sources({ d, total }) {
 }
 
 // جاهزية الجهة في رأس صفحتها: سبعة بنود، لكل ناقص زر ضبطه (org-hub.js). الدفعة بند واحد يقود إلى ملفها
-const ORG_ACTION = { edit: 'تحرير الجهة', cohort: 'افتح ملف الدفعة', 'new-cohort': 'أنشئ دفعة لها', coordinator: 'قسم مسؤول الجهة', approve: 'اعتمدهم' };
+const ORG_ACTION = { edit: 'تحرير الجهة', cohort: 'افتح ملف الدفعة', 'new-cohort': 'أنشئ دفعة لها', coordinator: 'قسم مسؤول الجهة', approve: 'اعتمد المسارات' };
 const WRITE_ONLY = new Set(['edit', 'new-cohort']);
 function OrgReadiness({ org, r, canWrite, onEdit }) {
   const run = (x) => {
@@ -337,7 +337,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   const editIt = () => onEdit(row || o);
   const ready = orgReadiness({ org: o, access: row?.access || null, journey: journey?.success ? journey : null, members: all.length, seatsUsed: row?.seats_used ?? null, pending: fn.pending_approval || 0 });
   const badge = { ready: ready.missing || null, members: all.length || null, sponsor: d.sponsor?.summary?.pending?.sponsorship || null };
-  const hint = { ready: `${ready.missing} ناقصة`, members: `${all.length} مشاركًا`, sponsor: `${badge.sponsor} رعاية معلّقة` };
+  const hint = { ready: `${ready.missing} ناقصة`, members: participantsAr(all.length), sponsor: `${badge.sponsor} رعاية معلّقة` };
   const panel = isNone ? 'members' : tab;
 
   return (
@@ -346,8 +346,8 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
       <OrgHead o={o} summary={d.sponsor?.summary} fn={fn} members={all.length} seatsUsed={row?.seats_used ?? null} onBack={onBack}
         tabs={isNone ? undefined : ORG_TABS.map(([key, label]) => ({ key, label, n: badge[key], hint: hint[key] }))} on={tab} onTab={setTab} onPart={openPart}
         links={<>
-          {!isNone && <button type="button" onClick={() => copy(inviteUrl(o), 'نُسخ رابط الدعوة')}>نسخ رابط الدعوة</button>}
-          {/* ما يكتبه المشارك في «رشّحتك جهة؟» رموز الرعاية وحدها (قسم «رموز الرعاية»)، لا رمز رابط الدعوة */}
+          {!isNone && <button type="button" onClick={() => copy(inviteUrl(o), 'نُسخ رابط التسجيل')}>نسخ رابط التسجيل</button>}
+          {/* ما يكتبه المشارك في «رشّحتك جهة؟» رموز الرعاية وحدها (قسم «رموز الرعاية»)، لا رمز رابط التسجيل */}
           <ExportButton scope="org-members" meta={{ kind: 'ORG', title: `مشاركو ${o.name}`, subtitle: 'برنامج القادة', for: o.name, sheet: 'المشاركون', file: 'Organization', code: o.invite_code }}
             columns={memberCols} contact={canWrite} all={all} filtered={rows} selected={all.filter((p) => picked.has(p.id))} noun="مشارك" />
           {!isNone && <button type="button" onClick={() => setUx(true)}>تصدير المبادرات</button>}
@@ -355,7 +355,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
           {canWrite && !isNone && all.length > 0 && <button type="button" onClick={notifyAll}>أرسل تنبيهًا</button>}
           {canWrite && !isNone && <button type="button" onClick={editIt}>تحرير</button>}
         </>} />
-      <StagePage className={`og-pg og-file is-${panel}`} sideLabel={panel === 'sponsor' ? 'رموز الرعاية ودفعة الاستقبال' : 'رابط الدعوة والحملات'}
+      <StagePage className={`og-pg og-file is-${panel}`} sideLabel={panel === 'sponsor' ? 'رموز الرعاية ودفعة الاستقبال' : 'رابط التسجيل والحملات'}
         side={panel === 'ready' ? <InviteBox {...{ o, canWrite, copy, campaign, setCampaign }} onCampaign={copyCampaign} />
           : panel === 'sponsor' ? <div id="org-sponsor-codes"><SponsorCodes key={`codes-${o.id}`} org={o} canWrite={canWrite} /></div> : null}>
         <div role={isNone ? undefined : 'tabpanel'} id={`org-panel-${panel}`} aria-labelledby={isNone ? undefined : `org-tab-${panel}`}>
@@ -370,7 +370,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
             <section id="org-members" aria-labelledby="og-mem">
               <h2 id="og-mem" className="sr-only">المشاركون</h2>
               <FilterBar scope="org-members" calm inline={['status', 'sort']} state={f} set={setF} clear={clearF} replace={replaceF} fields={memberFields}
-                shown={rows.length} total={all.length} noun={few(all.length) ? 'مشاركين' : 'مشاركًا'} placeholder="بحث بالاسم أو البريد أو المسمى…" />
+                shown={rows.length} total={all.length} noun={unitAr(all.length, 'مشاركين', 'مشاركًا')} placeholder="بحث بالاسم أو البريد أو المسمى…" />
               {canWrite && chosen.length > 0 && (
                 <div className="og-bulk"><b role="status">{!hidden ? countAr(chosen.length, 'مشارك واحد محدد', 'مشاركان محددان', 'محددون', 'محددًا')
                   : !seen.length ? `${countAr(hidden, 'مشارك واحد محدد، لا يظهر', 'مشاركان محددان، لا يظهران', 'محددون، لا يظهرون', 'محددًا، لا يظهرون')} في هذا البحث`

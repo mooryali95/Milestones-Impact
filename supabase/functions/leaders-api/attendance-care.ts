@@ -18,6 +18,7 @@ import { focusOf, focusStages } from './focus.js';
 import { itemOptional } from './optional.js';
 import { attendanceGap, attendanceHold } from './journey-map.js';
 import { attendanceRecorded, CLAIM_KINDS, claimNote, gapReasonAr } from './notice-rules.js';
+import { unitAr } from './count-ar.js';
 
 type Body = Record<string, any>;
 const CLAIM = 'attendance_claim';
@@ -174,7 +175,7 @@ export function attendanceItems(rows: any[]) {
   for (const [k, list] of quiet) {
     if (list.length <= FOLD_OVER) { out.push(...list.map(one)); continue; }
     const x = list.find((y) => y.session_id) || list[0];
-    out.push({ id: k, title: x.cohort, sub: `${list.length} ${list.length <= 10 ? 'مشاركين' : 'مشاركًا'} بلا حضور مسجَّل في «${x.title}»`, at: list.map((y) => y.at).filter(Boolean).sort()[0] || null, query: query(x) });
+    out.push({ id: k, title: x.cohort, sub: `${list.length} ${unitAr(list.length, 'مشاركين', 'مشاركًا')} بلا حضور مسجَّل في «${x.title}»`, at: list.map((y) => y.at).filter(Boolean).sort()[0] || null, query: query(x) });
   }
   return out;
 }

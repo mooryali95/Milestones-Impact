@@ -15,7 +15,7 @@ export const BULK_DONE_AR = Object.freeze({ remind: 'ذُكّر', assign_reviewe
 // أسباب الاستثناء في المعاينة
 export const BULK_SKIP_AR = Object.freeze({
   not_accepted: 'ليست مقبولة بانتظار الاعتماد',
-  held: 'محجوزة: مهلة إعادة التقديم أو التظلم مفتوحة',
+  held: 'محجوزة: مهلة إعادة التقديم أو التظلّم مفتوحة',
   sponsor: 'تنتظر تأييد الراعي',
   in_review: 'ليست بانتظار القائد',
   forbidden: 'ليست من مشاركيك',

@@ -39,7 +39,7 @@ export function monthSay(m) {
   const head = `إيراد ${monthAr(m.key)} حتى اليوم`;
   if (!m.beforeTotal) return head;
   const up = Math.round(((m.total - m.beforeTotal) / m.beforeTotal) * 100);
-  return m.total >= m.beforeTotal ? `${head}، ${up ? `أعلى من ${monthAr(m.prev)} كله بـ ${up}%` : `مثل ${monthAr(m.prev)} كله`}` : `${head}، و${monthAr(m.prev)} كله ${amountAr(m.beforeTotal)}`;
+  return m.total >= m.beforeTotal ? `${head}، ${up ? `أعلى من ${monthAr(m.prev)} كله بـ ${up}٪` : `مثل ${monthAr(m.prev)} كله`}` : `${head}، و${monthAr(m.prev)} كله ${amountAr(m.beforeTotal)}`;
 }
 
 /** المعلّقة بأرقامها حين يكون سببها نقص المبلغ وحده: { paid, need, short, pct }، وغيره null فيُقال السبب نصًا */

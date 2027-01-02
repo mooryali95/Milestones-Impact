@@ -10,6 +10,7 @@ import { L } from '../leaders.js';
 import { Empty, Spinner, useUI } from '../ui.jsx';
 import { StagePage } from '../Stage.jsx';
 import { MAIL_AUDIENCE_AR } from '../../../supabase/functions/leaders-api/mail-catalog.js';
+import { unitAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 
 const AUDIENCES = ['participant', 'expert', 'ops', 'external', 'coordinator'];
 // المعدود بعد الرقم كما في countAr (labels.js)، والرقم يبقى بارزًا وحده: 1 نوع، 2 نوعان، 3 إلى 10 أنواع، 11 فأكثر نوعًا
@@ -18,7 +19,7 @@ const MAIL_NOUN = ['رسالة', 'رسالتان', 'رسائل', 'رسالة'];
 // والفعل بعده يطابقه: الجمع لغير العاقل مؤنث مفرد، والمثنى بألفه
 const UNSENT_VERB = ['لا يُرسل', 'لا يُرسلان', 'لا تُرسل', 'لا يُرسل'];
 const reaches = (a) => (a === 'external' ? 'من هو خارج المنصة' : MAIL_AUDIENCE_AR[a]);
-const countedNoun = (n, [one, two, few, many]) => (n === 1 ? one : n === 2 ? two : (n >= 3 && n <= 10) || n === 0 ? few : many);
+const countedNoun = (n, [one, two, few, many]) => (n === 1 ? one : n === 2 ? two : n === 0 ? few : unitAr(n, few, many));
 const SWITCH_TONE = { on: '', partial: 'is-warn', off: 'is-bad' };
 
 function Sample({ k, canWrite }) {

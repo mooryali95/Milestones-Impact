@@ -79,7 +79,7 @@
 .wt-pick .dy-pick { justify-content: center; min-width: var(--w-tap); }
 .wt-list > li:has(.wt-note, .wt-fail) .wt-pick { inset-block-start: 14px; }
 .wt-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--y5); padding-inline-start: calc(var(--w-days) + var(--y6)); }
-.wt-note textarea { flex: 1 1 100%; min-width: 0; min-height: 60px; padding: var(--y2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; color: var(--brand-ink-text); font: inherit; resize: vertical; }
+.wt-note textarea { flex: 1 1 100%; min-width: 0; min-height: 60px; padding: var(--y2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background: none; color: var(--brand-ink-text); font: inherit; resize: vertical; }
 .wt-fail { padding-inline-start: calc(var(--w-days) + var(--y6)); }
 .wt-err { padding-top: var(--y3); color: var(--st-bad); }
 .wt-err .stg-act { margin-inline-start: var(--y3); }

@@ -54,7 +54,7 @@ function rowWords(i, ev, evidenceOk) {
   const sub = i.kind === 'approval' ? '' : i.sub;
   const name = rowKindAr(i.kind);
   const named = NAMED.has(i.kind) && sub;
-  const proof = i.kind !== 'requirement' || !evidenceOk ? '' : ev?.preview?.file ? 'معه ملف' : ev?.preview ? 'معه إجابة' : ev?.cls === 'self' ? 'بلا دليل' : '';
+  const proof = i.kind !== 'requirement' || !evidenceOk ? '' : ev?.preview?.file ? 'معه دليل' : ev?.preview ? 'معه إجابة' : ev?.cls === 'self' ? 'بلا دليل' : '';
   return { org, what: named ? sub : name, why: [i.soon && 'موعده قريب', named ? name : sub !== name && sub, proof, i.why_ar].filter(Boolean).join('، ') };
 }
 

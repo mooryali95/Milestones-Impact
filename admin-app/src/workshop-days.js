@@ -9,6 +9,7 @@ import { isUndated, renderJourneyText, SESSION_DEFAULTS, SESSION_LINK_LATER_AR, 
 import { timeOnly, weekTime } from './dates.js';
 import { outsideSessions } from '../../supabase/functions/leaders-api/journey-timeline.js';
 import { COUNTING_AR, COUNTING_HELP_AR, countingImpactAr, countingOf, eachWorkshop, OPTIONAL_NOT_READY_AR, optionalReq, optionalSession } from '../../supabase/functions/leaders-api/optional.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 // طريقة توثيق الحضور بكلمات المدير: مصدر واحد للوحة (شاشة الحضور والجلسات وبطاقة المرحلة)
 export const VERIFY_AR = Object.freeze({ qr: 'التوثيق برمز QR', join: 'التوثيق بالانضمام من التطبيق', manual: 'التوثيق يدويًا', auto: 'التوثيق آلي بانتهاء الجلسة' });
@@ -244,7 +245,7 @@ const SWAP_AR = Object.freeze({
 });
 // queued: لم تتسع لها حصة بريد اليوم فتنتظر في «لم يُرسل» (مركز البريد) وتخرج آليًّا. تُذكر صراحةً: ليست متعذرة ولا واصلة بعد
 export const queuedAr = (r) => (r?.queued ? `، و${r.queued} تنتظر حصة البريد وتخرج آليًّا` : '');
-const mailCount = (r, one, many) => (r.failed ? `${many} إلى ${r.sent}، وتعذّرت ${r.failed}` : r.total === 0 ? 'لا أعضاء في الدفعة يصلهم بريد الآن' : `${one} إلى ${r.sent} ${r.sent >= 3 && r.sent <= 10 ? 'مشاركين' : 'مشاركًا'}`) + queuedAr(r);
+const mailCount = (r, one, many) => (r.failed ? `${many} إلى ${r.sent}، وتعذّرت ${r.failed}` : r.total === 0 ? 'لا أعضاء في الدفعة يصلهم بريد الآن' : `${one} إلى ${r.sent} ${unitAr(r.sent, 'مشاركين', 'مشاركًا')}`) + queuedAr(r);
 /** ما جرى للبريد بعد الحفظ، جملة تُلحق برسالة الحفظ. فارغ إن لم يُطلب بريد */
 export function mailResultAr(r) {
   if (!r) return '';
