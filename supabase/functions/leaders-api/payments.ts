@@ -17,6 +17,8 @@ import { ITEMS, pinSponsor, programPaymentDue, SEAT_BLOCKED, SEAT_STOPPED, setti
 import { counted, listed } from './counting.ts';
 import { approvalOf, PLACEMENT_COLS } from './logic.js';
 import { provisionalSet } from './level-view.ts';
+import { missingColumn } from './missing-column.ts';
+import { sameValue, seenOf, seenToken, staleSeen } from './queue-guard.ts';
 
 type Body = Record<string, any>;
 export { ITEMS, settings };
@@ -677,6 +679,7 @@ async function readCheckout(pay: any): Promise<any> {
 // accept: تُسوّى كأي دفعة مؤكدة بالمبلغ الذي دُفع فعلًا (من إشعارها المحفوظ، وإلا من Creem)، فيُفتح الحق وتدخل الإيراد
 //         ويسحبه الاسترداد لاحقًا كغيرها. ولا يُقبل ما لا مال فيه (تجريبي) ولا ما لا يُعرف مبلغه.
 // close:  لا حق ولا إيراد: استُرد خارج إشعارنا، أو خطأ. تخرج من «ينتظرني»، وسببها يبقى في ملاحظتها.
+// seen:   رمز ما قُرئ (held_seen من admin.payment)، وnote: ملاحظة الإدارة تُحفظ مع القرار نفسه. كلاهما اختياري
 export async function adminHeld(a: Admin, b: Body) {
   requireWrite(a);
   if (!isId(b.id) || !['accept', 'close'].includes(String(b.decision))) throw new Fail('بيانات ناقصة');
@@ -684,11 +687,20 @@ export async function adminHeld(a: Admin, b: Body) {
   if (!pay) throw new Fail('العملية غير موجودة', 404);
   const decided = () => new Fail('قُرِّر في هذه العملية من قبل، فحدّث الصفحة', 409, 'not_held');
   if (!isHeld(pay)) throw decided();
+  const seen = seenOf(b), reason = adminNoteOf(b.note);
+  if (seen && seen !== await heldSeen(pay)) throw staleSeen();
+  // ما في القاعدة الآن: خرجت من التعليق فقد قُرّر فيها، وما زالت معلّقة بغير ما قُرئ فنسخة أحدث
+  const recheck = async () => {
+    const now = must(await db.from('payments').select('*').eq('id', pay.id).maybeSingle()) as any;
+    if (!isHeld(now)) throw decided();
+    if (seen !== await heldSeen(now)) throw staleSeen();
+  };
   if (b.decision === 'close') {
-    const up = await db.from('payments').update({ status: 'failed', note: decidedNote(pay.note, 'closed') }).eq('id', pay.id).eq('note', pay.note).in('status', SETTLEABLE).select('id');
-    if (up.error) throw up.error;
-    if (!(up.data || []).length) throw decided();
-    await audit('admin', a.email, 'payment.held-closed', 'payments', pay.id, null, { note: pay.note });
+    const write = db.from('payments').update({ status: 'failed', note: decidedNote(pay.note, 'closed'), ...(reason ? { admin_note: reason } : {}) }).eq('id', pay.id).eq('note', pay.note).in('status', SETTLEABLE);
+    const up = await (seen ? sameValue(write, 'refund_cents', pay.refund_cents) : write).select('id');
+    if (up.error) throw reason && missingColumn(up.error) ? noteNotReady() : up.error;
+    if (!(up.data || []).length) { if (seen) await recheck(); throw decided(); }
+    await audit('admin', a.email, 'payment.held-closed', 'payments', pay.id, null, { note: pay.note, ...(reason ? { reason } : {}) });
     return { success: true, decision: 'close' };
   }
   const obj = await paidObject(pay);
@@ -698,11 +710,26 @@ export async function adminHeld(a: Admin, b: Body) {
   if (stop) throw new Fail(stop, 409, 'not_acceptable');
   if (Number(pay.refund_cents) >= Number(obj.order.amount)) throw new Fail('استُرد مبلغ هذه العملية كاملًا، فأغلقها بلا فتح', 409, 'refunded');
   const patch = { order_id: obj.order.id || pay.order_id || null, customer_id: obj.customer?.id || null, amount_cents: Number(obj.order.amount), currency: obj.order.currency || pay.currency, note: decidedNote(pay.note, 'accepted') };
+  // قراءة أخيرة قبل التسوية مباشرة: قراءة المبلغ قد تمر بـCreem فتطول
+  if (seen) await recheck();
+  // القبول لا رجعة فيه، فيُحفظ سببه قبله: تعذّر حفظه يوقف القرار ويُقال
+  if (reason) {
+    const n = await db.from('payments').update({ admin_note: reason }).eq('id', pay.id).eq('note', pay.note).in('status', SETTLEABLE).select('id');
+    if (n.error) throw missingColumn(n.error) ? noteNotReady() : n.error;
+    if (!(n.data || []).length) throw decided();
+  }
   if (!(await settleAtomic(pay, patch))) throw decided();
   await saveLedger(pay.id, ledgerFields(obj));
-  await audit('admin', a.email, 'payment.held-accepted', 'payments', pay.id, null, { item: pay.item, note: pay.note, paid_cents: patch.amount_cents, currency: patch.currency });
+  await audit('admin', a.email, 'payment.held-accepted', 'payments', pay.id, null, { item: pay.item, note: pay.note, paid_cents: patch.amount_cents, currency: patch.currency, ...(reason ? { reason } : {}) });
   await notifyPaid(pay.id, obj).catch((e) => console.error('pay notify', e));
   return { success: true, decision: 'accept' };
+}
+// رمز ما يُقرَّر عليه: سبب التعليق والمسترد والمطلوب، والمدفوع من آخر إشعار اكتمال محفوظ. للقراءة والقرار معًا
+async function heldSeen(pay: any): Promise<string> {
+  const { data, error } = await db.from('payment_events').select('payload, received_at').eq('payment_id', pay.id).eq('type', 'checkout.completed').order('received_at', { ascending: false }).limit(1);
+  if (error) throw error;
+  const o = ((data as any)?.[0]?.payload?.object || (data as any)?.[0]?.payload?.data)?.order;
+  return seenToken([pay.note, pay.refund_cents, pay.amount_cents, pay.currency, o?.amount, o?.currency]);
 }
 // ما دُفع فعلًا: آخر إشعار اكتمال محفوظ لهذه العملية، وإلا صفحة الدفع في Creem (ما عُلِّق من المطابقة لا إشعار له)
 async function paidObject(pay: any): Promise<any> {
@@ -793,7 +820,7 @@ export async function adminPayment(_a: Admin, b: Body) {
   if (!isId(b.id)) throw new Fail('بيانات ناقصة');
   const pay = must(await db.from('payments').select('*').eq('id', String(b.id)).maybeSingle()) as any;
   if (!pay) throw new Fail('العملية غير موجودة', 404);
-  const [person, evs, ents, log] = await Promise.all([
+  const [person, evs, ents, log, held_seen] = await Promise.all([
     pay.participant_id
       ? db.from('participants').select('id, full_name, email, phone, job_title, organization_name, organization_id, status, created_at').eq('id', pay.participant_id).maybeSingle()
         .then(async (r: any) => (r.data && (await provisionalSet([r.data.id])).size ? { ...r.data, level_provisional: true } : r.data))
@@ -803,20 +830,24 @@ export async function adminPayment(_a: Admin, b: Body) {
       .then((r: any) => (r.error ? db.from('payment_events').select('event_id, type, received_at, processed_at, error').eq('payload->object->>request_id', pay.id).order('received_at').then((x: any) => x.data || []) : r.data || [])),
     db.from('entitlements').select('item, source, created_at, revoked_at, revoked_by').eq('payment_id', pay.id).then((r: any) => r.data || []),
     db.from('audit_log').select('actor, action, after, created_at').eq('entity', 'payments').eq('entity_id', pay.id).order('created_at').limit(100).then((r: any) => r.data || []),
+    // رمز ما قُرئ، يعود مع القرار (seen). وما ليس معلّقًا لا قرار فيه
+    isHeld(pay) ? heldSeen(pay).catch((e) => { console.error('held seen:', (e as Error)?.message || e); return null; }) : null,
   ]);
   return {
     success: true, payment: pay, item_ar: ITEM_AR[pay.item as Item], participant: person,
     whatsapp: whatsappUrl(person?.phone), creem_url: creemOrderUrl(pay), abandoned: isAbandoned(pay),
-    events: evs, entitlements: ents, timeline: paymentTimeline(pay, evs, ents, log),
+    events: evs, entitlements: ents, timeline: paymentTimeline(pay, evs, ents, log), held_seen,
   };
 }
 
+const adminNoteOf = (v: unknown) => String(v ?? '').trim().slice(0, 1000) || null;
+const noteNotReady = () => new Fail('الملاحظات تُحفظ بعد تطبيق ترحيل سجل المدفوعات', 503, 'not_ready');
 export async function adminPaymentNote(a: Admin, b: Body) {
   requireWrite(a);
   if (!isId(b.id)) throw new Fail('بيانات ناقصة');
-  const note = String(b.note ?? '').trim().slice(0, 1000) || null;
+  const note = adminNoteOf(b.note);
   const { error } = await db.from('payments').update({ admin_note: note }).eq('id', String(b.id));
-  if (error) throw new Fail('الملاحظات تُحفظ بعد تطبيق ترحيل سجل المدفوعات', 503, 'not_ready');
+  if (error) throw noteNotReady();
   await audit('admin', a.email, 'payment.note', 'payments', String(b.id), null, { note });
   return { success: true };
 }

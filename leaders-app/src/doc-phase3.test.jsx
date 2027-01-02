@@ -229,7 +229,7 @@ describe('مكوّن القرار الواحد', () => {
 
 describe('الشاشتان والصفحة والبريد والحزمة', () => {
   it('الإدارة والمستشار بالمكوّن نفسه، والقديم مطوي فيه لا محذوف', () => {
-    const admin = read('admin-app/src/screens/Capstones.jsx');
+    const admin = read('admin-app/src/screens/CapReview.jsx') + read('admin-app/src/screens/Capstones.jsx');
     const xp = read('leaders-app/src/screens/CapstoneReview.jsx');
     expect(admin).toMatch(/<DecisionForm role="admin"/);
     expect(xp).toMatch(/<DecisionForm role="expert"/);

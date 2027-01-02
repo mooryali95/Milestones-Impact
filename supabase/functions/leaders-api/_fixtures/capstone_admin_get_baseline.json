@@ -512,6 +512,8 @@
   },
   "grade_wait": null,
   "grade_same": null,
+  "grade_seen": null,
+  "past_returns": [],
   "stage": {
    "key": "draft",
    "status": "draft",
@@ -1113,6 +1115,8 @@
   },
   "grade_wait": null,
   "grade_same": null,
+  "grade_seen": null,
+  "past_returns": null,
   "stage": {
    "key": "submitted",
    "status": "submitted",
@@ -1738,6 +1742,8 @@
   },
   "grade_wait": null,
   "grade_same": null,
+  "grade_seen": null,
+  "past_returns": null,
   "stage": {
    "key": "returned",
    "status": "returned",
@@ -2368,6 +2374,8 @@
   },
   "grade_wait": null,
   "grade_same": null,
+  "grade_seen": null,
+  "past_returns": [],
   "stage": {
    "key": "approved",
    "status": "approved",

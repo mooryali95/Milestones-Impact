@@ -56,7 +56,7 @@ describe('مواضع الاستدعاء', () => {
     expect(form).toMatch(/const canRequest = !!changeRequest\?\.enabled && !exceptional;/);
     expect(form).toMatch(/data-testid=\{k === 'request' \? 'decision-request'/);
     expect(read('leaders-app/src/screens/CapstoneReview.jsx')).toMatch(/changeRequest=\{x\.changeRequest\}/);
-    expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/changeRequest=\{d\.change_request\?\.enabled === true \? d\.change_request : null\}/);
+    expect(read('admin-app/src/screens/CapReview.jsx')).toMatch(/changeRequest=\{d\.change_request\?\.enabled === true \? d\.change_request : null\}/);
     const card = read('leaders-app/src/screens/Capstone.jsx');
     const body = card.slice(card.indexOf('export function ChangeRequestCard'), card.indexOf('export function DocJourneyCard'));
     expect(body).toMatch(/dueLineAr\(dateAr\(r\.due_date\)\)/);
@@ -72,7 +72,7 @@ describe('مواضع الاستدعاء', () => {
     expect(map).toMatch(/x\.outside \? CHANGE_REQUEST_AR\.locked/);
     // سؤال التأكيد من مكوّن القرار الواحد، وجولة ما بعد الراعي من نوع الإعادة الذي يحسمه الخادم (round.kind)
     expect(read('shared/ui/DecisionForm.jsx')).toMatch(/sponsorRound \? CHANGE_REQUEST_AR\.confirmSponsor : CHANGE_REQUEST_AR\.confirm/);
-    expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/const round = \{ kind, revisions: c\.revisions \|\| 0, max: d\.max_revisions \};/);
+    expect(read('admin-app/src/screens/CapReview.jsx')).toMatch(/const round = \{ kind, revisions: c\.revisions \|\| 0, max: d\.max_revisions \};/);
   });
   it('النصوص بلا شرطات', () => {
     for (const s of Object.values(CHANGE_REQUEST_AR)) expect(s).not.toMatch(/[–—]| - /);

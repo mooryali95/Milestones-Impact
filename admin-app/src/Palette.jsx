@@ -14,6 +14,9 @@ import { phoneMatches } from '../../supabase/functions/leaders-api/search-text.j
 import { featureFlags } from '../../supabase/functions/leaders-api/features.js';
 import { AI_TABS, CONTACTS, dailyKeys, EXTRA_TABS, FEATURE_TABS, GROUP_OF, groupOf, OWNER_TABS, PLATFORMS, TAB_KEYWORDS, TAB_WAS, TABS } from './leaders-tabs.js';
 import { ADMIN_NAV_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { lazyRetry } from './lazy-retry.js';
+import { useInbox } from './pending.js';
+import { actionsFor, askable, nudgeable, waitingFor } from './search-actions.js';
 import { useEscape, useUI, useWide } from './ui.jsx';
 import { DEMO_MATCH_AR, DEMO_MATCH_HINT_AR, demoMatch } from './demo-match.js';
 import { ltrDigits } from './filters.js';
@@ -73,6 +76,9 @@ async function loadIndex() {
   return { items, failed, partial: !!p.capped || p.success === false, at: Date.now() };
 }
 
+// نافذة التذكير نفسها من القوائم: المعاينة بنصها ثم الإرسال. تُحمَّل عند الطلب
+const NudgeSheet = lazyRetry(() => import('./screens/Nudges.jsx').then((m) => ({ default: m.NudgeSheet })));
+
 // owner: المدير العام أو المالك. غيرهما لا يرى تبويبات المالك (ai) فلا يختارها ليصل بصمت إلى «نظرة عامة»
 // canWrite: من يقرأ وحده لا يرى «دفعة جديدة» و«أضف مشاركين»
 export default function Palette({ owner = false, canWrite = true }) {
@@ -87,6 +93,10 @@ export default function Palette({ owner = false, canWrite = true }) {
   const [match, setMatch] = useState(false);
   const { prompt, toast } = useUI();
   const input = useRef(null);
+  // أفعال المشارك من حاله: من يصله تذكير الآن بخطوته، لمجموعة النتائج المعروضة ({ key, steps })
+  const [box] = useInbox();
+  const [steps, setSteps] = useState(null);
+  const [remind, setRemind] = useState(null);
   // على الهاتف لا مفاتيح ولا Esc: زر «إغلاق» مكان تلميحها
   const phone = useWide('(max-width: 640px)');
 
@@ -115,6 +125,7 @@ export default function Palette({ owner = false, canWrite = true }) {
   useEffect(() => {
     if (!open) return;
     setQ(''); setI(0); setMatch(false);
+    setSteps(null);   // من ذُكّر قبل قليل لا يُعرض تذكيره ثانية
     requestAnimationFrame(() => input.current?.focus());
     if (!loading && (!index || index.failed.length || Date.now() - index.at > INDEX_AGE_MS)) load();
   }, [open]); // eslint-disable-line
@@ -130,8 +141,24 @@ export default function Palette({ owner = false, canWrite = true }) {
     })();
     return groupHits(list);
   }, [q, items, owner, match, canWrite, open]); // eslint-disable-line
-  // ترتيب الأسهم هو ترتيب الصفوف على الشاشة
-  const hits = useMemo(() => groups.flatMap((g) => g.items), [groups]);
+  // من يُعرض فعله: أول المشاركين في نتائج نص مكتوب، لا فيما فُتح حديثًا ولا عند اختيار حساب للمطابقة
+  const ids = useMemo(() => (open && !match && q.trim().length >= 2 ? askable(groups.flatMap((g) => g.items)) : []), [groups, open, match, q]);
+  const waits = useMemo(() => waitingFor(box, ids), [box, ids]);
+  const quiet = canWrite ? nudgeable(box, ids).join(',') : '';
+  useEffect(() => {
+    if (!quiet || steps?.key === quiet) return undefined;
+    let live = true;
+    const t = setTimeout(() => L('admin.nudge-preview', { participant_ids: quiet.split(',') }).catch(() => null).then((r) => {
+      if (live && r?.success) setSteps({ key: quiet, steps: new Map((r.groups || []).flatMap((g) => g.people.map((p) => [p.id, p.step || g.step || '']))) });
+    }), 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [quiet]); // eslint-disable-line
+  // ترتيب الأسهم هو ترتيب الصفوف على الشاشة، وفعل المشارك صف تحته. وصول الفعل بعد الصفوف لا يحرّك الاختيار عن صفه
+  const shown = useMemo(() => groups.map((g) => ({ ...g, items: g.items.flatMap((h) => (ids.includes(h.id) && h.kind === 'participant' ? [h, ...actionsFor(h, { waits, steps: steps?.key === quiet ? steps.steps : null, canWrite })] : [h])) })), [groups, ids, waits, steps, quiet, canWrite]);
+  const hits = useMemo(() => shown.flatMap((g) => g.items), [shown]);
+  const at0 = useRef('');
+  useEffect(() => { const k = hits.findIndex((h) => `${h.kind}:${h.id}` === at0.current); if (k > 0 && k !== i && i > 0) setI(k); }, [hits]); // eslint-disable-line
+  useEffect(() => { at0.current = hits[i] ? `${hits[i].kind}:${hits[i].id}` : ''; }, [i, hits]);
   // الخادم يُسأل حين لا يجد الفهرس مشاركًا، أو حين لا يحمل الفهرس كل المشاركين
   const text = q.trim();
   const ask = open && !!index && text.length >= 2 && (index.partial || !hits.some((h) => h.kind === 'participant'));
@@ -149,9 +176,11 @@ export default function Palette({ owner = false, canWrite = true }) {
   useEffect(() => { if (open) document.getElementById(`pal-${i}`)?.scrollIntoView?.({ block: 'nearest' }); }, [i, open]);
   // Esc من المستند لا من عنصر النافذة: كان لا يغلقها إن خرج التركيز منها (والتركيز وعودته إلى ما فتحها من ui.jsx)
   useEscape(() => setOpen(false), open);
+  if (remind) return <React.Suspense fallback={null}><NudgeSheet ids={[remind]} onClose={() => setRemind(null)} /></React.Suspense>;
   if (!open) return null;
   const go = (h) => {
     if (!h) return;
+    if (h.nudge) { setOpen(false); setRemind(h.nudge); return; }
     if (h.event) { setOpen(false); window.dispatchEvent(new Event(h.event)); return; }
     if (h.kind === 'command' && !h.to) { setMatch(true); setQ(''); setI(0); input.current?.focus(); return; }
     if (match) { setOpen(false); demoMatch({ id: h.id, prompt, toast }); return; }
@@ -175,15 +204,15 @@ export default function Palette({ owner = false, canWrite = true }) {
           {!hits.length && text.length === 1 && <li className="pal-empty">اكتب حرفين على الأقل</li>}
           {!hits.length && text.length > 1 && (!items || (ask && !asked)) && <li className="pal-empty">يبحث…</li>}
           {!hits.length && text.length > 1 && items && !(ask && !asked) && !missing.length && <li className="pal-empty">لا نتائج لـ«{q}»</li>}
-          {groups.map((g) => (
+          {shown.map((g) => (
             <React.Fragment key={g.title}>
               <li className="pal-group" role="presentation">{g.title}</li>
               {g.items.map((h) => {
                 const k = hits.indexOf(h);
                 return (
-                  <li key={`${h.kind}:${h.id}`} id={`pal-${k}`} role="option" aria-selected={k === i} className={`pal-hit${k === i ? ' on' : ''}`}
+                  <li key={`${h.kind}:${h.id}`} id={`pal-${k}`} role="option" aria-selected={k === i} className={`pal-hit${h.kind === 'act' ? ' pal-act' : ''}${k === i ? ' on' : ''}`}
                     onMouseMove={() => k !== i && setI(k)} onMouseDown={(e) => { e.preventDefault(); go(h); }}>
-                    {!h.recent && <span className="sr-only">{KIND_LABEL[h.kind]}، </span>}
+                    {!h.recent && <span className="sr-only">{h.kind === 'act' ? h.of : KIND_LABEL[h.kind]}، </span>}
                     <b lang={h.lang}>{h.title}</b>
                     {phoneMatches(q, h.phone) ? <small dir="ltr">{h.phone}</small> : h.sub && <small><bdi>{h.sub}</bdi></small>}
                     {h.recent && <small className="pal-what">{KIND_LABEL[h.kind]}</small>}

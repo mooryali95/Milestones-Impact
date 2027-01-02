@@ -10,8 +10,9 @@ import { LoadError, useUI } from '../ui.jsx';
 import { useLeaveGuard } from '../leave-guard.js';
 import { Stage, StagePage } from '../Stage.jsx';
 import { HeldBar } from '../PayStage.jsx';
-import { amountAr, amountOf, heldGap, heldSay, unitOf } from '../payments-view.js';
-import { acceptBlock, heldReasons, isHeld, money, payNoteAr, unopened } from '../../../supabase/functions/leaders-api/payments-ledger.js';
+import { heldBody, heldDecision } from '../held-decision.js';
+import { amountAr, amountOf, unitOf } from '../payments-view.js';
+import { isHeld, money, payNoteAr, unopened } from '../../../supabase/functions/leaders-api/payments-ledger.js';
 
 export const PAY_ST = { paid: ['مدفوع', 'ok'], pending: ['لم يكتمل', 'warn'], refunded: ['مسترد', 'bad'], failed: ['تعذّر', 'bad'], expired: ['انتهى', ''] };
 // حال العملية جملةً تحت مبلغها
@@ -67,23 +68,23 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
     if (r.success) load();
   };
   const held = isHeld(p);
-  const gap = held ? heldGap(p) : null;
-  const block = held ? acceptBlock(p) : '';
-  const reasons = held ? heldReasons(p.note, cur) : [];
-  const say = held ? heldSay(p, d.item_ar) : '';
+  const hd = held ? heldDecision(d) : null;
+  const { gap = null, block = '', reasons = [], say = '' } = hd || {};
   const decide = async (decision) => {
-    const ask = decision === 'accept'
-      ? `قبول العملية وفتح «${d.item_ar}» لـ${name}؟ تدخل الإيراد بالمبلغ الذي دُفع فعلًا.`
-      : `إغلاق العملية بلا فتح «${d.item_ar}» لـ${name}؟ لا يُسترد المبلغ من هنا، والاسترداد من Creem.`;
-    if (!(await confirm(ask, { ok: decision === 'accept' ? 'اقبلها وافتح' : 'أغلقها' }))) return;
-    // سبب القرار المكتوب يُحفظ معه: إن تعذّر حفظه لا يُتخذ القرار بلا سببه
-    if (note.trim() !== (p.admin_note || '').trim()) {
+    const t = hd[decision];
+    if (!(await confirm(t.ask, { ok: t.ok }))) return;
+    // سبب القرار المكتوب يُحفظ معه في الطلب نفسه. وملاحظة مُسحت تُحفظ قبله، فالفارغة لا تُرسل مع القرار
+    if (!note.trim() && p.admin_note) {
       setBusy(true);
       const n = await L('admin.payment-note', { id, note });
       if (!n.success) { setBusy(false); toast(n.message, 'error'); return; }
-      saved.current = note.trim(); setNote(saved.current);
     }
-    act('admin.payment-held', { decision }, decision === 'accept' ? `قُبلت العملية وفُتح «${d.item_ar}»` : 'أُغلقت العملية بلا فتح');
+    setBusy(true);
+    const r = await L('admin.payment-held', heldBody(d, decision, note));
+    setBusy(false);
+    toast(r.success ? t.done : r.message, !r.success && 'error');
+    if (r.success) saved.current = note.trim();
+    if (r.success || r.code === 'stale_seen') load();
   };
   const row = (k, v, ltr) => (v == null || v === '' ? null : <div><dt>{k}</dt><dd>{ltr ? <bdi dir="ltr">{v}</bdi> : v}</dd></div>);
   const at = dateTime(p.paid_at || p.created_at);
@@ -147,7 +148,7 @@ export default function PaymentFile({ id, canWrite, onBack, onPerson }) {
             {reasons.length > 1 && <ul className="payf-why">{reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
             {canWrite && (
               <ul className="payf-two" role="list">
-                <li><h2>{block ? 'لماذا لا تُقبل من هنا' : 'إن قبلتها'}</h2><p>{block || <>يُفتح {d.item_ar} الآن، {gap ? <>وتُسجّل {amountAr(gap.paid, cur)} إيرادًا.</> : 'وتدخل الإيراد بالمبلغ الذي دُفع فعلًا.'}</>}</p></li>
+                <li><h2>{block ? 'لماذا لا تُقبل من هنا' : 'إن قبلتها'}</h2><p>{block || `${hd.opens}.`}</p></li>
                 <li><h2>إن أعدت المال</h2><p>استردّه من <bdi>Creem</bdi> أولًا، ثم أغلقها هنا إن بقيت.</p></li>
               </ul>
             )}

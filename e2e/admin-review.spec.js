@@ -38,9 +38,10 @@ const who = (page) => page.locator('.rvw-who');
 test('الاعتماد ينقل إلى التالي فورًا، والتراجع يعيد البند ولا يرسل شيئًا', async ({ page }) => {
   const { sent } = await setup(page, REQ);
   await expect(who(page)).toContainText('سارة الأحمد');
-  await expect(page.locator('.rvw-pos')).toHaveText('1 من 2');
+  await expect(page.getByTestId('review-left')).toContainText('2');
   await page.getByRole('button', { name: 'اعتمد', exact: true }).click();
   await expect(who(page)).toContainText('عمر علي');
+  await expect(page.getByTestId('review-left')).toContainText('1');
   await expect(page.getByTestId('undo-toast')).toContainText('اعتُمد المتطلب: سارة الأحمد');
   await page.getByTestId('undo-btn').click();
   await expect(who(page)).toContainText('سارة الأحمد');
@@ -154,11 +155,11 @@ test('بطاقة المبادرة: الاعتماد يطلب سببًا بحده
   await expect.poll(() => sent).toEqual([{ action: 'admin.card-action', id: 's1', card_action: 'approve', reason: 'المشكلة محددة والمستفيد واضح' }]);
 });
 
-test('من «القائمة الكاملة» إلى البند نفسه والعودة، وما قراره في صفحته يُفتح فيها', async ({ page }) => {
-  await setup(page, [...REQ, item('capstone', 'وثيقة مبادرة', 'p9', 'ليلى حسن', 'مبادرة أثر', 'capstones', 1)], {}, { hash: '#/leaders/waiting' });
+test('من «القائمة الكاملة» إلى البند نفسه والعودة، وما قراره في ملف صاحبه يُفتح فيه', async ({ page }) => {
+  await setup(page, [...REQ, item('attendance_check', 'حضور بانتظار التحقق', 'p9:r1', 'ليلى حسن', 'فاته اليوم', 'participants', 1)], {}, { hash: '#/leaders/waiting' });
   const list = page.locator('.wt-list');
   await list.getByRole('button', { name: 'ليلى حسن' }).click();
-  await expect(page).toHaveURL(/#\/leaders\/capstones/);
+  await expect(page).toHaveURL(/#\/leaders\/participants\/p9/);
   await page.goBack();
   await list.getByRole('button', { name: 'عمر علي' }).click();
   await expect(page).toHaveURL(/#\/leaders\/review\?kind=requirement&item=p2%3Ar1&from=waiting$/);
@@ -173,8 +174,9 @@ test('من «القائمة الكاملة» إلى البند نفسه والع
 test('سطر «التالي» ينقل إلى النوع التالي قبل أن تنتهي القائمة، ويمر بالأنواع كلها، والمتروك والقرار المعلّق وطريق العودة في مكانها', async ({ page }) => {
   const approval = item('approval', 'حساب بانتظار الاعتماد', 'p7', 'نورة السالم', '', 'participants', 1);
   const { sent } = await setup(page, [approval, ...REQ, CARD], {}, { hash: '#/leaders/review?kind=requirement&item=p1%3Ar1&from=waiting&list=view%3Dlate' });
-  const next = page.locator('.rvw-next');
+  const next = page.locator('.rvw-next').first();
   await expect(next).toHaveText(/^التالي.*1$/);
+  await expect(page.locator('.rvw-next')).toHaveCount(2);
   // قرار في مهلته ثم الانتقال: لا يضيع ولا يتكرر، والتراجع حاضر
   await page.getByRole('button', { name: 'اعتمد', exact: true }).click();
   await expect(who(page)).toContainText('عمر علي');

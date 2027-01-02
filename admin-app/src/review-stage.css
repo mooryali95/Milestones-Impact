@@ -17,22 +17,28 @@
 /* ── الطابور ── */
 .rvw-queue { background: var(--brand-graphite); color: var(--brand-mist-dark); position: sticky; top: 0; height: 100dvh; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: var(--rv5) var(--rv5) var(--rv6); scrollbar-width: thin; }
 .rvw-back { display: inline-flex; align-items: center; gap: var(--rv2); min-height: var(--rv-tap); color: var(--brand-line-cool); }
-.rvw .rvw-queue h1 { color: var(--ui-on-fill); font-size: var(--fs-h3); font-weight: 600; line-height: 1.5; margin-top: var(--rv3); }
-.rvw .rvw-pos { font-size: var(--fs-md); font-variant-numeric: tabular-nums; margin-bottom: var(--rv5); }
+.rvw .rvw-queue h1 { display: flex; align-items: baseline; gap: var(--rv2); color: var(--ui-on-fill); font-size: var(--fs-h3); font-weight: 600; line-height: 1.5; margin-block: var(--rv4) var(--rv3); }
+/* العدّاد الواحد: كل ما ينتظر قرارًا، ينقص مع كل قرار */
+.rvw .rvw-left { display: flex; align-items: baseline; gap: var(--rv3); margin-top: var(--rv4); padding-bottom: var(--rv4); border-bottom: 1px solid rgba(var(--rgb-brand-white), .14); font-size: var(--fs-md); }
+.rvw-left b { color: var(--brand-copper); font-size: var(--fs-hero); font-weight: 300; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.rvw-queue h1 small { color: var(--brand-mist-dark); font-size: var(--fs-md); font-weight: 400; font-variant-numeric: tabular-nums; }
 .rvw .rvw-queue ol { list-style: none; padding: 0; }
-.rvw-queue li button { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: var(--rv3); width: 100%; min-height: var(--rv-tap); padding: var(--rv2) var(--rv3) var(--rv2) 0; text-align: start; color: inherit; border-inline-start: 2px solid transparent; padding-inline: var(--rv3) 0; margin-inline-start: calc(-1 * var(--rv3)); }
-.rvw-queue li button[aria-current] { border-inline-start-color: var(--brand-copper); color: var(--ui-on-fill); }
-.rvw-queue li button:disabled { cursor: default; }
+.rvw-queue ol li button { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: var(--rv3); width: 100%; min-height: var(--rv-tap); padding: var(--rv2) var(--rv3) var(--rv2) 0; text-align: start; color: inherit; border-inline-start: 2px solid transparent; padding-inline: var(--rv3) 0; margin-inline-start: calc(-1 * var(--rv3)); }
+.rvw-queue ol li button[aria-current] { border-inline-start-color: var(--brand-copper); color: var(--ui-on-fill); }
+.rvw-queue ol li button:disabled { cursor: default; }
 .rvw-queue li b { display: block; font-weight: 400; overflow-wrap: anywhere; line-height: 1.6; }
 .rvw-queue li [aria-current] b { font-weight: 600; }
 .rvw-queue li small { display: block; font-size: var(--fs-sm); line-height: 1.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rvw-queue em { font-style: normal; color: var(--st-bad-dark); }
 .rvw-gem { margin-top: var(--rv1); fill: none; stroke: currentColor; stroke-width: 1.2; }
-.rvw-gem.full { fill: var(--brand-copper); stroke: var(--brand-copper); }
+.rvw-gem.full, .rvw-gem .in { fill: var(--brand-copper); stroke: var(--brand-copper); }
+.rvw-gem.half { stroke: var(--brand-copper); }
 .rvw .rvw-note { font-size: var(--fs-sm); margin-top: var(--rv4); }
 
-/* النوع التالي: سطر هادئ تحت الأسماء، بخط رفيع يفصله عن الطابور */
-.rvw-next { display: flex; align-items: baseline; gap: var(--rv2); width: 100%; min-height: var(--rv-tap); margin-top: var(--rv5); padding: var(--rv3) 0; border-top: 1px solid rgba(var(--rgb-brand-white), .14); color: var(--ui-on-fill); font-size: var(--fs-md); text-align: start; }
+/* بقية الأنواع بأعدادها: خط واحد يفصلها عن الطابور، ثم أسطر هادئة */
+.rvw .rvw-queue .rvw-kinds { list-style: none; margin-top: var(--rv5); padding: var(--rv3) 0 0; border-top: 1px solid rgba(var(--rgb-brand-white), .14); }
+.rvw-next { display: flex; align-items: baseline; gap: var(--rv2); width: 100%; min-height: var(--rv-tap); padding: var(--rv2) 0; color: var(--brand-line-cool); font-size: var(--fs-md); text-align: start; }
+.rvw-kinds li:first-child .rvw-next { color: var(--ui-on-fill); }
 .rvw-next small { color: var(--brand-mist-dark); font-size: var(--fs-sm); }
 .rvw-next b { margin-inline-start: auto; color: var(--brand-copper); font-weight: 400; font-variant-numeric: tabular-nums; }
 
@@ -57,6 +63,54 @@
 .rvw .rvw-list { padding-inline-start: var(--rv4); max-width: 68ch; }
 .rvw-dl > div { padding: var(--rv3) 0; border-top: 1px solid var(--brand-line); }
 .rvw-dl dt { color: var(--brand-muted); font-size: var(--fs-md); }
+
+/* ── القرار الكبير: لوحته نفسها من صفحتها، وأزرارها في الشريط الثابت ── */
+.rvw .rvw-panel { max-width: none; padding: 0; }
+.rvw-held { margin-bottom: var(--rv5); }
+.rvw-slot { display: contents; }
+.rvw-slot .cdz-acts, .rvw-slot .fe-acts { display: contents; }
+/* القرار الأول ذهبي أيًا كانت لوحته، وما يمنعه أو يشرحه في آخر الشريط */
+.rvw-slot :is(.stg-go, .stg-do) { background: var(--brand-copper); color: rgb(var(--rgb-brand-graphite)); font-weight: 700; }
+.rvw-slot :is(.stg-go, .stg-do):disabled { background: color-mix(in srgb, var(--ui-text-graphite) 13%, var(--brand-cream-faint)); color: var(--brand-muted); opacity: 1; }
+.rvw-slot :is(p, .stg-m) { order: 2; color: var(--brand-muted); font-size: var(--fs-sm); }
+.rvw-slot p { margin-inline-start: auto; }
+.rvw-slot .cdz-keys { order: 3; margin: 0; }
+.rvw-panel textarea { min-height: var(--rv7); padding: var(--rv2) 0; border: 0; border-bottom: 1px solid var(--brand-muted); border-radius: 0; background: none; color: inherit; font: inherit; font-weight: 400; line-height: 1.8; resize: vertical; }
+.rvw .rvw-panel textarea:is(:focus, :focus-visible) { outline: none !important; box-shadow: 0 2px 0 var(--brand-copper); border-color: var(--brand-copper); }
+/* عمود القرار أضيق من صفحته: اسم البعد فوق درجاته */
+.rvw-split .cdz-list > li { grid-template-columns: minmax(0, 1fr); gap: var(--rv2) 0; min-height: 0; }
+.rvw-split .cdz-bar { grid-row: 2; }
+/* الأطر في إثبات المستوى: تبويبات المشهد على ورق فاتح */
+.rvw-panel .lp-pg > .stg-tabs { border-top: 0; border-bottom: 1px solid var(--brand-line-strong); margin-bottom: var(--rv5); color: var(--brand-muted); overflow-x: auto; }
+.rvw-panel .lp-pg > .stg-tabs button { border-bottom: 2px solid transparent; background: none; color: inherit; }
+.rvw-panel .lp-pg > .stg-tabs button:is([aria-selected="true"], :hover) { color: var(--ui-text-graphite); }
+.rvw-panel .lp-pg > .stg-tabs [aria-selected="true"] { border-bottom-color: var(--brand-copper); font-weight: 600; }
+.rvw-panel .lp-pg > .stg-tabs b { color: inherit; }
+.rvw-split .cdz-notes > li { grid-template-columns: minmax(0, 1fr); }
+.rvw-split .cdz-bar button { align-self: start; }
+.rvw-split .cdz-words { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rvw-panel > .stg-sec:first-child, .rvw-panel .cdz.stg-sec { margin-top: 0; }
+/* الوثيقة بجوار القرار: كل عمود يتمرر وحده، والشريط لا يغيب */
+.rvw-split { flex: 1; min-height: 0; }
+.rvw-doc { min-width: 0; margin: 0; }
+.rvw-doc .si-frame { display: block; width: 100%; border: 0; background: var(--brand-white); }
+.rvw-sides { display: none; }
+@media (min-width: 1200px) {
+  .rvw-item:has(.rvw-split) { height: 100dvh; }
+  .rvw-split { display: grid; grid-template-columns: minmax(400px, 9fr) minmax(0, 11fr); }
+  .rvw-split > * { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .rvw-split .rvw-body { padding: var(--rv6); }
+  .rvw .rvw-split .rvw-body > h2 { font-size: var(--fs-h2); font-weight: 400; }
+  .rvw-split .rvw-doc { overflow: hidden; border-inline-start: 1px solid var(--brand-line-strong); }
+  .rvw-split .rvw-doc .si-frame { height: 100%; }
+}
+/* أضيق من عمودين: مفتاح بينهما، وكلاهما باقٍ في مكانه */
+@media (max-width: 1199.98px) {
+  .rvw-sides { display: flex; gap: var(--rv5); padding: 0 var(--rv7); border-bottom: 1px solid var(--brand-line-strong); position: sticky; top: 0; z-index: 2; background: var(--brand-cream-faint); }
+  .rvw-sides button { min-height: 48px; color: var(--brand-muted); font-size: var(--fs-body); border-bottom: 2px solid transparent; }
+  .rvw-sides button[aria-pressed="true"] { color: var(--ui-text-graphite); font-weight: 600; border-bottom-color: var(--brand-copper); }
+  .rvw-item[data-side="doc"] .rvw-split > .rvw-body, .rvw-item[data-side="act"] .rvw-split > .rvw-doc { display: none; }
+}
 
 /* ما يُستعار من شاشات أخرى (النموذج، وبطاقة المستويات) يُقرأ نصًا: بلا صناديق */
 .rvw .mp-form { border-top: 0; padding: 0; gap: var(--rv5); }
@@ -87,7 +141,7 @@ a.rvw-text { display: inline-flex; align-items: center; }
 @media (hover: hover) {
   .rvw-main:hover { background: var(--brand-gold-pale); }
   .rvw-text:hover, .rvw-next:hover span { text-decoration: underline; text-underline-offset: 6px; }
-  .rvw-queue li button:not(:disabled):hover { color: var(--ui-on-fill); }
+  .rvw-queue ol li button:not(:disabled):hover { color: var(--ui-on-fill); }
 }
 .rvw-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--rv5); padding-bottom: var(--rv2); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
 .rvw-status > span:last-child:not(:only-child) { display: inline-flex; gap: var(--rv5); }
@@ -117,20 +171,34 @@ a.rvw-text { display: inline-flex; align-items: center; }
   .rvw-solo { display: grid; }
   .rvw-queue { position: static; height: auto; display: flex; align-items: center; gap: var(--rv3); padding: var(--rv1) var(--rv4); }
   .rvw .rvw-queue h1 { margin: 0; flex: 1; font-size: var(--fs-lead); text-align: center; }
-  .rvw .rvw-pos { margin: 0; }
-  .rvw-queue ol, .rvw .rvw-note { display: none; }
+  .rvw .rvw-queue h1 small { display: none; }
+  .rvw .rvw-left { order: 3; margin: 0; padding: 0; border: 0; }
+  .rvw .rvw-left b { font-size: var(--fs-h2); }
+  .rvw-left span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rvw-queue ol, .rvw .rvw-note, .rvw-kinds li:not(:first-child) { display: none; }
+  .rvw .rvw-queue .rvw-kinds { order: 4; flex: 1 0 100%; margin: 0; padding: 0; }
+  .rvw-sides { padding: 0 var(--rv4); }
   /* النوع التالي سطر تحت رأس الشاشة، فلا يزاحم العنوان */
   .rvw-queue:has(.rvw-next) { flex-wrap: wrap; row-gap: 0; }
   .rvw .rvw-queue:has(.rvw-next) h1 { flex: 1 1 0; }
-  .rvw-next { flex: 1 0 100%; margin: 0; padding: 0; align-items: center; }
+  .rvw-next { padding: 0; align-items: center; }
   .rvw-item, .rvw-end { min-height: calc(100dvh - 52px); }
   .rvw-body { padding: var(--rv5) var(--rv4) var(--rv6); }
   .rvw .rvw-body > h2 { font-size: var(--fs-h1); }
   .rvw .rvw-facts { gap: var(--rv4) var(--rv6); }
+  /* ثلاثة مبالغ في سطر واحد: وصل وينقص والسعر تُقرأ معًا */
+  .rvw .rvw-facts:has(> :nth-child(3)) { column-gap: var(--rv4); justify-content: space-between; }
+  .rvw .rvw-facts:has(> :nth-child(3)) dd { font-size: var(--fs-h3); white-space: nowrap; }
+  /* شريط الأطر يمتد إلى حافتي الشاشة بحشو هذه الشاشة لا بحشو صفحة الإثبات، فلا تتسع الصفحة */
+  .rvw-panel .lp-pg > .stg-tabs { margin-inline: calc(var(--rv4) * -1); padding-inline: var(--rv4); }
   .rvw-foot { background: var(--brand-graphite); border: 0; padding: var(--rv3) var(--rv4) calc(var(--rv3) + env(safe-area-inset-bottom)); color: var(--brand-mist-dark); }
   .rvw-foot .rvw-bar { justify-content: center; }
   .rvw-foot .rvw-bar > .rvw-main { flex: 1 0 100%; }
-  .rvw-foot .rvw-text { color: var(--brand-gold-pale); }
+  .rvw-foot .rvw-text, .rvw-slot .stg-act { color: var(--brand-gold-pale); }
+  .rvw-slot :is(.stg-go, .stg-do) { flex: 1 0 100%; }
+  .rvw-slot :is(.stg-go, .stg-do):disabled { background: color-mix(in srgb, var(--ui-on-fill) 12%, transparent); color: var(--brand-mist-dark); }
+  .rvw-slot :is(p, .stg-m) { color: inherit; flex-basis: 100%; margin: 0; text-align: center; }
+  .rvw-split .cdz-words { grid-template-columns: minmax(0, 1fr); }
   .rvw .rvw-foot .rvw-bar > small { color: inherit; margin: 0; flex-basis: 100%; text-align: center; order: 9; }
   .rvw-foot .rvw-fields { color: var(--ui-on-fill); }
   .rvw-foot .rvw-fields :is(textarea, input, select) { border-bottom-color: var(--brand-mist-dark); }
@@ -143,3 +211,5 @@ a.rvw-text { display: inline-flex; align-items: center; }
   .rvw-foot .rvw-status .rvw-text.soft { color: var(--brand-muted); }
 }
 @media (prefers-reduced-motion: reduce) { .rvw-main { transition: none; } }
+/* رسالة التعذر فوق شريط القرار لا عليه، فيبقى زره مضغوطًا */
+@media (min-width: 721px) { body:has(.rvw-foot) .toast { bottom: calc(var(--dock-h, 88px) + 20px); } }

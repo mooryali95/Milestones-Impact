@@ -3,8 +3,9 @@
 // ════════════════════════════════════════════════════════════════
 // تصميم اعتمده المالك في 2026-12-26 (المرحلة الخامسة): القائمة الكاملة، والمتوقفون، والمشاركون، ومشاركو الدفعة، والاعتماد
 // الجماعي. فعل ذهبي واحد في الشاشة: حين يظهر شريط المحددين يصير الذهبي فيه، ويختفي ذهبي المشهد (daily.css).
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { useDockHeight } from './DecisionBar.jsx';
 import { useEscape } from './ui.jsx';
 import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
@@ -41,17 +42,9 @@ export function PickBox({ checked, onChange, children, some = false, ...rest }) 
 export function SelDock({ n, unit, note, act, children, more = [], onClear, label = 'أفعال المحددين', testid }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
-  const dock = useRef(null);
+  const dock = useDockHeight();
   const id = useId();
   const items = more.filter(Boolean);
-  // ارتفاعه كما هو فعلًا (يلتف في الشاشة الضيقة)، فلا يغطي آخر الصفحة ولا رسالته
-  useLayoutEffect(() => {
-    const el = dock.current, root = document.documentElement;
-    if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(() => root.style.setProperty('--dock-h', `${Math.ceil(el.getBoundingClientRect().height)}px`));
-    ro.observe(el);
-    return () => { ro.disconnect(); root.style.removeProperty('--dock-h'); };
-  }, []);
   useEffect(() => {
     if (!open) return undefined;
     const out = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };

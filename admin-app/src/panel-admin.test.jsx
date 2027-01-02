@@ -76,7 +76,8 @@ describe('كتلة اللجنة في لوحة القرار', () => {
     await act(async () => root.render(<PanelBlock id="p1" canWrite />));
     await flush();
     const judges = [...host.querySelectorAll('[data-testid="dec-panel-judge"]')].map((x) => x.textContent);
-    expect(judges[0]).toContain('سلّم d3 · 70');
+    expect(judges[0]).toContain('سلّم d3');
+    expect(host.querySelector('[data-testid="dec-panel-judge"] .pnl-n').textContent).toBe('70');
     expect(judges[1]).toContain('لم يُفتح');
     expect(judges[1]).toContain('أُعيد للمجمع');
     expect(host.querySelector('[data-testid="dec-panel-result"]').textContent).toContain('مؤقتة حتى d9');
@@ -100,7 +101,7 @@ describe('كتلة اللجنة في لوحة القرار', () => {
     await flush();
     expect(host.textContent).toContain('لم يُسند إلى محكّم بعد');
     expect(host.querySelector('select[aria-label="أسند إلى محكّم"]')).not.toBeNull();
-    expect(host.textContent).not.toContain('أغلق الآن');
+    expect(host.textContent).not.toContain('أغلق اللجنة');
     expect(host.querySelector('input[aria-label="درجة التجاوز"]')).toBeNull();
   });
 });

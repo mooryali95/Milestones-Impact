@@ -127,7 +127,7 @@ describe('with_document: اعتماد البطاقة ليس شرطًا لتقد�
     expect(ts).toContain("const cardPending = card?.status === 'submitted';");
     expect(ts).toContain("...(cardPending ? { card: 'submitted' } : {})");
     expect(ts).toContain("cardPending ? ` ${CARD_PENDING_MAIL_AR}` : ''");
-    expect(read('admin-app/src/screens/Capstones.jsx')).toContain('{d.card_note && <p className="la-warn" role="note" data-card-pending>{d.card_note}</p>}');
+    expect(read('admin-app/src/screens/CapReview.jsx')).toContain('{d.card_note && <p className="la-warn" role="note" data-card-pending>{d.card_note}</p>}');
     const admin = read('supabase/functions/leaders-api/admin.ts');
     // القفل بقائمته الواحدة (CAPSTONE_LOCKED): عند المراجعة ومقبولة ومعتمدة، لا «عند المراجعة» وحدها
     expect(admin).toContain("if (CAPSTONE_LOCKED.includes((doc as any)?.status)) throw new Fail(cardReturnLockedAr((doc as any).status), 409, 'capstone_locked');");

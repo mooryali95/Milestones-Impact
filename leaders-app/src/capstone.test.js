@@ -297,7 +297,7 @@ describe('قبول المستشار لا يُحفظ جزئيًا', () => {
     expect(review).toMatch(/try \{ await inviteSponsor\(p, c, charter, by\); \}\s+catch \(e\) \{/);
     expect(review).toContain('const warning = `قُبلت الوثيقة ولم يُرسل طلب التأييد: ${why}`;');
     // ردّ الإدارة الكامل وردّ البوابة الخفيف (N1) يحملان التحذير نفسه
-    expect(review).toContain('return opts.lean ? leanOut(p.id, warning) : { ...(await adminGet({ participant_id: p.id })), warning };');
+    expect(review).toContain('return opts.lean ? leanOut(p.id, warning) : { ...(await adminGet({ participant_id: p.id }, a)), warning };');
     expect(src).toContain('sponsor_email: sponsorEmailFrom(state.charter, state.own),');
   });
 });

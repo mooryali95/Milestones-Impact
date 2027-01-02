@@ -585,3 +585,65 @@ Deno.test('ما أغلقته الإدارة ثم استُرد من Creem: يصي
     });
   } finally { restore(); restoreEnv(); }
 });
+
+// ── نسخة ما قُرئ والملاحظة مع القرار ──
+const { adminPayment } = await import('./payments.ts');
+const heldSeen = async () => (await adminPayment(ADMIN, { id: PAY_ID }) as any).held_seen as string;
+Deno.test('المعلّقة: ما تغيّر سببه أو المسترد أو مبلغه بعد القراءة يُرد قبوله وإغلاقه بلا كتابة ولا بريد', async () => {
+  const restoreEnv = setupEnv();
+  for (const rpc of ['fn', 'missing'] as const) for (const decision of ['accept', 'close']) {
+    const t = heldWorld();
+    const restore = install(t, { rpc });
+    try {
+      await withMail(async (mails) => {
+        await send(heldEvent('evt_low'));
+        const pay = t.payments[0], seen = await heldSeen(), order = t.payment_events[0].payload.object.order;
+        assert(/^[0-9a-f]{32}$/.test(seen));
+        for (const [turn, undo] of [[() => { pay.refund_cents = 2000; }, () => { pay.refund_cents = null; }], [() => { pay.note = 'held: المبلغ 4000 أقل من 9900'; }, () => { pay.note = 'held: المبلغ 5000 أقل من 9900'; }],
+          [() => { order.amount = 4000; }, () => { order.amount = 5000; }]]) {
+          turn();
+          const was = structuredClone(pay), logs = t.audit_log.length; mails.length = 0;
+          assertEquals(await code(adminHeld(ADMIN, { id: PAY_ID, decision, seen, note: 'سبب القرار' })), 'stale_seen');
+          await noticesIdle();
+          assertEquals([pay, t.audit_log.length, mails.length, t.entitlements.length], [was, logs, 0, 0]);
+          undo();
+        }
+        assertEquals(await adminHeld(ADMIN, { id: PAY_ID, decision, seen, note: `  ${'س'.repeat(1200)}` }), { success: true, decision });
+        assertEquals([pay.status, pay.admin_note], [decision === 'accept' ? 'paid' : 'failed', 'س'.repeat(1000)]);
+        const row = t.audit_log.find((x) => x.action === `payment.held-${decision === 'accept' ? 'accepted' : 'closed'}`);
+        assertEquals(row?.after.reason, 'س'.repeat(1000));
+        assertEquals(await heldSeen(), null, 'ما قُرّر فيه لا رمز له');
+        // قُرّر فيها: ليس نسخة أحدث
+        assertEquals(await code(adminHeld(ADMIN, { id: PAY_ID, decision, seen })), 'not_held');
+      });
+    } finally { restore(); }
+  }
+  restoreEnv();
+});
+Deno.test('المعلّقة: قرار بلا ملاحظة لا يمس ملاحظة الإدارة القائمة ولا يكتب سببًا', async () => {
+  const restoreEnv = setupEnv();
+  const t = heldWorld();
+  const restore = install(t, { rpc: 'fn' });
+  try {
+    await withMail(async () => {
+      await send(heldEvent('evt_low'));
+      t.payments[0].admin_note = 'سابقة';
+      await adminHeld(ADMIN, { id: PAY_ID, decision: 'accept', note: '  ' });
+      assertEquals([t.payments[0].status, t.payments[0].admin_note], ['paid', 'سابقة']);
+      assert(!('reason' in t.audit_log.find((x) => x.action === 'payment.held-accepted')!.after));
+    });
+  } finally { restore(); restoreEnv(); }
+});
+Deno.test('المعلّقة: تعذّر حفظ سبب القبول يوقف القرار، فلا يُفتح حق بسبب ضائع', async () => {
+  const restoreEnv = setupEnv();
+  const t = heldWorld();
+  const restore = install(t, { rpc: 'fn' });
+  try {
+    await withMail(async () => {
+      await send(heldEvent('evt_low'));
+      Object.defineProperty(t.payments[0], 'admin_note', { enumerable: true, configurable: true, get: () => null, set: () => { throw new Error('down'); } });
+      assert(await code(adminHeld(ADMIN, { id: PAY_ID, decision: 'accept', note: 'سبب مكتوب' })) !== 'ok');
+      assertEquals([t.payments[0].status, t.entitlements.length, t.audit_log.some((a) => a.action === 'payment.held-accepted')], ['pending', 0, false]);
+    });
+  } finally { restore(); restoreEnv(); }
+});

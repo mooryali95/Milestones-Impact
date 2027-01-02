@@ -230,6 +230,8 @@
 .pal-list .pal-hit b { flex: 0 1 auto; min-width: 0; font-size: var(--fs-body); font-weight: 600; color: var(--ui-text-graphite); overflow-wrap: anywhere; }
 .pal-list .pal-hit small { flex: 0 1 auto; min-width: 0; color: var(--brand-muted); font-size: var(--fs-md); overflow-wrap: anywhere; }
 .pal-list .pal-hit .pal-what { flex: none; margin-inline-start: auto; }
+.pal-list .pal-act { min-height: var(--y-tap); padding-block: var(--y1); padding-inline-start: calc(var(--y7) + var(--y5)); }
+.pal-list .pal-act b { font-size: var(--fs-md); color: var(--brand-gold-deep); }
 .pal-list .pal-hit.on { background: color-mix(in srgb, var(--brand-gold) 9%, transparent); }
 .pal-list .pal-hit.on::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--brand-gold-deep); }
 .pal-list .pal-empty { padding: var(--y6) var(--y7); color: var(--brand-muted); }
@@ -448,6 +450,7 @@
   .pal .pal-in { min-height: 64px; padding-inline: var(--y5); font-size: var(--fs-title); }
   .pal .pal-in::placeholder { font-size: var(--fs-body); }
   .pal-list :is(.pal-group, .pal-hit, .pal-empty) { padding-inline: var(--y5); }
+  .pal-list .pal-act { padding-inline-start: calc(var(--y5) * 2); }
   .pal-list .pal-hit { flex-wrap: wrap; gap: 0 var(--y3); }
   .pal :is(.pal-miss, .pal-foot) { padding-inline: var(--y5); }
   :root .ats .ats-head h3 { font-size: var(--fs-h2); }

@@ -5,10 +5,12 @@
 // حتى تُغادر الشاشة، وما قرره غيرك يخرج منه.
 
 import { INBOX_KINDS } from '../../supabase/functions/leaders-api/inbox.js';
+import { readSessionDraft, writeSessionDraft } from './session-draft.js';
 
-// ما يُقرَّر هنا مفتاحه نوعه ومعرّفه: وصفه قد يتغير بين تحديثين (متطوع شغر له مقعد) وهو البند نفسه. ومعرّف بنود اللجنة الأخرى
+// المفتاح نوع البند ومعرّفه: وصفه قد يتغير بين تحديثين (متطوع شغر له مقعد) وهو البند نفسه. ومعرّف بنود لجنة التحكيم
 // يتكرر (صف لكل محكّم)، فيميّزها وصفها
-export const keyOf = (i) => (isNative(i.kind) ? `${i.kind}|${i.id}` : `${i.kind}|${i.id}|${i.sub || ''}`);
+const REPEATED = new Set(['panel_overdue', 'panel_stuck', 'panel_below_quorum', 'panel_no_summary']);
+export const keyOf = (i) => (REPEATED.has(i.kind) ? `${i.kind}|${i.id}|${i.sub || ''}` : `${i.kind}|${i.id}`);
 
 /**
  * الطابور بعد كل تحديث للصندوق: الترتيب الأول ثابت، والجديد في آخره، وما خرج من الصندوق يسقط ما لم يُقرَّر هنا.
@@ -34,10 +36,30 @@ export function reopened(log, items) {
   return n;
 }
 
-/** البند المفتوح التالي بعد key، ثم من أول القائمة. لا شيء بقي: null */
-export function nextOpen(queue, key, log) {
+/** البند المفتوح التالي بعد key، ثم من أول القائمة. لا شيء بقي: null. closed: ما قُرِّر أو أُجِّل بمفتاحه */
+export function nextOpen(queue, key, closed) {
   const at = Math.max(0, queue.findIndex((i) => keyOf(i) === key));
-  return [...queue.slice(at + 1), ...queue.slice(0, at)].find((i) => !log[keyOf(i)]) || null;
+  return [...queue.slice(at + 1), ...queue.slice(0, at)].find((i) => !closed[keyOf(i)]) || null;
+}
+
+// ترتيب المرور على الأنواع: ترتيب الصندوق، والتظلّم والرأي الثاني قبل التقييم الختامي لأن اعتماده ينتظر حسمهما (docHoldAr)
+const FIRST = ['capstone_appeal', 'capstone_second'];
+export const WALK = Object.keys(INBOX_KINDS).filter((k) => !FIRST.includes(k)).flatMap((k) => (k === 'final' ? [...FIRST, k] : [k]));
+
+/** الأنواع التي بقي فيها ما يُقرَّر، بأعدادها: ما بعد النوع المفتوح أولًا ثم من أول الترتيب، فلا يدور المرور بين نوعين ويفوت غيرهما */
+export function kindsLeft(items, closed, kind = '') {
+  const n = {};
+  for (const i of items) if (!closed[keyOf(i)]) n[i.kind] = (n[i.kind] || 0) + 1;
+  const here = WALK.indexOf(kind);
+  return [...WALK.slice(here + 1), ...WALK.slice(0, Math.max(here, 0))].filter((k) => n[k] && k !== kind).map((k) => ({ kind: k, n: n[k] }));
+}
+
+/** إلى أين بعد key: التالي من نوعه، ثم أول بند في النوع الذي يليه. انتهى كل شيء: null */
+export function nextInWalk(queue, items, key, closed, kind) {
+  const same = nextOpen(queue, key, closed);
+  if (same) return same;
+  const k = kindsLeft(items, closed, kind)[0]?.kind;
+  return k ? items.find((i) => i.kind === k && !closed[keyOf(i)]) : null;
 }
 
 /** نافذة القائمة حول المفتوح، فلا تُرسم مئات الصفوف */
@@ -61,37 +83,32 @@ export function fieldBlock(fields, values = {}) {
 
 export const valuesOf = (fields, typed = {}) => Object.fromEntries((fields || []).map((f) => [f.name, typed[f.name] ?? f.value ?? '']));
 // form.typed لكل قرار على حدة: سبب القبول للسجل لا ينتقل إلى سبب الرفض الذي يصل المشارك
+/** ما كُتب كان على نسخة تغيّرت بعده @param {any} f @param {any} at وقت النسخة المقروءة */
+export const formOld = (f, at) => formTouched(f) && f.at !== undefined && f.at !== (at ?? null);
 export const formTouched = (f) => !!(f?.levels || f?.notes || Object.values(f?.typed || {}).some((t) => Object.values(t || {}).some((v) => String(v ?? '').trim())));
 
-// ما كُتب ولم يُرسل، في الذاكرة وحدها: يبقى حين يفتح القارئ الملف الكامل أو صفحة أخرى ثم يعود. لصاحب الجلسة وحده
+// ما كُتب ولم يُرسل: يبقى حين يفتح القارئ الملف الكامل أو يعيد تحميل الصفحة، في هذه النافذة وحدها ولصاحب الجلسة وحده،
+// ويُمسح بعد الحفظ وعند الخروج (session-draft.js)
+const KEY = 'review';
 const drafts = { who: null, forms: {} };
-export function draftsOf(who) { if (drafts.who !== who) { drafts.who = who; drafts.forms = {}; } return drafts.forms; }
+export function draftsOf(who) { if (drafts.who !== who) { drafts.who = who; drafts.forms = readSessionDraft(KEY, who) || {}; } return drafts.forms; }
 /** x: تعديل يُدمج، وnull يمسح (بعد الحفظ) */
 export function saveDraft(k, x) {
   const n = { ...drafts.forms };
   if (x) n[k] = { ...n[k], ...x }; else delete n[k];
   drafts.forms = n;
+  const worth = Object.fromEntries(Object.entries(n).filter(([, f]) => formTouched(f)));
+  writeSessionDraft(KEY, Object.keys(worth).length ? worth : null, drafts.who);
   return n;
 }
+/** بعد الخروج: لا يبقى في الذاكرة ما كُتب */
+export const dropDrafts = () => { drafts.who = null; drafts.forms = {}; };
 
-// قراره أكبر من شريط واحد (معيار كامل، أو توقيعات، أو تأكيد بالاسم، أو ورقة حضور): يُفتح في صفحته، وسطره يقول ما يجري هناك
-export const OPEN_ONLY = {
-  capstone: ['اقرأ الوثيقة', 'تُقيَّم الوثيقة بمعيارها في صفحتها، ومنها تُعتمد أو تُعاد'],
-  capstone_appeal: ['افتح التظلّم', 'تُبقى الدرجة أو يُعاد التقييم من صفحة المبادرة، ويصل التعليل المشارك'],
-  capstone_second: ['افتح الرأي الثاني', 'يُثبَّت التقييم أو يُعدَّل من صفحة المبادرة، ولا يراه المشارك'],
-  final: ['افتح التقييم الختامي', 'يُعتمد التقييم الختامي من ملف المشارك بعد قراءة مكوّناته'],
-  erasure: ['افتح طلب الحذف', 'يُنفَّذ الحذف أو يُرد من ورقة الطلب، والحذف نهائي'],
-  payment_held: ['افتح العملية', 'اقبلها فيُفتح ما دُفع عنه، أو أغلقها بلا فتح، من صفحة العملية'],
-  level_proof: ['افتح إثباته', 'يثبت مستواه من عمله بعد القراءة، ورحلته مستمرة'],
-  f360: ['افتح قوائم 360', 'تُعتمد قائمة المقيّمين من صفحتها'],
-  attendance_check: ['افتح حضوره', 'يُسجَّل حضوره من ورقة اليوم، ومن فاته يوم يُحدد له بديل أو تُعتمد مرحلته من ملفه'],
-  coaching_group_confirm: ['افتح ورقة الحضور', 'يُسجَّل حضور كل مدعو من ورقة الجلسة'],
-  panel_overdue: ['افتح ملف المشارك', 'محكّم تجاوز موعده: أرسل تذكيرًا أو أعد الإسناد'],
-  panel_stuck: ['افتح ملف المشارك', 'المبادرة متوقفة في لجنة التحكيم'],
-  panel_below_quorum: ['افتح ملف المشارك', 'النتيجة مؤقتة لأن المحكّمين أقل من النصاب، وتُنشر وحدها في موعدها'],
-  panel_no_summary: ['افتح ملف المشارك', 'خلاصة رئيس اللجنة لم تُكتب بعد'],
-};
-export const isNative = (kind) => !!INBOX_KINDS[kind] && !OPEN_ONLY[kind];
+// الوحيد الذي يُقرَّر خارج الطابور: غياب فات يومه يُحدَّد له بديل أو تُعتمد مرحلته من ملف صاحبه. وما له ورقة يوم يُسجَّل هنا
+export const sheetOf = (i) => new URLSearchParams(i.to?.query || '').get('sheet');
+export const openOnly = (i) => i.kind === 'attendance_check' && !sheetOf(i);
+/** بند يُقرَّر في الطابور */
+export const inQueue = (i) => !!INBOX_KINDS[i.kind] && !openOnly(i);
 
 /** سؤال رابط الشاشة: نوع الطابور والبند المفتوح */
 export const reviewQuery = (i) => new URLSearchParams({ kind: i.kind, ...(i.id ? { item: String(i.id) } : {}) }).toString();

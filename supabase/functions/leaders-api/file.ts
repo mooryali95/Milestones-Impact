@@ -54,6 +54,7 @@ import { requireVisible, visibilityOfCohort, visibilityOfOrg, visibilityOfPartic
 import { cursorAuditId, flagsOf, fullTimelineOf, parseTimelineCursor, TIMELINE_PAGE, TIMELINE_TYPES, timelineOf } from './observations.js';
 import { EXPERT_REQUEST_STATUS, expertRoleAr as roleAr, SUBMISSION_STATUS_ADMIN } from './labels.js';
 import { isCounted, listed } from './counting.ts';
+import { finalReturns } from './past-returns.ts';
 import { employerOf } from './countries.js';
 import { lastActivityAt } from './cohort-map.js';
 import { orgShared } from './org-share.js';
@@ -223,7 +224,11 @@ async function finalGatedFor(r0: any, pid: string) {
   const p = (await db.from('participants').select('id, organization_id').eq('id', pid).maybeSingle()).data || { id: pid };
   return finalGated(r0, p);
 }
-export async function adminFinalGet(a: { email: string }, b: Body) { return finalGatedFor(await F.get(b, a), String(b.participant_id || '')); }
+export async function adminFinalGet(a: { email: string }, b: Body) {
+  const pid = String(b.participant_id || '');
+  const [r, past_returns] = await Promise.all([F.get(b, a).then((x) => finalGatedFor(x, pid)), finalReturns(pid)]);
+  return r?.success ? { ...r, past_returns } : r;
+}
 
 const finalSummaryOf = (f: any) => f ? { live: { score: f.live?.score ?? null, decision: f.live?.decision ?? null }, record: f.record ? { status: f.record.status } : null } : null;
 export async function participantFile(id: string, audience: 'admin' | 'expert', opts: { viewer?: { email: string }; advisor?: boolean; decider?: FinalDecider | null; teamOnly?: boolean; capDecide?: boolean; docSees?: boolean; blind?: boolean } = {}) {

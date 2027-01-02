@@ -737,7 +737,7 @@ a { text-decoration: none; color: inherit; }
   color: var(--on-fill-sand);
   padding: 11px 22px;
   border-radius: 9px;
-  font-size: 0.85rem;
+  font-size: var(--fs-sm);
   z-index: 2100;
   transition: transform 0.3s var(--ease-out);
   box-shadow: 0 8px 28px rgba(var(--rgb-061e2c), 0.22);

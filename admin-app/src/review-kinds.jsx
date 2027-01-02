@@ -6,9 +6,11 @@
 //   view(d, i)         { title, who[], facts[[قيمة، وصف]], notes[], blocks[{h, text|list}] }
 //   Body               جسم خاص حين لا تكفي الكتل (LevelCard، ModelForm، الفرق بين نسختين)
 //   gate(d)            ما يُفتح قبل القرار: { label, run }
-//   decisions(d, i, f) القرارات، أولها الأبرز: { key, label, fields?, effect, block?, request(v), done, fixed?(r), after? }
+//   decisions(d, i, f) القرارات، أولها الأبرز: { key, label, fields?, effect, block?, request(v), done, fixed?(r), after?, direct? }
+//                      direct: لا رجعة فيه، فيُسأل قبله (ask، ok) ويُرسل فورًا بلا مهلة تراجع
+//   past(d)            لماذا أُعيد من قبل، وpreload: يُقرأ البند التالي مسبقًا، ولا يكون لقراءة تُسجَّل في التدقيق
 // القرار يُرسل ومعه بند الصندوق (queue)، فيرفض الخادم ما فات وقته (queue-guard.ts).
-// ما ليس هنا (OPEN_ONLY) قراره أكبر من شريط واحد: يُعرض ملخصه ويُفتح في صفحته.
+// والقرار الأكبر من شريط واحد (الوثيقة، التظلّم، التقييم الختامي…) بلوحته نفسها داخل الطابور: review-panels.jsx.
 import React, { useState } from 'react';
 import { DIM, DIMS, date, L, LVL } from './leaders.js';
 import { dateTime } from './dates.js';
@@ -19,12 +21,18 @@ import FieldDiff from '../../shared/ui/FieldDiff.jsx';
 import LevelCard from './screens/LevelCard.jsx';
 import AssessmentAnswers from './screens/AssessmentAnswers.jsx';
 import { heldWhy } from './screens/Payments.jsx';
+import { HeldBar } from './PayStage.jsx';
+import { groupsAr, ratersAr } from './f360-view.js';
+import { heldBody, heldDecision } from './held-decision.js';
+import { amountAr } from './payments-view.js';
+import { PANEL_KINDS } from './review-panels.jsx';
 import { CARD_REVIEW_CRITERIA, cardTeamActionOpen } from '../../supabase/functions/leaders-api/capstone.js';
 import { CHANGE_STATE_AR, valueText } from '../../supabase/functions/leaders-api/capstone-versions.js';
 import { approvalBlock, COMMITTEE_AR, cleanCommittees } from '../../supabase/functions/leaders-api/committees.js';
 import { DIM_AR, expertRoleAr, RETURN_COUNT_AR, RUBRIC_SCALE } from '../../supabase/functions/leaders-api/labels.js';
 import { chapterNoteOnly } from '../../supabase/functions/leaders-api/model-review.js';
 import { evidencePreview } from '../../supabase/functions/leaders-api/review-class.js';
+import { isHeld } from '../../supabase/functions/leaders-api/payments-ledger.js';
 import { FIELD_DIFF_AR } from '../../supabase/functions/leaders-api/word-diff.js';
 
 const reqIds = (i) => { const [participant_id, requirement_id] = String(i.id).split(':'); return { participant_id, requirement_id }; };
@@ -38,6 +46,9 @@ const pick = async (call, find) => {
 };
 const TO_PERSON = 'يصل المشارك';
 const TO_LOG = 'يُحفظ في السجل وحده';
+
+// النسخة التي قُرئت تعود مع القرار، فيرفض الخادم قرارًا على غيرها (queue-guard.ts seen)
+const withSeen = (seen, body) => (seen ? { ...body, seen } : body);
 
 // ── اعتماد المسار ──
 function ApprovalBody({ d, form, set, canWrite }) {
@@ -113,6 +124,7 @@ const expertView = (d) => ({
 const heldSponsor = (x) => x.kind === 'seats' || x.kind === 'contract';
 
 export const REVIEW_KINDS = {
+  ...PANEL_KINDS,
   approval: {
     async load(i) {
       const [r, h] = await Promise.all([L('admin.participant', { id: i.id }), L('admin.approve-bulk', { participant_ids: [i.id], dry_run: true }).catch(() => null)]);
@@ -142,45 +154,46 @@ export const REVIEW_KINDS = {
         ...(!p && !d.row.note ? [{ h: 'الدليل', text: 'إقرار ذاتي بلا ملف' }] : []),
       ] };
     },
+    past: (d) => d.row.past_returns,
     // كل فتح يُسجَّل في التدقيق، فلا يُطلب الرابط إلا بنقرة
     gate: (d) => (d.row.evidence_path ? { label: 'افتح الدليل', again: 'افتح الدليل مرة أخرى', run: () => L('admin.evidence-url', { participant_id: d.row.participant_id, path: d.row.evidence_path }) } : null),
     decisions: (d, i) => [
-      { key: 'approve', label: 'اعتمد', done: 'اعتُمد المتطلب', effect: 'يظهر الاعتماد في رحلة المشارك', request: () => ['admin.review', { ...reqIds(i), status: 'done' }] },
+      { key: 'approve', label: 'اعتمد', done: 'اعتُمد المتطلب', effect: 'يظهر الاعتماد في رحلة المشارك', request: () => ['admin.review', withSeen(d.row.seen, { ...reqIds(i), status: 'done' })] },
       { key: 'return', label: 'أعد بملاحظة', send: 'أرسل الإعادة', done: 'أُعيد المتطلب', effect: 'يصل المشارك بريد بملاحظتك',
-        fields: [{ name: 'note', label: 'ما الذي يصححه المشارك؟', hint: TO_PERSON, max: 1000 }], request: (v) => ['admin.review', { ...reqIds(i), status: 'returned', note: v.note.trim() }] },
+        fields: [{ name: 'note', label: 'ما الذي يصححه المشارك؟', hint: TO_PERSON, max: 1000 }], request: (v) => ['admin.review', withSeen(d.row.seen, { ...reqIds(i), status: 'returned', note: v.note.trim() })] },
     ],
   },
   model_gate: {
-    load: loadSubmission,
+    preload: true, load: loadSubmission,
     view: (d) => ({ title: 'بطاقة المبادرة', who: submissionWho(d) }),
     Body: CardBody,
     decisions: (d) => [
       { key: 'approve', label: 'اعتمد البطاقة', done: 'اعتُمدت البطاقة', effect: 'يصل المشارك بريد ويبدأ وثيقته، ولا يُسحب الاعتماد بعد إرساله',
         fields: [{ name: 'reason', label: 'سبب القرار', hint: TO_LOG, min: 10, max: 500 }, { name: 'feedback', label: 'ملاحظة للمشارك', hint: `اختيارية، ${TO_PERSON}`, optional: true, max: 4000 }],
-        request: (v) => ['admin.card-action', { id: d.submission.id, card_action: 'approve', reason: v.reason.trim(), ...(v.feedback.trim() && { feedback: v.feedback.trim() }) }] },
+        request: (v) => ['admin.card-action', withSeen(d.submission.updated_at, { id: d.submission.id, card_action: 'approve', reason: v.reason.trim(), ...(v.feedback.trim() && { feedback: v.feedback.trim() }) })] },
       { key: 'return', label: 'أعد بملاحظة', send: 'أرسل الإعادة', done: 'أُعيدت البطاقة', effect: 'يصل المشارك بريد بملاحظتك',
-        fields: [{ name: 'feedback', label: 'ما الذي ينقص البطاقة؟', hint: TO_PERSON, min: 10, max: 4000 }], request: (v) => ['admin.review-submission', { id: d.submission.id, status: 'returned', feedback: v.feedback.trim() }] },
+        fields: [{ name: 'feedback', label: 'ما الذي ينقص البطاقة؟', hint: TO_PERSON, min: 10, max: 4000 }], request: (v) => ['admin.review-submission', withSeen(d.submission.updated_at, { id: d.submission.id, status: 'returned', feedback: v.feedback.trim() })] },
       ...(cardTeamActionOpen(d.submission) ? [{ key: 'reassign', label: 'أسندها إلى الفريق', send: 'أسندها', done: 'أُسندت البطاقة إلى الفريق', effect: 'يقرر فيها أي عضو من فريق البرنامج',
         fields: [{ name: 'reason', label: 'سبب الإسناد', hint: TO_LOG, min: 10, max: 500 }], request: (v) => ['admin.card-action', { id: d.submission.id, card_action: 'reassign', reason: v.reason.trim() }] }] : []),
     ],
   },
   model: {
-    load: loadSubmission,
+    preload: true, load: loadSubmission,
     view: (d) => ({ title: d.submission.learning_models?.title_ar, who: submissionWho(d) }),
     Body: ({ d }) => <Work d={d} />,
     decisions: (d) => {
-      const s = d.submission, id = s.id, chapter = chapterNoteOnly(s.learning_models);
+      const s = d.submission, id = s.id, seen = s.updated_at, chapter = chapterNoteOnly(s.learning_models);
       // الحفظ يكتب التقدير والنقاط والملاحظة معًا، فيُعاد القائم منها كما هو
       const kept = { rating: s.rating || undefined, feedback: s.feedback_ar || '', bonus: s.bonus || 0 };
       const note = { name: 'feedback', label: 'ملاحظتك', hint: TO_PERSON, value: s.feedback_ar || '', max: 4000 };
       return [
-        { key: 'read', label: 'علّمه مقروءًا', done: 'عُلّم مقروءًا', effect: 'النموذج محتسب منذ تسليمه، والقراءة لا ترسل شيئًا', request: () => ['admin.review-submission', chapter ? { id, status: 'reviewed', mark_read: true } : { id, status: 'reviewed', ...kept, quiet: true }] },
+        { key: 'read', label: 'علّمه مقروءًا', done: 'عُلّم مقروءًا', effect: 'النموذج محتسب منذ تسليمه، والقراءة لا ترسل شيئًا', request: () => ['admin.review-submission', withSeen(seen, chapter ? { id, status: 'reviewed', mark_read: true } : { id, status: 'reviewed', ...kept, quiet: true })] },
         { key: 'note', label: 'اكتب ملاحظة', send: 'أرسل الملاحظة', done: 'أُرسلت الملاحظة', effect: 'تصل المشارك بالبريد، ولا توقف رحلته',
           fields: [note, ...(chapter ? [] : [{ name: 'rating', label: 'التقدير', hint: 'اختياري', optional: true, value: s.rating || '', options: RUBRIC_SCALE.levels.map((l) => ({ value: String(l.n), label: l.ar })) }])],
-          request: (v) => ['admin.review-submission', chapter ? { id, status: 'reviewed', feedback: v.feedback.trim(), note_only: true } : { id, status: 'reviewed', rating: Number(v.rating) || undefined, feedback: v.feedback.trim(), bonus: s.bonus || 0 }] },
+          request: (v) => ['admin.review-submission', withSeen(seen, chapter ? { id, status: 'reviewed', feedback: v.feedback.trim(), note_only: true } : { id, status: 'reviewed', rating: Number(v.rating) || undefined, feedback: v.feedback.trim(), bonus: s.bonus || 0 })] },
         ...(chapter ? [] : [{ key: 'return', label: 'اطلب تعديلًا', send: 'أرسل الطلب', done: 'طُلب التعديل', effect: 'يُفتح النموذج للمشارك ليعدّله، ويصله بريد',
           fields: [note, { name: 'keep', label: 'الاحتساب حتى يعيده', value: 'no', options: [{ value: 'no', label: RETURN_COUNT_AR.suspend }, { value: 'yes', label: RETURN_COUNT_AR.keep }] }],
-          request: (v) => ['admin.review-submission', { id, status: 'returned', rating: kept.rating, feedback: v.feedback.trim(), bonus: kept.bonus, keep_counted: v.keep === 'yes' }] }]),
+          request: (v) => ['admin.review-submission', withSeen(seen, { id, status: 'returned', rating: kept.rating, feedback: v.feedback.trim(), bonus: kept.bonus, keep_counted: v.keep === 'yes' })] }]),
       ];
     },
   },
@@ -190,7 +203,7 @@ export const REVIEW_KINDS = {
     Body: UpdateBody,
     decisions: (d, i) => {
       const fields = [{ name: 'reason', label: 'سبب القرار', hint: TO_LOG, min: 10, max: 500 }, { name: 'note', label: 'ملاحظة للمشارك', hint: `اختيارية، ${TO_PERSON}`, optional: true, max: 1500 }];
-      const req = (decision) => (v) => ['admin.capstone-update', { participant_id: i.id, decision, reason: v.reason.trim(), note: v.note.trim() }];
+      const req = (decision) => (v) => ['admin.capstone-update', withSeen(d.core_update.at, { participant_id: i.id, decision, reason: v.reason.trim(), note: v.note.trim() })];
       return [
         { key: 'accept', label: 'اعتمد التحديث', done: 'اعتُمد التحديث', effect: 'تصدر نسخة جديدة ببصمة جديدة، ولا تتغير الدرجة ولا الشهادة', fields, request: req('accept') },
         { key: 'keep', label: 'أبقِ المعتمدة', send: 'أبقِها', done: 'بقيت النسخة المعتمدة', effect: 'تعود فصول المشارك إلى نصها المعتمد، ويصله بريد', fields, request: req('keep') },
@@ -234,7 +247,7 @@ export const REVIEW_KINDS = {
   },
   expert_unmatched: {
     load: loadExpertRequest, view: expertView,
-    decisions: (d) => [assign(d), { key: 'retry', label: 'أعد البحث', done: 'أُعيد البحث عن خبير', effect: '', request: () => ['admin.expert-request-retry', { id: d.row.id }], fixed: offered }, cancel(d)],
+    decisions: (d) => [assign(d), { key: 'retry', label: 'أعد البحث', done: 'أُعيد البحث عن خبير', effect: 'يُعرض الطلب على خبير مطابق آخر بالبريد', request: () => ['admin.expert-request-retry', { id: d.row.id }], fixed: offered }, cancel(d)],
   },
   expert_unoffered: {
     load: loadExpertRequest, view: expertView,
@@ -273,9 +286,37 @@ export const REVIEW_KINDS = {
         { key: 'attended', label: 'حضر', done: 'سُجّل الحضور', effect: 'تُحسب الجلسة في رحلة المشارك', request: mark('attended') },
         { key: 'no_show', label: 'لم يحضر', send: 'سجّل الغياب', done: 'سُجّل الغياب', effect: 'يُكتب الغياب في ملف المشارك ويصله إشعار',
           fields: [{ name: 'note', label: 'ملاحظة', hint: 'اختيارية، للإدارة وحدها', optional: true, max: 2000, value: d.row.note || '' }], request: mark('no_show') },
-        { key: 'cancelled', label: 'أُلغيت', done: 'سُجّل الإلغاء', effect: '', request: mark('cancelled') },
+        { key: 'cancelled', label: 'أُلغيت', done: 'سُجّل الإلغاء', effect: 'لا تُحسب الجلسة ولا تُكتب غيابًا', request: mark('cancelled') },
       ];
     },
+  },
+  payment_held: {
+    preload: true,
+    load: (i) => L('admin.payment', { id: i.id }).then((r) => (r?.success && !isHeld(r.payment) ? { success: true, gone: true } : r)),
+    view: (d) => {
+      const h = heldDecision(d);
+      return { title: h.say, who: [d.item_ar], notes: h.block ? [h.block] : [],
+        facts: h.gap ? [[amountAr(h.gap.paid, h.cur), 'وصل'], [amountAr(h.gap.short, h.cur), 'ينقص'], [amountAr(h.gap.need, h.cur), 'السعر']] : [[amountAr(d.payment.amount_cents, h.cur), 'السعر']],
+        blocks: [...(h.reasons.length > 1 ? [{ h: 'لماذا عُلّقت', list: h.reasons }] : []), ...(d.payment.admin_note ? [{ h: 'ملاحظة الإدارة', text: d.payment.admin_note }] : []),
+          { h: 'إن أعدت المال', text: 'استردّه من Creem أولًا، ثم أغلقها هنا إن بقيت. ولا يصل صاحبها بريد بالإغلاق.' }] };
+    },
+    Lead: ({ d }) => (heldDecision(d).gap ? <div className="rvw-held"><HeldBar p={d.payment} /></div> : null),
+    decisions: (d) => {
+      const h = heldDecision(d);
+      const req = (decision) => (v) => ['admin.payment-held', heldBody(d, decision, v?.note || '')];
+      const close = { key: 'close', label: 'أغلقها بلا فتح', send: 'أغلقها', direct: true, ...h.close, effect: 'لا يُفتح شيء ولا يُسترد المبلغ من هنا',
+        fields: [{ name: 'note', label: 'سبب القرار', hint: d.payment.admin_note ? 'اختياري، ويحل محل ملاحظة الإدارة' : 'اختياري، للإدارة وحدها', optional: true, max: 1000 }], request: req('close') };
+      return h.block ? [close] : [{ key: 'accept', label: 'اقبلها وافتح', direct: true, ...h.accept, effect: h.opens, request: req('accept') }, close];
+    },
+  },
+  f360: {
+    load: (i) => pick(L('admin.f360', {}), (r) => (r.cycles || []).find((c) => c.id === i.id && c.status === 'approval')),
+    view: (d) => ({ title: 'قائمة المقيّمين', who: [], facts: [[d.row.invited, ratersAr(d.row.invited).replace(/^\d+ /, '')]], blocks: [{ h: 'من يقيّمه', list: groupsAr(d.row) }].filter((b) => b.list.length) }),
+    decisions: (d) => [
+      { key: 'approve', label: 'اعتمد القائمة', done: 'اعتُمدت القائمة', effect: 'تصل الدعوات إلى المقيّمين باسم فريق البرنامج', request: () => ['admin.f360-decide', { cycle_id: d.row.id, decision: 'approve', note: '' }] },
+      { key: 'return', label: 'أعد بملاحظة', send: 'أرسل الإعادة', done: 'أُعيدت القائمة', effect: 'يصل المشارك بريد بملاحظتك',
+        fields: [{ name: 'note', label: 'ما الذي يعدّله في القائمة؟', hint: TO_PERSON, min: 5, max: 500 }], request: (v) => ['admin.f360-decide', { cycle_id: d.row.id, decision: 'return', note: v.note.trim() }] },
+    ],
   },
   rater_confirm: {
     load: (i) => pick(L('admin.raters-awaiting'), (r) => r.raters.find((x) => x.id === i.id)),

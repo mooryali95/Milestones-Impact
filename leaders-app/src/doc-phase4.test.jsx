@@ -84,7 +84,7 @@ describe('«مستشارك» للمراجعة و«خبير» للاستشارة'
 describe('أفعال القرار مربوطة بالحالة الناتجة', () => {
   it('الخبير والإدارة بالفعل نفسه', () => {
     expect(DECISION_FORM_AR).toMatchObject({ accept: 'قيّمها واعتمدها', sendAccept: 'قيّم واعتمد', acceptAdmin: 'قيّم واعتمد' });
-    const admin = read('admin-app/src/screens/Capstones.jsx');
+    const admin = read('admin-app/src/screens/CapReview.jsx') + read('admin-app/src/screens/Capstones.jsx');
     expect(admin).toMatch(/DECISION_FORM_AR\.acceptAdmin/);
     expect(admin).not.toMatch(/'قبول واعتماد'/);
     expect(read('leaders-app/src/screens/CapstoneReview.jsx')).toMatch(/DECISION_FORM_AR\.doneAccept/);

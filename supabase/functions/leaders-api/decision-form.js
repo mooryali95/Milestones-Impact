@@ -50,6 +50,7 @@ export const DECISION_FORM_AR = Object.freeze({
   draftOn: 'تُحفظ مسودة قرارك في هذه النافذة حتى ترسله، وتُمسح بإرساله أو بإغلاق النافذة',
   draftBack: 'استعدنا مسودة قرارك من هذه النافذة',
   draftClear: 'ابدأ من جديد',
+  draftOld: 'ما كتبته كان لنسخة سابقة، فراجعه قبل الإرسال',
   aiTitle: 'الرأي الآلي المقترح لكل الأبعاد',
   aiInsert: 'أدرج الفجوات في ملاحظة البعد',
   aiInserted: 'أُدرجت الفجوات في ملاحظة البعد، فحرّرها قبل الإرسال',
@@ -173,7 +174,7 @@ export function packDraft(s, now = Date.now()) {
     v: DRAFT_V, at: now,
     decision: DECISIONS.includes(s.decision) ? s.decision : null,
     scores: s.scores || {}, notes: s.notes || {}, note: str(s.note, NOTE_MAX), why: str(s.why, 500),
-    reasons: s.reasons || {}, first: s.first || {}, req: s.req || null,
+    reasons: s.reasons || {}, first: s.first || {}, req: s.req || null, ...(s.version && { version: s.version }),
   });
 }
 
@@ -198,7 +199,7 @@ export function unpackDraft(raw, rubric = [], now = Date.now()) {
   const out = {
     decision: DECISIONS.includes(o.decision) ? o.decision : null,
     scores: levels(o.scores), notes: texts(o.notes, CRIT_NOTE_MAX), note: str(o.note, NOTE_MAX), why: str(o.why, 500),
-    reasons: texts(o.reasons, 300), first: levels(o.first), req,
+    reasons: texts(o.reasons, 300), first: levels(o.first), req, ...(o.version && { version: String(o.version) }),
   };
   return draftWorth(out) ? out : null;
 }

@@ -5,16 +5,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { session } from './api.js';
 
-const full = (key) => `la.draft.${session.load?.()?.user?.email || ''}.${key}`;
-export function readSessionDraft(key) {
-  try { return JSON.parse(sessionStorage.getItem(full(key)) || 'null'); } catch { return null; }
+const PRE = 'la.draft.';
+const full = (key, who = session.load?.()?.user?.email) => `${PRE}${who || ''}.${key}`;
+/** who: صاحب المسودة حين يُعرف من غير الجلسة (طابور القرار)، وإلا فصاحب الجلسة */
+export function readSessionDraft(key, who) {
+  try { return JSON.parse(sessionStorage.getItem(full(key, who)) || 'null'); } catch { return null; }
 }
 /** قيمة فارغة (نص بلا حروف أو null) تمسح المسودة */
-export function writeSessionDraft(key, v) {
+export function writeSessionDraft(key, v, who) {
   const empty = v === null || v === undefined || (typeof v === 'string' && !v.trim());
-  try { if (empty) sessionStorage.removeItem(full(key)); else sessionStorage.setItem(full(key), JSON.stringify(v)); } catch { /* تخزين ممتلئ أو ممنوع */ }
+  try { if (empty) sessionStorage.removeItem(full(key, who)); else sessionStorage.setItem(full(key, who), JSON.stringify(v)); } catch { /* تخزين ممتلئ أو ممنوع */ }
 }
 export const clearSessionDraft = (key) => writeSessionDraft(key, null);
+/** مسودة كُتبت على نسخة تغيّرت بعدها */
+export const OLD_DRAFT_AR = 'ما كتبته كان لنسخة سابقة، فراجعه قبل الإرسال.';
+
+// ما يُحفظ بمفتاحه هو: نموذج التقييم المشترك (shared/ui/DecisionForm.jsx)، وردود طلبات التواصل
+const SHARED = ['mi_decision_draft:', 'la.ct.reply.'];
+/** الخروج بطلب صاحبه: لا يبقى في الجهاز ما كُتب عن أحد. انتهاء الجلسة وحدها لا يمحو، فيعود ما كُتب بعد الدخول */
+export function clearAllDrafts() {
+  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(PRE) || SHARED.some((x) => k.startsWith(x))) sessionStorage.removeItem(k); } catch { /* محجوب */ }
+}
 
 /**
  * حالة تُحفظ مسودتها: const [text, setText, { clear, restored }] = useSessionDraft(`note.${id}`, '')
