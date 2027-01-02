@@ -22,6 +22,8 @@ import { emailsOf } from './account-emails.ts';
 import { PRIOR_ORG_AR } from './prior-org.js';
 import { priorOrgOf } from './prior-org.ts';
 import { refuseOwn } from './own-work.ts';
+import { capstoneReturns } from './past-returns.ts';
+import { sameValue, seenOf, seenToken, staleSeen } from './queue-guard.ts';
 import { answeredModels, approvalOf, PLACEMENT_COLS, cardGateOf, viewTable, workMinutes, coordPermissions, coordSeesAllStates, isEmail, MIN_COHORT, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
 import { summaryFromCard } from './business-case.js';
 import { gradeAuthors, gradeWait, isGradeAuthor, mailKey, sameDeciderAr } from './grade-wait.js';
@@ -989,6 +991,11 @@ export async function coreUpdateDecide(a: { email: string | null; id?: string | 
   const ended = (c as any)?.status === 'approved' && cohortEnded(await cohortEndsOf(p));
   const err = (c as any)?.status !== 'approved' ? 'none' : decisionError({ decision: b.decision, pending, regrade, ended, admin: as === 'admin' });
   if (err) throw new Fail((CORE_UPDATE_AR as Record<string, string>)[err], 409, err);
+  // التحديث الذي قُرئ نفسه: وقت إرساله، وقبل الإرسال وقت طلبه. والشرط نفسه في الكتابتين
+  const seen = seenOf(b);
+  if (seen && seen !== (pending.sent_at || pending.at)) throw staleSeen();
+  const sameUpdate = (q: any) => (seen ? q.eq(pending.sent_at ? 'pending_update->>sent_at' : 'pending_update->>at', seen) : q);
+  const newer = async () => { const now = seen ? pendingOf((await db.from('capstones').select('pending_update').eq('participant_id', p.id).maybeSingle()).data) : null; return !!now && seen !== (now.sent_at || now.at); };
   const note = String(b.note || '').trim().slice(0, 1500) || null;
   const why = String(b.reason || '').trim().slice(0, 500);
   if (as === 'admin' && why.length < 10) throw new Fail('اكتب سبب القرار (عشرة أحرف على الأقل)', 400, 'reason');
@@ -998,8 +1005,8 @@ export async function coreUpdateDecide(a: { email: string | null; id?: string | 
     // المقترح كما كتبه المشارك يُحفظ نسخة update مرفوضة (outcome kept) بسببه، لا بصمة لها ولا تُحسب من التحديثات
     // تعذّر بنائه لا يمنع القرار: يُسجَّل في السجل وحده
     const proposal = await docFor(p, 'admin').then(versionSnapshot, (e) => { console.error('capstone kept proposal:', e); return null; });
-    const done = must(await db.from('capstones').update({ pending_update: null, updated_at: now }).eq('participant_id', p.id).not('pending_update', 'is', null).select('participant_id'));
-    if (!(done as any[])?.length) throw new Fail(CORE_UPDATE_AR.none, 409, 'none');
+    const done = must(await sameUpdate(db.from('capstones').update({ pending_update: null, updated_at: now }).eq('participant_id', p.id).not('pending_update', 'is', null)).select('participant_id'));
+    if (!(done as any[])?.length) throw await newer() ? staleSeen() : new Fail(CORE_UPDATE_AR.none, 409, 'none');
     // تعود الإجابات الحية لفصول الجوهر إلى نصها المعتمد، فلا تفترق نسخة العمل عن المعتمدة بصمت
     const restored = await restoreCore(p.id, pending.base);
     if (proposal) await recordVersion(p.id, 'update', proposal, a.email, null, pending.reason || null, 'kept');
@@ -1042,9 +1049,10 @@ export async function coreUpdateDecide(a: { email: string | null; id?: string | 
   // وصاحب الدرجة الجديدة يُعرف بها في الكتابة نفسها، فلا يحسم تظلّمًا يأتي منها. وما غُيّر في أثناء تظلّم مفتوح لا يمنع من غيّره أن يحسمه
   const before = (c as any).doc_options || {}, base: any = (fl.patch as any).doc_options || before;
   const opts = regrade && gradeWait(c)?.kind !== 'appeal' ? { doc_options: { ...base, review: { ...(base.review || {}), regraded: { by: a.email, at: now } } } } : fl.patch;
-  const write = db.from('capstones').update({ ...graded, ...opts, snapshot, pending_update: null, updated_at: now }).eq('participant_id', p.id).not('pending_update', 'is', null);
+  const write = sameUpdate(db.from('capstones').update({ ...graded, ...opts, snapshot, pending_update: null, updated_at: now }).eq('participant_id', p.id).not('pending_update', 'is', null));
   const done = must(await ((opts as any).doc_options && (c as any).doc_options ? write.eq('doc_options', JSON.stringify(before)) : write).select('participant_id'));
   if (!(done as any[])?.length) {
+    if (await newer()) throw staleSeen();
     const { data: still } = await db.from('capstones').select('pending_update').eq('participant_id', p.id).maybeSingle();
     throw (still as any)?.pending_update ? new Fail('تغيّر حال الوثيقة للتو، حدّث الصفحة وأعد المحاولة', 409, 'conflict') : new Fail(CORE_UPDATE_AR.none, 409, 'none');
   }
@@ -2122,6 +2130,7 @@ export async function adminGet(b: Body, a: Admin | null = null) {
   const aiP = later(import('./capstone-ai.ts').then((A) => A.aiPanelFor(p.id, c?.status || null)).catch(() => null));
   const secondP = later(import('./capstone-second.ts').then((S) => S.secondPanelFor(p, c, state.cfg)).catch(() => null));
   const sameP = later(gradeWait(c) ? sameDecider(a as Admin | null, c).catch(() => null) : Promise.resolve(null));
+  const returnsP = later(capstoneReturns(c));
   // ترتيب الانتظار هو ترتيب التنفيذ المتتابع السابق
   await adminReqP;
   const doc = await docP;
@@ -2165,6 +2174,10 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     grade_wait: gw && { ...gw, waited_days: waitedDays(gw.at), waiting: gradeWaitingFor(gw, waitedDays(gw.at)) },
     // للناظر يد في الدرجة (أعطاها أو كتب الرأي الثاني)، فلا يحسمها ما دام غيره قادرًا. ويُقال ولو كان الرأي ما زال عند خبيره
     grade_same: await sameP,
+    // رمز الدرجة التي قُرئت، يعود مع القرار (seen): null حين لا شيء يُحسم
+    grade_seen: await gradeSeen(c),
+    // لماذا أُعيدت من قبل (past-returns.ts): null تعذّرت القراءة، فلا يُقال «لم تُعد»
+    past_returns: await returnsP,
     // حالة الوثيقة من المصدر الواحد، ومنها ختم التحميل (المرحلة 3)
     stage,
     // ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (المرحلة 2): خارج الوثيقة، فلا تمسه الطباعة
@@ -2642,6 +2655,12 @@ export const sameDecision = (c: any, b: Body, email: string) =>
 // خسر القرار سباق الكتابة المشروطة (status = submitted): إن كان الفائز هو القرار نفسه من صاحبه (الإرسال الأول ما زال يعمل حين وصلت
 // إعادته بعد مهلة العميل، والطلب الأول هو من كتب) فالرد «محفوظ من قبل» لا stale يوهم أن غيره قرر. وإلا stale كما كان
 async function raceLost(participantId: string, b: Body, email: string, opts: ReviewOpts): Promise<any> {
+  // سُحبت وأُرسلت من جديد بين القراءة والكتابة: نسخة أحدث لا قرار غيره
+  const seen = seenOf(b);
+  if (seen) {
+    const { data: now } = await db.from('capstones').select('status, submitted_at').eq('participant_id', participantId).maybeSingle();
+    if ((now as any)?.status === 'submitted' && (now as any).submitted_at !== seen) throw staleSeen();
+  }
   if (opts.lean) {
     const { data: now } = await db.from('capstones').select('status, reviewed_by, reviewed_at').eq('participant_id', participantId).maybeSingle();
     if (sameDecision(now, b, email)) return { lean: true, already: true, capstone: { status: (now as any).status, reviewed_at: (now as any).reviewed_at || null }, warning: null };
@@ -2663,6 +2682,10 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     if (opts.lean && c && ['returned', 'accepted', 'approved'].includes(c.status)) throw staleFail();
     throw new Fail('الوثيقة ليست بانتظار المراجعة', 409);
   }
+  // الإرسال الذي قُرئ نفسه (submitted_at)، والشرط نفسه في الكتابتين
+  const seen = seenOf(b);
+  if (seen && seen !== c.submitted_at) throw staleSeen();
+  const asRead = (q: any) => (seen ? q.eq('submitted_at', seen) : q);
   const note = String(b.note || '').trim().slice(0, 3000) || null;
   const now = new Date().toISOString();
   // طلب التعديل (المرحلة الثانية): إعادة بالمسار نفسه ومعها نطاق وموعد. يُتحقق منه كله قبل أي كتابة
@@ -2687,8 +2710,8 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     const notes = Object.fromEntries(Object.entries(b.notes || {}).map(([k, v]) => [k, String(v || '').trim().slice(0, 1500)]).filter(([, v]) => v));
     const revisions = (c.revisions || 0) + (kind === 'counted' ? 1 : 0);
     // بشرط «مقدَّمة»: قرار سبقه بين القراءة والكتابة يُرد 409 stale ولا يُطمس
-    const hit = must(await db.from('capstones').update({ status: 'returned', review_note: note, notes, revisions, reviewed_by: a.email, reviewed_at: now, updated_at: now })
-      .eq('participant_id', p.id).eq('status', 'submitted').select('participant_id')) as any[] | null;
+    const hit = must(await asRead(db.from('capstones').update({ status: 'returned', review_note: note, notes, revisions, reviewed_by: a.email, reviewed_at: now, updated_at: now })
+      .eq('participant_id', p.id).eq('status', 'submitted')).select('participant_id')) as any[] | null;
     if (!hit?.length) return raceLost(p.id, b, a.email, opts);
     await resolveNotes(capstoneNoteRef(p.id));
     // الطلب مربوط بنسخة الإرسال التي قُيّمت. تعذّر حفظه بعد الإعادة لا يردها: تبقى الوثيقة كلها مفتوحة ويُقال للمراجع
@@ -2709,7 +2732,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     const until = docResubmitUntil({ request: request && requestId ? request : null, resubmission: (c.doc_options as any)?.review?.resubmission,
       projectUntil: (await projectFinalOf(p, 'returned')).resubmit_until, fallback: actionDeadline() });
     mailLater(sendMail(p.email, `ملاحظات ${doerAr(by)} على وثيقة مبادرتك`, reviewMail(p.full_name, 'وثيقة مبادرتك', true, note, undefined, dueLine, by), [], { category: 'journey', topic: 'capstone-notes', noteRef: docReturnRef(p.id), actionUntil: until }), 'capstone mail');
-    const out: any = opts.lean ? await leanOut(p.id) : await adminGet({ participant_id: p.id });
+    const out: any = opts.lean ? await leanOut(p.id) : await adminGet({ participant_id: p.id }, a);
     return requestWarning ? { ...out, warning: requestWarning } : out;
   }
   if (b.decision !== 'accept') throw new Fail('قرار غير صالح');
@@ -2750,9 +2773,9 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     must(await db.from('capstones').update({ doc_options: x.doc_options }).eq('participant_id', p.id));
     return x;
   };
-  const hit = must(await db.from('capstones').update({
+  const hit = must(await asRead(db.from('capstones').update({
     status: 'accepted', scores: rubric.scores, notes: rubric.notes, review_note: note, score, reviewed_by: a.email, reviewed_at: now, updated_at: now,
-  }).eq('participant_id', p.id).eq('status', 'submitted').select('participant_id')) as any[] | null;
+  }).eq('participant_id', p.id).eq('status', 'submitted')).select('participant_id')) as any[] | null;
   if (!hit?.length) return raceLost(p.id, b, a.email, opts);
   await resolveNotes(capstoneNoteRef(p.id));
   // المعيار المطبَّق يُحفظ مع الدرجة: مراسي كل بعد بمستوى المشارك في إطاره يوم التقييم، ووزن إطار الأولوية.
@@ -2793,10 +2816,10 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
       if (!(e instanceof Fail)) console.error('capstone sponsor invite:', e);
       const why = e instanceof Fail ? e.message : 'تعذّر إرسال طلب التأييد';
       const warning = `قُبلت الوثيقة ولم يُرسل طلب التأييد: ${why}`;
-      return opts.lean ? leanOut(p.id, warning) : { ...(await adminGet({ participant_id: p.id })), warning };
+      return opts.lean ? leanOut(p.id, warning) : { ...(await adminGet({ participant_id: p.id }, a)), warning };
     }
   }
-  return opts.lean ? leanOut(p.id) : adminGet({ participant_id: p.id });
+  return opts.lean ? leanOut(p.id) : adminGet({ participant_id: p.id }, a);
 }
 
 // ── اعتماد المقبولة المعلقة (قرار المالك 2026-12-02) ──
@@ -3230,6 +3253,17 @@ async function deciderGuard(a: { email: string | null } | null, cap: any, kind: 
   return same;
 }
 
+// رمز الدرجة التي تُحسم كما قُرئت: الدرجة وتفصيلها ووقت تقييمها، ومتى فُتح التظلّم أو الرأي الثاني. المصدر الواحد للقراءة والقرار
+const GRADE_SEEN_COLS = 'status, score, scores, reviewed_at, doc_options';
+async function gradeSeen(c: any): Promise<string | null> {
+  if (!gradeWait(c)) return null;
+  const r = c.doc_options?.review || {};
+  return seenToken([c.score, c.scores, c.reviewed_at, r.appeal?.status === 'open' ? r.appeal.at : null, r.second?.status === 'pending' ? r.second.at : null]);
+}
+const gradeMoved = async (b: Body, c: any) => { const seen = seenOf(b); return !!seen && seen !== await gradeSeen(c); };
+// وشرط الكتابة حين يُرسل الرمز: الدرجة ووقت تقييمها كما في الصف الذي طابقه
+const gradeAsRead = (q: any, b: Body, c: any) => (seenOf(b) ? sameValue(sameValue(q, 'score', c.score), 'reviewed_at', c.reviewed_at) : q);
+
 // قرار التظلم (المدير، صلاحية كاملة بنسبة): يُبقي الدرجة، أو يعيد التقييم بالمعيار نفسه. يُسجَّل من قرر ولماذا والدرجة قبله
 export async function adminAppeal(a: Admin, b: Body) {
   const p = await participantRow(b.participant_id);
@@ -3237,6 +3271,7 @@ export async function adminAppeal(a: Admin, b: Body) {
   const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
   const ap = (c as any)?.doc_options?.review?.appeal;
   if (!ap || ap.status !== 'open') throw new Fail('لا تظلم مفتوح لهذه الوثيقة', 409);
+  if (await gradeMoved(b, c)) throw staleSeen();
   const note = String(b.note || '').trim().slice(0, 1500);
   if (note.length < 10) throw new Fail('اكتب للمشارك تعليل القرار (عشرة أحرف على الأقل)');
   const decision = b.decision === 'rescore' ? 'rescored' : b.decision === 'uphold' ? 'upheld' : null;
@@ -3263,9 +3298,10 @@ export async function adminAppeal(a: Admin, b: Body) {
   const outcome = decision === 'rescored' ? 'adjust' : 'keep';
   let written = false;
   for (let i = 0; i < 3 && !written; i++) {
-    const { data: cur } = await db.from('capstones').select('doc_options, snapshot, updated_at').eq('participant_id', p.id).maybeSingle();
+    const { data: cur } = await db.from('capstones').select(`${GRADE_SEEN_COLS}, snapshot, updated_at`).eq('participant_id', p.id).maybeSingle();
     const before = ((cur as any)?.doc_options as any) || {};
     if (before.review?.appeal?.status !== 'open') throw new Fail('لا تظلم مفتوح لهذه الوثيقة', 409);
+    if (await gradeMoved(b, cur)) throw staleSeen();
     const r0 = before.review || {};
     const second = r0.second?.status === 'pending' ? { second: { ...r0.second, status: 'decided', outcome, note, decided_by: a.email, decided_at: now, via: 'appeal' } } : {};
     const next = { ...before, review: { ...r0, appeal: { ...r0.appeal, ...decided }, ...second } };
@@ -3273,7 +3309,7 @@ export async function adminAppeal(a: Admin, b: Body) {
     // فلا نسخة جديدة ولا تدخل اللقطةَ إجابة كُتبت بعد الاعتماد. وبشرط وقت آخر كتابة، فلا تُطمس لقطة أصدرها تحديث بينهما
     const snap = patch && (cur as any)?.snapshot;
     const graded = snap ? { snapshot: { ...snap, review: { ...(snap.review || {}), score: patch.score, scores: patch.scores, notes: patch.notes }, rubric: standard } } : {};
-    const write = db.from('capstones').update({ ...(patch || {}), ...graded, doc_options: next }).eq('participant_id', p.id).eq('doc_options', JSON.stringify(before)).in('status', ['accepted', 'approved']);
+    const write = gradeAsRead(db.from('capstones').update({ ...(patch || {}), ...graded, doc_options: next }).eq('participant_id', p.id).eq('doc_options', JSON.stringify(before)).in('status', ['accepted', 'approved']), b, cur);
     const res = await (snap ? write.eq('updated_at', (cur as any).updated_at) : write).select('participant_id');
     must(res);
     written = !!(res as any).data?.length;
@@ -3314,8 +3350,9 @@ export async function adminSecondDecide(a: Admin, b: Body) {
     return r.second?.status === 'pending' ? { ...o, review: { ...r, second: { ...r.second, status: 'decided', outcome, note, decided_by: a.email, decided_at: now } } } : o;
   };
   // في التظلم المفتوح القرار هو قرار التظلم، وهو يحسم العلامة المعلقة ويعتمد ما خلا من أسباب الإبقاء (adminAppeal)
-  if (review0.appeal?.status === 'open') return await adminAppeal(a, { participant_id: p.id, decision: outcome === 'adjust' ? 'rescore' : 'uphold', scores: b.scores, notes: b.notes, note, confirm_same: b.confirm_same });
+  if (review0.appeal?.status === 'open') return await adminAppeal(a, { participant_id: p.id, decision: outcome === 'adjust' ? 'rescore' : 'uphold', scores: b.scores, notes: b.notes, note, confirm_same: b.confirm_same, seen: b.seen });
   if (review0.second?.status !== 'pending' || (c0 as any)?.status !== 'accepted') throw new Fail(SECOND_AR.nothingToDecide, 409, 'second');
+  if (await gradeMoved(b, c0)) throw staleSeen();
   if (await finalFrozenOf(p.id)) throw new Fail('التقييم الختامي لهذا المشارك مرفوع أو معتمد. أعد فتحه أولًا ثم قرر', 409, 'final_frozen');
   const same = await deciderGuard(a, c0, 'second', b);
   let patch: any = null;
@@ -3328,14 +3365,15 @@ export async function adminSecondDecide(a: Admin, b: Body) {
   // القرار والدرجة في كتابة واحدة مشروطة بقيمة doc_options المقروءة وبالحالة «مقبولة»، فلا يُطمس قرار سبقه
   let written = false;
   for (let i = 0; i < 3 && !written; i++) {
-    const { data: cur } = await db.from('capstones').select('doc_options').eq('participant_id', p.id).maybeSingle();
+    const { data: cur } = await db.from('capstones').select(GRADE_SEEN_COLS).eq('participant_id', p.id).maybeSingle();
     const before = ((cur as any)?.doc_options as any) || {};
     if (before.review?.second?.status !== 'pending') throw new Fail(SECOND_AR.nothingToDecide, 409, 'second');
+    if (await gradeMoved(b, cur)) throw staleSeen();
     const next = markDecided(before);
     next.review.second.previous_score = (c0 as any).score ?? null;
     if (patch) next.review.second.score = patch.score;
     if (same) next.review.second.same_person = true;
-    const res = await db.from('capstones').update({ ...(patch || {}), doc_options: next }).eq('participant_id', p.id).eq('doc_options', JSON.stringify(before)).eq('status', 'accepted').select('participant_id');
+    const res = await gradeAsRead(db.from('capstones').update({ ...(patch || {}), doc_options: next }).eq('participant_id', p.id).eq('doc_options', JSON.stringify(before)).eq('status', 'accepted'), b, cur).select('participant_id');
     must(res);
     written = !!(res as any).data?.length;
   }

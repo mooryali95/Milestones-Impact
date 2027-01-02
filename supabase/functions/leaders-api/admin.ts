@@ -16,6 +16,8 @@ import { pickCohort, enrollImpact, moveConfirmText, peopleCount, cleanConfig, cl
 import { metricsOf } from './metrics.js';
 import { annotateJourney, whoEmails } from './journey-who.js';
 import { staffPeople } from './staff-people.ts';
+import { requirementReturns } from './past-returns.ts';
+import { DECIDED_AR, sameValue, seenOf, seenToken, staleSeen } from './queue-guard.ts';
 import { rowsWithoutAnswers, scopeJourney, scopeLedger, withoutAnswers } from './journey-scope.js';
 import { journeyLedger, ledgerEmails, LEDGER_AUDIT_ACTIONS, LEDGER_ENTITY_ACTIONS } from './journey-ledger.js';
 import { employerGaps, normCountry } from './countries.js';
@@ -1080,8 +1082,13 @@ export async function reviews(b: Body = {}) {
     .eq('status', 'submitted'), 'participants'), b.org, 'participants.organization_id').limit(200)) ?? [];
   const { data: waiting } = await scopeOrg(listed(db.from('participants').select('id, full_name, email, organization_name, updated_at')
     .eq('status', 'pending_approval')), b.org).order('updated_at', { ascending: true }).limit(200);
-  return { success: true, submitted: await readableReqTitles(rows as any[]), pending_approval: waiting || [] };
+  // seen: رمز ما قُرئ يعود مع القرار، وpast_returns: لماذا أُعيد من قبل (null تعذّرت القراءة)
+  const [titled, returnsOf] = await Promise.all([readableReqTitles(rows as any[]), requirementReturns(rows as any[])]);
+  const submitted = await Promise.all(titled.map(async (r: any) => ({ ...r, seen: await reqSeen(r), past_returns: returnsOf(r) })));
+  return { success: true, submitted, pending_approval: waiting || [] };
 }
+/** رمز ما قدّمه المشارك في المتطلب: ملفه وملاحظته وإجاباته */
+const reqSeen = (r: any) => seenToken([r.evidence_path, r.note, r.answers]);
 
 // لجنة التحكيم في الصندوق: غياب جداولها قبل الترحيل قائمة فارغة لا مصدر متعذّر. بنود النتيجة الثلاثة (عالق، مؤقت دون المطلوب،
 // بلا ملخص) من قراءة واحدة لصفوف الإغلاق، والتصنيف في panel-admin.js (panelInboxSrc)
@@ -1570,6 +1577,19 @@ async function notifyReview(participantId: string, requirementId: string, return
     reviewMail(p.full_name, title, returned, note ? String(note) : null), [], { category: 'journey', topic: returned || note ? 'review-returned' : 'review-approved' }), 'admin mail');
 }
 
+// قرار على ما قُرئ وحده: الصف ما زال بانتظار المراجعة وبالملف والملاحظة والإجابات نفسها، بتحديث مشروط لا بكتابة فوقه
+async function reviewAsRead(ids: { participant_id: string; requirement_id: string }, patch: Body, seen: string) {
+  const row = must(await db.from('participant_requirements').select('*').eq('participant_id', ids.participant_id).eq('requirement_id', ids.requirement_id).maybeSingle()) as any;
+  if (['done', 'returned'].includes(row?.status)) throw new Fail(DECIDED_AR, 409, 'decided');
+  if (row?.status !== 'submitted' || seen !== await reqSeen(row)) throw staleSeen();
+  let q: any = db.from('participant_requirements').update(patch).eq('participant_id', ids.participant_id).eq('requirement_id', ids.requirement_id).eq('status', 'submitted');
+  // الشرط في عنوان الطلب: الطويل من الملاحظة والإجابات يكفيه ما قورن قبله، ووقت التسليم يتغير مع كل تسليم
+  const fits = (v: unknown) => encodeURIComponent(typeof v === 'string' ? v : JSON.stringify(v ?? null)).length <= 2000;
+  for (const c of ['evidence_path', 'submitted_at', 'note', 'answers']) if (c in row && fits(row[c])) q = sameValue(q, c, row[c]);
+  const hit = must(await q.select('participant_id')) as any[] | null;
+  if (!hit?.length) throw staleSeen();
+}
+
 export async function reviewRequirement(a: Admin, b: Body) {
   requireWrite(a);
   const status = b.status === 'done' ? 'done' : b.status === 'returned' ? 'returned' : b.status === 'pending' ? 'pending' : null;
@@ -1583,11 +1603,10 @@ export async function reviewRequirement(a: Admin, b: Body) {
     if (reviewClass((r as any)?.kind, (s as any) || {}) !== 'self') throw new Fail(BULK_REVIEW_REFUSED_AR, 409, 'bulk_evidence');
   }
   const now = new Date().toISOString();
-  must(await db.from('participant_requirements').upsert({
-    participant_id: String(b.participant_id), requirement_id: String(b.requirement_id), status,
-    note: b.note ? String(b.note).slice(0, 1000) : null, reviewed_by: a.email, reviewed_at: now,
-    completed_at: status === 'done' ? now : null,
-  }));
+  const ids = { participant_id: String(b.participant_id), requirement_id: String(b.requirement_id) };
+  const patch = { status, note: b.note ? String(b.note).slice(0, 1000) : null, reviewed_by: a.email, reviewed_at: now, completed_at: status === 'done' ? now : null };
+  if (seenOf(b)) await reviewAsRead(ids, patch, seenOf(b) as string);
+  else must(await db.from('participant_requirements').upsert({ ...ids, ...patch }));
   await audit('admin', a.email, 'requirement.review', 'participants', String(b.participant_id), null, { requirement: b.requirement_id, status, ...(b.note ? { note: String(b.note).slice(0, 1000) } : {}), ...(b.override ? { override: true } : {}) });
   if (status !== 'pending') notifyReview(String(b.participant_id), String(b.requirement_id), status === 'returned', b.note);
   return { success: true };
@@ -1984,7 +2003,10 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   const wantsRead = b.mark_read === true && b.status !== 'returned';
   // note_only: ملاحظة الفصل من صفحة المبادرة تكتب الملاحظة وحدها، فلا تمسح تقدير الفصل ونقاطه المعطاة في «كتاب القائد ← التقييم»
   const noteOnly = !wantsRead && b.note_only === true && b.status !== 'returned';
-  const { data: row } = await db.from('model_submissions').select('participant_id, status, learning_models(key, capstone_sort)').eq('id', String(b.id)).maybeSingle();
+  const { data: row } = await db.from('model_submissions').select('participant_id, status, updated_at, learning_models(key, capstone_sort)').eq('id', String(b.id)).maybeSingle();
+  // النص الذي قُرئ نفسه: يتغيّر updated_at مع كل حفظ من صاحبه ولو لم يُسلّم من جديد. والشرط نفسه في الكتابة
+  const seen = seenOf(b);
+  if (seen && row && seen !== (row as any).updated_at) throw staleSeen();
   const cur = b.status === 'returned' || wantsRead || noteOnly ? row : null;
   // قرار البطاقة يُكتب بشرط حالتها، فقرار سبقه من مراجع آخر لا يُكتب فوقه: الخبير والمشرف العام لما ينتظر قرارًا وحده («مسلَّمة»)،
   // والإدارة على الحالة التي قرأتها (تعدّل ملاحظة بطاقة مقرَّرة كما كانت). إعادة الفتح بإذنها تتحقق أدناه
@@ -2022,14 +2044,19 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
     : { status, rating, bonus, feedback_ar: feedback, reviewed_at: new Date().toISOString(), reviewed_by: reviewer };
   if (keep !== null) patch.return_counts = keep;
   const put = (x: Record<string, unknown>) => {
-    const q = db.from('model_submissions').update(x).eq('id', String(b.id));
+    const w = db.from('model_submissions').update(x).eq('id', String(b.id));
+    const q = seen ? w.eq('updated_at', seen) : w;
     const cols = 'id, participant_id, model_id, learning_models(title_ar, key)';
-    return gateStatus ? q.eq('status', gateStatus).select(cols).maybeSingle() : q.select(cols).single();
+    return gateStatus ? q.eq('status', gateStatus).select(cols).maybeSingle() : seen ? q.select(cols).maybeSingle() : q.select(cols).single();
   };
   let res: any = await put(patch);
   // قبل ترحيل 20261130100000 لا عمود: يُحفظ بلا الاختيار، والمعاد محتسب كما كان (returnSuspended)
   if (res.error && 'return_counts' in patch && /return_counts/.test(String(res.error.message || ''))) { const { return_counts: _drop, ...rest } = patch; res = await put(rest); }
   const s = must(res) as any;
+  if (!s && seen) {
+    const { data: now } = await db.from('model_submissions').select('updated_at').eq('id', String(b.id)).maybeSingle();
+    if (!gateStatus || (now as any)?.updated_at !== seen) throw staleSeen();
+  }
   if (gateStatus && !s) throw new Fail(XP_SUP_AR.decided, 409, 'decided');
   // القرار يُنهي إسناد الفريق (cardAction)، فيعود التسليم التالي إلى المستشار. قبل الترحيل لا عمود فيُتجاهل الخطأ
   await db.from('model_submissions').update({ review_owner: null }).eq('id', s.id).not('review_owner', 'is', null).then(() => null, () => null);
@@ -2131,15 +2158,16 @@ export function cardActionBlock(sub: any, action: string, reason: string, now = 
 }
 export async function cardAction(a: Admin, b: Body) {
   requireWrite(a);
-  const sub = must(await db.from('model_submissions').select('id, participant_id, model_id, status, submitted_at, learning_models(key)').eq('id', String(b.id)).maybeSingle()) as any;
+  const sub = must(await db.from('model_submissions').select('id, participant_id, model_id, status, submitted_at, updated_at, learning_models(key)').eq('id', String(b.id)).maybeSingle()) as any;
   if (!sub) throw new Fail('التسليم غير موجود', 404);
   // الإجراء في card_action: حقل action في الطلب اسم العملية نفسها (admin.card-action) فيطغى على ما يرسله العميل.
   // action يبقى مقروءًا لمن يستدعي الدالة مباشرة
   const action = String(b.card_action || (CARD_ACTIONS.includes(String(b.action)) ? b.action : '') || ''), reason = String(b.reason || '').trim().slice(0, 500);
   const why = cardActionBlock(sub, action, reason);
   if (why) throw new Fail(why);
+  if (seenOf(b) && seenOf(b) !== sub.updated_at) throw staleSeen();
   if (action === 'approve') {
-    const out = await reviewSubmissionBy(a.email, 'admin', { id: sub.id, status: 'reviewed', feedback: b.feedback || null });
+    const out = await reviewSubmissionBy(a.email, 'admin', { id: sub.id, status: 'reviewed', feedback: b.feedback || null, seen: b.seen });
     await audit('admin', a.email, 'card.approve-on-behalf', 'model_submissions', sub.id, null, { reason });
     return out;
   }

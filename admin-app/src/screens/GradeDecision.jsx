@@ -8,8 +8,10 @@ import { date, dateOnly, L as rawL } from '../leaders.js';
 import { useUI } from '../ui.jsx';
 import TableWrap from '../TableWrap.jsx';
 import { useRadioKeys } from '../../../shared/ui/RubricLevels.jsx';
+import { Acts, useInQueue } from '../DecisionBar.jsx';
 import { Levels } from '../DecisionStage.jsx';
 import { capAwareL } from '../query-cache.js';
+import { OLD_DRAFT_AR, useSessionDraft } from '../session-draft.js';
 import { RUBRIC_LEVEL_NAMES_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 import { SECOND_AR, SECOND_NOTE_MIN } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import { OVER_SLA_AR } from '../../../supabase/functions/leaders-api/capstone-views.js';
@@ -54,18 +56,26 @@ function Scores({ rubric, scores, onPick }) {
 
 // رأي الطلب القائم وحده يبدأ منه المدير: رأي طلب حُسم أو أُلغي كان على درجة قبل القائمة
 const liveOpinion = (s) => (s?.request?.status === 'submitted' ? s.opinion?.scores || null : null);
+// الدرجة التي قُرئت تعود مع القرار، فلا يُحسم على ما تغيّر بعد القراءة (queue-guard.ts)
+const seenOf = (d) => (d.grade_seen ? { seen: d.grade_seen } : {});
+// ما كُتب في القرار يبقى في هذه النافذة حتى يُحفظ، ومعه الدرجة التي كُتب عليها: تغيّرت بعده فيُقال
+function useGradeDraft(key, start, seen) {
+  const [v, set, { clear, on }] = useSessionDraft(key, { mode: start, note: '', edits: {} });
+  const put = (x) => set((was) => ({ ...was, ...(typeof x === 'function' ? x(was) : x), seen: seen || null }));
+  return { ...v, clear, old: on && !!v.seen && !!seen && v.seen !== seen, setNote: (note) => put({ note }), setMode: (mode) => put({ mode }), setEdits: (f) => put((was) => ({ edits: f(was.edits) })) };
+}
 const unrated = (rubric, scores) => (rubric || []).filter((r) => !scores[r.key]).length;
 
 // درجة الوثيقة المستقلة والتظلّم منها: يُبقي المدير الدرجة أو يعيد التقييم بالمعيار نفسه، بتعليل يصل المشارك. القرار منسوب لمن
 // اتخذه في سجل التدقيق، والدرجة قبله محفوظة مع التظلّم. now: هو ما ينتظر القرار الآن، فيتصدر القسم
-export function PassPanel({ d, canWrite, onSaved, now = false, onReady = null }) {
+export function PassPanel({ d, canWrite, onSaved, now = false, onReady = null, onStale = null }) {
   const { toast, confirm } = useUI();
+  const queued = useInQueue();
   const p = d.pass;
-  const [note, setNote] = useState('');
-  const [mode, setMode] = useState('uphold');
+  const draft = useGradeDraft(`grade.appeal.${d.participant_id}`, 'uphold', d.grade_seen);
+  const { note, mode, edits, setNote, setMode, setEdits } = draft;
   // الرأي الثاني إن وصل بداية إعادة التقييم، فلا يُعاد إدخاله
   const opinion = liveOpinion(d.second);
-  const [edits, setEdits] = useState({});
   const scores = { ...(d.capstone?.scores || {}), ...(opinion || {}), ...edits };
   const [busy, setBusy] = useState(false);
   const open = p?.appeal?.status === 'open';
@@ -78,12 +88,14 @@ export function PassPanel({ d, canWrite, onSaved, now = false, onReady = null })
   if (!p?.score_line && !p?.appeal && !p?.resubmit?.used) return null;
   const decide = async (confirmSame = false) => {
     setBusy(true);
-    const r = await L('admin.capstone-appeal', { participant_id: d.participant_id, decision: mode, note, ...(mode === 'rescore' ? { scores } : {}), ...(confirmSame ? { confirm_same: true } : {}) });
+    const r = await L('admin.capstone-appeal', { participant_id: d.participant_id, decision: mode, note, ...(mode === 'rescore' ? { scores } : {}), ...seenOf(d), ...(confirmSame ? { confirm_same: true } : {}) });
     setBusy(false);
     if (!r.success && r.code === 'same_person_confirm' && !confirmSame) { if (await confirm(r.message, { ok: 'أحسمه أنا' })) decide(true); return; }
-    if (!r.success) { toast(r.message, 'error'); return; }
-    toast(r.capstone?.status === 'approved' && d.capstone?.status !== 'approved' ? 'سُجّل قرار التظلّم وأُبلغ المشارك، واعتُمدت الوثيقة' : 'سُجّل قرار التظلّم وأُبلغ المشارك');
-    onSaved(r);
+    if (!r.success) { toast(r.message, 'error'); if (r.code === 'stale_seen') onStale?.(); return; }
+    const done = r.capstone?.status === 'approved' && d.capstone?.status !== 'approved' ? 'سُجّل قرار التظلّم وأُبلغ المشارك، واعتُمدت الوثيقة' : 'سُجّل قرار التظلّم وأُبلغ المشارك';
+    if (!queued) toast(done);
+    draft.clear();
+    onSaved(r, done);
   };
   const facts = [
     p.appeal && !open && <>التظلّم: {p.appeal.status === 'rescored' ? 'أُعيد التقييم' : 'بقيت الدرجة'}{p.appeal.previous_score != null ? `، وكانت ${p.appeal.previous_score}` : ''}.</>,
@@ -101,6 +113,7 @@ export function PassPanel({ d, canWrite, onSaved, now = false, onReady = null })
         <fieldset disabled={!canWrite || busy} data-testid="appeal-decide">
           <legend className="sr-only">قرار التظلّم</legend>
           {same === 'alone' && <p className="stg-note" role="note" data-testid="appeal-alone">{sameAr.alone}.</p>}
+          {draft.old && <p className="stg-note" role="note">{OLD_DRAFT_AR}</p>}
           <Pick label="قرار التظلّم" value={mode} onPick={setMode} options={[['uphold', 'أبقِ الدرجة'], ['rescore', 'أعد التقييم']]} />
           {mode === 'rescore' && <>
             {d.capstone?.status === 'approved' && <p className="stg-note" role="note">الوثيقة معتمدة. تتغيّر درجتها وحدها، ويبقى محتواها كما اعتُمد.</p>}
@@ -109,10 +122,10 @@ export function PassPanel({ d, canWrite, onSaved, now = false, onReady = null })
           </>}
           <label className="cdz-field">تعليل القرار، ويصل المشارك
             <textarea className="la-input" rows={3} maxLength={1500} value={note} onChange={(e) => setNote(e.target.value)} data-testid="appeal-note" /></label>
-          <div className="cdz-acts">
+          <Acts className="cdz-acts">
             <p>{left ? 'أكمل درجات الأبعاد' : note.trim().length < APPEAL_NOTE_MIN ? 'اكتب تعليلًا من عشرة أحرف على الأقل' : `وُعد المشارك بالقرار خلال ${workDaysAr(APPEAL_REPLY_DAYS)}`}</p>
             <button type="button" className={now && can ? 'stg-go' : 'stg-do'} disabled={!can} onClick={() => decide()} data-testid="appeal-decide-go">{busy ? 'لحظة…' : 'سجّل القرار'}</button>
-          </div>
+          </Acts>
         </fieldset>
       )}
     </section>
@@ -121,14 +134,14 @@ export function PassPanel({ d, canWrite, onSaved, now = false, onReady = null })
 
 // الرأي الثاني عند الاستثناء (الوثيقة الحية، المرحلة الرابعة): المحفزات، وإسناد خبير غير المراجع الأول، والمقارنة بُعدًا ببُعد
 // بين المراجع الأول والرأي الآلي والرأي الثاني، والقرار النهائي للإدارة. لا يراه المشارك، والقرار برأي ثانٍ أو دونه
-export function SecondOpinionPanel({ d, canWrite, onSaved, onReload = null, now = false, onReady = null }) {
+export function SecondOpinionPanel({ d, canWrite, onSaved, onReload = null, now = false, onReady = null, onStale = null }) {
   const { toast, confirm } = useUI();
+  const queued = useInQueue();
   const sp = d.second;
   const [expert, setExpert] = useState('');
   const [due, setDue] = useState(() => sp?.due_default || '');
-  const [mode, setMode] = useState('keep');
-  const [edits, setEdits] = useState({});
-  const [note, setNote] = useState('');
+  const draft = useGradeDraft(`grade.second.${d.participant_id}`, 'keep', d.grade_seen);
+  const { note, mode, edits, setNote, setMode, setEdits } = draft;
   const [busy, setBusy] = useState('');
   const [local, setLocal] = useState(null);
   const s = local || sp;
@@ -150,15 +163,16 @@ export function SecondOpinionPanel({ d, canWrite, onSaved, onReload = null, now 
     const r = await L(action, { participant_id: d.participant_id, ...body });
     setBusy('');
     if (!r.success && r.code === 'same_person_confirm' && !body.confirm_same) { if (await confirm(r.message, { ok: 'أحسمه أنا' })) return call(action, { ...body, confirm_same: true }, ok, whole); return undefined; }
-    if (!r.success) return toast(r.message, 'error');
-    toast(ok);
-    if (whole) { setLocal(null); setEdits({}); setMode('keep'); setNote(''); onSaved(r); return; }
+    if (!r.success) { toast(r.message, 'error'); if (r.code === 'stale_seen') onStale?.(); return undefined; }
+    if (!queued || !whole) toast(ok);
+    if (whole) { setLocal(null); draft.clear(); onSaved(r, ok); return undefined; }
     setLocal(r.second || null);
     if ((await onReload?.())?.success) setLocal(null);
+    return undefined;
   };
   const decide = async () => {
     if (!(await confirm(mode === 'adjust' ? 'تُعدَّل درجات الوثيقة بما اخترت، ثم تُعتمد ما لم يبقَ سبب إبقاء آخر. متابعة؟' : 'يُثبَّت تقييم المراجع الأول، ثم تُعتمد الوثيقة ما لم يبقَ سبب إبقاء آخر. متابعة؟', { ok: mode === 'adjust' ? 'عدّل الدرجات' : 'ثبّت التقييم' }))) return;
-    call('admin.capstone-second-decide', { decision: mode, note, ...(mode === 'adjust' ? { scores } : {}) }, SECOND_AR.decided, true);
+    call('admin.capstone-second-decide', { decision: mode, note, ...(mode === 'adjust' ? { scores } : {}), ...seenOf(d) }, SECOND_AR.decided, true);
   };
   const lvl = (n) => (n ? RUBRIC_LEVEL_NAMES_AR[n - 1] : SECOND_AR.calNone);
   return (
@@ -197,14 +211,15 @@ export function SecondOpinionPanel({ d, canWrite, onSaved, onReload = null, now 
           <legend className="cgd-h3">{SECOND_AR.decide}</legend>
           {same === 'alone' && <p className="stg-note" role="note" data-testid="second-alone">{sameAr.alone}.</p>}
           {!s.opinion && <p className="stg-note">{SECOND_AR.decideWithout}</p>}
+          {draft.old && <p className="stg-note" role="note">{OLD_DRAFT_AR}</p>}
           <Pick label={SECOND_AR.decide} value={mode} onPick={setMode} options={[['keep', SECOND_AR.keep], ['adjust', SECOND_AR.adjust]]} />
           {mode === 'adjust' && <Scores rubric={d.rubric || []} scores={scores} onPick={(k, n) => setEdits((x) => ({ ...x, [k]: n }))} />}
           <label className="cdz-field">سبب القرار
             <textarea className="la-input" rows={3} maxLength={1500} value={note} onChange={(e) => setNote(e.target.value)} data-testid="second-note" /></label>
-          <div className="cdz-acts">
+          <Acts className="cdz-acts">
             <p>{left ? 'أكمل درجات الأبعاد' : note.trim().length < SECOND_NOTE_MIN ? 'اكتب سببًا من عشرة أحرف على الأقل' : ''}</p>
             <button type="button" className={now && can ? 'stg-go' : 'stg-do'} disabled={!can} onClick={decide} data-testid="second-decide-go">{busy === 'admin.capstone-second-decide' ? 'لحظة…' : 'سجّل القرار'}</button>
-          </div>
+          </Acts>
         </fieldset>
       )}
     </section>

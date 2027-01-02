@@ -181,7 +181,7 @@ describe('مشهد القائمة الكاملة وأقسامها', () => {
     expect(host.querySelector('.stg-go').getAttribute('href')).toBe('#/leaders/review?kind=approval&item=a&from=waiting');
     expect([...host.querySelectorAll('.stg-tabs button')].map((b) => b.textContent)).toEqual(['كلها 4', 'المتأخر 2', 'أكثر من 7 أيام 3']);
     expect(row('قائد e').textContent).toContain('موعده قريب');
-    expect(row('قائد p').querySelector('.dy-a').textContent).toBe('قرّر');
+    expect(row('قائد p').querySelector('.dy-a').textContent).toBe('راجع');
     // الجهة مرة واحدة تحت الاسم، ولو أرسلها خادم أقدم في sub وحده
     expect(row('قائد a').textContent.match(/جهة أ/g)).toHaveLength(1);
     box = boxOf([Q('approval', 'a', 9, { sub: 'جهة أ' })]);

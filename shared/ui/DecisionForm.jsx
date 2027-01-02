@@ -109,12 +109,13 @@ export function AiPanel({ panel, rubric, scores, first, reasons, onReason, notes
  * @param {((x: any) => any)|null} [p.view] عرض آخر للنموذج نفسه (شاشة التقييم في الإدارة، DecisionStage.jsx): يستلم الحالة والأفعال كلها. ومعه يبدأ النموذج بالتقييم، ولا يُحفظ قرار لم يختره أحد
  * @param {string|null} [p.startWith] القرار الذي يبدأ به العرض الآخر قبل أن يختار أحد. null: يسأل أولًا (هاتف الخبير، DecisionPhone.jsx)
  * @param {((state: 'wait'|'undone'|'saved'|'failed', o: { left: boolean }) => void)|null} [p.onTrack] حال القرار لمن يعرض الطابور حوله (left: بعد المغادرة)
+ * @param {string|null} [p.version] النسخة المعروضة (وقت إرسالها): تُحفظ مع المسودة، فإن تغيّرت بعدها قيل إن المكتوب كان لسابقتها. null: بلا ذلك
  */
 export default function DecisionForm({
   role, pid, rubric = [], priority = null, ai = null, round = null, changeRequest = null, submit, confirm, onDone, onStale = null, onFailed = null,
   hasNext = false, disabled = false, ui = DECISION_UI_APP, initial = null, top = null, onClose = null, globalKeys = false, onNextDoc = null,
   inlineErrors = true, endorse = false, acceptAsk = null, acceptLabel = null, acceptExtra = null, acceptBody = null, acceptBlocked = null, weightNote = null,
-  selfScores = null, undoMs = 0, keys = true, templates = false, onScores = null, onLost = null, onTrack = null, view = null, startWith = view ? 'accept' : null,
+  selfScores = null, undoMs = 0, keys = true, templates = false, onScores = null, onLost = null, onTrack = null, view = null, startWith = view ? 'accept' : null, version = null,
 }) {
   const key = draftKey(role, pid);
   const saved = useMemo(() => unpackDraft(store()?.getItem(key) ?? null, rubric), [key, rubric.map((r) => r.key).join(',')]);
@@ -131,6 +132,7 @@ export default function DecisionForm({
   const [first, setFirst] = useState(seed.first || {});
   const [req, setReq] = useState(() => seed.req || emptyRequest());
   const [restored, setRestored] = useState(!!saved);
+  const born = useRef(seed.version || version);   // النسخة التي كُتبت عليها المسودة
   const [exForced, setExForced] = useState(false);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -170,14 +172,14 @@ export default function DecisionForm({
     const s = store();
     if (!s) return undefined;
     const t = setTimeout(() => {
-      const st = { ...state, decision: picked };
+      const st = { ...state, decision: picked, version: born.current };
       try { if (draftWorth(st)) s.setItem(key, packDraft(st)); else s.removeItem(key); } catch { /* مخزن ممتلئ أو ممنوع */ }
     }, 400);
     return () => clearTimeout(t);
   }, [key, picked, scores, notes, note, why, reasons, first, req]);
   const clearDraft = () => { try { store()?.removeItem(key); } catch { /* لا شيء */ } };
   const reset = () => {
-    clearDraft();
+    clearDraft(); born.current = version;
     setDecision(null); setScores({ ...(initial?.scores || {}) }); setNotes({ ...(initial?.notes || {}) }); setNote(initial?.note || ''); setWhy(''); setReasons({}); setReq(emptyRequest()); setRestored(false); setErr('');
   };
 
@@ -296,7 +298,7 @@ export default function DecisionForm({
   const hint = { accept: T.acceptHint, return: T.returnHint, request: T.requestHint };
   if (view) {
     return view({
-      root, onKeyDown: globalKeys ? undefined : onKey, pid, ui, top, disabled, locked, busy, pending, undo, sendNow, progress, err, say, restored, reset, help, setHelp, keys,
+      root, onKeyDown: globalKeys ? undefined : onKey, pid, ui, top, disabled, locked, busy, pending, undo, sendNow, progress, err, say, restored, older: !!version && !!born.current && born.current !== version && draftWorth({ ...state, decision: picked }), reset, help, setHelp, keys,
       decision, decisions, pickDecision, exceptional, round, roundLine, rubric, priority, scores, setLevel, cur, setCur, critRefs, notes, setNotes, note, setNote, noteRef, noteLabel,
       why, setWhy, req, setReq, changeRequest, check, run, sendLabel, hasNext, acceptExtra, weightNote, selfScores: selfShown ? selfScores : null, ai, revealed, reasons, setReasons, first, templates,
     });

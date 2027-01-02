@@ -4,9 +4,20 @@
 // قرار الشاشة يبقى عشر ثوانٍ عند العميل قابلًا للتراجع، فقد يسبقه قرار غيره. وأفعال هذه الأنواع تقبل التعديل بعد القرار من صفحاتها
 // (تحديث اعتماد، تعديل ملاحظة)، فلا ترفض المتأخر من نفسها. العميل يرسل queue: { kind, id } ببند الصندوق كما وصله، فتُقرأ حالته هنا
 // قبل الفعل. بلا queue لا يتغير شيء. وما ليس في القائمة يرفض خادمه القرار المتأخر من نفسه.
-import { db, Fail } from './core.ts';
+import { db, Fail, hash } from './core.ts';
 
-const DECIDED_AR = 'قُرّر فيه من مكان آخر، فلم يُحفظ قرارك';
+// ── نسخة ما قُرئ (seen) ──
+// القرار يحمل اختياريًا رمز النسخة التي قُرئت: وقت تسليمها، أو رمزًا يبنيه الخادم في القراءة. ما لا يطابق الصف الحالي يُرد قبل أي كتابة
+// أو بريد، والشرط نفسه في الكتابة حيث أمكن. وبلا seen يبقى القرار كما كان
+export const STALE_SEEN_AR = 'وصلت نسخة أحدث بعد قراءتك، فلم يُحفظ قرارك. اقرأ النسخة الجديدة ثم قرّر';
+export const staleSeen = () => new Fail(STALE_SEEN_AR, 409, 'stale_seen');
+export const seenOf = (b: Record<string, any>): string | null => (b?.seen == null || b.seen === '' ? null : String(b.seen));
+/** رمز واحد من حقائق الصف بترتيبها. لا يُقرأ منه شيء، يُقارن وحده */
+export const seenToken = async (parts: unknown[]) => (await hash(`seen:${JSON.stringify(parts.map((x) => x ?? null))}`)).slice(0, 32);
+/** شرط «العمود كما قُرئ» في كتابة أو قراءة، والفارغ فارغ */
+export const sameValue = (q: any, col: string, v: unknown) => (v == null ? q.is(col, null) : q.eq(col, typeof v === 'object' ? JSON.stringify(v) : v));
+
+export const DECIDED_AR = 'قُرّر فيه من مكان آخر، فلم يُحفظ قرارك';
 /** النوع: [الجدول، الحالات المنتظرة، أعمدة المعرّف بترتيبها في معرّف البند، الأفعال] */
 const WAITING: Record<string, [string, string[], string[], string[]]> = {
   approval: ['participants', ['pending_approval'], ['id'], ['admin.approve']],
@@ -36,6 +47,7 @@ export async function stillWaiting(action: string, b: Record<string, any>) {
   if (error) { console.error('queue guard:', error.message); throw new Fail('تعذّر التحقق من حالة البند، أعد المحاولة', 503, 'queue_unknown'); }
   // تحديث الوثيقة: المرسل الذي قُرئ نفسه، لا مسودة تحديث لاحق ما زال المشارك يكتبها
   const sent = (data as any)?.pending_update?.sent_at;
-  const stale = q.kind === 'core_update' && (!sent || (q.at && sent !== q.at));
+  // ومن أرسل seen يُقارن به الفعل نفسه (coreUpdateDecide)، فوقت بند الصندوق لمن لا يرسله
+  const stale = q.kind === 'core_update' && (!sent || (!seenOf(b) && q.at && sent !== q.at));
   if (!want.includes((data as any)?.status) || stale) throw new Fail(DECIDED_AR, 409, 'decided');
 }

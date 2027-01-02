@@ -9,8 +9,8 @@ import { EXAMPLES } from '../../../supabase/content/initiative-guide/v1/examples
 import { copiedFromExamples } from '../../../supabase/functions/leaders-api/example-check.js';
 import { createPortal } from 'react-dom';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { DIM, L as rawL, date, dateOnly, dayMonth } from '../leaders.js';
-import { CHAPTER_STANDING_AR, CHARTER_KEY, docScaleAr, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
+import { L as rawL, date, dateOnly, dayMonth } from '../leaders.js';
+import { CHAPTER_STANDING_AR, CHARTER_KEY, docScaleAr, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CARD_FILTER_AR, GAP_PANEL_AR, CARD_STATE_AR, CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, TERMS, decidedByAr, DOC_QR_AR, DOC_TERMS_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN, SUBMISSION_STATUS_STAFF_AR, PERSON_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
 import { APPEAL_OPEN_AR, CAP_FLAGS, CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, TURN_KEYS, TURN_WAITS, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
@@ -42,13 +42,12 @@ import { mergeQr, mergeSlice, partialAction, patchSection } from '../cap-patch.j
 // كل كتابة على المبادرات من أي مكوّن تُسقط ذاكرتي القائمة والمبادرة (query-cache.js)
 const L = capAwareL(rawL);
 import { CAP_NAV, CAP_TABS, CapHead, CapSide } from './CapHead.jsx';
-import DecisionStage from '../DecisionStage.jsx';
+import CapReview from './CapReview.jsx';
 import BulkBar from '../BulkBar.jsx';
 import PanelBar from './PanelBar.jsx';
 import DocSetup from './DocSetup.jsx';
 import { cardFilterAr, CHAPTER_READ_AR, CHAPTER_THREAD_AR, DL_LABEL_AR, EXPORT_PROGRESS_AR, closingLeftAr, domainBadgeAr, JOURNEY_COL_AR, JOURNEY_VOCAB_HELP_AR, primaryStateAr, PROGRESS_COL_AR, PROGRESS_TIP_AR, scoreOfAr, stageFilterAr, waitingAtAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { COMPLETENESS_AR, countAr, fmtPct, FULLY_COMPLETE_AR, METRIC_TIP_AR, READINESS_AR, READINESS_AT_SUBMIT_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
 import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
 import { FIELD_DIFF_AR } from '../../../supabase/functions/leaders-api/word-diff.js';
 import { ctxParam, nextAfter, openFromList, queueLabel, readCtx, readQueue, saveQueue, staleQueue } from '../review-queue.js';
@@ -66,7 +65,7 @@ import { canResetBaseline, chapterBoardRow, chapterCheck, FINAL_VIEW_AR, finalCo
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
-import { acceptAskAr, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import { RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import ChapterCriteria from '../../../shared/ui/ChapterCriteria.jsx';
 import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { GRADE_SEL, PassPanel, SecondOpinionPanel } from './GradeDecision.jsx';
@@ -76,7 +75,6 @@ import Moment from '../Moment.jsx';
 import { chapterPhase, CHIPS_LEGEND_AR, isSubmitted, neighbours, nextUnread, noteWho, readerEscape, readerKey, spineUnits } from '../chapter-reader.js';
 import { byNeed, CAP_CHAPTERS_AR, chapterCounts, chapterNeed, chaptersLineAr, hasThread, noteOf, openThread, stripKeyAr, threaded } from '../cap-chapters.js';
 import { agoAr } from '../../../supabase/functions/leaders-api/ops-health.js';
-import DecisionForm, { DECISION_UI_ADMIN } from '../../../shared/ui/DecisionForm.jsx';
 import { chapterFromQuery, pushChapter, useWsMode } from '../cap-workspace.js';
 import { CAP_WS_AR, CHAPTER_BOARD_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { GapReportButton, useGapInspect } from '../GapInspect.jsx';
@@ -705,56 +703,6 @@ export function OpenChangeRequest({ r }) {
   );
 }
 
-// قرار الوثيقة بمكوّن واحد مع بوابة المستشار (تقرير خبراء الوثيقة، المرحلة 3): shared/ui/DecisionForm.jsx. ما يخص الإدارة هنا:
-// الاعتماد دون تأييد الراعي بسبب مكتوب حين يُفعَّل التأييد، وتنبيهات بريد الراعي، و«قرر ثم التالي» في طابور القائمة
-// onReady: هل اكتمل التقييم وهل القرار جاهز، فينتقل الذهبي من «اقرأ الوثيقة» إلى القرار (Detail)
-function Review({ d, canWrite, onSaved, onFailed, hasNext = false, onReady = null }) {
-  const { toast, confirm } = useUI();
-  const c = d.capstone;
-  const [waive, setWaive] = useState('');
-  const [unsent, setUnsent] = useState(''); // سبب آخر إرسال لم يصل: سطر ثابت فوق الزر حتى تنجح المحاولة
-  // نوع الإعادة من الخادم (returnKind): جولة ما بعد إعادة الراعي لا تُحسب، وبعد الاستنفاد إعادة استثنائية بسبب مكتوب
-  // تعذّر التحقق من جولة الراعي (return_kind_unknown): لا يُفترض الاستنفاد، والخادم يحسم النوع عند الإعادة
-  const kind = d.return_kind || (d.return_kind_unknown ? 'unknown' : ((c.revisions || 0) < d.max_revisions ? 'counted' : 'exhausted'));
-  const round = { kind, revisions: c.revisions || 0, max: d.max_revisions };
-  // تأييد الراعي مطفأ (قرار المالك 2026-12-02، الافتراض): القبول اعتماد بقرار المراجع وحده، بلا بريد راعٍ ولا سبب.
-  // وبلا بريد صحيح للراعي لا يُطلب تأييد (قرار المالك 2026-11-14)، فالقبول اعتماد مباشر يسجّل الخادم سببه الثابت
-  const endorse = d.sponsor_endorsement === true;
-  const noSponsor = !endorse || !d.sponsor_email;
-  // سبب الاعتماد دون تأييد راعٍ له بريد، بحد الخادم نفسه (عشرة أحرف، capstone.ts)
-  const why = noSponsor ? '' : waive.trim();
-  const waiveShort = !!why && why.length < 10;
-  // أي خطأ يعيد تحميل الوثيقة، فلا تبقى الشاشة على حالة تغيّرت على الخادم. ومنه 409 stale: قرر غيرك للتو، فتظهر رسالة الخادم ثم القرار القائم.
-  // المسودة في الجلسة تبقى، فإعادة التحميل لا تمحو ما كتبته
-  return (
-      <DecisionForm role="admin" view={(x) => <DecisionStage {...x} unsent={unsent} onReady={onReady} />} pid={d.participant_id} rubric={d.rubric} priority={d.priority || null} ai={d.ai} round={round}
-        changeRequest={d.change_request?.enabled === true ? d.change_request : null} endorse={endorse} ui={DECISION_UI_ADMIN} confirm={confirm} inlineErrors={false}
-        initial={{ scores: c.scores || {}, notes: c.notes || {}, note: c.review_note || '' }} disabled={!canWrite} hasNext={hasNext}
-        weightNote={d.priority ? `أبعاد ${DIM[d.priority]} وزنها ×${PRIORITY_WEIGHT}.` : 'المستويات الثلاثة متساوية، فكل الأبعاد بوزن واحد.'}
-        acceptAsk={acceptAskAr({ endorse, noSponsor, waive: why })}
-        acceptLabel={!endorse ? DECISION_FORM_AR.acceptAdmin : noSponsor ? DECISION_FORM_AR.acceptAdminNoSponsor : why ? DECISION_FORM_AR.acceptAdmin : DECISION_FORM_AR.acceptAdminEndorse}
-        acceptBody={{ waive_sponsor: why }} acceptBlocked={waiveShort ? 'اكتب سبب الاعتماد دون تأييد (عشرة أحرف على الأقل)' : null}
-        submit={(body) => { setUnsent(''); return L('admin.capstone-review', { participant_id: d.participant_id, ...body }); }}
-        onStale={(m) => { toast(m); onFailed(); }}
-        onFailed={(r) => { setUnsent(r?.message || 'انقطع الاتصال'); onFailed(r); }}
-        onDone={(r, o) => {
-          toast(r.warning || (o.decision === 'request' ? CHANGE_REQUEST_AR.sent : o.decision === 'return' ? 'أُعيدت للمشارك' : r.capstone?.status === 'accepted' && !endorse ? 'قُيّمت الوثيقة، وتُعتمد بعد مهلة إعادة التقديم' : why || noSponsor ? 'اعتُمدت الوثيقة' : 'قُبلت وأُرسل طلب التأييد'));
-          onSaved(r, o.andNext);   // تحديث العدّادات من L نفسه (CHANGES_PENDING)، وandNext: فتح التالية في الطابور (المرحلة 2)
-        }}
-        top={<>
-          {/* البطاقة مسلَّمة لم تُراجَع والوثيقة عندك (دفعة لا تشترط اعتماد البطاقة): النص من الخادم (CARD_PENDING_REVIEWER_AR) */}
-          {d.card_note && <p className="la-warn" role="note" data-card-pending>{d.card_note}</p>}
-          {endorse && d.sponsor_self && <p className="la-warn" role="note">بريد الراعي في بطاقة المبادرة هو بريد المشارك نفسه، فلا يُرسل له طلب تأييد. القبول يعتمدها دون تأييد، أو أعدها له ليكتب بريد راعيها.</p>}
-          {endorse && !!d.sponsor_warnings?.length && <p className="la-muted small" role="note">تنبيه عن بريد الراعي (لا يمنع القبول): {d.sponsor_warnings.join('، ')}. تأكد أنه صاحب قرار يعرف المبادرة قبل أن يُدعى.</p>}
-        </>}
-        acceptExtra={<>
-          {!endorse && <p className="stg-note" role="note">قبولك يعتمد الوثيقة بدرجتها، فالاعتماد للمراجع وحده.</p>}
-          {endorse && noSponsor && <p className="stg-note" role="note">لا راعٍ فعلي في بطاقة المبادرة (الراعي توضيح لدوره، والمبادرة قد تكون افتراضية)، فقبولك يعتمد الوثيقة مباشرة.</p>}
-          {!noSponsor && <label className="cps-note">اعتماد دون تأييد الراعي (اختياري، بسبب مكتوب)<input value={waive} placeholder="مثال: الراعي في إجازة طويلة، والجهة أكدت الرعاية بخطاب" onChange={(e) => setWaive(e.target.value)} /></label>}
-        </>} />
-  );
-}
-
 // قرار رمز التحقق (المرحلة 33): يتبع صاحبها (الافتراض) أو إظهار أو منع، ومن قرر ومتى وسبب اختياري. قرار الأدمن يعلو
 // تفضيل القائد، والقيمة الفعلية من الخادم (effectiveQr) وتُقرأ حيًا في كل نسخة وفي التحقق
 export function QrDecision({ id, q, canWrite, onSaved }) {
@@ -1244,13 +1192,13 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   const closeStep = () => { const k = openStep?.key; setStep(null); requestAnimationFrame(() => document.getElementById(`ist-step-${k}`)?.focus()); };
   // حالة تغيرت على الخادم رغم الخطأ تطوي نموذج القرار ومعه سطره، فتبقى رسالته في التنبيه
   const reviewFailed = async (r) => { const x = await load({ keep: !!r }); if (r && x?.success && x.capstone?.status !== 'submitted') toast(r.message, 'error'); };
-  const review = c.status === 'submitted' && <Review d={d} canWrite={canWrite} onReady={setReady} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={reviewFailed} />;
+  const review = c.status === 'submitted' && <CapReview d={d} canWrite={canWrite} onReady={setReady} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={reviewFailed} />;
   const panel = (key, children) => <div role="tabpanel" id={`cap-panel-${key}`} aria-labelledby={`cap-tab-${key}`} hidden={tab !== key} data-testid={`cap-${key}`}>{children}</div>;
   const strip = queue.left || openStep || blocked;
   // قرار على الدرجة ينتظر الإدارة (تظلّم أو رأي ثانٍ): لوحته أول القسم، وإلا ففي موضعها تحت حال الوثيقة
   const gradeNow = d.grade_wait?.kind || null;
-  const passPanel = (now) => d.pass && <PassPanel key={`pass-${id}`} d={{ ...d, participant_id: id }} canWrite={canWrite} now={now} onReady={setReady} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />;
-  const secondPanel = (now) => d.second && <SecondOpinionPanel key={`second-${id}`} d={{ ...d, participant_id: id }} canWrite={canWrite} now={now} onReload={() => load({ keep: true })} onReady={setReady} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />;
+  const passPanel = (now) => d.pass && <PassPanel key={`pass-${id}`} d={{ ...d, participant_id: id }} canWrite={canWrite} now={now} onStale={() => load({ keep: true })} onReady={setReady} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />;
+  const secondPanel = (now) => d.second && <SecondOpinionPanel key={`second-${id}`} d={{ ...d, participant_id: id }} canWrite={canWrite} now={now} onReload={() => load({ keep: true })} onStale={() => load({ keep: true })} onReady={setReady} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />;
   return (<>
     <CapHead d={d} row={row} nav={nav} headRef={headRef} tab={tab} onTab={setTab} step={openStep?.key || null} onStep={(x) => (x.tab ? setTab('after') : setStep(openStep?.key === x.key ? null : x.key))}
       name={m.initiative || <Untitled name={m.participant?.name} />}

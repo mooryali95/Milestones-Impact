@@ -17,8 +17,6 @@ import { greetingAr } from '../today.js';
 import BulkApprove from './BulkApprove.jsx';
 
 export const WAITING = '#/leaders/waiting';
-// قرار موضعه صفحة المبادرة (INBOX_KINDS.at) ولا ثاني له من نوعه: يُفتح عنده مباشرة، والأكثر يمر على شاشة المراجعة بالترتيب
-const directHref = (items, kind) => { const of = items.filter((i) => i.kind === kind); const to = of.length === 1 && INBOX_KINDS[kind]?.at ? of[0].to : null; return to?.id ? `${formatRoute({ ctx: 'leaders', tab: to.tab, id: to.id })}?${INBOX_KINDS[kind].at}` : null; };
 const reviewHref = (q) => `${formatRoute({ ctx: 'leaders', tab: REVIEW_TAB })}?${q}`;
 
 export function HomeStage({ d, nums, name, canWrite, onRetry }) {
@@ -38,7 +36,7 @@ export function HomeStage({ d, nums, name, canWrite, onRetry }) {
     <Stage id="home-n" className="home-stage" plain busy={n == null && !failed} num={num} unit={unit} say={say} sub={sub}
       title={<span className="home-hi">{greetingAr()}{name ? `، ${name}` : ''}<span>{dayFull()}</span>{canWrite === false && <span>عرض فقط</span>}</span>}
       act={failed ? <button type="button" className="stg-go home-gold" onClick={onRetry}>حاول مرة أخرى</button>
-        : first && <a className="stg-go home-gold" href={(n === 1 && directHref(d.items, first.kind)) || reviewHref(reviewQuery(first))}>{canWrite === false ? 'اعرض الأقدم' : n === 1 ? 'ابدأ به' : 'ابدأ بالأقدم'}</a>}
+        : first && <a className="stg-go home-gold" href={reviewHref(reviewQuery(first))}>{canWrite === false ? 'اعرض الأقدم' : n === 1 ? 'ابدأ به' : 'ابدأ بالأقدم'}</a>}
       act2={n > 0 && <a className="stg-go2" href={WAITING}>القائمة الكاملة</a>}
       fig={<div className="home-gem" aria-hidden="true"><img src={glass} alt="" width="640" height="640" /><img src={gold} alt="" width="640" height="640" style={{ clipPath: `inset(${Math.round(88 - share * 76)}% 0 0)` }} /></div>} />
   );
@@ -64,7 +62,7 @@ export function HomeQueue({ d, canWrite, onPerson }) {
             <li key={r.kind} data-kind={r.kind}>
               <b className="stg-v"><bdi dir="ltr">{r.n}{r.plus ? '+' : ''}</bdi></b>
               <div className="stg-n">
-                <a className="home-row" href={(!r.plus && directHref(d.items, r.kind)) || reviewHref(`kind=${r.kind}`)}>{r.label}</a>
+                <a className="home-row" href={reviewHref(`kind=${r.kind}`)}>{r.label}</a>
                 <small>{kindSub(r)}</small>
                 {r.kind === 'approval' && label && <button type="button" className="stg-act" onClick={() => setBulk(ids)}>{label}</button>}
               </div>

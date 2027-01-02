@@ -4,6 +4,7 @@
 // عرض آخر لنموذج القرار الواحد (shared/ui/DecisionForm.jsx، خاصية view): الحالة والتحقق والإرسال والمسودة والاختصارات منه كما هي.
 // التقييم يظهر أولًا، والإعادة وطلب التعديل فعلان بجوار الاعتماد يفتحان ملاحظتيهما، ويعودان إلى التقييم بلا ضياع ما كُتب.
 import React, { useEffect, useRef, useState } from 'react';
+import { Acts, useInQueue } from './DecisionBar.jsx';
 import { ActionError } from './ui.jsx';
 import { AiPanel, ChangeRequestFields } from '../../shared/ui/DecisionForm.jsx';
 import { useRadioKeys } from '../../shared/ui/RubricLevels.jsx';
@@ -122,6 +123,8 @@ export default function DecisionStage(x) {
   const rate = x.decision === 'accept';
   const missing = rate ? x.rubric.filter((r) => !x.scores[r.key]).length : 0;
   const off = x.disabled || x.locked;
+  // من يقرأ فقط في الطابور: الشريط يقول إنه عرض، فلا أزرار معطلة فوقه
+  const queued = useInQueue();
   // الذهبي للقرار حين يصير ممكنًا. label: اسمه في رأس الصفحة لبقية الأقسام، وsend: زره هنا ذهبي
   const send = !x.disabled && x.check.ready;
   const label = !x.disabled && (send || (rate && !missing)) ? x.sendLabel : null;
@@ -135,12 +138,12 @@ export default function DecisionStage(x) {
   return (
     <section ref={x.root} className="cdz" aria-label="مراجعة وثيقة المبادرة" data-decision={x.decision} data-qbusy={x.busy ? '' : undefined} onKeyDown={x.onKeyDown}>
       {x.top}
-      {x.restored && <p className="stg-note" role="status" data-testid="draft-restored">{T.draftBack}. <button type="button" className="stg-act" onClick={x.reset}>{T.draftClear}</button></p>}
+      {(x.restored || x.older) && <p className="stg-note" role="status" data-testid="draft-restored">{x.older ? T.draftOld : T.draftBack}. <button type="button" className="stg-act" onClick={x.reset}>{T.draftClear}</button></p>}
       {rate ? <Rate x={x} /> : <Back x={x} />}
       {x.progress && x.busy && <p className="stg-m" role="status" data-testid="decision-progress">{x.progress}</p>}
       {x.err && <p className="stg-late" role="alert">{x.err}</p>}
       <ActionError lead="لم يصل قرارك" message={x.unsent && `${x.unsent.replace(/[.\s]+$/, '')}. ما كتبته محفوظ، أرسله مرة أخرى`} />
-      <div className="cdz-acts">
+      {!(queued && x.disabled) && <Acts className="cdz-acts">
         {!x.check.ready && x.check.why && <p id={`dz-why-${x.pid}`} data-testid="decision-why">{missing ? leftAr(missing) : x.check.why}</p>}
         <button type="button" className={send ? 'stg-go' : 'stg-do'} disabled={off || !x.check.ready} aria-keyshortcuts="Control+Enter" aria-describedby={!x.check.ready ? `dz-why-${x.pid}` : undefined}
           onClick={() => x.run(false)} data-testid={x.decision === 'request' ? 'send-request' : 'decision-send'}>{x.busy && x.busy !== 'next' ? T.wait : x.sendLabel}</button>
@@ -150,7 +153,7 @@ export default function DecisionStage(x) {
           {x.decisions.includes('request') && <button type="button" className="stg-act quiet" disabled={off} onClick={() => go('request')} data-testid="decision-request">اطلب تعديل فصول</button>}
         </> : <button type="button" className="stg-act quiet" disabled={off} aria-keyshortcuts="A" onClick={() => go(null)} data-testid="decision-accept">ارجع إلى التقييم</button>}
         {x.keys && <button type="button" className="stg-act quiet cdz-keys" aria-expanded={x.help} aria-keyshortcuts="?" onClick={() => x.setHelp((h) => !h)}>{T.keysOpen}</button>}
-      </div>
+      </Acts>}
       {x.help && x.keys && <div role="dialog" aria-label={T.keysTitle} className="cdz-help" data-testid="decision-keys-dialog" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); x.setHelp(false); } }}>
         <dl data-testid="decision-keys">{DECISION_KEYS_AR.map(([k, v]) => <React.Fragment key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></React.Fragment>)}</dl>
         <p className="stg-note">{T.draftOn}</p>

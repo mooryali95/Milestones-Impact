@@ -18,7 +18,7 @@ const { PassPanel, SecondOpinionPanel } = await import('./screens/GradeDecision.
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let host, root;
-beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); calls.length = 0; asked.length = 0; answer = () => ({ success: true, capstone: { status: 'approved' } }); });
+beforeEach(() => { sessionStorage.clear(); host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); calls.length = 0; asked.length = 0; answer = () => ({ success: true, capstone: { status: 'approved' } }); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 const q = (id) => host.querySelector(`[data-testid="${id}"]`);
 const type = (el, v) => act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -77,6 +77,27 @@ describe('التظلّم', () => {
     const e = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
     await act(async () => { keep.dispatchEvent(e); });
     expect([e.defaultPrevented, again.getAttribute('aria-checked'), document.activeElement === again]).toEqual([true, 'true', true]);
+  });
+  it('يحمل القرار الدرجة التي قُرئت، وما كُتب يبقى بعد مغادرة الصفحة ويُمسح بعد الحفظ، وإن تغيّرت الدرجة بعده قيل ذلك', async () => {
+    const leave = () => { act(() => root.unmount()); root = createRoot(host); };
+    const type = (v) => act(async () => { const el = q('appeal-note'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await show(<PassPanel d={D({ grade_seen: 'g1' })} canWrite now onSaved={() => {}} />);
+    await type('راجعنا الأدلة والدرجة تعكسها');
+    leave();
+    await show(<PassPanel d={D({ grade_seen: 'g2' })} canWrite now onSaved={() => {}} />);
+    expect(q('appeal-note').value).toBe('راجعنا الأدلة والدرجة تعكسها');
+    expect(host.textContent).toContain('لنسخة سابقة');
+    answer = () => ({ success: false, code: 'stale_seen', message: 'وصلت نسخة أحدث' });
+    const stale = vi.fn();
+    await show(<PassPanel d={D({ grade_seen: 'g2' })} canWrite now onSaved={() => {}} onStale={stale} />);
+    await click(q('appeal-decide-go'));
+    expect(calls.at(-1)[1]).toMatchObject({ seen: 'g2' });
+    expect([stale.mock.calls.length, q('appeal-note').value]).toEqual([1, 'راجعنا الأدلة والدرجة تعكسها']);
+    answer = () => ({ success: true, capstone: { status: 'approved' } });
+    await click(q('appeal-decide-go'));
+    leave();
+    await show(<PassPanel d={D({ grade_seen: 'g2' })} canWrite now onSaved={() => {}} />);
+    expect(q('appeal-note').value).toBe('');
   });
   it('من أعطى الدرجة: لا نموذج ولا زر، ويُقال له من يحسم', async () => {
     const ready = [];
@@ -193,9 +214,9 @@ describe('الرئيسية', () => {
   const item = (id, kind = 'capstone_appeal') => ({ id, kind, title: `قائد ${id}`, sub: '', at: '2026-12-20T00:00:00Z', days: 9, to: { tab: 'capstones', id, query: 'at=grade' } });
   const box = (items) => ({ success: true, items, counts: Object.fromEntries([...new Set(items.map((i) => i.kind))].map((k) => [k, items.filter((i) => i.kind === k).length])), total: items.length });
   const href = () => host.querySelector('.home-row').getAttribute('href');
-  it('تظلّم واحد يُفتح عند موضع قراره، والأكثر بشاشة المراجعة بالترتيب', async () => {
+  it('تظلّم واحد أو أكثر: القرار في شاشة المراجعة والوثيقة بجواره', async () => {
     await show(<HomeQueue d={box([item('p1')])} canWrite onPerson={() => {}} />);
-    expect(href()).toBe('#/leaders/capstones/p1?at=grade');
+    expect(href()).toBe('#/leaders/review?kind=capstone_appeal');
     await show(<HomeQueue d={box([item('p1'), item('p2')])} canWrite onPerson={() => {}} />);
     expect(href()).toContain('kind=capstone_appeal');
   });

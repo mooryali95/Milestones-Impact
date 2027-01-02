@@ -1,0 +1,8 @@
+/* سبب الإعادة السابقة (PastReturns.jsx): في الطابور وفي صفحة المبادرة بالشكل نفسه */
+.pr { --pr-gap: 24px; --pr-in: 16px; --pr-row: 12px; max-width: 68ch; margin-bottom: var(--pr-gap); padding-inline-start: var(--pr-in); border-inline-start: 2px solid var(--brand-copper); }
+.pr :is(h3, p) { margin: 0; }
+.pr h3 { color: var(--ui-text-graphite); font-size: var(--fs-md); font-weight: 600; line-height: 1.8; }
+.pr .pr-why { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-body); line-height: 1.9; }
+.pr .pr-by, p.pr-by { color: var(--brand-muted); font-size: var(--fs-sm); line-height: 1.8; }
+.pr summary { display: flex; align-items: center; min-height: 44px; color: var(--brand-gold-deep); font-size: var(--fs-md); cursor: pointer; }
+.pr details .pr-by { margin-bottom: var(--pr-row); }

@@ -17,6 +17,7 @@ import type { Actor } from './admin.ts';
 import { simulated } from './counting.ts';
 import { missingColumn } from './missing-column.ts';
 import { ownPairs, refuseOwn } from './own-work.ts';
+import { seenOf, staleSeen } from './queue-guard.ts';
 import { ofProgram, programSinceOf } from './program-since.ts';
 import { STALE_DECISION_AR } from './capstone.ts';
 import { docHoldAr } from './grade-wait.js';
@@ -293,6 +294,9 @@ export async function vote(a: Actor, b: Body) {
   await refuseOwn(a.email, pid);
   const { program, record, docDecider, cap } = await sources(p);
   if (!record || record.status !== 'pending') throw new Fail('لا تقييم بانتظار الاعتماد', 409);
+  // الرفع الذي قُرئ نفسه (submitted_at لا updated_at، فصوت موقّع آخر يغيّر الثاني)
+  const seen = seenOf(b);
+  if (seen && seen !== record.submitted_at) throw staleSeen();
   // المحلل الواحد: السياسة من مصدرها والدور من البوابة (role)؛ من لا يوقّع 403 not_decider (المرحلة 2ب).
   // الدور من signer_role الذي تضعه البوابة وحدها (finalVoteActor)؛ role في كائن المدير دور حسابه (super_admin) لا دور توقيع،
   // فمسار المدير يبقى 'admin' أيًّا كان دور حسابه، كما كان؛ as وحده (مسار قديم) دور بالاسم نفسه
@@ -336,9 +340,13 @@ export async function vote(a: Actor, b: Body) {
   else if (st.returned) patch.status = 'returned';
   const logRow = patch.status ? decisionRow(patch.status === 'approved' ? 'approve' : 'return', { ...record }, program.id, program.final_eval, a.email, votes, sign.decided_as || 'admin', docDecider) : null;
   // DB-N02: الصوت مشروط بأن التقييم ما زال معلّقًا كما قُرئ (updated_at). سحب أو تعديل أو صوت آخر سبقه: 409 ولا شهادة
-  const hit = must(await db.from('final_evaluations').update(patch).eq('participant_id', pid).eq('program_id', program.id)
-    .eq('status', 'pending').eq('updated_at', record.updated_at).select('participant_id')) as any[] | null;
-  if (!hit?.length) throw finalStale();
+  const write = db.from('final_evaluations').update(patch).eq('participant_id', pid).eq('program_id', program.id).eq('status', 'pending').eq('updated_at', record.updated_at);
+  const hit = must(await (seen ? write.eq('submitted_at', seen) : write).select('participant_id')) as any[] | null;
+  if (!hit?.length) {
+    // رُفع من جديد بين القراءة والكتابة: نسخة أحدث لا قرار غيره
+    const now: any = seen ? (await db.from('final_evaluations').select('status, submitted_at').eq('participant_id', pid).eq('program_id', program.id).maybeSingle()).data : null;
+    throw now?.status === 'pending' && now.submitted_at !== seen ? staleSeen() : finalStale();
+  }
   if (logRow) await logDecision(logRow);
   // P-05: مقعد غائب ملأه صوت المدير: سطر تدقيق بالمقعد وساعات الغياب، بمعرّف المشارك وحده
   if (patch.status === 'approved') for (const f of (st as any).filled || []) if (f.reason === 'absent') await audit('admin', f.by || a.email, 'final.seat_absent', 'participants', pid, null, { seat: f.seat, hours: f.hours, by: f.by || null, voted_at: f.at || null });

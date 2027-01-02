@@ -86,6 +86,18 @@
 .cgd-why b { color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
 .cgd-why p { font-size: var(--f-name); line-height: 1.9; color: var(--ui-text-graphite); overflow-wrap: anywhere; }
 .cgd-line { margin-top: var(--s3); }
+.cgd-assign :is(select, input).la-input { border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; padding-inline: 0; min-height: var(--s-tap); color: var(--ui-text-graphite); font-size: var(--fs-body); }
+/* لجنة التحكيم (screens/DecisionPanel.jsx): محكّم في كل سطر، ودرجته رقمًا في آخره */
+.pnl-who { margin: var(--s4) 0 0; padding: 0; list-style: none; }
+.pnl-who > li { display: flex; justify-content: space-between; align-items: center; gap: var(--s5); padding: var(--s4) 0; border-bottom: 1px solid var(--s-hair); }
+.pnl-who b { display: block; font-size: var(--f-name); font-weight: 600; color: var(--ui-text-graphite); }
+.pnl-who small, .pnl-why small { color: var(--brand-muted); font-size: var(--fs-sm); font-weight: 400; }
+.pnl-who em { font-style: normal; }
+.pnl-n { font-size: var(--fs-h1); font-weight: 300; color: var(--ui-text-graphite); font-variant-numeric: tabular-nums; }
+.pnl-act { margin-top: var(--s5); }
+.pnl-act input.la-input { width: 120px; }
+.pnl-why { display: block; margin-top: var(--s6); font-weight: 600; color: var(--ui-text-graphite); }
+.pnl-why textarea { width: 100%; box-sizing: border-box; font-weight: 400; }
 .cgd .cgd-stop { margin-top: var(--s5); font-weight: 600; color: var(--ui-text-graphite); }
 .cgd .cgd-h3 { margin: var(--s6) 0 var(--s2); padding: 0; font-size: var(--f-name); font-weight: 600; color: var(--ui-text-graphite); }
 .cgd-assign { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3) var(--s6); }

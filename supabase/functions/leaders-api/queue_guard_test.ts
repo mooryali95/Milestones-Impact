@@ -35,6 +35,12 @@ Deno.test('تحديث الوثيقة: المرسل الذي قُرئ نفسه، 
   await cu('p1');
   for (const id of ['p2', 'p3', 'p4']) await assertRejects(() => cu(id), Error, 'من مكان آخر');
 });
+Deno.test('تحديث الوثيقة: من أرسل رمز ما قرأه لا يُقاس بوقت بند الصندوق، وما لم يُرسل بعد يُرفض', async () => {
+  world({ capstones: [{ participant_id: 'p1', status: 'approved', pending_update: { sent_at: '2026-12-05T00:00:00Z' } }, { participant_id: 'p2', status: 'approved', pending_update: { reason: 'x' } }] });
+  const queue = (id: string) => ({ queue: { kind: 'core_update', id, at: '2026-12-01T00:00:00Z' }, seen: '2026-12-05T00:00:00Z' });
+  await stillWaiting('admin.capstone-update', queue('p1'));
+  await assertRejects(() => stillWaiting('admin.capstone-update', queue('p2')), Error, 'من مكان آخر');
+});
 Deno.test('بلا بند، أو بفعل أو نوع آخر: لا فحص', async () => {
   world({ experts: [] });
   await stillWaiting('admin.expert-set-status', {});

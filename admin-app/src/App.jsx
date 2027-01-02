@@ -30,6 +30,8 @@ const Matrix = lazyRetry(() => import('./screens/Matrix.jsx'));
 import { navigate, parseRoute, useRoute } from './route.js';
 import { resetInbox, usePending } from './pending.js';
 import { clearRecent } from './recent.js';
+import { dropDrafts } from './review-flow.js';
+import { clearAllDrafts } from './session-draft.js';
 import Palette, { ACCOUNT_EVENT } from './Palette.jsx';
 import { useMobileUi } from './mobile-ui.js';
 import { OpsBanner } from './OpsHealth.jsx';
@@ -198,6 +200,7 @@ export default function App() {
     session.clear();
     clearCapCaches();
     clearRecent();
+    clearAllDrafts(); dropDrafts();
     resetInbox();
     resetNav(); resetPeak();
     resetAiData();

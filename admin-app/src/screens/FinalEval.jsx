@@ -6,6 +6,7 @@
 // • FinalConfig: إعداد البرنامج (الأوزان، طريقة القياس النهائي، قواعد التغطية، حدود القرار، الاعتماد واللجنة).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { dateTime as when, L, withRunningReason } from '../leaders.js';
+import { Acts, useInQueue } from '../DecisionBar.jsx';
 import { ActionError, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { useSessionDraft } from '../session-draft.js';
 import { VERSION_FLOW_AR, CONTINUOUS_SOURCE_AR, KATON_ENABLED, METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -37,11 +38,14 @@ function EditRow({ name, sub, value, note, extra, must = false, locked, edit = '
 }
 
 // gold: التقييم الختامي هو أول ما ينتظر المدير ولا فعل ذهبيًا في رأس الملف، ففعله هنا الذهبي
-export function FinalEvalCard({ participantId, canWrite, gold = false }) {
+// start: ما قُرئ قبل فتحها، فلا يُقرأ مرتين. onSettled(r, ما تم): الطابور ينتقل بعد الصوت، ويعيد true إن أخذه
+export function FinalEvalCard({ participantId, canWrite, gold = false, start = null, onSettled = null }) {
   const { toast, prompt, confirm } = useUI();
-  const [d, setD] = useState(null);
+  const [d, setD] = useState(start);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);   // { lead, message }: ما لم يتم، يبقى بجوار الأزرار حتى المحاولة التالية أو تغيير المكتوب
+  const queued = useInQueue();
+  const typedWhy = useRef({});   // سبب كُتب ولم يُحفظ: يعود في النافذة بعد التعذّر
   const load = useCallback(async () => {
     const r = await L('admin.final-eval', { participant_id: participantId });
     setD({ ...r, of: participantId });
@@ -56,7 +60,7 @@ export function FinalEvalCard({ participantId, canWrite, gold = false }) {
   const older = drafting && on && draft.base !== base;
   const adj = older ? saved : draft.adj;
   const setAdj = (v) => { setErr(null); setDraft({ base, adj: v }); };
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (!start || start.of !== participantId) load(); }, [load]); // eslint-disable-line
   if (!d) return <Spinner />;
   // «لا تقييم» أو الحساب التجريبي (لا يُقيَّم ختاميًا) حالة فارغة لا خطأ: سطر رمادي محايد. وما سواها خطأ برسالة دائمًا
   if (!d.success && (d.code === 'demo' || d.message === FINAL_NONE_AR)) return <p className="la-empty-note" role="status" data-testid="final-eval-empty">{d.code === 'demo' ? d.message : 'لا تقييم ختامي لهذا المشارك بعد.'}</p>;
@@ -80,25 +84,32 @@ export function FinalEvalCard({ participantId, canWrite, gold = false }) {
     setBusy(false);
     // 2د: من قيّم في دفعة فصلها «تنبيه» يؤكد صراحة ثم يُعاد الصوت نفسه بتأكيده
     if (!r.success && r.code === 'self_approve_confirm' && !body.confirm_self) { if (await confirm(r.message, { ok: 'أؤكد الاعتماد' })) run(action, { ...body, confirm_self: true }, ok); return; }
-    if (!r.success) { setErr({ lead: FINAL_LEAD[action], message: r.message || 'تعذّر الاتصال، حاول مرة أخرى' }); if (r.code === 'stale') load(); return; }   // سبقه غيره بقرار: يرى القرار الحالي
-    toast(r.notice || (typeof ok === 'function' ? ok(r) : ok));   // notice: حال الشهادة حين يكتمل الاعتماد (صدرت، أو تنتظر الاسم، أو حُجبت، أو تعذّرت)
+    if (!r.success) { setErr({ lead: FINAL_LEAD[action], message: r.message || 'تعذّر الاتصال، حاول مرة أخرى' }); if (r.code === 'stale' || r.code === 'stale_seen') load(); return; }   // سبقه غيره بقرار: يرى القرار الحالي
+    const said = r.notice || (typeof ok === 'function' ? ok(r) : ok);
+    if (!queued) toast(said);   // notice: حال الشهادة حين يكتمل الاعتماد (صدرت، أو تنتظر الاسم، أو حُجبت، أو تعذّرت)
     if (action === 'admin.final-eval-save') clear({ base: JSON.stringify(adj), adj });
+    typedWhy.current = {};
+    if (onSettled?.(r, said)) return;
     const n = await load();
     if (n.success && action === 'admin.final-eval-save') clear();
   };
+  // الرفع الذي قُرئ نفسه يعود مع الصوت
+  const seen = rec?.submitted_at ? { seen: rec.submitted_at } : {};
   const voteApprove = async () => {
     if (d.admin_reason) {   // سياسة الدفعة: المدير يعتمد خارجها بسبب مكتوب (قرار 8)
-      const note = await prompt('سبب اعتماد المدير خارج سياسة الدفعة:', '');
+      const note = await prompt('سبب اعتماد المدير خارج سياسة الدفعة:', typedWhy.current.approve || '');
       if (!note) return;
+      typedWhy.current.approve = note;
       if (note.trim().length < 10) { toast('اكتب سبب اعتماد المدير خارج سياسة الدفعة'); return; }   // ADMIN_REASON_MIN في الخادم
-      run('admin.final-eval-vote', { vote: 'approve', note }, (r) => voteNoticeAr('approve', r.status, r.approval));
+      run('admin.final-eval-vote', { vote: 'approve', note, ...seen }, (r) => voteNoticeAr('approve', r.status, r.approval));
       return;
     }
-    if (await confirm(finalApproveConfirm(live, d.approval), { ok: 'اعتمد' })) run('admin.final-eval-vote', { vote: 'approve' }, (r) => voteNoticeAr('approve', r.status, r.approval));
+    if (await confirm(finalApproveConfirm(live, d.approval), { ok: 'اعتمد' })) run('admin.final-eval-vote', { vote: 'approve', ...seen }, (r) => voteNoticeAr('approve', r.status, r.approval));
   };
   const voteReturn = async () => {
-    const note = await prompt('سبب الإعادة (يصل لمن رفع التقييم):', '');
-    if (note) run('admin.final-eval-vote', { vote: 'return', note }, (r) => voteNoticeAr('return', r.status, r.approval));
+    const note = await prompt('سبب الإعادة (يصل لمن رفع التقييم):', typedWhy.current.return || '');
+    if (note) typedWhy.current.return = note;
+    if (note) run('admin.final-eval-vote', { vote: 'return', note, ...seen }, (r) => voteNoticeAr('return', r.status, r.approval));
   };
   const withdraw = async () => {
     if (!(await confirm('يعود التقييم مسودة وتسقط الأصوات المسجلة عليه، فتعدّله ثم ترفعه للاعتماد من جديد. متابعة؟', { ok: 'اسحبه للتعديل' }))) return;
@@ -131,9 +142,17 @@ export function FinalEvalCard({ participantId, canWrite, gold = false }) {
   const differs = live.decision && live.decision !== live.suggested;
   const decided = live.decision && (differs || ['pending', 'approved'].includes(status));
 
+  const how = (
+    <details className="la-more" data-testid="how-final">
+      <summary>كيف حُسبت</summary>
+      <p>الدرجة الآلية {compVal(live.auto_score)} من مكوّنات تغطي {live.coverage}٪ من الأوزان{live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}.</p>
+      <p>{finalFlowAr()}</p>
+      {d.frozen && <p>لقطة الرفع بإصدار المعادلة {live.config_version}{d.current_version !== live.config_version ? `، والإعداد الحالي ${d.current_version}` : ''}.</p>}
+    </details>
+  );
   return (
     <section className="fe stg-sec" aria-label="التقييم الختامي">
-      <Head program={d.program.name} status={status} />
+      {!queued && <Head program={d.program.name} status={status} />}
       <p className="fe-score">{!live.project_pending && <b>{compVal(live.score)}</b>}
         <span>{decided ? <>القرار: <strong className={`is-${DEC_CHIP[live.decision]}`}>{FINAL_DECISION_AR[live.decision]}</strong>{differs && <>، والمقترح: {suggestedAr}</>}</> : <>القرار المقترح: <strong className={live.suggested ? `is-${DEC_CHIP[live.suggested]}` : undefined}>{suggestedAr}</strong></>}</span></p>
       {warns.length > 0 && <ul className="fe-warns">{warns.map((w, i) => <li key={i} role="note">{w}</li>)}</ul>}
@@ -181,7 +200,8 @@ export function FinalEvalCard({ participantId, canWrite, gold = false }) {
 
       {older && <p className="stg-m" role="status" data-testid="final-older">حُفظ التقييم بعد مسودتك، والظاهر آخر ما حُفظ. <button type="button" className="stg-act" onClick={() => setAdj(draft.adj)}>استعمل مسودتي</button> <button type="button" className="stg-act quiet" onClick={() => clear()}>احذف مسودتي</button></p>}
       {restored && !older && !err && <p className="stg-m" role="status">استعدنا مسودتك. <button type="button" className="stg-act" onClick={() => clear()}>ارجع إلى المحفوظ</button></p>}
-      <div className="fe-acts">
+      {queued && how}
+      <Acts className="fe-acts">
         {canWrite && !older && (status === 'draft' || status === 'returned') && <>
           <button type="button" className={main} disabled={busy || !!d.doc_hold} title={d.doc_hold || ''} onClick={() => run('admin.final-eval-save', { adjust: adj, submit: true }, 'رُفع للاعتماد')}>ارفع للاعتماد</button>
           <button type="button" className="stg-act" disabled={busy} onClick={() => run('admin.final-eval-save', { adjust: adj }, 'حُفظت المسودة')}>حفظ مسودة</button>
@@ -194,13 +214,8 @@ export function FinalEvalCard({ participantId, canWrite, gold = false }) {
           {d.vote_block && <span className="stg-m">{d.vote_block}</span>}
         </>}
         {canWrite && status === 'approved' && <button type="button" className="stg-act" onClick={reopen}>إعادة فتح</button>}
-        <details className="la-more" data-testid="how-final">
-          <summary>كيف حُسبت</summary>
-          <p>الدرجة الآلية {compVal(live.auto_score)} من مكوّنات تغطي {live.coverage}٪ من الأوزان{live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}.</p>
-          <p>{finalFlowAr()}</p>
-          {d.frozen && <p>لقطة الرفع بإصدار المعادلة {live.config_version}{d.current_version !== live.config_version ? `، والإعداد الحالي ${d.current_version}` : ''}.</p>}
-        </details>
-      </div>
+        {!queued && how}
+      </Acts>
       <ActionError lead={err?.lead} message={err?.message} />
       {(rec?.votes || []).length > 0 && (
         <ul className="fe-votes">{rec.votes.map((v) => (

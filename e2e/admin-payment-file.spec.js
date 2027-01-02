@@ -136,8 +136,8 @@ test('المعلّقة: سبب كُتب ولم يُحفظ يُحفظ مع الق
   await note.fill('اتفقنا على قبول الناقص');
   await page.getByRole('button', { name: /اقبلها وافتح/ }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'اقبلها وافتح' }).click();
-  await expect.poll(() => calls.filter((c) => /payment-(note|held)/.test(c.action)).map((c) => c.action)).toEqual(['admin.payment-note', 'admin.payment-held']);
-  expect(calls.find((c) => c.action === 'admin.payment-note')).toMatchObject({ id: 'pay3', note: 'اتفقنا على قبول الناقص' });
+  await expect.poll(() => calls.filter((c) => /payment-(note|held)/.test(c.action)).map((c) => c.action)).toEqual(['admin.payment-held']);
+  expect(calls.find((c) => c.action === 'admin.payment-held')).toMatchObject({ id: 'pay3', decision: 'accept', note: 'اتفقنا على قبول الناقص' });
   await expect(note).toHaveValue('اتفقنا على قبول الناقص');
 });
 

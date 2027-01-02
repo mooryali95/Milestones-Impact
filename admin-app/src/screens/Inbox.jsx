@@ -13,7 +13,7 @@ import { ActionError, useUI } from '../ui.jsx';
 import { formatRoute, navigate, readQuery } from '../route.js';
 import { useSessionDraft } from '../session-draft.js';
 import { openInboxItem } from '../inbox-open.js';
-import { isNative, reviewQuery } from '../review-flow.js';
+import { inQueue, reviewQuery } from '../review-flow.js';
 import { REVIEW_TAB, TAB_LABEL } from '../leaders-tabs.js';
 import { refreshPending, useInbox } from '../pending.js';
 import { badgeTabOf, INBOX_KINDS } from '../../../supabase/functions/leaders-api/inbox.js';
@@ -136,7 +136,7 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
   const listed = [...late, ...rest].slice(0, MAX);
   // ما يُقرَّر هنا يُفتح في شاشة المراجعة على بنده، وما قراره في صفحته يُفتح فيها مباشرة. وما عند غيرك يُفتح للاطلاع
   const toReview = (i) => ({ ctx: 'leaders', tab: REVIEW_TAB, query: `${reviewQuery(i)}&from=waiting${onKind && readQuery() ? `&list=${encodeURIComponent(readQuery())}` : ''}` });
-  const open = (i) => (isNative(i.kind) ? navigate(toReview(i)) : openInboxItem(i));
+  const open = (i) => (inQueue(i) ? navigate(toReview(i)) : openInboxItem(i));
   const at = INBOX_VIEWS[view] ? view : '';
   const writer = canWrite !== false;
   // الجماعي للذاتي الإقرار وحده، وصنفه من الأدلة المحمّلة: قبل تحميلها لا يُعرف فلا يُحدَّد شيء (والخادم يحرس بعلم bulk)
@@ -217,7 +217,7 @@ export default function Inbox({ contacts = 0, contactsLate = 0, canWrite, view =
             <button type="button" className="stg-act" disabled={!!busy || retBusy} onClick={() => approveOne(i)}>اعتمد</button>
             {!noting && <button type="button" className="stg-act quiet" disabled={!!busy || retBusy} onClick={() => openNote(i.id)}>أعد بملاحظة</button>}
           </div>
-        ) : <div className="dy-a" aria-hidden="true"><span className="stg-act">{isNative(i.kind) && writer ? 'راجع' : verbAr(i.kind, canWrite)}</span></div>}
+        ) : <div className="dy-a" aria-hidden="true"><span className="stg-act">{inQueue(i) && writer ? 'راجع' : verbAr(i.kind, canWrite)}</span></div>}
         {noting && (
           <div className="dy-full wt-note">
             <textarea rows={2} maxLength={1000} aria-label={`ملاحظة للمشارك ${i.title} عن ${i.sub || 'المتطلب'}`} placeholder="ما الذي يصححه المشارك؟ تصله ملاحظتك بالبريد" value={note} onChange={(e) => setNote(e.target.value)} />
