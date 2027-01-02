@@ -37,7 +37,7 @@ function Left({ skipped }) {
     <section className="nd-left" aria-label="لا يُذكَّر">
       <h3>لا يصلهم التذكير: {skipped.length}</h3>
       {skippedByReason(skipped).map((g) => (
-        <details key={g.why} className="dy-fold"><summary>{g.reason}: <b>{g.people.length}</b></summary>
+        <details key={g.why} className="dy-fold"><summary><span>{g.reason}: <b>{g.people.length}</b></span><span className="nd-names">الأسماء</span></summary>
           <Names rows={g.people} line={(x) => (x.why === 'recent' && x.last ? lastLine(x.last) : '')} />
         </details>
       ))}

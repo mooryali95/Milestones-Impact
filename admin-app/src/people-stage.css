@@ -51,3 +51,5 @@
   .ppl-fig li:nth-child(odd) b + span { padding-block-end: var(--row); }
   .ppl-fig li:nth-child(even) b + span { padding-block-start: var(--row); }
 }
+/* واو العطف لا تُترك وحدها آخر السطر */
+.ppl-part { white-space: nowrap; }

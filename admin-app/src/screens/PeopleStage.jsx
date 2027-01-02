@@ -74,7 +74,7 @@ export default function PeopleStage({ people, failed, counts, view, stop = '', o
   const parts = [live > 0 && [PROGRAM_VIEW, liveAr(live), ''], idle > 0 && ['idle', idleAr(idle), ' is-late'], needs > 0 && ['needs', needAr(needs), '']].filter(Boolean);
   return (
     <Stage title="المشاركون" className="ppl-stg" links={links} say={way ? inAr(way) : 'لا أحد في الطريق الآن'}
-      sub={idle || needs ? parts.map(([k, text, tone], i) => <React.Fragment key={k}>{i > 0 && '، و'}<button type="button" className={`stg-in-link${tone}`} onClick={() => onTab(k)}>{text}</button></React.Fragment>) : 'لا أحد متوقف ولا أحد ينتظر قرارك الآن.'}
+      sub={idle || needs ? parts.map(([k, text, tone], i) => <React.Fragment key={k}>{i > 0 && '، '}<span className="ppl-part">{i > 0 && 'و'}<button type="button" className={`stg-in-link${tone}`} onClick={() => onTab(k)}>{text}</button></span></React.Fragment>) : 'لا أحد متوقف ولا أحد ينتظر قرارك الآن.'}
       act={first && <button type="button" className="stg-go" onClick={first.onClick}>ابدأ بمن ينتظرك</button>}
       fig={<Stops stops={stops} at={stop} onStop={onStop} />}
       tabs={TABS.map(([key, label]) => ({ key, label, n: counts[key] ?? 0 }))} on={isTab(view) ? view : null} onTab={onTab} tabsLabel="المشاركون بحالهم" />

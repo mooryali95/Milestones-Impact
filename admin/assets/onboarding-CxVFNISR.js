@@ -1,0 +1,1 @@
+import"./index-B4Em0msO.js";const o=["profile","assessment_todo","assessment_doing","approval","done"],e={profile:"لم يكمل الملف",assessment_todo:"لم يبدأ القياس",assessment_doing:"القياس جارٍ",approval:"بانتظار اعتماد المسار",done:"معتمد"},a=["profile","assessment_todo","assessment_doing"],n=3;export{e as O,n as R,a as S,o as a};

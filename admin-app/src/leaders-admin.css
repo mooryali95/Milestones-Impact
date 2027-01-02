@@ -861,6 +861,8 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .dy-dlg .dup-table td .dy-pick { font-weight: 400; }
 .dy-fold { margin-top: var(--y5); color: var(--brand-muted); }
 .dy-fold > summary { display: flex; align-items: center; min-height: var(--y-tap); cursor: pointer; }
+.nd-left .dy-fold { margin-top: 0; }
+.nd-names { margin-inline-start: var(--y4); text-decoration: underline; text-underline-offset: 7px; text-decoration-thickness: 1px; }
 .dy-dlg h2 small { display: block; font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
 /* نص الرسالة كما يصل: اقتباس بلا صندوق */
 .dy-dlg .nd-sample { margin-top: var(--y1); padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-muted); font-size: var(--fs-md); }
