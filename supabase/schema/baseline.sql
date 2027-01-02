@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20270102100000_leaders_enrollment_closure
+-- as-of migration: 20270103100000_leaders_raters_per_program
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2891,6 +2891,7 @@ create table if not exists leaders.raters (
   cycle_id uuid,
   comment_hidden boolean default false not null,
   token_hashes text[] default '{}'::text[] not null,
+  superseded_at timestamp with time zone,
   constraint raters_comment_check CHECK (((comment IS NULL) OR (char_length(comment) <= 2000))),
   constraint raters_contact_freq_check CHECK (((contact_freq IS NULL) OR (contact_freq = ANY (ARRAY['weekly'::text, 'monthly'::text, 'less'::text])))),
   constraint raters_cycle_phase_check CHECK (((phase = 'f360'::text) = (cycle_id IS NOT NULL))),
@@ -5292,7 +5293,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS raters_cycle_email_key ON leaders.raters USING
 
 CREATE INDEX IF NOT EXISTS raters_cycle_idx ON leaders.raters USING btree (cycle_id) WHERE (cycle_id IS NOT NULL);
 
-CREATE UNIQUE INDEX IF NOT EXISTS raters_impact_email_phase_key ON leaders.raters USING btree (participant_id, email, phase) WHERE (cycle_id IS NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS raters_impact_current_key ON leaders.raters USING btree (participant_id, email, phase) WHERE ((cycle_id IS NULL) AND (superseded_at IS NULL));
 
 CREATE INDEX IF NOT EXISTS raters_participant_idx ON leaders.raters USING btree (participant_id);
 

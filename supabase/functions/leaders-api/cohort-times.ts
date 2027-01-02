@@ -7,6 +7,7 @@
 // المعرّفات من cohortMemberIds (بلا حساب العرض ولا حساب الاختبار)، فلا يدخل أحدهما سطرًا ولا عددًا.
 import { allFor, db } from './core.ts';
 import { CHANGES_FLOOR_DAYS } from './cohort-changes.js';
+import { ofProgram, programSince } from './program-since.ts';
 
 type Times = Record<string, any>;
 export const READS = 11;
@@ -45,7 +46,9 @@ export async function completionTimes(ids: string[], people: Record<string, any>
   for (const r of models as any[]) { const t = of(r); if (t) t.model[r.model_id] = { submitted_at: r.submitted_at || null, reviewed_at: r.reviewed_at || null }; }
   for (const r of lab as any[]) { const t = of(r); if (t && r.finished_at) (t.lab[r.item_id] ||= []).push(r.finished_at); }
   for (const r of caps as any[]) { const t = of(r); if (t) t.cap = { submitted_at: r.submitted_at || null, reviewed_at: r.reviewed_at || null, approved_at: r.approved_at || null }; }
-  for (const r of post as any[]) { const t = of(r); if (t && r.submitted_at) t.auto['E-POST'] = r.submitted_at; }
+  // بعدي برنامج سابق أنهاه ليس إتمامًا في هذه الدفعة (program-since.ts)
+  const since = post.length ? await programSince((post as any[]).map((r) => r.participant_id)).catch((e) => { console.error('cohort times:', (e as Error)?.message || e); return new Map<string, string>(); }) : new Map<string, string>();
+  for (const r of post as any[]) { const t = of(r); if (t && r.submitted_at && ofProgram(r.submitted_at, since.get(r.participant_id))) t.auto['E-POST'] = r.submitted_at; }
   // ما يحسمه النظام من صف المشارك ورحلته المقروءة أصلًا: إكمال الملف، وتسليم القياس المبدئي، واعتماد المسار
   for (const id of ids) {
     const p = people[id] || {};

@@ -17,6 +17,7 @@ import { NOT_DECIDER_AR } from './labels.js';
 import { features } from './features.ts';
 import { fallbackAdvisorId, fallbackExpert } from './fallback-advisor.ts';
 import { missingColumn } from './missing-column.ts';
+import { ownPairs } from './own-work.ts';
 import { isCounted, listed } from './counting.ts';
 import { chapterNoteOnly, isGateModel, READ_CAP } from './model-review.js';
 import { lateCutoff, mergeQueuePage, QUEUE_SLA, queueOrder, XP_QUEUE_FETCH, XP_QUEUE_MAX_OFFSET } from './queue-order.js';
@@ -51,7 +52,7 @@ export async function advisorOf(p: { id: string; organization_id?: string | null
   return (await advisorDetail(p)).expert;
 }
 // advisorOf ومعه مستواه (group | cohort | fallback) ودفعة المشارك، بالقراءات نفسها: لمحلّل فريق الدفعة (initiativeRoleOf)
-export async function advisorDetail(p: { id: string; organization_id?: string | null; is_demo?: boolean | null }): Promise<{ expert: any; via: string | null; cohort: any }> {
+export async function advisorDetail(p: { id: string; organization_id?: string | null; is_demo?: boolean | null }): Promise<{ expert: any; via: string | null; cohort: any; self?: boolean }> {
   if (p.is_demo) return { expert: null, via: null, cohort: null };
   const { cohort } = await cohortOf(p);
   const c: any = cohort;
@@ -60,12 +61,17 @@ export async function advisorDetail(p: { id: string; organization_id?: string | 
   const want = [ids.group, ids.cohort].filter(Boolean) as string[];
   // خدمة الرحلة وحدها (journeyApproved): عضو اللجنة بلا دور لا يكون مستشار أحد ولو بقي معيَّنًا
   // تعذّر قراءة الخبراء يرمي 503: لا يُنزل إلى المشرف الافتراضي لأن القراءة فشلت
-  const approved = want.length ? (await expertsByIds(want)).filter(journeyApproved) : [];
+  // وخبير هو المشارك نفسه لا يحكم على عمله: يُتخطى إلى المستوى التالي (own-work.ts)
+  let approved = want.length ? (await expertsByIds(want)).filter(journeyApproved) : [];
+  let self = false;
+  if (approved.length) { const own = await ownPairs(approved), n = approved.length; approved = approved.filter((e: any) => !own(e.id, p.id)); self = approved.length < n; }
   const real = advisorSource(ids, approved.map((e: any) => e.id));
   if (real.id) return { expert: approved.find((e: any) => e.id === real.id) || null, via: real.via, cohort: c || null };
   // المستوى الثالث: المشرف الافتراضي المعتمد، بالصلاحية كاملة (قرار المالك). via يميّزه في العرض
-  const fb = await fallbackExpert();
-  return { expert: fb ? { ...fb, via: 'fallback' } : null, via: fb ? 'fallback' : null, cohort: c || null };
+  let fb = await fallbackExpert();
+  if (fb && (await ownPairs([fb]))(fb.id, p.id)) { fb = null; self = true; }
+  // self: محكّمه هو نفسه ولا أحد بعده، فيحيل المستدعي العمل إلى الإدارة ولا يقول «لا مستشار»
+  return { expert: fb ? { ...fb, via: 'fallback' } : null, via: fb ? 'fallback' : null, cohort: c || null, self: !fb && self };
 }
 
 // advisorOf لمشاركين كثيرين بقراءات معدودة (الملخص اليومي وقائمة «للقراءة»): الدفعات مرة، والإلحاقات وأعضاء المجموعات
@@ -116,8 +122,9 @@ export async function resolveAdvisors(ps: { id: string; organization_id?: string
   const want = [...new Set([...[...pairs.values()].flatMap((x) => [x.group, x.cohort]), fbId].filter(Boolean))] as string[];
   const experts = want.length ? await expertsByIds(want) : [];
   const approved = experts.filter(journeyApproved);
-  const okIds = approved.map((e: any) => e.id);
+  const own = approved.length ? await ownPairs(approved) : () => false;
   for (const [pid, x] of pairs) {
+    const okIds = approved.filter((e: any) => !own(e.id, pid)).map((e: any) => e.id);
     const r = advisorSource(x, okIds, fbId);
     const e = r.id ? approved.find((a: any) => a.id === r.id) : null;
     out.set(pid, { expert: e ? (r.via === 'fallback' ? { ...e, via: 'fallback' } : e) : null, cohort_id: x.cohort_id, reason: e ? referralReason(r.via, { organization_id: x.org }) : null, cohort: x.row ?? null, via: e ? r.via : null });
@@ -194,7 +201,20 @@ export async function guidedScope(expertId: string): Promise<{ advisor: Set<stri
 
 // مشاركو الدفعات التي هو مستشارها
 // journey-guard: المصدر نفسه بمعرّف الخبير، وكل مستدعٍ له يمر بـjourneyApproved أو requireJourney (اختبار الحارس)
+// وهو نفسه ليس من مشاركيه (own-work.ts)
 export async function myParticipantIds(expertId: string) {
+  const ids = await scopedIds(expertId);
+  return ids.length ? await withoutSelf(expertId, ids) : ids;
+}
+// journey-guard: بريد الخبير بمعرّفه لاستبعاد حسابه هو من نطاقه، لا يفتح شيئًا
+async function withoutSelf(expertId: string, ids: string[]) {
+  const { data, error } = await db.from('experts').select('id, email').eq('id', expertId).maybeSingle();
+  if (error) throw new Fail(BUSY, 503, 'busy');
+  if (!(data as any)?.email) return ids;
+  const own = await ownPairs([data as any]);
+  return ids.filter((id) => !own(expertId, id));
+}
+async function scopedIds(expertId: string) {
   const { data: cohorts } = await db.from('cohorts').select('id, organization_id, is_default').eq('advisor_expert_id', expertId);
   // ليس مستشار دفعة: قد يكون خبير مجموعة في دفعة غيره
   if (!cohorts?.length) return withFallback(expertId, await groupScoped(expertId, [], []));
@@ -234,7 +254,7 @@ async function groupScoped(expertId: string, cohortIds: string[], myCohorts: str
   if (!groups.size) return cohortIds;
   const [lk, { data: ex }] = await Promise.all([
     db.from('cohort_group_members').select('participant_id, cohort_id, group_id').in('group_id', [...groups.keys()]),
-    db.from('experts').select('id, status, roles').in('id', [...new Set(groups.values())]),
+    db.from('experts').select('id, email, status, roles').in('id', [...new Set(groups.values())]),
   ]);
   if (lk.error) throw new Fail('تعذّر قراءة مجموعاتك الآن، حاول بعد قليل', 503, 'busy');
   const raw = (lk.data || []) as any[];
@@ -250,8 +270,11 @@ async function groupScoped(expertId: string, cohortIds: string[], myCohorts: str
     ])
     : [[], [], []];
   const links = currentGroupLinks(raw, { enrollments, cohorts: allCohorts, participants: people });
-  const approved = (ex || []).filter(journeyApproved).map((e: any) => e.id);
-  return advisedParticipantIds(expertId, cohortIds, links.map((l: any) => ({ participant_id: l.participant_id, advisor_expert_id: groups.get(l.group_id) || null })), approved);
+  const ok = (ex || []).filter(journeyApproved);
+  // خبير المجموعة عضو فيها: ليس خبير نفسه، فيعود إلى قائد الدفعة كما يحسمه advisorDetail
+  const own = ok.length ? await ownPairs(ok as any[]) : () => false;
+  const advOf = (l: any) => { const id = groups.get(l.group_id) || null; return own(id, l.participant_id) ? null : id; };
+  return advisedParticipantIds(expertId, cohortIds, links.map((l: any) => ({ participant_id: l.participant_id, advisor_expert_id: advOf(l) })), ok.map((e: any) => e.id));
 }
 
 // قائمة «راجع» في بوابة الخبير (تصور لوحة الخبير، المرحلة 3: الخادم):
@@ -748,7 +771,7 @@ export async function myTeamParticipantIds(expertId: string, own?: string[], out
   ]);
   const who = [...new Set([...inMine.map((x: any) => x.participant_id), ...candidates.map((x: any) => x.id)])] as string[];
   const enrollments = who.length ? await allFor(who, () => db.from('enrollments').select(ENR).order('id')).catch(busy) : [];
-  return [...new Set([...base, ...advisorCohortParticipantIds(mine, allCohorts, enrollments, candidates)])];
+  return await withoutSelf(expertId, [...new Set([...base, ...advisorCohortParticipantIds(mine, allCohorts, enrollments, candidates)])]);
 }
 
 /** الأدوار من نتيجة resolveAdvisors القائمة وصفوف عضوية الخبير، بلا قراءة. من غاب عن resolved (مجهول) يغيب هنا أيضًا */
@@ -769,8 +792,10 @@ export function rolesFromResolved(expertId: string, resolved: Map<string, any>, 
 export async function initiativeRolesFor(e: any, ps: { id: string; organization_id?: string | null; is_demo?: boolean | null }[], { whole = false } = {}): Promise<Map<string, InitiativeRole>> {
   if (!journeyApproved(e)) return new Map(ps.map((p) => [p.id, { role: null, decider: null, via: null }]));
   if (!ps.length) return new Map();
-  const [resolved, { rows }] = await Promise.all([resolveAdvisors(ps, { whole }), teamMembershipsOf({ expertId: e.id })]);
-  return rolesFromResolved(e.id, resolved, rows);
+  const [resolved, { rows }, own] = await Promise.all([resolveAdvisors(ps, { whole }), teamMembershipsOf({ expertId: e.id }), ownPairs([e])]);
+  const out = rolesFromResolved(e.id, resolved, rows);
+  for (const [pid, x] of out) if (own(e.id, pid)) out.set(pid, { ...x, role: null });
+  return out;
 }
 
 /** دور الخبير مع مشارك واحد: advisorOf مرة (advisorDetail يحمل المستوى والدفعة)، ثم صف عضويته في دفعة المشارك وحدها */
@@ -778,6 +803,8 @@ export async function initiativeRoleOf(e: any, p: { id: string; organization_id?
   if (!journeyApproved(e)) return { role: null, decider: null, via: null };
   const d = await advisorDetail(p);
   if (d.expert?.id === e.id) return { role: 'lead', decider: d.expert, via: d.via };
+  // عضو في فريق دفعته هو فيها مشارك: لا دور له على عمله
+  if (d.cohort && (await ownPairs([e]))(e.id, p.id)) return { role: null, decider: d.expert, via: d.via };
   let membership: any = null;
   if (teamOpen(d.cohort) && d.cohort.advisor_expert_id !== e.id) {
     const { rows } = await teamMembershipsOf({ expertId: e.id, cohortIds: [d.cohort.id] });

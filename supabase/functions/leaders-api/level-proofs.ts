@@ -14,6 +14,7 @@ import {
 } from './level-proof.js';
 import { DIMENSIONS, inProgram, LEVELS } from './logic.js';
 import { missingTable } from './missing-column.ts';
+import { refuseOwn } from './own-work.ts';
 import { initiativeFor, journeyFor, participantPriority } from './participant.ts';
 import { journeyDefinition } from './programs.ts';
 import { recordTrackChange } from './track-history.ts';
@@ -361,6 +362,7 @@ async function rowFor(who: Reader, id: unknown) {
   const { data, error } = await db.from(TABLE).select('*').eq('id', String(id)).maybeSingle();
   if (error) { if (missingTable(error)) throw notMigrated(); must({ data: null, error }); }
   if (!data) throw notFound();
+  await refuseOwn(who.email, (data as Row).participant_id);
   return { r: data as Row, p: await readable(who, (data as Row).participant_id) };
 }
 const levelIn = (v: unknown) => { const l = String(v || ''); if (!LEVELS.includes(l)) throw new Fail('اختر المستوى'); return l; };

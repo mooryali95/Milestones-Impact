@@ -7,6 +7,7 @@
 import { audit, db, Fail, mailButton, notify } from './core.ts';
 import { bdi, esc, mailHello, mailShell, mailText } from '../_shared/mail.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
+import { ownPairs, refuseOwn } from './own-work.ts';
 import { balance, effectiveSettings, expectedLoad, judgeLoad, PANEL_ROLE } from './panel.js';
 import { callAllowed, samePlan, itemView, panelExportRows, panelView, PANEL_MEMBER_ACTIONS, REASON_MIN, statusLine } from './panel-admin.js';
 import { BULK_IDS_MAX } from './capstone-bulk.js';
@@ -187,6 +188,9 @@ async function assignableItems(c: Row, only: string[] | null) {
   const cl: any = vids.length ? await db.from('capstone_assessments').select('version_id').in('version_id', vids).eq('kind', 'panel').eq('decision', 'panel_close') : { data: [] };
   const closedV = new Set(rows(cl).map((x) => x.version_id));
   const pmap = new Map(rows(ps).map((p) => [p.id, p]));
+  // عضو اللجنة الذي هو صاحب الوثيقة لا يُرشَّح لها (own-work.ts)
+  const judges = await PN.listMembers(cohortId);
+  const own = judges.length ? await ownPairs(Object.values(await expertsBy(judges.map((m: Row) => m.expert_id))) as any[]) : () => false;
   const out: Row[] = [];
   for (const pid of subm) {
     const v = latest.get(pid);
@@ -197,7 +201,7 @@ async function assignableItems(c: Row, only: string[] | null) {
     try { advisor = (await (await import('./advisor.ts')).advisorDetail(p as any)).expert?.id || null; } catch { advisor = null; }
     advisor ||= c.advisor_expert_id || null;
     const second = rows(so).find((s) => s.participant_id === pid && s.status !== 'cancelled')?.expert_id || null;
-    out.push({ participant_id: pid, name: p.full_name, version_id: v.id, organization_id: p.organization_id || null, advisor_expert_id: advisor, second_expert_id: second });
+    out.push({ participant_id: pid, name: p.full_name, version_id: v.id, organization_id: p.organization_id || null, advisor_expert_id: advisor, second_expert_id: second, own_expert_ids: judges.map((m: Row) => m.expert_id).filter((id: string) => own(id, pid)) });
   }
   return out;
 }
@@ -284,6 +288,7 @@ async function latestPanelVersion(participantId: string): Promise<{ version_id: 
 /** admin.panel-close: «أغلق الآن» بسبب (يُجمَّع مما سُلّم)، أو تجاوز بدرجة وسبب (لا يدخل المتوسط أبدًا). للإدارة وحدها */
 export async function adminPanelClose(a: Admin, b: Body) {
   if (!isUuid(b.participant_id)) throw new Fail('بيانات ناقصة');
+  await refuseOwn(a.email, String(b.participant_id));
   const reason = String(b.reason || '').trim();
   if (reason.length < REASON_MIN) throw new Fail('اكتب السبب (عشرة أحرف على الأقل)', 400, 'reason');
   const { version_id: v } = await latestPanelVersion(String(b.participant_id));

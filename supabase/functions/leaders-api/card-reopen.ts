@@ -3,6 +3,7 @@
 import { audit, CONFIG, db, Fail, mailButton, mailLater, must, resolveNotes, sendMail } from './core.ts';
 import { bdi, mailHello, mailNote, mailShell, mailText } from '../_shared/mail.ts';
 import { missingTable } from './missing-column.ts';
+import { refuseOwn } from './own-work.ts';
 import { CHARTER_KEY } from './capstone.js';
 import { doerAr } from './labels.js';
 import { CARD_REOPEN_AR, CARD_REOPEN_NOTE_MAX, CARD_REOPEN_REASON_MAX, cleanText, decisionError, reopenState, reopenView, requestError } from './card-reopen.js';
@@ -88,6 +89,7 @@ export async function reopenForDecider(pid: string) {
 export async function reopenDecide(a: { email: string | null }, b: Body, as: 'advisor' | 'deputy' | 'admin') {
   const pid = String(b.participant_id || '');
   if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
+  await refuseOwn(a.email, pid);
   const [{ row, ready }, { card, docStatus }] = await Promise.all([lastRequestOf(pid), cardAndDoc(pid)]);
   if (!ready) throw new Fail(CARD_REOPEN_AR.unavailable, 503, 'unavailable');
   const pending = row?.status === 'pending' ? row : null;

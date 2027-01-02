@@ -312,6 +312,7 @@ export const MIGRATIONS = [
   '20261228120000_leaders_f360_org_averages',
   '20270101100000_leaders_participant_followups',
   '20270102100000_leaders_enrollment_closure',
+  '20270103100000_leaders_raters_per_program',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -528,4 +529,5 @@ export const MIGRATION_GATES = {
   '20261228120000_leaders_f360_org_averages': ["tolerant", "قبله لا ترى الجهة متوسطات 360، وتبقى الأعداد ونسبة الاستجابة كما هي (و360 مطفأ أصلًا)"],
   '20270101100000_leaders_participant_followups': ["tolerant", "قبله لا يظهر «موعد متابعة» في ملف المشارك ولا في الرئيسية (ready=false)، وحفظه يرد بأنه غير متاح بعد، وكل ما عداه كما هو"],
   '20270102100000_leaders_enrollment_closure': ["tolerant", "قبله لا يظهر سطر «أتمّوا البرنامج وانتقلوا» في متابعة الدفعة، وتُؤرشف المبادرة بالطريقة السابقة خطوة خطوة"],
+  '20270103100000_leaders_raters_per_program': ["tolerant", "قبله من أنهى برنامجًا لا يدعو المدير نفسه في برنامجه الجديد (يُرد بسببه)، وتقديره السابق باقٍ كما كتبه، وكل دعوة أخرى كما كانت"],
 };

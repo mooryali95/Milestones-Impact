@@ -68,7 +68,7 @@ it('لوحة الجهة: المبادرات المعتمدة وحدها، ولا
   expect(src).toContain('const inits = ini.list;');
   // وبإذن «المبادرات» الفردي كل الحالات (قرار المالك 2026-12-02)، والأثر من المعتمدة وحدها
   expect(src).toContain('const allStates = coordSeesAllStates(coordPermissions(c.permissions, c.template));');
-  expect(src).toMatch(/r\.initiatives = inits\.filter\(\(x: any\) => allStates \|\| x\.status === 'approved'\)/);
+  expect(src).toMatch(/r\.initiatives = inits\.filter\(\(x: any\) => allStates \|\| x\.status === 'approved' \|\| x\.status === 'prior'\)/);
   expect(src).toMatch(/portfolioOutcomes\(xs\.filter\(\(x: any\) => x\.status === 'approved'\)/);
   expect(src).toContain('r.outcomes = outcomesOf(r.initiatives);');
   expect(src).toMatch(/paired \?\? 0\) < MIN_COHORT\) return \{[^}]*cohort: null/);

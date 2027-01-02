@@ -42,7 +42,8 @@ function draftFrom(t, current) {
 
 // owner: معرّف المشارك، يميّز مسودته في الجلسة عن مسودة حساب آخر في التبويب نفسه
 // onDue: ما يقوله سطرها وهي مطوية في صفحة الوثيقة. needs (اعتراض، أو رابط انتهى، أو ما كُتب ولم يُحفظ) يفتحها، وdue يسمّي المستحق
-export default function Tracking({ owner = '', onDue = null }) {
+// archive: مبادرة برنامج سابق تُتابع إلى نهاية مدتها، بالشاشة نفسها ومن أرشيفها (previous_tracking)
+export default function Tracking({ owner = '', onDue = null, archive = null }) {
   const [d, setD] = useState(null);
   const [v, setV] = useState(null);
   // النموذج كما فُتح، لمعرفة هل تغيّر فيه شيء
@@ -56,9 +57,10 @@ export default function Tracking({ owner = '', onDue = null }) {
   const [write, setWrite] = useState(() => readWriteView(onPhone()));
   const view = (x) => { saveWriteView(x); setWrite(x); };
   const apply = (r) => { setD(r); if (r.success && r.tracking) setV(draftFrom(r.tracking, r.current)); };
-  const key = `tracking:${owner}`;
+  const key = archive ? `tracking:${owner}:${archive}` : `tracking:${owner}`;
+  const which = archive ? { archive_id: archive } : {};
   useEffect(() => {
-    call('tracking.get').then((r) => {
+    call('tracking.get', which).then((r) => {
       apply(r);
       // ما تُرك في النموذج حين غادر الشاشة يعود لشهره نفسه، ما دام التحديث ممكنًا (p-capstone-3، تدقيق 2026-11-11)
       const saved = drafts.take(key);
@@ -103,7 +105,7 @@ export default function Tracking({ owner = '', onDue = null }) {
   const save = async () => {
     if (cp && !(await askConfirm(`تُرسل «${cp.title}» إلى راعي المبادرة ليؤكد الأرقام، ولا تُعدَّل حتى يرد. متابعة؟`, { ok: 'أرسل إلى الراعي' }))) return;
     setBusy(true); setMsg(null);
-    const r = await call('tracking.save', { ...v, checkpoint: !!cp });
+    const r = await call('tracking.save', { ...v, ...which, checkpoint: !!cp });
     setBusy(false);
     if (!r.success) return setMsg({ err: r.message });
     apply(r);

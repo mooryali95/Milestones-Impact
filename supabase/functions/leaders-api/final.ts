@@ -16,6 +16,8 @@ import { compareFor } from './impact.ts';
 import type { Actor } from './admin.ts';
 import { simulated } from './counting.ts';
 import { missingColumn } from './missing-column.ts';
+import { ownPairs, refuseOwn } from './own-work.ts';
+import { ofProgram, programSinceOf } from './program-since.ts';
 import { STALE_DECISION_AR } from './capstone.ts';
 import { docHoldAr } from './grade-wait.js';
 import { missingTable } from './missing-column.ts';
@@ -83,14 +85,14 @@ export async function initiativeOverrideFor(participantId: string): Promise<{ re
 const policyOf = (record: any, program: any) => frozenPolicy(record?.snapshot, program);
 // سياسة دفعة المشارك ونصابها من فريقها: القائد، والنائب المعتمد حين يُفتح الفريق ويقرّر على مستوى الدفعة (roleFor).
 // pending: دفعة جديدة لم يختر لها المدير (قرار 2)؛ القائمة قبل الترحيل والمفتوحة لا تُلزم. قبل الترحيل لا عمود فيرث الجميع
-export async function cohortPolicyFor(p: any): Promise<{ cohort: any; initiative: any; quorum: number; pending: boolean; holders: { lead: string | null; deputy: string[] } }> {
+export async function cohortPolicyFor(p: any): Promise<{ cohort: any; initiative: any; quorum: number; pending: boolean; holders: { lead: string | null; deputy: string[] }; own: string[] }> {
   const { advisorDetail, teamOpen } = await import('./advisor.ts');
   const d = await advisorDetail(p);
   const c: any = d.cohort;
   // 2هـ: استثناء المبادرة يغلب الدفعة ويُغني عن إلزام الاختيار فيها
   const io = (await initiativeOverrideFor(p.id)).row;
   const initiative = cohortPolicyOf(io?.approval_policy_override) ? io : null;
-  if (!c || c.is_default) return { cohort: null, initiative, quorum: 1, pending: false, holders: { lead: null, deputy: [] } };
+  if (!c || c.is_default) return { cohort: null, initiative, quorum: 1, pending: false, holders: { lead: null, deputy: [] }, own: [] };
   const chosen = cohortPolicyOf(initiative?.approval_policy_override) || cohortPolicyOf(c.approval_policy);
   let quorum = 1;
   const holders = { lead: d.via === 'cohort' && d.expert?.id === c.advisor_expert_id ? (d.expert?.email || null) : null, deputy: [] as string[] };
@@ -98,12 +100,22 @@ export async function cohortPolicyFor(p: any): Promise<{ cohort: any; initiative
     const deps = (must(await db.from('cohort_experts').select('expert_id, deputy_approved_at').eq('cohort_id', c.id).eq('team_role', 'deputy')) as any[] || [])
       .filter((x) => x.deputy_approved_at && x.expert_id !== c.advisor_expert_id);
     if (deps.length) {
-      const ex = (must(await db.from('experts').select('id, email, status, roles').in('id', deps.map((x) => x.expert_id))) as any[] || []).filter(journeyApproved);
+      const team = (must(await db.from('experts').select('id, email, status, roles').in('id', deps.map((x) => x.expert_id))) as any[] || []).filter(journeyApproved);
+      // نائب هو صاحب التقييم نفسه ليس من الموقّعين عليه، فلا يُنتظر توقيعه
+      const isOwn = team.length ? await ownPairs(team) : () => false;
+      const ex = team.filter((x: any) => !isOwn(x.id, p.id));
       quorum += ex.length ? 1 : 0;
       holders.deputy = ex.map((x: any) => x.email).filter(Boolean);
     }
   }
-  return { cohort: c, initiative, quorum, pending: c.approval_policy_pending === true && !chosen, holders };
+  // قائد الدفعة هو صاحب التقييم ولا مشرف عام بعده: مقعده محجوب، فيملؤه المدير بسبب مكتوب ولا يعلق التقييم
+  let own: string[] = [];
+  if (!d.expert && c.advisor_expert_id) {
+    // journey-guard: بريد قائد الدفعة بمعرّفه ليُعرف هل هو صاحب التقييم، لا صلاحية تُمنح به
+    const lead = must(await db.from('experts').select('id, email').eq('id', c.advisor_expert_id).maybeSingle()) as any;
+    if (lead && (await ownPairs([lead]))(lead.id, p.id)) own = ['lead'];
+  }
+  return { cohort: c, initiative, quorum, pending: c.approval_policy_pending === true && !chosen, holders, own };
 }
 const mean = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
@@ -121,18 +133,20 @@ async function sources(p: any, forceFormula: 1 | 2 | null = null) {
   const state: any = await mePayload(p, 'admin', { checklist: false });
   const programId = state.program.id;
   // قواعد التقييم من نسخة دفعته (finalEvalOf)، لا من مسودة البرنامج: وزن يتغير الآن لا يمس من بدأ
-  const [prog, rules, cap, post, rec, cmp] = await Promise.all([
+  const [prog, rules, cap, post, rec, since, cmp] = await Promise.all([
     db.from('programs').select('id, name').eq('id', programId).single(),
     finalEvalOf(p, programId),
     db.from('capstones').select('score, scores, status, reviewed_by, doc_options').eq('participant_id', p.id).maybeSingle(),
     db.from('assessments').select('id, submitted_at, instruments!inner(kind), assessment_results(composite_pct, knowledge_pct, skill_pct)')
       .eq('participant_id', p.id).eq('status', 'submitted').eq('instruments.kind', 'post').order('submitted_at', { ascending: false }).limit(1),
     db.from('final_evaluations').select('*').eq('participant_id', p.id).eq('program_id', programId).maybeSingle(),
+    // بعدي برنامج سابق أنهاه لا يدخل ختامي هذا البرنامج (program-since.ts)
+    programSinceOf(p.id),
     // المكسب الموثوق (اتجاه RCI الكلي) والاختبار الموضوعي قبل وبعد، من تقرير الأثر نفسه.
     // D06: فشل المقارنة يُوسم «تعذر الحساب» ولا يُبتلع فيسقط إلى اختبار خام غير معادل
     compareFor([p.id]).catch((e) => { console.error('final: compareFor', e); return { rows: {} as Record<string, any>, failed: true }; }),
   ]);
-  const last = (post.data || [])[0];
+  const last = (post.data || []).filter((a: any) => ofProgram(a.submitted_at, since))[0];
   const results: any[] = last?.assessment_results || [];
   const row = (cmp as any).rows?.[p.id];
   const dims: any[] = row?.dimensions || [];
@@ -203,6 +217,8 @@ export async function save(a: Actor, b: Body) {
   const p = must(await db.from('participants').select('*').eq('id', String(b.participant_id || '')).maybeSingle());
   if (!p) throw new Fail('المشارك غير موجود', 404);
   noDemo(p);
+  // لا يقيّم أحد نفسه ولا يعتمد تقييمه (own-work.ts)
+  await refuseOwn(a.email, p.id);
   const { program, components, record, ctx, docDecider, cap } = await sources(p);
   if (record?.status === 'approved') throw new Fail('التقييم معتمد؛ أعد فتحه أولًا لتعديله', 409);
   let adjust: any;
@@ -230,7 +246,7 @@ export async function save(a: Actor, b: Body) {
   const now = new Date().toISOString();
   let notice: { seats: { seat: string; emails: string[] }[]; missing: string[] } = { seats: [], missing: [] };
   if (submit) {
-    const policy = resolvePolicy({ program, cohort: cp!.cohort, initiative: cp!.initiative, quorum: cp!.quorum, blocked: blockedSeats({ submitted_by: a.email, adjust }, cp!.holders) });
+    const policy = resolvePolicy({ program, cohort: cp!.cohort, initiative: cp!.initiative, quorum: cp!.quorum, blocked: [...blockedSeats({ submitted_by: a.email, adjust }, cp!.holders), ...cp!.own] });
     // 2د: الحد الأدنى للتقييمات المستقلة من «من قيّم» كما سيكون بعد الرفع (مقرر الوثيقة، ومن عدّل، والرافع)
     const short = minEvaluationsBlock(policy, decisionEvaluators({ submitted_by: a.email, adjust }, docDecider));
     if (short) throw new Fail(short, 409, 'min_evaluations');
@@ -274,6 +290,7 @@ export async function vote(a: Actor, b: Body) {
   if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
   const p = must(await db.from('participants').select('*').eq('id', pid).maybeSingle());
   noDemo(p);
+  await refuseOwn(a.email, pid);
   const { program, record, docDecider, cap } = await sources(p);
   if (!record || record.status !== 'pending') throw new Fail('لا تقييم بانتظار الاعتماد', 409);
   // المحلل الواحد: السياسة من مصدرها والدور من البوابة (role)؛ من لا يوقّع 403 not_decider (المرحلة 2ب).
@@ -283,7 +300,8 @@ export async function vote(a: Actor, b: Body) {
   // السياسة المثبّتة عند الرفع (2ج)، لا سياسة الدفعة الحالية: تغييرها بعد الرفع لا يغيّر هذا التقييم
   const frozen = policyOf(record, program);
   // المقاعد المحجوبة: المثبّتة في اللقطة، ومعها ما يُحجب الآن بمنع من عدّل (finalEditors)، فلا يعلق التقييم إن غابت من اللقطة
-  const live = isTeamPolicy(frozen) ? blockedSeats(record, (await cohortPolicyFor(p)).holders) : [];
+  const seats = isTeamPolicy(frozen) ? await cohortPolicyFor(p) : null;
+  const live = seats ? [...blockedSeats(record, seats.holders), ...seats.own] : [];
   const policy = live.length ? teamPolicy(program, frozen.source, frozen, frozen.quorum, [...(frozen.blocked || []), ...live]) : frozen;
   if (!canSign(policy, role).allowed) throw new Fail(isTeamPolicy(policy) && policy.signers === 'lead' ? (policy.source === 'initiative' ? LEAD_ONLY_INITIATIVE_AR : LEAD_ONLY_AR) : 'الاعتماد لقائد الفريق أو نائبه المعتمد', 403, 'not_decider');
   // المنع نفسه للقائد والنائب المعتمد (قائمة committee ومن عدّل لا يعتمد): النائب يقرّر مكان القائد لا بصلاحية أوسع.

@@ -12,7 +12,7 @@ import { sessionAccess, slideSession } from '../_shared/admin-session.js';
 import { baselineMinutes } from './assessment-time.ts';
 import { actionDeadline, alertOps, all, ORG_COLS_NO_LOGO, closeParticipantWaiting, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, mailLater, sendMail, storage, secretEquals } from './core.ts';
 import { orgCohortState, orgCurrentCohort } from './cohort-intake.js';
-import { pickCohort, enrollImpact, peopleCount, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, PLACEMENT_COLS, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programState, finalPassed } from './logic.js';
+import { pickCohort, enrollImpact, moveConfirmText, peopleCount, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, PLACEMENT_COLS, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programState, finalPassed } from './logic.js';
 import { metricsOf } from './metrics.js';
 import { annotateJourney, whoEmails } from './journey-who.js';
 import { staffPeople } from './staff-people.ts';
@@ -273,7 +273,7 @@ async function orgMoveConflicts(ids: string[], targetOrg: string | null) {
   for (let i = 0; i < ids.length; i += 150) {
     enr.push(...((must(await db.from('enrollments').select('participant_id, cohort_id, status').in('participant_id', ids.slice(i, i + 150))) ?? []) as any[]).filter((e: any) => e.status !== 'withdrawn'));
   }
-  if (!enr.length) return out;
+  if (!enr.length && !targetOrg) return out;
   const cids = [...new Set(enr.map((e) => e.cohort_id))];
   const cs = (must(await db.from('cohorts').select('id, name, organization_id, is_default').in('id', cids)) ?? []) as any[];
   const byId = new Map(cs.map((c: any) => [c.id, c]));
@@ -285,7 +285,7 @@ async function orgMoveConflicts(ids: string[], targetOrg: string | null) {
     from.set(c.id, c.name || '');
   }
   out.from = [...from].map(([id, name]) => ({ id, name }));
-  if (out.ids.length) {
+  if (out.ids.length || targetOrg) {
     const tc = targetOrg ? (must(await db.from('cohorts').select('*').eq('organization_id', targetOrg)) ?? []) as any[] : [];
     const dc = (must(await db.from('cohorts').select('*').eq('is_default', true)) ?? []) as any[];
     // حيث يستقر فعلًا (org_target_cohort): دفعتها القائمة، ثم استقبالها؛ والاستقبال المغلق يعيده إلى المنصة العامة (closed)
@@ -317,6 +317,14 @@ async function programMovers(ids: string[], goal: any): Promise<number> {
   ]);
   const rest = ids.filter((id) => !graduates.has(id)).map((id) => ({ id }));
   return graduates.size + enrollImpact({ participants: rest, enrollments, progress, cohorts }, goal).moved;
+}
+// من أتم برنامج الدفعة التي سيستقر فيها نفسه: نقله لا يبدأ رحلة جديدة، فيُقال للمدير قبل النقل كما في الإلحاق بدفعة (repeat في
+// moveConfirmText). من ليست دفعته تنتقل معه يُحسب إن كان للجهة دفعة يدخلها، ومن هو في جهة الهدف أصلًا لا ينتقل
+async function repeatersOf(chosen: string[], target: string, moving: { ids: string[]; goal: any; open: boolean }, before: Map<string, string | null>): Promise<number> {
+  const ids = moving.open ? chosen.filter((id) => moving.ids.includes(id) || before.get(id) !== target) : moving.ids;
+  if (!ids.length || !moving.goal?.program_id) return 0;
+  const finals = await allFor(ids, () => db.from('final_evaluations').select('participant_id, decision').eq('status', 'approved').eq('program_id', moving.goal.program_id).order('participant_id'));
+  return new Set((finals as any[]).filter((f) => f.decision !== 'extend').map((f) => f.participant_id)).size;
 }
 export async function assignOrg(a: Admin, b: Body) {
   requireWrite(a);
@@ -350,12 +358,14 @@ export async function assignOrg(a: Admin, b: Body) {
     const who = program === 1 ? 'لواحد من المحددين تقدم على برنامج غير الذي سينتقل إليه' : `${peopleCount(program)} من المحددين لهم تقدم على برنامج غير الذي سينتقلون إليه`;
     throw new Fail(`لم يُنقل أحد: ${who}. ${how}، فتنتقل الجهة مع الدفعة وتختار ما يحدث للمبادرات.`, 409, 'other_program', { affected: program });
   }
+  const repeat = target && b.confirm_move !== true ? await repeatersOf(chosen, target.id, moving, before) : 0;
+  if (repeat && !moving.ids.length) throw new Fail(`${moveConfirmText({ repeat })} أكّد النقل إن كان مقصودًا.`, 409, 'confirm_move', { affected: 0, from: [], to: moving.to, repeat });
   if (moving.ids.length && b.confirm_move !== true) {
-    const extra = { affected: moving.ids.length, from: moving.from, to: moving.to, ...(target && seats ? { seats } : {}) };
+    const extra = { affected: moving.ids.length, from: moving.from, to: moving.to, ...(repeat ? { repeat } : {}), ...(target && seats ? { seats } : {}) };
     const n = moving.ids.length === 1 ? 'مشاركًا واحدًا' : countAr(moving.ids.length, '', 'مشاركَين', 'مشاركين', 'مشاركًا');
     // فك الجهة يعيدهم إلى المنصة العامة، وعقد خارج مدته يعلّق رعايتهم: يُقالان قبل التأكيد
     const term = target ? contractTerm(target) : null;
-    const notes = [program === 1 ? 'لواحد منهم تقدم على برنامج آخر لا ينتقل معه.' : program ? `${peopleCount(program)} لهم تقدم على برنامج آخر لا ينتقل معهم.` : '', term ? `عقد «${target!.name}» ${term === 'before' ? 'لم يبدأ' : 'انتهت مدته'}، فرعايتهم تنتظر قرارك في الطلبات.` : ''].filter(Boolean).join(' ');
+    const notes = [program === 1 ? 'لواحد منهم تقدم على برنامج آخر لا ينتقل معه.' : program ? `${peopleCount(program)} لهم تقدم على برنامج آخر لا ينتقل معهم.` : '', repeat ? moveConfirmText({ repeat }) : '', term ? `عقد «${target!.name}» ${term === 'before' ? 'لم يبدأ' : 'انتهت مدته'}، فرعايتهم تنتظر قرارك في الطلبات.` : ''].filter(Boolean).join(' ');
     throw new Fail(`نقل الجهة ينقل ${n} من ${moving.from.map((c) => `«${c.name}»`).join('، ')} إلى ${moving.to.length ? moving.to.map((c) => `«${c.name}»`).join('، ') : 'دفعة الجهة الجديدة'} ${moving.ids.length === 1 ? 'مع جهته' : 'مع جهتهم'}. ${notes ? `${notes} ` : ''}أكّد النقل إن كان مقصودًا.`, 409, 'confirm_move', extra);
   }
   // إلى أي دفعة انتقل كل منهم فعلًا: أثر الانتقال (تمديد، «ينتظرك»، سطر المشارك) لكل دفعة وصل إليها أحد

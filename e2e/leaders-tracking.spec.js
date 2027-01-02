@@ -140,3 +140,24 @@ test('«استشارة» في المتابعة تفتح المدخل الواح�
   await page.keyboard.press('Escape');
   await expect(btn).toBeFocused();
 });
+
+// المرحلة 1 من «الرحلة وما بعدها» (2027-01-02): مبادرته السابقة تُتابع من برنامجه الجديد إلى نهاية مدتها، وكل طلب يسمّيها
+test('متابعة المبادرة السابقة: سطر باسمها، لا يُقرأ حتى يُفتح، ويحفظها هي لا الجارية', async ({ page }) => {
+  const ID = '00000000-0000-4000-8000-0000000000a1';
+  const calls = await open(page, 'disputed', { success: true, tracking: tracking('disputed'), current: null, invited: true, mail_failed: false }, {
+    extra: { 'capstone.get': { ...capstone, previous_tracking: [{ archive_id: ID, title: 'مكتب إدارة المشاريع', due: 'needs' }] } },
+  });
+  const gets = () => calls.filter((c) => c.action === 'tracking.get' && c.archive_id).length;
+  const row = page.getByTestId('previous-tracking');
+  await expect(row.locator('> summary')).toContainText('متابعة مبادرتك السابقة');
+  await expect(row.locator('> summary')).toContainText('تحتاج منك إجراء');
+  expect(gets()).toBe(0);
+  await row.locator('> summary').click();
+  await expect(row).toContainText('مكتب إدارة المشاريع');
+  await row.getByRole('button', { name: `أعد إرسال ${D90}` }).click();
+  await row.getByRole('button', { name: 'أرسل المراجعة للراعي' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أرسل إلى الراعي' }).click();
+  await expect(row.getByText('أُرسلت المراجعة، ووصل الراعي رابط تأكيد الأرقام.')).toBeVisible();
+  expect(calls.filter((c) => c.action === 'tracking.save').map((c) => c.archive_id)).toEqual([ID]);
+  expect(gets()).toBe(1);
+});

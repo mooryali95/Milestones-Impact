@@ -10,6 +10,7 @@
 import { all, allFor, audit, db, Fail, resolveNotes } from './core.ts';
 import { myParticipantIds, resolveAdvisors, review as advisorReview, reviewBulk as advisorBulk, capstoneReview, submissionForScope, teamScope } from './advisor.ts';
 import { reviewBulkBy, reviewSubmissionBy } from './admin.ts';
+import { refuseOwn } from './own-work.ts';
 import { fallbackAdvisorId, fallbackExpert } from './fallback-advisor.ts';
 import { isCounted, listed } from './counting.ts';
 import { journeyApproved } from './logic.js';
@@ -309,6 +310,7 @@ export async function overviewAct(e: any, b: Body) {
       const { data: s } = await db.from('model_submissions').select('id, participant_id').eq('id', id).maybeSingle();
       return advisorBulk(e, { participant_id: (s as any)?.participant_id, ids: [id] });
     }
+    await refuseOwn(e.email, scoped!.participant_id);
     const out: any = await reviewBulkBy(e.email, 'system', scoped!.participant_id, [id]);
     if (!out.marked) throw decided();
     await mark('model_submissions', id);
@@ -329,6 +331,7 @@ export async function overviewAct(e: any, b: Body) {
     if (!sup) return advisorReview(e, body);
     const { data: s } = await db.from('model_submissions').select('id, status').eq('id', id).maybeSingle();
     if ((s as any)?.status !== 'submitted') throw new Fail('التسليم ليس بانتظار المراجعة', 409);
+    await refuseOwn(e.email, scoped!.participant_id);
     const out = await reviewSubmissionBy(e.email, 'system', body, 'supervisor');
     await mark('model_submissions', id);
     return out;

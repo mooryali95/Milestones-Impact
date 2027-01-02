@@ -485,3 +485,25 @@ test('دليل مسؤول الجهة: قلب الجهاز اللوحي يبقي 
     await expect(page.locator('.bt-x').getByRole('heading', { name: 'اقرأ الأثر وأخرج التقارير' })).toBeInViewport();
   }
 });
+
+// المرحلة 1 من «الرحلة وما بعدها» (2027-01-02): مبادرة بدأت في جهة سابقة يعرف مسؤول الجهة أنها أُنجزت، بلا اسمها ولا كلفتها ولا وثيقتها
+for (const [name, size] of [['الحاسوب', { width: 1280, height: 900 }], ['الهاتف', { width: 390, height: 844 }]]) {
+  test(`مبادرة الجهة السابقة (${name}): «أُنجز سابقًا» باسم صاحبها وحده، ولا وثيقة تُفتح`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const me = orgMe();
+    const prior = { participant_id: 'p5', full_name: me.preload.dashboard.participants[4].full_name, cohort_id: 'c1', scope: 'project', initiative: null, objective: null, prior_org: true, status: 'prior', status_title: 'أُنجز سابقًا',
+      stage: { key: 'prior', label: 'أُنجز سابقًا', tone: '' }, readiness: null, tracking: null, cost: null, waiting: null };
+    me.preload.dashboard.initiatives.push(prior);
+    const { calls } = await open(page, '/org?view=initiatives', { me });
+    const phone = size.width < 620;
+    const row = (phone ? page.locator('details', { hasText: 'مبادرة بدأت في جهة سابقة' }) : page.getByRole('row').filter({ hasText: 'مبادرة بدأت في جهة سابقة' })).last();
+    await expect(row).toContainText(prior.full_name);
+    await expect(row.getByTestId('org-stage')).toHaveText('أُنجز سابقًا');
+    if (phone) { await row.locator('> summary').click(); await expect(row).toContainText('تفاصيلها عند جهتها السابقة، ولا تُعرض هنا.'); }
+    await expect(row.getByRole('button')).toHaveCount(0);
+    await expect(row).not.toContainText('وثيقتها تتاح بعد الاعتماد');
+    // ولا «لم تُدخل بعد» ولا نطاقها: لها كلفة ونطاق عند جهتها، ولا يُقالان هنا
+    for (const t of ['لم تُدخل بعد', 'لم يُقَس بعد', 'مشروع']) await expect(row).not.toContainText(t);
+    expect(calls.some((c) => c.participant_id === 'p5')).toBe(false);
+  });
+}

@@ -325,6 +325,28 @@ Deno.test('نقل الجهة لا يبدّل برنامج من له تقدم ب�
   assertEquals([orgOf(t, P4), live(t, P4)], [B, [CB]]);
 });
 
+Deno.test('نقل الجهة ينبّه إلى من أتم برنامج الدفعة نفسه، ولا ينبّه إلى غيره، والنقل يمضي بالتأكيد', async () => {
+  const final = (participant_id: string, decision: string, program_id = PROG) => ({ id: `f-${participant_id}`, participant_id, program_id, status: 'approved', decision });
+  // في دفعة جهة أخرى: التنبيه في سؤال النقل نفسه
+  const t = pair({ final_evaluations: [final(P1, 'complete')] });
+  const was = snap(t);
+  const e = await refused(t, () => assignOrg(ADMIN, { participant_ids: [P1, P4], organization_id: B }));
+  assertEquals([e.code, e.extra.affected, e.extra.repeat], ['confirm_move', 2, 1]);
+  assert(e.message.includes('ينقل مشاركَين') && e.message.includes('أتمّ هذا البرنامج من قبل'));
+  assertEquals(snap(t), was);
+  await run(t, () => assignOrg(ADMIN, { participant_ids: [P1, P4], organization_id: B, confirm_move: true }));
+  assertEquals([orgOf(t, P1), live(t, P1)], [B, [CB]]);
+  // في المنصة العامة: يُسأل وحده، ومن مُدّد له أو أتم برنامجًا آخر لا يُسأل عنه، ومن هو في جهته أصلًا كذلك
+  const g = world({ final_evaluations: [final(P2, 'complete')] });
+  const only = await refused(g, () => assignOrg(ADMIN, { participant_ids: [P2], organization_id: B }));
+  assertEquals([only.code, only.extra.affected, only.extra.repeat], ['confirm_move', 0, 1]);
+  assert(!only.message.includes('نقل الجهة ينقل'));
+  await run(g, () => assignOrg(ADMIN, { participant_ids: [P2], organization_id: B, confirm_move: true }));
+  assertEquals(orgOf(g, P2), B);
+  await run(world({ final_evaluations: [final(P2, 'extend')] }), () => assignOrg(ADMIN, { participant_ids: [P2], organization_id: B }));
+  await run(world({ final_evaluations: [final(P3, 'complete')] }), () => assignOrg(ADMIN, { participant_ids: [P3], organization_id: B }));
+});
+
 Deno.test('نقلان قبل أن يقرأ: سطر واحد أمام المشارك بالدفعة الأخيرة', async () => {
   const t = world();
   await run(t, () => cohortEnroll(ADMIN, { cohort_id: MIX, participant_ids: [P1] }));

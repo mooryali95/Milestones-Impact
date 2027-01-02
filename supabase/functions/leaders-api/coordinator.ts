@@ -25,6 +25,7 @@ import { itemStateKey } from './journey-who.js';
 import { onboardingOf, STUCK_STEPS } from './onboarding.js';
 import { adminReport as impactReport, awaitingFor, confirmRater } from './impact.ts';
 import { orgRaterView } from './manager-rating.js';
+import { priorOrgOf } from './prior-org.ts';
 import { initiativeStatsOf, orgInitiativeStats, orgInitiativeStatuses, orgList as initiativesFor, staffJourneyItems } from './capstone.ts';
 import { portfolioOutcomes } from './tracking.js';
 import { orgPrevious } from './tracking.ts';
@@ -407,7 +408,8 @@ export async function dashboard(c: any) {
   const allStates = coordSeesAllStates(coordPermissions(c.permissions, c.template));
   const cohortIds = new Set((r.by_cohort || []).map((x: any) => x.cohort_id));
   const cohortOf = (pid: string) => { const id = r.cohort_of?.[pid]; return cohortIds.has(id) ? id : null; };
-  r.initiatives = inits.filter((x: any) => allStates || x.status === 'approved')
+  // وما بدأ في جهة سابقة يصل بلا محتوى (prior_org في orgList)، وما أُنجز فيها «أُنجز سابقًا» لكل من يرى السجل
+  r.initiatives = inits.filter((x: any) => allStates || x.status === 'approved' || x.status === 'prior')
     .map((x: any) => ({ ...x, cohort_id: cohortOf(x.participant_id), ...(list ? {} : { participant_id: null, full_name: null }) }))
     .concat(previous.map((x: any) => ({ ...x, cohort_id: cohortIds.has(x.cohort_id) ? x.cohort_id : null, ...(list ? {} : { participant_id: null, full_name: null }) })));
   // أثر المبادرات في الجهة: من ملخص المتابعة نفسه الذي يراه القائد والمستشار، للمعتمدة وحدها
@@ -853,10 +855,12 @@ export async function participantDetail(c: any, b: Body) {
 // لمن يرى كل حالات المبادرات ومفتاح رؤية الجهة يسمح وحدهم. الناتج من scopeLedger('coord') بقائمة صريحة: صفة بلا اسم ولا ملاحظة ولا رابط
 async function coordLedger(p: any, j: any, perms: any, orgId: string) {
   const vis = await visibilityOfOrg(orgId);
-  const ini = coordSeesAllStates(perms) && vis.coord_initiatives !== false;
+  // ومن بدأت مبادرته في جهة سابقة: لا مسيرة وثيقة ولا نماذج منها في السجل
+  const was = (await priorOrgOf([p.id])).has(p.id);
+  const ini = !was && coordSeesAllStates(perms) && vis.coord_initiatives !== false;
   const safe = (q: any) => q.then((r: any) => r.data || [], () => []);
   // بلا إذن «كل الحالات»: اعتماد الوثيقة وحده وما دامت معتمدة الآن (قاعدة محفظة المبادرات)، فلا تُقرأ المسيرة إلا عندئذ
-  const docApprovedNow = !ini && vis.coord_initiatives !== false
+  const docApprovedNow = !was && !ini && vis.coord_initiatives !== false
     ? await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle().then((r: any) => r.data?.status === 'approved', () => false)
     : false;
   const [assessments, models, capItems] = await Promise.all([
