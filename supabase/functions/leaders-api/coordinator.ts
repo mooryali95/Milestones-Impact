@@ -34,6 +34,7 @@ import { visibilityOfOrg } from './visibility.ts';
 import { features } from './features.ts';
 import { coordFeedbackShown } from './features.js';
 import { listed, orgVisible } from './counting.ts';
+import { missingColumn } from './missing-column.ts';
 import { completionTimes } from './cohort-times.ts';
 import { visitFor } from './cohort-visits.ts';
 import { annotateJourney, heldTurns } from './cohort-changes.js';
@@ -739,11 +740,20 @@ export async function adminCohortJourney(a: Admin, b: Body) {
   // رحلة كل عضو تُحسب هنا، فلدفعة أكبر من السقف (الدفعة المفتوحة غالبًا) رسالة صريحة بدل مهلة الدالة
   if ('over' in r) throw new Fail(`الدفعة أكبر من أن تُرسم خريطتها هنا (${r.over} عضوًا، والحد ${COHORT_JOURNEY_MAX}). اعرضها من «أين توقفوا» أو من صفحة كل جهة`, 413);
   // وقت آخر زيارة هذا المدير لهذه الدفعة: يُقرأ ولا يتقدم بالقراءة (يتقدم بعد عرض الشريط، admin.cohort-visit)
-  const visit = await visitFor(a, cohortId);
+  const [visit, graduates] = await Promise.all([visitFor(a, cohortId), graduatesOf(cohortId)]);
   await audit('admin', a.email, 'admin.cohort-journey', 'cohorts', cohortId);
   // البريد والجوال للكاتب وحده، ويُفرَّغان هنا لا في cohortRoster لأن نبض الدفعة يقرؤه أيضًا
   // «ينتظرونني» وفلتر الدور بما عند الإدارة فعلًا (سلّم الملكية)، كعدد الملخص الأسبوعي الذي يفتح هذا التبويب
-  return { success: true, journey_map: r.journey_map, roster: contactFor(a, heldTurns(r.roster, held)), at: r.at, visit };
+  return { success: true, journey_map: r.journey_map, roster: contactFor(a, heldTurns(r.roster, held)), at: r.at, visit, graduates };
+}
+
+// من أنهى برنامج هذه الدفعة وانتقل إلى غيرها (خلاصة تسجيله المختومة، 20270102100000): ليسوا أعضاء جارين ولا يشغلون مقعدًا.
+// null: تعذّرت القراءة أو لم يُطبَّق الترحيل، فلا يظهر السطر ولا تتعطل المتابعة
+async function graduatesOf(cohortId: string) {
+  const { data, error } = await listed(db.from('enrollments').select('closed_at, summary, participants!inner(id, full_name, is_demo)')
+    .eq('cohort_id', cohortId).eq('status', 'withdrawn').eq('closed_reason', 'completed'), 'participants').order('closed_at', { ascending: false }).limit(500);
+  if (error) { if (!missingColumn(error)) console.error('cohort graduates:', error.message); return null; }
+  return (data || []).map((e: any) => ({ id: e.participants.id, name: e.participants.full_name || null, completed_at: e.closed_at, decision: e.summary?.decision || null }));
 }
 
 // صفوف «المتابعة»: ما حسبته الخريطة لكل عضو (المرحلة وسبب التوقف والدور والحضور)، ومعه ما يُعرض ويُبحث به من صفه نفسه

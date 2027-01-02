@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20270101100000_leaders_participant_followups
+-- as-of migration: 20270102100000_leaders_enrollment_closure
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -1323,6 +1323,10 @@ create table if not exists leaders.enrollments (
   status text default 'nominated'::text not null,
   created_at timestamp with time zone default now() not null,
   updated_at timestamp with time zone default now() not null,
+  closed_reason text,
+  closed_at timestamp with time zone,
+  summary jsonb,
+  constraint enrollments_closure_chk CHECK ((((closed_reason IS NULL) OR (closed_reason = ANY (ARRAY['completed'::text, 'transferred'::text, 'withdrawn'::text]))) AND ((closed_reason IS NULL) = (closed_at IS NULL)) AND ((COALESCE(closed_reason, ''::text) = 'completed'::text) = (summary IS NOT NULL)) AND ((summary IS NULL) OR (jsonb_typeof(summary) = 'object'::text)))),
   constraint enrollments_status_check CHECK ((status = ANY (ARRAY['nominated'::text, 'accepted'::text, 'active'::text, 'completed'::text, 'withdrawn'::text]))),
   constraint enrollments_pkey PRIMARY KEY (id),
   constraint enrollments_participant_id_cohort_id_key UNIQUE (participant_id, cohort_id)
@@ -6182,6 +6186,62 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION leaders.archive_initiative(p_participant uuid, p_by text, p_models uuid[], p_context jsonb DEFAULT NULL::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  parts constant text[] := array['card_reopen_requests', 'capstone_share_notes', 'capstone_shares', 'capstone_updates', 'capstone_second_opinions',
+    'panel_assignments', 'capstone_assessments', 'capstone_change_requests', 'capstone_versions'];
+  t text; part jsonb; cap jsonb; subs jsonb; notes jsonb; archived jsonb; counts jsonb; rid uuid;
+begin
+  -- صف المشارك يمنع إضافة جزء جديد أثناء الأرشفة، والوثيقة والتسليمات تُقفل فلا يُحذف تعديل لم يُقرأ
+  perform 1 from leaders.participants where id = p_participant for update;
+  perform 1 from leaders.capstones where participant_id = p_participant for update;
+  perform 1 from leaders.model_submissions where participant_id = p_participant and model_id = any(p_models) for update;
+  select to_jsonb(c) into cap from leaders.capstones c where c.participant_id = p_participant;
+  select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb) into subs from leaders.model_submissions s where s.participant_id = p_participant and s.model_id = any(p_models);
+  select coalesce(jsonb_agg(to_jsonb(n)), '[]'::jsonb) into notes from leaders.chapter_notes n
+    join leaders.model_submissions s on s.id = n.submission_id where n.participant_id = p_participant and s.participant_id = p_participant and s.model_id = any(p_models);
+  archived := case when p_context is null or jsonb_typeof(p_context) = 'null' then '{}'::jsonb else jsonb_build_object('context', p_context) end
+    || jsonb_build_object('capstone', cap, 'submissions', subs, 'chapter_notes', notes);
+  counts := jsonb_build_object('capstone', case when cap is null then 0 else 1 end, 'submissions', jsonb_array_length(subs), 'chapter_notes', jsonb_array_length(notes));
+  foreach t in array parts loop
+    execute format('select coalesce(jsonb_agg(to_jsonb(x)), ''[]''::jsonb) from leaders.%I x where x.participant_id = $1', t) into part using p_participant;
+    archived := archived || jsonb_build_object(t, part);
+    counts := counts || jsonb_build_object(t, jsonb_array_length(part));
+  end loop;
+  if not exists (select 1 from jsonb_each_text(counts) c where c.value::int > 0) then return jsonb_build_object('empty', true, 'counts', counts); end if;
+  insert into leaders.capstone_resets (participant_id, archived, counts, reset_by) values (p_participant, archived, counts, p_by) returning id into rid;
+  delete from leaders.card_reopen_requests where participant_id = p_participant;
+  delete from leaders.capstone_share_notes where participant_id = p_participant;
+  delete from leaders.capstone_shares where participant_id = p_participant;
+  delete from leaders.capstone_updates where participant_id = p_participant;
+  delete from leaders.capstone_change_requests where participant_id = p_participant;
+  delete from leaders.capstone_second_opinions where participant_id = p_participant;
+  delete from leaders.panel_assignments where participant_id = p_participant;
+  -- النسخ قبل سجل التقييمات: صف لجنة التحكيم لا يُحذف إلا مع نسخته
+  delete from leaders.capstone_versions where participant_id = p_participant;
+  delete from leaders.capstone_assessments where participant_id = p_participant;
+  delete from leaders.model_submissions where participant_id = p_participant and model_id = any(p_models);
+  delete from leaders.capstones where participant_id = p_participant;
+  return jsonb_build_object('archive_id', rid, 'counts', counts);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.archive_links_enrollment()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+begin
+  update leaders.enrollments set summary = summary || jsonb_build_object('initiative_archive_id', new.id)
+   where participant_id = new.participant_id and closed_reason = 'completed' and cohort_id::text = new.archived -> 'context' ->> 'cohort_id';
+  return null;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION leaders.audit_append_only()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -6549,6 +6609,49 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION leaders.enrollment_close()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare s jsonb;
+begin
+  if tg_op = 'UPDATE' and new.status is not distinct from old.status then return new; end if;
+  s := leaders.enrollment_summary(new.participant_id, new.cohort_id);
+  if s is not null then
+    if new.summary ? 'initiative_archive_id' then s := s || jsonb_build_object('initiative_archive_id', new.summary -> 'initiative_archive_id'); end if;
+    new.closed_reason := 'completed'; new.closed_at := (s ->> 'decided_at')::timestamptz; new.summary := s;
+  elsif new.status = 'withdrawn' then
+    if new.closed_reason = 'withdrawn' then return new; end if;
+    new.closed_reason := case when exists (select 1 from leaders.participants p where p.id = new.participant_id and p.status = 'withdrawn') then 'withdrawn' else 'transferred' end;
+    new.closed_at := now(); new.summary := null;
+  else
+    new.closed_reason := null; new.closed_at := null; new.summary := null;
+  end if;
+  return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.enrollment_summary(p_participant uuid, p_cohort uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select jsonb_build_object(
+    'program_id', c.program_id, 'program_name', g.name, 'program_version', v.number,
+    'cohort_name', c.name,
+    'levels', coalesce((select jsonb_object_agg(x.dimension, x.level) from leaders.placements x where x.participant_id = p_participant), '{}'::jsonb),
+    'decision', f.decision, 'score', f.score, 'decided_at', f.decided_at)
+  from leaders.cohorts c
+  join leaders.final_evaluations f on f.participant_id = p_participant and f.program_id = c.program_id
+   and f.status = 'approved' and f.decision <> 'extend' and f.decided_at is not null
+  left join leaders.programs g on g.id = c.program_id
+  left join leaders.program_versions v on v.id = c.program_version_id
+  where c.id = p_cohort
+$function$
+;
+
 CREATE OR REPLACE FUNCTION leaders.ensure_intake_cohort(p_org uuid)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -6623,6 +6726,21 @@ begin
   -- لا صف (حذف متزامن أو حساب العرض): يرجع كل ما سبق كما كان
   if n = 0 then raise exception 'erasure_purge: participant not found' using errcode = 'P0002'; end if;
   return n;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.final_seals_enrollment()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+begin
+  update leaders.enrollments e
+     set closed_reason = case when x.s is null then null else 'completed' end, closed_at = (x.s ->> 'decided_at')::timestamptz, summary = x.s
+    from (select n.id, leaders.enrollment_summary(n.participant_id, n.cohort_id) s from leaders.enrollments n join leaders.cohorts c on c.id = n.cohort_id
+           where n.participant_id = new.participant_id and n.status <> 'withdrawn' and c.program_id = new.program_id) x
+   where e.id = x.id and (x.s is not null or e.closed_reason = 'completed');
+  return null;
 end $function$
 ;
 
@@ -7812,6 +7930,21 @@ begin
   values (p_actor_type, p_actor, 'participant.unmerged', 'participants', m.merged_id::text, null,
           jsonb_build_object('kept_id', m.kept_id, 'merge_id', p_merge, 'skipped', skipped, 'skipped_rows', skips));
   return jsonb_build_object('skipped', skipped, 'skipped_rows', skips);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.withdrawal_closes_enrollment()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+begin
+  if new.status = 'withdrawn' and old.status is distinct from 'withdrawn' then
+    update leaders.enrollments set closed_reason = 'withdrawn', closed_at = now() where participant_id = new.id and status <> 'withdrawn' and closed_reason is null;
+  elsif old.status = 'withdrawn' and new.status is distinct from 'withdrawn' then
+    update leaders.enrollments set closed_reason = null, closed_at = null where participant_id = new.id and status <> 'withdrawn' and closed_reason = 'withdrawn';
+  end if;
+  return null;
 end $function$
 ;
 
@@ -9578,6 +9711,8 @@ CREATE OR REPLACE TRIGGER capstone_assessments_panel_append_only BEFORE DELETE O
 
 CREATE OR REPLACE TRIGGER capstone_change_requests_guard BEFORE UPDATE ON leaders.capstone_change_requests FOR EACH ROW EXECUTE FUNCTION leaders.capstone_change_requests_guard();
 
+CREATE OR REPLACE TRIGGER capstone_resets_link AFTER INSERT ON leaders.capstone_resets FOR EACH ROW WHEN ((((new.archived -> 'context'::text) ->> 'reason'::text) = 'new_program'::text)) EXECUTE FUNCTION leaders.archive_links_enrollment();
+
 CREATE OR REPLACE TRIGGER card_reopen_requests_guard BEFORE UPDATE ON leaders.card_reopen_requests FOR EACH ROW EXECUTE FUNCTION leaders.card_reopen_requests_guard();
 
 CREATE OR REPLACE TRIGGER certificate_decision_log_append_only BEFORE UPDATE ON leaders.certificate_decision_log FOR EACH ROW EXECUTE FUNCTION leaders.certificate_decision_log_append_only();
@@ -9600,7 +9735,11 @@ CREATE OR REPLACE TRIGGER content_patches_frozen BEFORE DELETE OR UPDATE ON lead
 
 CREATE OR REPLACE TRIGGER content_releases_frozen BEFORE DELETE OR UPDATE ON leaders.content_releases FOR EACH ROW EXECUTE FUNCTION leaders.content_ledger_frozen();
 
+CREATE OR REPLACE TRIGGER enrollments_close BEFORE INSERT OR UPDATE OF status ON leaders.enrollments FOR EACH ROW EXECUTE FUNCTION leaders.enrollment_close();
+
 CREATE OR REPLACE TRIGGER enrollments_touch BEFORE UPDATE ON leaders.enrollments FOR EACH ROW EXECUTE FUNCTION leaders.touch_updated_at();
+
+CREATE OR REPLACE TRIGGER final_evaluations_seal AFTER INSERT OR UPDATE OF status, decision, score, decided_at ON leaders.final_evaluations FOR EACH ROW EXECUTE FUNCTION leaders.final_seals_enrollment();
 
 CREATE OR REPLACE TRIGGER grid_cells_provenance BEFORE INSERT OR UPDATE ON leaders.grid_cells FOR EACH ROW EXECUTE FUNCTION leaders.content_provenance();
 
@@ -9633,6 +9772,8 @@ CREATE OR REPLACE TRIGGER organizations_name_sync AFTER UPDATE OF name ON leader
 CREATE OR REPLACE TRIGGER organizations_touch BEFORE UPDATE ON leaders.organizations FOR EACH ROW EXECUTE FUNCTION leaders.touch_updated_at();
 
 CREATE OR REPLACE TRIGGER participant_emails_email_owner BEFORE INSERT OR UPDATE OF email ON leaders.participant_emails FOR EACH ROW EXECUTE FUNCTION leaders.email_owner_guard();
+
+CREATE OR REPLACE TRIGGER participants_close_enrollment AFTER UPDATE OF status ON leaders.participants FOR EACH ROW EXECUTE FUNCTION leaders.withdrawal_closes_enrollment();
 
 CREATE OR REPLACE TRIGGER participants_email_owner BEFORE INSERT OR UPDATE OF email ON leaders.participants FOR EACH ROW EXECUTE FUNCTION leaders.email_owner_guard();
 
@@ -9743,6 +9884,12 @@ grant execute on function leaders.apply_stage_move(p_participant uuid, p_program
 revoke all on function leaders.approve_sponsor_exception(p_request uuid, p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text, p_kind text, p_reason text, p_by text, p_decided_at timestamp with time zone) from public, anon, authenticated, service_role;
 grant execute on function leaders.approve_sponsor_exception(p_request uuid, p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text, p_kind text, p_reason text, p_by text, p_decided_at timestamp with time zone) to service_role;
 
+revoke all on function leaders.archive_initiative(p_participant uuid, p_by text, p_models uuid[], p_context jsonb) from public, anon, authenticated, service_role;
+grant execute on function leaders.archive_initiative(p_participant uuid, p_by text, p_models uuid[], p_context jsonb) to service_role;
+
+revoke all on function leaders.archive_links_enrollment() from public, anon, authenticated, service_role;
+grant execute on function leaders.archive_links_enrollment() to service_role;
+
 revoke all on function leaders.audit_append_only() from public, anon, authenticated, service_role;
 grant execute on function leaders.audit_append_only() to public, anon, authenticated, service_role;
 
@@ -9799,6 +9946,12 @@ grant execute on function leaders.cron_run_end(p_id bigint, p_failed text[], p_e
 revoke all on function leaders.email_owner_guard() from public, anon, authenticated, service_role;
 grant execute on function leaders.email_owner_guard() to service_role;
 
+revoke all on function leaders.enrollment_close() from public, anon, authenticated, service_role;
+grant execute on function leaders.enrollment_close() to service_role;
+
+revoke all on function leaders.enrollment_summary(p_participant uuid, p_cohort uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.enrollment_summary(p_participant uuid, p_cohort uuid) to service_role;
+
 revoke all on function leaders.ensure_intake_cohort(p_org uuid) from public, anon, authenticated, service_role;
 grant execute on function leaders.ensure_intake_cohort(p_org uuid) to service_role;
 
@@ -9807,6 +9960,9 @@ grant execute on function leaders.ensure_platform_cohort() to service_role;
 
 revoke all on function leaders.erasure_purge(p_participant uuid, p_request uuid, p_by text, p_email_hash text) from public, anon, authenticated, service_role;
 grant execute on function leaders.erasure_purge(p_participant uuid, p_request uuid, p_by text, p_email_hash text) to service_role;
+
+revoke all on function leaders.final_seals_enrollment() from public, anon, authenticated, service_role;
+grant execute on function leaders.final_seals_enrollment() to service_role;
 
 revoke all on function leaders.guidance_claim(p_participant uuid, p_body text, p_context text, p_chapter text, p_day_start timestamp with time zone, p_month_start timestamp with time zone, p_daily integer, p_monthly integer) from public, anon, authenticated, service_role;
 grant execute on function leaders.guidance_claim(p_participant uuid, p_body text, p_context text, p_chapter text, p_day_start timestamp with time zone, p_month_start timestamp with time zone, p_daily integer, p_monthly integer) to service_role;
@@ -9948,6 +10104,9 @@ grant execute on function leaders.transfer_participant(p_participant uuid, p_act
 
 revoke all on function leaders.unmerge_participants(p_merge uuid, p_actor_type text, p_actor text) from public, anon, authenticated, service_role;
 grant execute on function leaders.unmerge_participants(p_merge uuid, p_actor_type text, p_actor text) to service_role;
+
+revoke all on function leaders.withdrawal_closes_enrollment() from public, anon, authenticated, service_role;
+grant execute on function leaders.withdrawal_closes_enrollment() to service_role;
 
 revoke all on function leaders.workshop_days_apply(p_cohort uuid, p_requirement uuid, p_group uuid, p_ops jsonb) from public, anon, authenticated, service_role;
 grant execute on function leaders.workshop_days_apply(p_cohort uuid, p_requirement uuid, p_group uuid, p_ops jsonb) to service_role;

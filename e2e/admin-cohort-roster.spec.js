@@ -455,3 +455,28 @@ test('من «المتابعة»: دفعة بلا جلسة منعقدة تقول 
   await expect(pick).toHaveCount(0);
   await expect(box.getByTestId('cr-bulk')).toContainText('1 محدد');
 });
+
+// من أنهى وانتقل: سطر تحت الجدول يُفتح على الأسماء، خارج عدد الأعضاء، ولا أثر له حين لا أحد
+for (const width of [1440, 390]) {
+  test(`أتمّوا البرنامج وانتقلوا: سطر بعددهم وأسمائهم خارج الجدول (${width})`, async ({ page }) => {
+    const graduates = [{ id: 'g-1', name: 'ليلى الزهراني', completed_at: '2026-11-12T08:00:00Z', decision: 'pass' }, { id: 'g-2', name: 'فهد الدوسري', completed_at: '2026-11-10T08:00:00Z', decision: 'pass_notes' }];
+    await setup(page, { width, extra: (b) => (b.action === 'admin.cohort-journey' && b.cohort_id === 'c1' ? { success: true, journey_map: map, roster, graduates } : undefined) });
+    const box = await openFollow(page);
+    const line = box.getByTestId('cohort-graduates');
+    await expect(line.locator('summary')).toHaveText('أتمّوا البرنامج وانتقلوا (2)');
+    await expect(line.getByRole('button', { name: 'ليلى الزهراني' })).toBeHidden();
+    await expect(rows(page).filter({ hasText: 'ليلى الزهراني' })).toHaveCount(0);
+    await line.locator('summary').click();
+    await expect(line.locator('li').first()).toContainText('اجتاز');
+    await expect(line.locator('li').nth(1)).toContainText('اجتاز بملاحظات');
+    expect(await noOverflow(page)).toBe(true);
+    await line.scrollIntoViewIfNeeded();
+    await shot(page, `graduates-${width}`);
+  });
+}
+test('لا أحد أنهى وانتقل: لا سطر', async ({ page }) => {
+  await setup(page);
+  const box = await openFollow(page);
+  await expect(rows(page).first()).toBeVisible();
+  await expect(box.getByTestId('cohort-graduates')).toHaveCount(0);
+});
