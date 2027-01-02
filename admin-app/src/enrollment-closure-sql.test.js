@@ -85,4 +85,12 @@ describe('ختم التسجيل', { timeout: 120_000 }, () => {
     await pg.exec(`delete from leaders.participants where id = '${p}'`);
     expect(await of(p, C1)).toBeUndefined();
   });
+
+  it('فحص الإنتاج (verify-learner-record.sql) يقرأ الختم بعد هذه الحالات كلها ولا يجد ناقصًا', async () => {
+    const sql = readFileSync(join(__dirname, '../../scripts/db/verify-learner-record.sql'), 'utf8').split('-- 7)')[1];
+    const [r] = await rows('-- 7)' + sql);
+    expect(r.ok).toBe(true);
+    expect(r.detail).toContain('خارج بلا سبب=0 · معتمد الختامي بلا خلاصة=0');
+    expect(r.detail).not.toContain('أنهى=0');
+  });
 });
