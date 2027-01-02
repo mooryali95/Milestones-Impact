@@ -2132,8 +2132,14 @@ const cohortNames = (list) => (list || []).map((c) => (c.id ? `«${c.name}»` : 
 // نص سؤال النقل، واحد للخادم ونموذج الدفعة. العدد فاعل «ينتقل» فيُصاغ بالرفع
 // enroll: نقل محددين بأعينهم، فالملحق يدويًا ينتقل كغيره ولا يُقال إنه باقٍ
 /** @param {{ affected?: number, from?: any[], to?: any[] }} r @param {{ enroll?: boolean }} [opt] */
+// repeat: من بينهم من أتم البرنامج نفسه من قبل. النقل لا يبدأ له رحلة ولا نتيجة جديدة، فيُقال قبل النقل
+// asked: المبادرة لها سؤالها في النافذة نفسها، فلا يُقال إنها باقية
+const repeatText = (n, asked = false) => (n === 1 ? `مشارك واحد أتمّ هذا البرنامج من قبل. نقله لا يبدأ رحلة جديدة، ${asked ? 'وتبقى نتيجته كما هي' : 'وتبقى نتيجته ومبادرته كما هما'}.`
+  : `${peopleCount(n)} أتمّوا هذا البرنامج من قبل. نقلهم لا يبدأ رحلة جديدة، ${asked ? 'وتبقى نتائجهم كما هي' : 'وتبقى نتائجهم ومبادراتهم كما هي'}.`);
 export function moveConfirmText(r, { enroll = false } = {}) {
   const n = Number(r?.affected) || 0;
+  const again = Number(r?.repeat) || 0;
+  if (again) return [n ? moveConfirmText({ ...r, repeat: 0 }, { enroll }) : '', repeatText(again, !!r?.finished)].filter(Boolean).join(' ');
   const from = cohortNames(r?.from) || 'دفعتهم الحالية';
   const to = r?.to?.length ? cohortNames(r.to) : 'دفعة أخرى';
   const lose = n === 1 ? 'ويفقد ما أنجزه من رحلته' : 'ويفقد كل منهم ما أنجزه من رحلته';

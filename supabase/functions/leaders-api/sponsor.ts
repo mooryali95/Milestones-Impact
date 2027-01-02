@@ -229,7 +229,7 @@ export async function adminDecide(a: Admin, b: Body) {
     }   // الإعفاء يُثبَّت لحظة القبول
     if (added) await audit('admin', a.email, 'sponsor.seat-added', 'organizations', org.id, { seats: cap }, { seats: (cap as number) + 1, participant: p.id, reason: why.slice(0, 300) });
     // قرار صريح في سجله (ORG_DECISIONS): بعده لا يقف التثبيت الآلي عند سحب أو رفض قبله في هذه الجهة
-    await audit('admin', a.email, 'sponsor.approve', 'participants', p.id, null, { org: org.id, typed: r.typed_name, ...(why ? { reason: why.slice(0, 300) } : {}), ...(viaException ? { exception: exKind } : {}) });
+    await audit('admin', a.email, 'sponsor.approve', 'participants', p.id, p.organization_id && p.organization_id !== org.id ? { org: p.organization_id } : null, { org: org.id, typed: r.typed_name, ...(why ? { reason: why.slice(0, 300) } : {}), ...(viaException ? { exception: exKind } : {}) });
     // طلبات مقعد أخرى معلقة له في الجهة نفسها حُسمت بهذا القبول
     await closeSeatRequests(p.id, org.id, viaException ? 'exception' : 'granted');
     } catch (e) {

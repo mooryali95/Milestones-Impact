@@ -5,6 +5,7 @@
 // والصيغة (معتمدة برمز التحقق، للاطلاع بالعلامة، نسخة المالك النظيفة، النسخة بلا علامات، Word قابل للتحرير، Excel). الخادم يحسم الصلاحية من
 // هنا نفسها، فلا قاعدة ثانية في الواجهة. لا بيانات جديدة: كل صيغة من نموذج الوثيقة نفسه (finalDocument).
 import { DOC_EXPORT_STATUS_AR } from './labels.js';
+import { PRIOR_ORG_AR } from './prior-org.js';
 
 export const EXPORT_SCOPES = Object.freeze(['initiative', 'cohort', 'organization']);
 export const EXPORT_CONTENTS = Object.freeze(['card', 'document', 'annexes']);
@@ -91,8 +92,8 @@ export function splitEligible(rows = [], format = 'approved') {
 
 // أسباب الاستثناء من التصدير بترتيب العرض: لم يبدأ البطاقة، أو له بطاقة بلا وثيقة والمحتوى وثيقة، أو غير معتمدة والصيغة معتمدة،
 // أو حساب اختبار (القائمة تعرضه والتصدير لا يدخله). reason فارغ لمن لا يرى غير المعتمدة (المنسق بلا إذن المبادرات)
-export const SKIP_REASONS = Object.freeze(['no_card', 'no_doc', 'not_approved', 'test']);
-export const SKIP_REASON_AR = Object.freeze({ no_card: 'بلا بطاقة بعد', no_doc: 'بطاقة بلا وثيقة بعد', not_approved: 'غير معتمدة', test: 'حساب اختبار', other: 'لا تُصدَّر لسبب آخر' });
+export const SKIP_REASONS = Object.freeze(['no_card', 'no_doc', 'not_approved', 'prior_org', 'test']);
+export const SKIP_REASON_AR = Object.freeze({ no_card: 'بلا بطاقة بعد', no_doc: 'بطاقة بلا وثيقة بعد', not_approved: 'غير معتمدة', prior_org: PRIOR_ORG_AR.skip, test: 'حساب اختبار', other: 'لا تُصدَّر لسبب آخر' });
 /** المستثنون مجمّعين بالسبب بترتيب SKIP_REASONS: [[reason, count]] */
 export function skipGroups(skipped = []) {
   const n = new Map();

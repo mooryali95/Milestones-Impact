@@ -1,7 +1,7 @@
 // من أنهى برنامجًا وله مبادرة ثم نُقل إلى برنامج آخر (المرحلة 1، اعتماد المالك 2026-12-23): لا نقل بلا اختيار لمبادرته، والجديدة تؤرشف
 // السابقة كاملة بعد نجاح النقل، فتبقى في ملفه وأثر جهته وصفحته العامة. بقاعدة في الذاكرة (_fake_db.ts)
 import './_test_env.ts';
-import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
+import { assert, assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1.0.19';
 import { type FakeOpts, installFake } from './_fake_db.ts';
 const G = await import('./programs.ts');
 const I = await import('./initiative-archive.ts');
@@ -85,7 +85,11 @@ Deno.test('الوثيقة نفسها: ينتقل ولا يُؤرشف شيء ول
 
 Deno.test('لا يُسأل عن المبادرة: دفعة على البرنامج نفسه، ومن مُدّد له، ومن لا مبادرة له', async () => {
   world();
-  assertEquals((await move([DONE], {}, CA2)).enrolled, 1);
+  // أتم البرنامج نفسه من قبل: يُنبَّه المدير قبل النقل، ولا يُسأل عن مبادرته
+  const ask = await assertRejects(() => move([DONE], {}, CA2), Fail);
+  assertEquals([ask.code, ask.extra?.repeat, ask.extra?.finished], ['confirm_move', 1, undefined]);
+  assertStringIncludes(ask.message, 'أتمّ هذا البرنامج من قبل');
+  assertEquals((await move([DONE], { confirm_move: true }, CA2)).enrolled, 1);
   const ext = world();
   ext.final_evaluations[0].decision = 'extend';
   assertEquals((await move([DONE], { confirm_move: true })).enrolled, 1);
@@ -174,7 +178,7 @@ Deno.test('من أنهى برنامجه تعود حالته «في البرنا�
   assertEquals(bare.participants[0].status, 'enrolled');
   // دفعة على البرنامج نفسه: ما زال قد أنهاه. والموقوف يبقى موقوفًا
   const same = world();
-  await move([DONE], {}, CA2);
+  await move([DONE], { confirm_move: true }, CA2);
   assertEquals(same.participants[0].status, 'completed');
   const held = world();
   held.participants[0].status = 'suspended';
@@ -254,4 +258,18 @@ Deno.test('مبادرة أُنجزت في جهة ثم رُبط بأخرى ثم �
   const admin_: any = await T.adminOutcomes({ organization_id: NEW });
   assertEquals([(await T.orgPrevious(NEW)).length, (await T.orgOutcomes(NEW)).totals.approved, admin_.totals.approved], [0, 0, 0]);
   assertEquals(((await T.adminOutcomes({})) as any).totals.approved, 1);
+});
+
+Deno.test('من أتم البرنامج نفسه: يُنبَّه المدير بعدده قبل النقل، والمُمدَّد ومن هو في الدفعة نفسها لا يُحسبان', async () => {
+  const t = world();
+  const ask = await assertRejects(() => move([DONE, MID], {}, CA2), Fail);
+  assertEquals([ask.code, ask.status, ask.extra?.repeat], ['confirm_move', 409, 1]);
+  assertEquals(active(t, DONE), CA);
+  const ext = world();
+  ext.final_evaluations[0].decision = 'extend';
+  const none = await move([DONE], {}, CA2).catch((e) => e);
+  assertEquals(none.extra?.repeat ?? 0, 0);
+  // إعادة حفظ الدفعة نفسها لمن أتمها وهو فيها لا تسأل
+  world();
+  assertEquals((await move([DONE], {}, CA).catch((e) => e)).extra?.repeat ?? 0, 0);
 });

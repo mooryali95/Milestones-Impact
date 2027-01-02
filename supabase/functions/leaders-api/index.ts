@@ -126,6 +126,7 @@ import * as PP from './public-profile.ts';
 import * as CF from './calendar-feed.ts';
 import * as PU from './sprint-pulse.ts';
 import * as LP from './level-proofs.ts';
+import { notOwn, ownHeld, submissionOwner } from './own-work.ts';
 import { cleanBuild } from '../_shared/client-events.js';
 import { clientLevelOf, needsUpdate } from '../_shared/client-compat.js';
 import { contactForRole } from '../_shared/contact-mask.js';
@@ -597,7 +598,7 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'capstone.note-mark': (p, b) => SH.noteMark(p, b),
   // رد المشارك على ملاحظة فصل مفتوحة (المرحلة 7، قرار المالك 2026-12-15)
   'capstone.chapter-reply': async (p, b) => (await import('./chapter-notes.ts')).participantReply(p, b),
-  'tracking.get': (p) => T.mine(p),
+  'tracking.get': (p, b) => T.mine(p, b),
   'tracking.save': (p, b) => T.save(p, b),
 };
 // تصنيف أفعال المشارك كما يقرؤه program_gate_test.ts
@@ -921,16 +922,17 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.reviews': (_a, b) => A.reviews(b),
   'admin.evidence-url': (a, b) => A.evidenceUrl(a, b),
   'admin.assessment-answers': (a, b) => A.assessmentAnswers(a, b),
-  'admin.approve': A.approve,
-  'admin.approve-bulk': A.approveBulk,
+  // قرار الإدارة على عملها هي يُرد (own-work.ts)
+  'admin.approve': notOwn(A.approve),
+  'admin.approve-bulk': ownHeld(A.approveBulk),
   'admin.status': A.setStatus,
   'admin.duplicate-merge': DUP.mergeDuplicate,
   'admin.duplicate-dismiss': DUP.dismissDuplicate,
   'admin.reset-assessment': A.resetAssessment,
   'admin.capstone-reset': (a, b) => A.superWriter(a, A.resetInitiative, b),
-  'admin.review': A.reviewRequirement,
-  'admin.stage-override': A.stageOverride,
-  'admin.stage-move': A.stageMove,
+  'admin.review': notOwn(A.reviewRequirement),
+  'admin.stage-override': notOwn(A.stageOverride),
+  'admin.stage-move': notOwn(A.stageMove),
   // تحكم الإدارة من تبويب «الرحلة» (المرحلة 6): قراءة ما يقبل التحكم، وتمديد موعد، وتغيير محكّم، كلها بسبب مسجّل
   'admin.journey-controls': async (_a, b) => (await import('./journey-controls.ts')).controls(b),
   'admin.due-extend': async (a, b) => A.writer(a, (await import('./journey-controls.ts')).dueExtend, b),
@@ -1022,10 +1024,11 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.book-preview': (_a, b) => A.bookPreview(b),
   'admin.submissions': (_a, b) => A.submissions(b),
   'admin.submission': (_a, b) => A.submission(b),
-  'admin.review-submission': A.reviewSubmission,
+  'admin.review-submission': notOwn(A.reviewSubmission, submissionOwner),
   // بطاقة تأخرت عند المستشار أكثر من يومي عمل: اعتماد نيابةً أو إعادة إسناد إلى الفريق، بسبب مكتوب وقيد تدقيق
-  'admin.card-action': A.cardAction,
-  'admin.review-bulk': A.reviewBulk,
+  // «اعتمد نيابة» اعتماد كغيره، و«أعد الإسناد» يحيل بطاقته إلى غيره فيبقى له
+  'admin.card-action': notOwn(A.cardAction, (b) => (b.card_action === 'reassign' ? null : submissionOwner(b))),
+  'admin.review-bulk': notOwn(A.reviewBulk),
   'admin.save': A.save,
   'admin.delete': A.remove,
   'admin.reorder': A.reorder,

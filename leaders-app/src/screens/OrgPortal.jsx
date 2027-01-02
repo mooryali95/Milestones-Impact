@@ -27,6 +27,7 @@ import { captchaGate } from '../captcha.js';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 
 import { COORD_COHORTS_AR, countAr, ORG_CARD_DRAFT_AR, ORG_CARD_UNNAMED_AR, ORG_LATE_AR, ORG_STUCK_NEXT_AR, ORG_STUCK_REASON_AR, CONTACT_EMAIL, fmtNum, fmtPct, FULLY_COMPLETE_AR, FUNNEL, DIM_AR, expertRoleAr, INITIATIVE_MOVE_AR, INITIATIVE_STATS_AR, STAFF_MESSAGES_TEXT, DOC_OPEN_FAILED_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { PRIOR_ORG_AR } from '../../../supabase/functions/leaders-api/prior-org.js';
 import { ORG_VIEW_AR as V } from '../../../supabase/functions/leaders-api/org-view-text.js';
 import { stageCountRows } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { READY_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
@@ -242,10 +243,11 @@ function Initiatives({ list, outcomes, perms = {}, narrow = false, children = nu
   // الزر يُعطَّل أثناء التجهيز فيسقط التركيز: يعود إليه بعد أن ينتهي
   const backTo = (btn) => setTimeout(() => restoreFocus(btn), 0);
   // اسم المبادرة، أو صاحبها حين تكون البطاقة مسودة لم تُرسل (draft_hidden)
-  const titleOf = (x) => (x.draft_hidden ? null : x.initiative) || null;
+  // ومبادرة بدأت في جهة سابقة (prior_org) تصل بلا اسم ولا وثيقة
+  const titleOf = (x) => (x.prior_org ? PRIOR_ORG_AR.name : x.draft_hidden ? null : x.initiative) || null;
   const nameOf = (x) => titleOf(x) || x.full_name || ORG_CARD_DRAFT_AR;
   // المبادرة السابقة (archive_id) أرقام فقط: فتحها باسم صاحبها يفتح وثيقته الجارية لا هي
-  const readable = (x) => !x.archive_id && !!x.participant_id && (x.status === 'approved' || perms.initiatives === true);
+  const readable = (x) => !x.archive_id && !x.prior_org && !!x.participant_id && (x.status === 'approved' || perms.initiatives === true);
   const seg = lateN > 0 && <div className="op-seg" role="group" aria-label={I.status} data-testid="org-late">
     <button type="button" aria-pressed={!late} onClick={() => setLate(false)}>{I.all} <small>{list.length}</small></button>
     <button type="button" aria-pressed={late} title={ORG_LATE_AR(lateN)} onClick={() => setLate(true)} data-testid="org-late-only">{I.late} <small>{lateN}</small></button>
@@ -281,7 +283,7 @@ function Initiatives({ list, outcomes, perms = {}, narrow = false, children = nu
   );
   if (narrow) {
     const first = [...rows].sort((a, b) => Number(!!b.waiting?.over) - Number(!!a.waiting?.over));
-    const facts = (x) => [[P.goal, titleOf(x) && x.objective], [P.scope, SCOPE_AR[x.scope]], [P.run, x.tracking && <span className={x.tracking.health === 'red' ? 'op-bad' : undefined}>{x.tracking.health_title}</span>],
+    const facts = (x) => [[P.goal, titleOf(x) && x.objective], [P.scope, !x.prior_org && SCOPE_AR[x.scope]], [P.run, x.tracking && <span className={x.tracking.health === 'red' ? 'op-bad' : undefined}>{x.tracking.health_title}</span>],
       [I.cost, x.cost != null && `${fmtNum(Math.round(x.cost))} ريال`], [I.benefits, x.tracking?.benefits?.realization != null && pctOf(x.tracking.benefits.realization)]].filter(([, v]) => v);
     return (
       <section className="op-reg" aria-labelledby="op-init-h">
@@ -295,7 +297,7 @@ function Initiatives({ list, outcomes, perms = {}, narrow = false, children = nu
               value={<>{[x.full_name, x.archive_id && INITIATIVE_MOVE_AR.previousTag].filter(Boolean).map((t) => `${t}، `)}<span data-testid="org-stage">{x.stage?.label || x.status_title}</span>{[x.fully_complete && FULLY_COMPLETE_AR, readinessShown(x.status) && x.readiness != null && fmtPct(x.readiness)].filter(Boolean).map((t) => `، ${t}`)}
                 {x.stage?.appeal_label && <b className="op-bad">{x.stage.appeal_label}</b>}
                 {x.waiting && <b className={x.waiting.over ? 'op-bad' : undefined} data-testid="org-waiting">{waitingAr(x.waiting)}{x.waiting.over ? `، ${I.lateOne}` : ''}</b>}</>}>
-              {readable(x) ? <div className="op-acts">{docOf(x)}</div> : x.participant_id && !x.archive_id && <p className="small muted">وثيقتها تتاح بعد الاعتماد.</p>}
+              {readable(x) ? <div className="op-acts">{docOf(x)}</div> : x.participant_id && !x.archive_id && <p className="small muted">{x.prior_org ? PRIOR_ORG_AR.note : 'وثيقتها تتاح بعد الاعتماد.'}</p>}
               <dl className="ov-ls">{facts(x).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
             </Row>
           ))}
@@ -321,15 +323,15 @@ function Initiatives({ list, outcomes, perms = {}, narrow = false, children = nu
         <tbody>{rows.map((x, i) => (
           <tr key={x.archive_id || x.participant_id || x.initiative || i}>
             {/* الهدف في تلميح العنوان ولقارئ الشاشة، ومتنه في الوثيقة */}
-            <td className="op-name">{titleOf(x) ? <b title={x.objective || undefined}>{x.initiative}</b> : <b className="muted" data-testid="org-card-draft">{x.stage?.key === 'card' ? ORG_CARD_UNNAMED_AR : ORG_CARD_DRAFT_AR}</b>}{titleOf(x) && x.objective && <span className="sr-only"> {x.objective}</span>}{x.archive_id && <> <span className="chip" data-testid="org-previous">{INITIATIVE_MOVE_AR.previousTag}</span></>}
-              <small className="muted">{[x.full_name, SCOPE_AR[x.scope]].filter(Boolean).join(' · ') || '·'}</small></td>
+            <td className="op-name">{titleOf(x) ? <b title={x.objective || undefined}>{titleOf(x)}</b> : <b className="muted" data-testid="org-card-draft">{x.stage?.key === 'card' ? ORG_CARD_UNNAMED_AR : ORG_CARD_DRAFT_AR}</b>}{titleOf(x) && x.objective && <span className="sr-only"> {x.objective}</span>}{x.archive_id && <> <span className="chip" data-testid="org-previous">{INITIATIVE_MOVE_AR.previousTag}</span></>}
+              <small className="muted">{[x.full_name, !x.prior_org && SCOPE_AR[x.scope]].filter(Boolean).join(' · ') || '·'}</small></td>
             <td data-label={I.status} className="op-st"><span>{x.stage ? <span className={`chip ${x.stage.tone}`} data-testid="org-stage">{x.stage.label}</span> : x.status_title}{x.fully_complete ? <> · <span data-testid="org-complete">{FULLY_COMPLETE_AR}</span></> : null}{readinessShown(x.status) && x.readiness != null ? ` · ${fmtPct(x.readiness)}` : ''}</span>
               {x.stage?.appeal_label ? <small className="op-bad">{x.stage.appeal_label}</small> : null}
               {x.waiting ? <small data-testid="org-waiting" className={x.waiting.over ? 'op-bad' : 'muted'}>{waitingAr(x.waiting)}{x.waiting.over ? `، ${I.lateOne}` : ''}</small> : null}
               {x.tracking && <small className={x.tracking.health === 'red' ? 'op-bad' : 'muted'}>التنفيذ: {x.tracking.health_title}</small>}</td>
-            <td data-label={I.cost} className={x.cost != null ? undefined : 'is-none'}>{x.cost != null ? <span>{fmtNum(Math.round(x.cost))} ريال</span> : <span className="muted">{I.noCost}</span>}</td>
-            <td data-label={I.benefits} className={x.tracking?.benefits?.realization != null ? undefined : 'is-none'}>{x.tracking?.benefits?.realization != null ? <span><span className="op-prog"><i style={{ width: `${Math.min(100, x.tracking.benefits.realization)}%` }} /></span> {pctOf(x.tracking.benefits.realization)}</span> : <span className="muted">{I.noBenefits}</span>}</td>
-            <td className="op-wide op-acts" data-label={I.doc}>{docOf(x) || <span className="small muted">{x.participant_id && !x.archive_id ? 'تتاح بعد الاعتماد' : '·'}</span>}</td>
+            <td data-label={I.cost} className={x.cost != null ? undefined : 'is-none'}>{x.cost != null ? <span>{fmtNum(Math.round(x.cost))} ريال</span> : <span className="muted">{x.prior_org ? '·' : I.noCost}</span>}</td>
+            <td data-label={I.benefits} className={x.tracking?.benefits?.realization != null ? undefined : 'is-none'}>{x.tracking?.benefits?.realization != null ? <span><span className="op-prog"><i style={{ width: `${Math.min(100, x.tracking.benefits.realization)}%` }} /></span> {pctOf(x.tracking.benefits.realization)}</span> : <span className="muted">{x.prior_org ? '·' : I.noBenefits}</span>}</td>
+            <td className="op-wide op-acts" data-label={I.doc}>{docOf(x) || <span className="small muted">{x.participant_id && !x.archive_id && !x.prior_org ? 'تتاح بعد الاعتماد' : '·'}</span>}</td>
           </tr>
         ))}</tbody>
       </table></div>

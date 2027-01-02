@@ -94,7 +94,7 @@ export const expectedLoad = (initiatives, perInit, acceptedCount) => Math.ceil((
 /**
  * المحكّمون المؤهلون لمبادرة: المقبولون وحدهم، بلا من هو من جهة المشارك، ولا صاحب الرأي الثاني السابق، ولا مرشد المبادرة
  * (افتراضيًا، والإدارة تتجاوز بسبب: ctx.allowAdvisor)، ولا من بلغ طاقته ولا من أُسند إليه البند نفسه.
- * @param {{ version_id: string, organization_id?: string|null, advisor_expert_id?: string|null, second_expert_id?: string|null, assigned?: string[] }} item
+ * @param {{ version_id: string, organization_id?: string|null, advisor_expert_id?: string|null, second_expert_id?: string|null, own_expert_ids?: string[], assigned?: string[] }} item
  * @param {any[]} members @param {{ load?: Record<string, number>, capacity?: number, orgOf?: Record<string, string|null>, allowAdvisor?: boolean }} ctx
  */
 export function eligibleJudges(item, members, ctx = {}) {
@@ -107,6 +107,7 @@ export function eligibleJudges(item, members, ctx = {}) {
     const org = ctx.orgOf?.[id] ?? m.organization_id ?? null;
     if (org && item.organization_id && org === item.organization_id) return false;
     if (item.second_expert_id && id === item.second_expert_id) return false;
+    if ((item.own_expert_ids || []).includes(id)) return false;
     if (!ctx.allowAdvisor && item.advisor_expert_id && id === item.advisor_expert_id) return false;
     return (load[id] || 0) < cap;
   }).map((m) => m.expert_id);

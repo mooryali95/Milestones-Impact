@@ -154,7 +154,8 @@ describe('حارس المصدر الواحد للمستشار', () => {
     const body = (name) => s.slice(s.indexOf(`export async function ${name}(`), s.indexOf('\n}\n', s.indexOf(`export async function ${name}(`)));
     expect(body('advisorOf')).toMatch(/advisorDetail\(p\)/);
     expect(body('advisorDetail')).toMatch(/fallbackExpert\(\)/);
-    expect(body('myParticipantIds').match(/withFallback\(expertId,/g)).toHaveLength(2);
+    expect(body('myParticipantIds')).toMatch(/scopedIds\(expertId\)/);
+    expect(s.slice(s.indexOf('async function scopedIds('), s.indexOf('\n}\n', s.indexOf('async function scopedIds('))).match(/withFallback\(expertId,/g)).toHaveLength(2);
     expect(s.slice(s.indexOf('async function resolveAdvisors('))).toMatch(/advisorSource\(x, okIds, fbId\)/);
   });
   it('لا نداء لـeffectiveAdvisorId أو advisorSource إلا في الوحدات المعروفة', () => {

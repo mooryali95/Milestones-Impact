@@ -2,6 +2,7 @@
 // وlimit والعدّ، والإدراج والتحديث والحذف، وكل كتابة تُسجَّل. fail: جدول وأعمدة يُرفض بها الطلب (ترحيل لم يُطبَّق)
 import { db } from './core.ts';
 import { invalidateListCache } from './list-cache.ts';
+import { resetOwnWork } from './own-work.ts';
 import { orgCurrentCohort } from './cohort-intake.js';
 
 type Row = Record<string, any>;
@@ -30,6 +31,7 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
   };
   // قاعدة جديدة: لا تُقرأ مجموعة مبادرات محفوظة من قاعدة سابقة (list-cache.ts)
   invalidateListCache();
+  resetOwnWork();
   const from = (table: string) => {
     const filters: ((r: Row) => boolean)[] = [];
     const orders: [string, boolean][] = [];

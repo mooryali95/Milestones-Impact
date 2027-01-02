@@ -87,6 +87,6 @@ Deno.test('نطاق المستشار: عدد الاستعلامات ثابت ل�
     try { await myParticipantIds('x'); counts.push(f.count()); } finally { f.restore(); }
   }
   assertEquals(counts[0], counts[1]);
-  // دفعات الخبير، ثم الدفعات والتسجيلات والمرشحون، ثم المجموعات (اثنان)
-  assertEquals(counts[0] <= 6, true, `استعلامات: ${counts[0]}`);
+  // دفعات الخبير، ثم الدفعات والتسجيلات والمرشحون، ثم المجموعات (اثنان)، ثم بريد الخبير (ليس من مشاركيه هو نفسه، own-work.ts)
+  assertEquals(counts[0] <= 7, true, `استعلامات: ${counts[0]}`);
 });

@@ -19,6 +19,9 @@ import { decisionPath } from './decision-form.js';
 import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, cohortsMany, contentLevelsFor, defaultProgramId, finalEvalOfCohort, gradingEndOf, programEndOf } from './programs.ts';
 import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.js';
 import { emailsOf } from './account-emails.ts';
+import { PRIOR_ORG_AR } from './prior-org.js';
+import { priorOrgOf } from './prior-org.ts';
+import { refuseOwn } from './own-work.ts';
 import { answeredModels, approvalOf, PLACEMENT_COLS, cardGateOf, viewTable, workMinutes, coordPermissions, coordSeesAllStates, isEmail, MIN_COHORT, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
 import { summaryFromCard } from './business-case.js';
 import { gradeAuthors, gradeWait, isGradeAuthor, mailKey, sameDeciderAr } from './grade-wait.js';
@@ -275,7 +278,7 @@ async function readCapstone(p: any) {
   const gateIn = gateOf(d, status, card, true);
   const gate = canSubmit(gateIn, d.cfg);
   const reqChapters = requestChapters(d.sections);
-  const [pf, , { openReq, sections }, frozen, decider, cardBy, coreState] = await Promise.all([
+  const [pf, , { openReq, sections }, frozen, decider, cardBy, coreState, previous] = await Promise.all([
     projectFinalOf(p, status),
     closeWaitingIfCapstoneClosed(p),
     // طلب التعديل المفتوح (المرحلة الثانية): «مطلوب تعديله قبل» بفصوله وملاحظاتها، وما خارجه مقفل
@@ -290,6 +293,8 @@ async function readCapstone(p: any) {
     c?.reviewed_at ? decidersOf(DECISION_ACTIONS, [p.id]).then((r) => r[p.id]) : 'advisor',
     card ? cardDecider(d) : null,
     status === 'approved' ? coreStateOf(p, c) : null,
+    // مبادرة برنامج سابق ما زالت مدة متابعتها قائمة: تُتابع من هنا إلى نهايتها
+    import('./tracking.ts').then((T) => T.previousTracking(p.id)).catch((e) => { console.error('previous tracking:', (e as Error)?.message || e); return [] as any[]; }),
   ]);
   // حالة الوثيقة من المصدر الواحد (capstoneStage): الشارة والمرحلة والسطر والمهلة الواحدة والختم
   const formula = passFormulaOf((co as any)?.cohort);
@@ -298,6 +303,7 @@ async function readCapstone(p: any) {
   const stage = stageFor(c, d.cfg, formula, frozen, { canWithdraw: canW, finalUntil: pf.resubmit_until, reviewer: doerAr(decider), reviewDays: d.cfg.review_days_announced, submittedAt: c?.submitted_at || null });
   return {
     success: true,
+    ...(previous.length ? { previous_tracking: previous } : {}),
     tasks: submitTasks(gateIn, d.cfg),
     // وزن الوثيقة في النتيجة من إعداد التقييم النهائي لبرنامج المشارك نفسه (final.js)، لا رقم ثانٍ في الواجهة
     // الصيغة المركّبة (المرحلة هـ): الوثيقة خارج أوزان المنصة، فلا سطر وزن لها
@@ -756,6 +762,7 @@ export async function adminSavedDoc(a: Admin, b: Body) {
 /** تقييم خط الأساس الحالي بالمعيار نفسه (كل الأبعاد): صف baseline في سجل التقييمات، ومنه النمو. التقييم الأحدث هو المعتبر ولا يُمحى ما قبله */
 export async function assessBaseline(participantId: unknown, b: Body, who: { email: string; actor: 'admin' | 'system'; as: string }) {
   const p = await participantRow(participantId);
+  await refuseOwn(who.email, p.id);
   const vs = await versionsOf(p.id);
   if (vs === null) throw new Fail('تعذّر قراءة نسخ الوثيقة الآن، حاول بعد قليل', 503, 'busy');
   const base = currentBaseline(vs);
@@ -975,6 +982,7 @@ async function restoreCore(participantId: string, base: any) {
 // as: صفة من قرر (advisor أو admin) تُكتب في التدقيق. الإدارة تملك القرار في كل حال، بسبب إلزامي حين تقرر هي
 export async function coreUpdateDecide(a: { email: string | null; id?: string | null }, b: Body, as: 'advisor' | 'admin' | 'deputy' = 'admin') {
   const p = await participantRow(b.participant_id);
+  await refuseOwn(a.email, p.id);
   const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
   const pending = pendingOf(c);
   const regrade = b.regrade === true;
@@ -1705,6 +1713,7 @@ export const INITIATIVE_NOT_STARTED_AR = INITIATIVE_STAGE_LABEL.not_started;
 // opts.admin: حالة الوثيقة من stageFor (الإبقاء «مقيَّمة» ومهلة إعادة التقديم) كملف المشارك عند الإدارة، لما قُيّم بدرجة وحده.
 // opts.live=false: الجاهزية المحفوظة بلا بناء حي (لوحة الجهة بلا سقف)، والاكتمال للمعتمدة وحدها (لـ«أتمّ»)، وما سواها null.
 // opts.completeness=false: بلا بناء للاكتمال أصلًا (من يحتاج مفتاح المرحلة وحده)
+const notStartedCols = (): InitiativeCols => ({ initiative: null, doc_stage: INITIATIVE_NOT_STARTED_AR, doc_done: false, completion: 0, stage: 'not_started', readiness: null, doc_submitted: false, completeness: null, fully_complete: false, card_state: null });
 export async function initiativeStatusFor(participantIds: string[], opts: { admin?: boolean; live?: boolean; completeness?: boolean } = {}): Promise<Record<string, InitiativeCols>> {
   const ids = [...new Set(participantIds.filter(Boolean))];
   const out: Record<string, InitiativeCols> = {};
@@ -1732,7 +1741,7 @@ export async function initiativeStatusFor(participantIds: string[], opts: { admi
   for (const id of ids) {
     const c = cap.get(id);
     if (!c && !title.has(id)) {
-      out[id] = { initiative: null, doc_stage: INITIATIVE_NOT_STARTED_AR, doc_done: false, completion: 0, stage: 'not_started', readiness: null, doc_submitted: false, completeness: null, fully_complete: false, card_state: null };
+      out[id] = notStartedCols();
       continue;
     }
     const s = capstoneState(c || null, live[id] ?? null);
@@ -2034,6 +2043,11 @@ function requireCoordList(perms: { list: boolean }, msg: string) {
   if (!perms.list) throw new Fail(msg, 403, 'list');
 }
 
+// مبادرة بدأت في جهة سابقة لا تُفتح وثيقتها لجهته الجديدة ولا تُحمَّل (المرحلة 1 من «الرحلة وما بعدها»، 2027-01-02)
+async function refusePriorOrg(pid: string) {
+  if ((await priorOrgOf([pid])).has(pid)) throw new Fail(PRIOR_ORG_AR.refused, 403, 'prior_org');
+}
+
 export async function coordDocExport(c: any, b: Body) {
   if (!c?.organization_id) throw new Fail('حسابك غير مرتبط بجهة', 403);
   const p = await participantRow(b.participant_id);
@@ -2044,6 +2058,7 @@ export async function coordDocExport(c: any, b: Body) {
   requireCoordList(perms, 'التحميل لمن يرى قائمة المشاركين');
   const clean = b.clean === true;
   if (clean && !perms.clean_download) throw new Fail('التحميل بلا وسم بإذن من فريق البرنامج', 403, 'clean_download');
+  await refusePriorOrg(p.id);
   const { data: st0 } = await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle();
   if ((st0 as any)?.status !== 'approved' && !coordSeesAllStates(perms)) throw new Fail('تُعرض الوثيقة للجهة بعد اعتمادها', 403, 'not_approved');
   const base = await orgDocument(p);
@@ -2501,6 +2516,8 @@ export type ApprovalMethod = 'single' | 'bulk' | 'auto' | 'sponsor';
 export type ApprovalProv = { method: ApprovalMethod; role: string };
 export const approvalRoleOf = (by: string, as?: string) => (by === 'system' ? 'system' : String(by).startsWith('sponsor:') ? 'sponsor' : as ? doerKind(as) : 'admin');
 async function approve(p: any, by: string, waived: string | null = null, as?: string, prov?: ApprovalProv): Promise<{ skipped?: 'stale' }> {
+  // باب الاعتماد الواحد: من أي طريق جاء (الجملة والمعلّق ودون الراعي)، لا يعتمد أحد عمله
+  if (by !== 'system' && !by.startsWith('sponsor:')) await refuseOwn(by, p.id);
   const now = new Date().toISOString();
   const base = { status: 'approved', approved_at: now, approved_by: by, sponsor_waived: waived, updated_at: now };
   const role = prov?.role || approvalRoleOf(by, as);
@@ -2638,6 +2655,8 @@ async function leanOut(participantId: string, warning: string | null = null) {
 export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' = 'admin', as: string = actor === 'admin' ? 'admin' : 'advisor', opts: ReviewOpts = {}) {
   const by = doerKind(as);
   const p = await participantRow(b.participant_id);
+  // لا يراجع أحد عمل نفسه، خبيرًا كان أو مديرًا (own-work.ts)
+  await refuseOwn(a.email, p.id);
   const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
   if (c?.status !== 'submitted') {
     if (opts.lean && sameDecision(c, b, a.email)) return { lean: true, already: true, capstone: { status: c.status, reviewed_at: c.reviewed_at || null }, warning: null };
@@ -3000,7 +3019,9 @@ export async function orgList(orgId: string, pre: Record<string, InitiativeCols>
   const now = Date.now();
   // بطاقة لم تُرسل: «البطاقة · مسودة» بلا اسم ولا هدف (قرار المالك 2026-12-21، coord_drafts)
   const hidden = await hiddenOrgCards(need, { cards: (charters.data || []).filter((c: any) => need.includes(c.participant_id)), caps: caps.data || [] });
+  const prior = await priorOrgOf(need);
   return people.filter((x) => ch[x.id]?.title).map((x) => {
+    if (prior.has(x.id)) return priorRow(x, cap[x.id], st[x.id], prior.get(x.id)!);
     const c = cap[x.id];
     const approved = c?.status === 'approved';
     const i = st[x.id];
@@ -3028,6 +3049,18 @@ export async function orgList(orgId: string, pre: Record<string, InitiativeCols>
   });
 }
 
+/** صف مبادرة بدأت في جهة سابقة: «أُنجز سابقًا» لما اعتُمد فيها، ومرحلتها وحدها لما يكملها هنا. لا اسم ولا هدف ولا كلفة ولا متابعة */
+function priorRow(x: any, c: any, i: any, prior: { done: boolean }) {
+  const key = i?.stage || initiativeStageKey(c ? c : { status: null, has_card: true });
+  return {
+    participant_id: x.id, full_name: x.full_name, prior_org: true, initiative: null, objective: null, scope: x.work_scope || null,
+    // «prior» لا «approved»: ما أُنجز في جهة سابقة لا يُعدّ في معتمد هذه الجهة ولا في أثرها
+    status: prior.done ? 'prior' : c?.status || 'draft', status_title: prior.done ? PRIOR_ORG_AR.done : (STATUS_TITLES as Record<string, string>)[c?.status || 'draft'],
+    stage: prior.done ? { key: 'prior', label: PRIOR_ORG_AR.done, tone: '', appeal_label: null } : { key, label: initiativeStageLabel(key, i?.card_state ?? null), tone: capstoneStage({ status: c?.status || 'draft' }, stageCtxOf(c)).tone, appeal_label: null },
+    fully_complete: false, readiness: null, approved_at: null, submitted_at: null, updated_at: null, waiting_since: null, waited_days: null, waiting: null, cost: null, tracking: null, benefits: null,
+  };
+}
+
 // ── إحصائيات مبادرات الجهة لمشرفها (قرار المالك 2026-12-09، إذن initiative_stats) ──
 // أرقام مجمّعة وحدها: لا أسماء ولا عناوين ولا محتوى ولا درجات. المجتمع مشاركو الجهة المعدودون (listed)، والمرحلة والاكتمال من
 // initiativeStatusFor نفسها التي تقرؤها قائمة الإدارة وسجل الجهة (live:false: الجاهزية المحفوظة، والاكتمال للمعتمدة وحدها)
@@ -3039,7 +3072,10 @@ export async function orgInitiativeStats(orgId: string, pre: { total: number; st
  *  وسجل الجهة (orgList) في الطلب الواحد، فلا تُبنى وثيقة معتمدة مرتين. الحساب لكل مشارك مستقل عن غيره، فالنتيجة نفسها */
 export async function orgInitiativeStatuses(orgId: string): Promise<{ total: number; st: Record<string, InitiativeCols> }> {
   const people = (must(await orgVisible(db.from('participants').select('id').eq('organization_id', orgId))) ?? []) as any[];
-  return { total: people.length, st: await initiativeStatusFor(people.map((x) => x.id), { live: false }) };
+  const st = await initiativeStatusFor(people.map((x) => x.id), { live: false });
+  // ما أُنجز في جهة سابقة ليس من إنجاز هذه الجهة: صاحبه يُعدّ فيها بلا مبادرة بدأت عندها
+  for (const [id, x] of await priorOrgOf(people.map((x) => x.id))) if (x.done && st[id]) st[id] = notStartedCols();
+  return { total: people.length, st };
 }
 /** التجميع وحده (صرف بلا قراءة): by_stage بمفاتيح INITIATIVE_STAGE_KEYS، وcard_states لمرحلة «البطاقة»، والمعتمدة والمكتملة
  *  (fullyComplete، التعريف الواحد)، ونطاقات جاهزية التقديم (READY_BANDS) لمن لم يقدّم بعد (مسودة أو معادة). النطاقات والمتوسط يُكتمان دون MIN_COHORT */
@@ -3074,6 +3110,7 @@ export async function orgDoc(orgId: string, b: Body, permissions: unknown = null
   const perms = coordPermissions(permissions, coord?.template);
   requireCoordList(perms, 'الوثيقة لمن يرى قائمة المشاركين');
   if (c?.status !== 'approved' && !coordSeesAllStates(perms)) throw new Fail('تُعرض الوثيقة للجهة بعد اعتمادها', 403, 'not_approved');
+  await refusePriorOrg(p.id);
   if (coord) await audit('coordinator', coord.email || null, 'coord.capstone', 'capstones', p.id, null, { status: c?.status || 'draft', organization_id: orgId });
   // D18: مستوى الوثيقة ومسارها للمنسق بصلاحية المستويات وموافقة المشارك معًا، كما في لوحة الجهة
   const show = perms.scores && orgShared(p);
@@ -3196,6 +3233,7 @@ async function deciderGuard(a: { email: string | null } | null, cap: any, kind: 
 // قرار التظلم (المدير، صلاحية كاملة بنسبة): يُبقي الدرجة، أو يعيد التقييم بالمعيار نفسه. يُسجَّل من قرر ولماذا والدرجة قبله
 export async function adminAppeal(a: Admin, b: Body) {
   const p = await participantRow(b.participant_id);
+  await refuseOwn(a.email, p.id);
   const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
   const ap = (c as any)?.doc_options?.review?.appeal;
   if (!ap || ap.status !== 'open') throw new Fail('لا تظلم مفتوح لهذه الوثيقة', 409);
@@ -3260,6 +3298,7 @@ export async function adminAppeal(a: Admin, b: Body) {
 // إلا «عُدّل التقييم» حين يُعدَّل، ثم تُعتمد الوثيقة بالمسار نفسه ما لم يبقَ سبب إبقاء آخر
 export async function adminSecondDecide(a: Admin, b: Body) {
   const p = await participantRow(b.participant_id);
+  await refuseOwn(a.email, p.id);
   const outcome = b.decision === 'adjust' ? 'adjust' : b.decision === 'keep' ? 'keep' : null;
   if (!outcome) throw new Fail('اختر: تثبيت التقييم أو تعديله', 400, 'decision');
   const note = String(b.note || '').trim().slice(0, 1500);

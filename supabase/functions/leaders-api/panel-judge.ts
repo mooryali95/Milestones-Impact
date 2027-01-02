@@ -7,6 +7,7 @@
 // لا حمولة فيها درجات الزملاء ولا المتوسط ولا التباين ولا مسودة الرئيس (panel-judge.js judgeItem). قبل الترحيل: قوائم فارغة.
 import { audit, db, Fail } from './core.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
+import { refuseOwn } from './own-work.ts';
 import { assessmentRow } from './capstone-assessments.js';
 import { cleanRubric, DOC_SCALE_ID } from './capstone.js';
 import { aggregate, PANEL_ROLE, resolveChair } from './panel.js';
@@ -244,6 +245,7 @@ export async function xpPanelSubmit(e: any, b: Body) {
   const a = await mine(e, b.id);
   if (a.status === 'released') throw new Fail(PANEL_AR.notOpen, 409, 'released');
   if (!a.no_conflict_at) throw new Fail(PANEL_AR.coiNeeded, 409, 'coi');
+  await refuseOwn(e.email, a.participant_id);
   // إقرار الموجز يسبق التسليم (التصور: «طابع زمني واحد»). مسار اللجنة وحده: المراجعة العادية لا تمر من هنا
   if (!(await briefAcked(e, a.cohort_id))) throw new Fail(PANEL_AR.briefNeeded, 409, 'brief_ack');
   const { closed } = await closedSet([a.version_id]);
@@ -285,6 +287,7 @@ export async function xpPanelSummary(e: any, b: Body) {
   if (!a?.cohort_id) throw new Fail(PANEL_AR.notChair, 403, 'not_chair');
   const [s, m, c]: any[] = await Promise.all([PN.getPanel(a.cohort_id), PN.listMembers(a.cohort_id), db.from('cohorts').select('id, advisor_expert_id').eq('id', a.cohort_id).maybeSingle()]);
   if (resolveChair(s, m, c.data || null) !== e.id) throw new Fail(PANEL_AR.notChair, 403, 'not_chair');
+  await refuseOwn(e.email, a.participant_id);
   const { closed } = await closedSet([versionId]);
   if (!closed.has(versionId)) throw new Fail(PANEL_AR.notClosed, 409, 'not_closed');
   const t = cleanSummary(b.text);

@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // المنطق الحسابي في logic.js (يُختبر في vitest)، وهنا جمع البيانات فقط.
 // المشارك يرى ملخصًا واحدًا، والإدارة ترى التفصيل لكل إطار والدفعة كاملة.
+import { refuseOwn } from './own-work.ts';
 import { actionDeadline, all, allFor, audit, CONFIG, db, Fail, hash, logConsent, must, randomToken, raterConfirmMail, raterMail, raterRejectedMail, resolveNotes, sendMail } from './core.ts';
 import { RATER_FLAG_AR, RATER_VERIFICATION_AR, raterVerification } from './domains.js';
 import { advisorOf } from './advisor.ts';
@@ -20,6 +21,7 @@ import { appSettings } from './settings.ts';
 import { COACH_OPEN_AR, contactAr, FEEDBACK_OPEN_AR, FEEDBACK_OPEN_MAX } from './labels.js';
 import { MANAGER_SEES_AR } from './confidentiality-copy.js';
 import { missingColumn } from './missing-column.ts';
+import { finishedIndex, ofProgram, programSince, programSinceOf, programTimes } from './program-since.ts';
 import { FEATURE_OFF_AR, RATER_PAUSED_AR } from './features.js';
 import { features } from './features.ts';
 import { counted, orgVisible } from './counting.ts';
@@ -38,27 +40,52 @@ export const IMPACT_PHASES = ['pre', 'post'];
 // آخر قياس مُرسل من كل نوع لكل مشارك، بنتائجه. زوج أداتاه غير متطابقتين
 // (pairs_with البعدي لا يساوي مفتاح المبدئي) يُعلَّم غير قابل للمقارنة ولا
 // تُقرأ نتائجه.
-async function latestResults(ids: string[] | null) {
+// من أنهى برنامجًا ثم بدأ غيره (program-since.ts): بعدي برنامجه الحالي وحده هو بعديه، وخط أساسه بعدي البرنامج الذي أنهاه، فلا يُنسب مكسب
+// برنامج إلى غيره. current=false (تقرير الأثر لكل الناس): من لم يُقس في برنامجه الحالي بعد يبقى زوج برنامجه المكتمل ظاهرًا
+const PRIOR_POST_AR = 'القياس البعدي لبرنامجه السابق بنسخة أخرى، فلا يُقارن به';
+async function latestResults(ids: string[] | null, current = true) {
   // ids = null يقرأ قياسات الجميع (أثر التكرار في impactConfig): بقاعدة العد (counted). وبمعرّفات، المستدعي مسؤول عنها
   // (تقرير الإدارة يمررها من قائمة counted، والمشارك يقرأ قياسه هو ولو كان حساب العرض)
   // post_form وserved_count (ترحيل 20261130020000، مطبّق): null يعني بعديًا كاملًا
   const BASE = 'id, participant_id, submitted_at, instrument_id, form, instruments(kind, key, pairs_with)';
   const read = (COLS: string) => allFor(ids, () => (ids ? db.from('assessments').select(COLS) : counted(db.from('assessments').select(`${COLS}, participants!inner(is_demo, is_test)`), 'participants'))
     .eq('status', 'submitted').order('submitted_at', { ascending: false }).order('id'));
-  const rows = await read(`${BASE}, post_form, served_count`);
-  const pick: Record<string, { baseline?: any; post?: any; comparable?: boolean; reason?: string | null }> = {};
+  const [rows, times] = await Promise.all([read(`${BASE}, post_form, served_count`), programTimes(ids)]);
+  // prior: بعدي البرنامج الذي أنهاه قبل المعروض، وهو خط أساسه. first: زوجه الأول (المبدئي وأول بعدي) لأثر التكرار وحده. which: البرنامج الذي
+  // أُخذ منه البعدي ('now' أو رقم المنتهي)، وبه يُختار مقيّموه
+  const pick: Record<string, { baseline?: any; post?: any; prior?: any; first?: any; which?: 'now' | number; comparable?: boolean; reason?: string | null }> = {};
+  const done: Record<string, any[]> = {};
   for (const a of rows) {
     const kind = a.instruments?.kind;
     if (kind !== 'baseline' && kind !== 'post') continue;
     const x = (pick[a.participant_id] ||= {});
-    if (!(x as any)[kind]) (x as any)[kind] = a;
+    const t = times.get(a.participant_id);
+    if (kind === 'post' && t && !ofProgram(a.submitted_at, t.since)) {
+      // آخر بعدي في كل برنامج أنهاه، من الأحدث إلى الأقدم
+      const n = finishedIndex(a.submitted_at, t.ends), list = (done[a.participant_id] ||= []);
+      if (!list.some((y) => y.n === n)) list.push({ n, row: a });
+    } else if (!x[kind as 'baseline' | 'post']) { x[kind as 'baseline' | 'post'] = a; if (kind === 'post') x.which = 'now'; }
+  }
+  for (const [pid, list] of Object.entries(done)) {
+    const x = pick[pid], oldest = list[list.length - 1].row;
+    if (!current && x.baseline && x.baseline.submitted_at < oldest.submitted_at) x.first = { baseline: x.baseline, post: oldest, comparable: pairComparable(x.baseline.instruments, oldest.instruments).comparable };
+    if (!x.post && !current) { const last = list.shift()!; x.post = last.row; x.which = last.n; }
+    // أُعيد مبدئيه في برنامجه الحالي: زوجه منه وحده
+    const fresh = x.which === 'now' && x.baseline && ofProgram(x.baseline.submitted_at, times.get(pid)!.since);
+    x.prior = fresh ? null : list[0]?.row || null;
   }
   for (const x of Object.values(pick)) {
     if (!x.baseline || !x.post) continue;
+    if (x.prior) {
+      // الأداة نفسها بالصيغة نفسها طولًا، وإلا فلا مقارنة بسببها (ولا يُرجع إلى المبدئي، فمكسب السابق داخل فيه)
+      const same = x.prior.instrument_id === x.post.instrument_id && (x.prior.post_form || 'full') === (x.post.post_form || 'full');
+      x.baseline = x.prior; x.comparable = same; x.reason = same ? null : PRIOR_POST_AR;
+      continue;
+    }
     const c = pairComparable(x.baseline.instruments, x.post.instruments);
     x.comparable = c.comparable; x.reason = c.reason;
   }
-  const aids = Object.values(pick).filter((x) => x.comparable).flatMap((x) => [x.baseline?.id, x.post?.id]).filter(Boolean) as string[];
+  const aids = [...new Set(Object.values(pick).flatMap((x) => [x, x.first]).filter((x) => x?.comparable).flatMap((x) => [x.baseline?.id, x.post?.id]).filter(Boolean))] as string[];
   const results: Record<string, Record<string, any>> = {};
   for (let i = 0; i < aids.length; i += 200) {
     const part = must(await db.from('assessment_results').select('*').in('assessment_id', aids.slice(i, i + 200))) as any[] ?? [];
@@ -81,7 +108,8 @@ const num = (x: unknown) => (x == null ? null : Number(x));
 // تقابل نواته (preOnPost)، بالمعيار نفسه الذي حُسب به القبلي عند تسليمه. البعدي الكامل (أو null قبل العمود) تقاطعه القبلي كله،
 // فتبقى نتائجه المحفوظة كما هي بلا قراءة زائدة
 async function shortPre(pick: Record<string, any>, results: Record<string, Record<string, any>>) {
-  const list = Object.values(pick).filter((x: any) => x.comparable && x.post?.post_form === 'short');
+  const pairs = Object.values(pick).flatMap((x: any) => [x.prior ? null : x, x.first]).filter((x: any) => x?.comparable && x.post?.post_form === 'short');
+  const list = pairs.filter((x: any, i) => pairs.findIndex((y: any) => y.baseline.id === x.baseline.id && y.post.id === x.post.id) === i);
   if (!list.length) return;
   const model = must(await db.from('placement_model').select('*').eq('id', 1).maybeSingle()) as any;
   const qsOf: Record<string, any[]> = {};
@@ -164,9 +192,10 @@ async function impactConfig() {
   }
   cfg.source.overall = { n: full.overall?.n || 0, alpha: full.overall?.alpha ?? null, from_data: cfg.overall_reliability != null };
   // أثر التكرار من كل أزواج القياسين التي فيها مواقف مشتركة وموازية
-  const { pick, results } = await latestResults(null);
+  // كل من له زوج مقارن، ولو بدأ برنامجًا آخر: أول زوج له (المبدئي وبعدي برنامجه الأول)، فلا يتغير التقدير على غيره بانتقاله
+  const { pick, results } = await latestResults(null, false);
   for (const d of DIMENSIONS) {
-    const pairs = Object.values(pick).filter((x) => x.baseline && x.post).map((x) => ({
+    const pairs = Object.values(pick).map((x) => x.first || x).filter((x) => x.baseline && x.post).map((x) => ({
       pre: { anchor: results[x.baseline.id]?.[d]?.skill_anchor, form: results[x.baseline.id]?.[d]?.skill_form },
       post: { anchor: results[x.post.id]?.[d]?.skill_anchor, form: results[x.post.id]?.[d]?.skill_form },
     }));
@@ -180,8 +209,17 @@ async function impactConfig() {
 
 // تقدير المقيّمين لكل مشارك. من قدّر قبل البرنامج وبعده يُقارن تقديراه
 // (قياس قبلي وبعدي حقيقي)، وإلا يُستعمل تقديره الرجعي "قبل البرنامج".
-async function raterData(ids: string[] | null) {
-  const rows = await allFor(ids, () => db.from('raters').select('participant_id, instrument_id, relation, answers, status, email, phase').eq('status', 'submitted').in('phase', IMPACT_PHASES).order('id'));
+async function raterData(ids: string[] | null, which: Record<string, { which?: 'now' | number }> | null = null) {
+  const [read, times] = await Promise.all([
+    allFor(ids, () => db.from('raters').select('participant_id, instrument_id, relation, answers, status, email, phase, invited_at').eq('status', 'submitted').in('phase', IMPACT_PHASES).order('id')),
+    programTimes(ids),
+  ]);
+  // مقيّمو برنامجه الحالي وحدهم. وتقرير الكل يأخذ مقيّمي البرنامج الذي أُخذ منه بعديه نفسه (which)، فلا يُخلط برنامجان في مقارنة
+  const rows = read.filter((r) => {
+    const t = times.get(r.participant_id), w = which?.[r.participant_id]?.which ?? 'now';
+    if (!t) return true;
+    return w === 'now' ? ofProgram(r.invited_at, t.since) : !ofProgram(r.invited_at, t.since) && finishedIndex(r.invited_at, t.ends) === w;
+  });
   const insts = [...new Set(rows.map((r) => r.instrument_id))];
   const qs = insts.length ? (must(await db.from('questions').select('id, code, anchor_code, dimension, options, tier, instrument_id')
     .in('instrument_id', insts).eq('tier', 'behavior')) as any[] ?? []) : [];
@@ -217,9 +255,10 @@ async function evidenceDone(ids: string[] | null) {
 }
 
 // المقارنة لعدد من المشاركين (أو للجميع إن كان ids فارغًا)
-export async function compareFor(ids: string[] | null) {
+export async function compareFor(ids: string[] | null, { current = true }: { current?: boolean } = {}) {
+  const sits = latestResults(ids, current);
   const [{ pick, results }, { model, cfg }, raters, evidence] = await Promise.all([
-    latestResults(ids), impactConfig(), raterData(ids), evidenceDone(ids),
+    sits, impactConfig(), current ? raterData(ids) : sits.then((r) => raterData(ids, r.pick)), evidenceDone(ids),
   ]);
   // أثر التكرار يُطرح ممن أعاد المواقف المشتركة فعلًا: ربع المشاركين (anchorRepeat) على أداة
   // بعدية ذات توائم، والجميع على أداة بلا توائم (post-v1)
@@ -238,7 +277,10 @@ export async function compareFor(ids: string[] | null) {
       continue;
     }
     // معادلة الصيغتين قبل المقارنة: كل نتيجة بصيغتها
-    const repeat = twinned.has(x.post.instrument_id) ? anchorRepeat(pid) : true;
+    // وبعدي يقابل بعديًا سابقًا بالأداة نفسها أُعيدت مواقفه كلها
+    let repeat = twinned.has(x.post.instrument_id) ? anchorRepeat(pid) : true;
+    // وبعدي برنامجه السابق بالأداة نفسها: أعاد المواقف كلها
+    if (x.prior) repeat = true;
     const dimensions = compareAssessments({
       pre: equate(results[x.baseline.id] || {}, x.baseline.form, cfg.offsets),
       post: equate(results[x.post.id] || {}, x.post.form, cfg.offsets),
@@ -281,13 +323,15 @@ export function participantSummary(row: any) {
 // المشارك يرى متوسط المدير لكل بُعد (manager) لا إجاباته (القرار 4)، و«ذاتي فقط» لمن اختاره (self_only)
 export async function mine(p: any) {
   const on = (await features()).f360;
-  const [{ rows }, raters, pre] = await Promise.all([
+  const [{ rows }, all, pre, since] = await Promise.all([
     compareFor([p.id]),
     // كل الأعمدة حتى لا يُفشل عمود لم يُرحَّل القراءة (D19)، ثم ما يحق للمشارك رؤيته وحده
     db.from('raters').select('*').eq('participant_id', p.id).neq('status', 'revoked').in('phase', IMPACT_PHASES).order('invited_at')
-      .then((r: any) => ((must(r) ?? []) as any[]).map(raterView)),
-    preRating(p),
+      .then((r: any) => (must(r) ?? []) as any[]),
+    preRating(p), programSinceOf(p.id),
   ]);
+  // مقيّمو برنامج سابق أنهاه يبقون في سجله، وقائمته هنا لبرنامجه الحالي
+  const raters = all.filter((r: any) => ofProgram(r.invited_at, since)).map(raterView);
   const nm = noManagerOf(p);
   const list = on ? raters : raters.filter((r: any) => r.relation === 'manager');
   return {
@@ -330,8 +374,11 @@ async function preRating(p: any) {
   if (!managerPreAllowed((await cohortOf(p)).cohort)) return { ok: false, reason: NO_PRE_RUNNING_AR };
   const base = await lastBaseline(p.id);
   if (!base) return { ok: false, reason: 'أرسل قياسك المبدئي أولًا' };
-  const { count: posts } = await db.from('assessments').select('id, instruments!inner(kind)', { count: 'exact', head: true })
+  const since = await programSinceOf(p.id);
+  let q = db.from('assessments').select('id, instruments!inner(kind)', { count: 'exact', head: true })
     .eq('participant_id', p.id).eq('status', 'submitted').eq('instruments.kind', 'post');
+  if (since) q = q.gte('submitted_at', since);
+  const { count: posts } = await q;
   if (posts) return { ok: false, reason: 'أرسلت قياسك البعدي، فتقدير ما قبل البرنامج لم يعد ممكنًا' };
   const { count } = await db.from('questions').select('id', { count: 'exact', head: true })
     .eq('instrument_id', base.instrument_id).eq('tier', 'behavior').eq('active', true).not('text_rater_ar', 'is', null);
@@ -382,6 +429,13 @@ async function require360For(phase: string | null | undefined) {
 const behaviorsOf = (r: { participant_id: string; relation?: string | null; phase?: string | null }) =>
   import('./agreement-confirm.ts').then((A) => A.behaviorsFor(r)).catch((e) => { console.error('rater behaviors', e); return [] as string[]; });
 
+// التأريخ يسبق الدعوة الجديدة ولا يُكتب على إجابة. قبل الترحيل لا عمود، فتُرد الدعوة بسببها ولا يُمس تقديره السابق
+async function supersede(id: string) {
+  const { error } = await db.from('raters').update({ superseded_at: new Date().toISOString() }).eq('id', id);
+  if (error && !missingColumn(error)) throw new Fail('تعذّر حفظ الدعوة الآن، حاول بعد قليل', 503, 'busy');
+  if (error) throw new Fail('دعوت هذا المدير في برنامجك السابق، وتُفتح دعوته لبرنامجك الحالي قريبًا', 409, 'prior_program');
+}
+
 export async function invite(p: any, b: Body) {
   if (noManagerOf(p) === 'self') throw new Fail('اخترت «ذاتي فقط». لتدعو مديرك أو زميلًا أعلى أعد خانة المدير أولًا', 409, 'self_only');
   const managerOnly = !(await features()).f360;
@@ -408,8 +462,9 @@ export async function invite(p: any, b: Body) {
     .eq('actor_type', 'participant').eq('actor', p.id).eq('action', 'rater.invite').gte('created_at', new Date(Date.now() - 864e5).toISOString());
   if ((invitedToday ?? 0) >= RATER_INVITES_PER_DAY) throw new Fail('بلغت حد دعوات اليوم. أعد المحاولة غدًا.', 429, 'rate');
   const limit = phase === 'pre' || managerOnly ? 1 : RATER_LIMIT;
-  const existing = (must(await db.from('raters').select('id, email, status, relation').eq('participant_id', p.id).eq('phase', phase).neq('status', 'revoked')) as any[] ?? [])
-    .filter((r: any) => !managerOnly || r.relation === 'manager');
+  const since = await programSinceOf(p.id);
+  const existing = (must(await db.from('raters').select('id, email, status, relation, invited_at').eq('participant_id', p.id).eq('phase', phase).neq('status', 'revoked')) as any[] ?? [])
+    .filter((r: any) => ofProgram(r.invited_at, since) && (!managerOnly || r.relation === 'manager'));
   if (!existing.some((r: any) => r.email === email) && existing.length >= limit) throw new Fail(limit === 1 ? 'دعوت مديرك من قبل' : `الحد ${limit} مقيّمين`);
   const token = randomToken();
   // D19: من نطاق الجهة يُرسل فورًا، وما سواه awaiting حتى يؤكده المستشار أو المنسق. العلامات من أول دعوة
@@ -418,7 +473,14 @@ export async function invite(p: any, b: Body) {
     status: awaiting ? 'awaiting' : 'invited', invited_at: new Date().toISOString(), expires_at: new Date(Date.now() + 30 * 864e5).toISOString(),
     verification: check.verdict, verification_flags: check.flags, verified_by: awaiting ? null : 'system:org_domain', verified_at: awaiting ? null : new Date().toISOString() };
   // كل الأعمدة حتى لا يُفشل token_hashes قبل ترحيله القراءة
-  const { data: prev } = await db.from('raters').select('*').eq('participant_id', p.id).eq('email', email).eq('phase', phase).maybeSingle();
+  const { data: same } = await db.from('raters').select('*').eq('participant_id', p.id).eq('email', email).eq('phase', phase).order('invited_at', { ascending: false });
+  let prev = (same || []).find((r: any) => !r.superseded_at) || null;
+  // تقدير هذا المقيّم لبرنامج سابق أنهاه يبقى في سجله كما كتبه، ويُفتح له تقدير جديد لبرنامجه الحالي (20270103100000). قبل الترحيل
+  // القيد يمنع صفًا ثانيًا، فلا يُكتب فوق تقديره السابق
+  if (prev && !ofProgram(prev.invited_at, since)) {
+    await supersede(prev.id);
+    prev = null;
+  }
   if (prev?.status === 'submitted') throw new Fail('أرسل هذا المقيّم تقديره من قبل');
   if (prev && Date.now() - new Date(prev.invited_at).getTime() < 10 * 60e3) throw new Fail('أُرسلت الدعوة قبل قليل، أعد الإرسال بعد عشر دقائق', 429, 'rate');
   // إعادة الإرسال لدعوة جارية تضيف الرابط ولا تميت الأول (P1-14)؛ وبعد الإلغاء أو للمنتظر تأكيدًا تبدأ بالجديد وحده
@@ -453,7 +515,9 @@ export async function awaitingFor(ids: string[]) {
   const on = (await features()).f360;
   const data = must(await db.from('raters').select('id, participant_id, email, full_name, relation, phase, verification_flags, invited_at, participants(full_name)')
     .in('participant_id', ids).eq('status', 'awaiting').order('invited_at')) as any[];
-  return (data || []).filter((r: any) => on || IMPACT_PHASES.includes(r.phase)).map((r: any) => ({ id: r.id, participant_id: r.participant_id, participant: r.participants?.full_name || null, email: r.email, full_name: r.full_name,
+  // دعوة من برنامج أنهاه لا تُؤكَّد لبرنامجه الحالي
+  const since = (data || []).length ? await programSince([...new Set(data.map((r: any) => r.participant_id))] as string[]) : new Map<string, string>();
+  return (data || []).filter((r: any) => !IMPACT_PHASES.includes(r.phase) || ofProgram(r.invited_at, since.get(r.participant_id))).filter((r: any) => on || IMPACT_PHASES.includes(r.phase)).map((r: any) => ({ id: r.id, participant_id: r.participant_id, participant: r.participants?.full_name || null, email: r.email, full_name: r.full_name,
     relation_ar: RELATION_AR[r.relation] || r.relation, phase: r.phase, invited_at: r.invited_at,
     flags_ar: (r.verification_flags || []).map((f: string) => (RATER_FLAG_AR as Record<string, string>)[f] || f) }));
 }
@@ -468,7 +532,8 @@ export async function adminAwaitingRaters(limit = 100) {
   const late = Date.now() - RATER_CONFIRM_SLA_DAYS * 864e5;
   const none = new Map<string, boolean>();
   const out: any[] = [];
-  for (const r of (rows || []).filter((x: any) => !x.participants?.is_demo && (on || IMPACT_PHASES.includes(x.phase)))) {
+  const since = (rows || []).length ? await programSince([...new Set(rows.map((r: any) => r.participant_id))] as string[]) : new Map<string, string>();
+  for (const r of (rows || []).filter((x: any) => !x.participants?.is_demo && (!IMPACT_PHASES.includes(x.phase) || ofProgram(x.invited_at, since.get(x.participant_id))) && (on || IMPACT_PHASES.includes(x.phase)))) {
     const old = r.invited_at && Date.parse(r.invited_at) < late;
     if (!old && !none.has(r.participant_id)) none.set(r.participant_id, !(await confirmersOf(r.participants).catch(() => [1])).length);
     if (!old && !none.get(r.participant_id)) continue;
@@ -491,6 +556,9 @@ export async function confirmRater(by: { kind: 'expert' | 'coordinator' | 'admin
   await require360For(r?.phase);
   if (!r || r.status !== 'awaiting') throw new Fail('لا مقيّم بانتظار التأكيد بهذا المعرّف', 404, 'not_found');
   if (!(await allowed(r.participant_id))) throw new Fail('هذا المقيّم لمشارك ليس من نطاقك', 403, 'forbidden');
+  await refuseOwn(by.email, r.participant_id);
+  // التأكيد يكتب وقت دعوة جديدًا، فلا تصير دعوة برنامجه السابق تقديرًا للحالي
+  if (b.decision !== 'reject' && IMPACT_PHASES.includes(r.phase) && !ofProgram(r.invited_at, await programSinceOf(r.participant_id))) throw new Fail('هذه الدعوة من برنامجه السابق، ويدعو المشارك مديره من جديد لبرنامجه الحالي', 409, 'prior_program');
   const who = `${by.kind}:${by.email}`;
   const now = new Date().toISOString();
   const actorType = by.kind === 'coordinator' ? 'coordinator' : by.kind === 'admin' ? 'admin' : 'system';
@@ -658,9 +726,11 @@ export async function raterSubmit(b: Body) {
     throw new Fail('الرابط غير صالح أو أُلغي', 409, 'invalid');
   }
   // إفادة المدير في الرحلة تكتمل بتقديره المنظم بعد البرنامج
+  // ودعوة من برنامج سابق أُجيبت بعد انتقاله تُحفظ لبرنامجها، ولا تُكمل بند الحالي
   if (r.relation === 'manager' && r.phase === 'post') {
+    const current = !r.superseded_at && ofProgram(r.invited_at, await programSinceOf(r.participant_id));
     const { data: who } = await db.from('participants').select('id, organization_id').eq('id', r.participant_id).maybeSingle();
-    const reqId = who ? await requirementIdByCode(who, 'E-MGR') : null;
+    const reqId = who && current ? await requirementIdByCode(who, 'E-MGR') : null;
     if (reqId) {
       await db.from('participant_requirements').upsert({
         participant_id: r.participant_id, requirement_id: reqId, status: 'done',
@@ -685,7 +755,7 @@ export async function adminReport(b: Body) {
   });
   // بلا تصفية يُقرأ الكل مباشرة، فلا تُمرَّر آلاف المعرّفات في الروابط
   const scoped = b.organization_id || b.participant_id ? people.map((p) => p.id) : null;
-  const { rows, cfg } = await compareFor(scoped);
+  const { rows, cfg } = await compareFor(scoped, { current: false });
   const raters = scoped && !scoped.length ? [] : await allFor(scoped, () => db.from('raters').select('participant_id, status').in('phase', IMPACT_PHASES).order('id'));
   const rCount = (pid: string, s: string) => raters.filter((r: any) => r.participant_id === pid && r.status === s).length;
 
@@ -768,8 +838,10 @@ async function reactionStats(ids: string[] | null, org = false) {
 async function transferStats(ids: string[]) {
   if (!ids.length) return [];
   // counting-exempt: قياسات معرّفات من قائمة تقرير الأثر المقروءة بـcounted
-  const posts = must(await db.from('assessments').select('id, instruments!inner(kind)').eq('status', 'submitted')
-    .eq('instruments.kind', 'post').in('participant_id', ids)) as any[] ?? [];
+  const every = must(await db.from('assessments').select('id, participant_id, submitted_at, instruments!inner(kind)').eq('status', 'submitted')
+    .eq('instruments.kind', 'post').in('participant_id', ids).order('submitted_at', { ascending: false })) as any[] ?? [];
+  // بعدي واحد لكل مشارك، آخره: من قيس في برنامجين لا يُعدّ صوتين
+  const posts = every.filter((a: any, i: number) => every.findIndex((x: any) => x.participant_id === a.participant_id) === i);
   if (!posts.length) return [];
   const answers: any[] = [];
   for (let i = 0; i < posts.length; i += 200) {
@@ -788,9 +860,14 @@ async function transferStats(ids: string[]) {
 // ما يراه المستشار وحده (تصور المرحلة 3، القرار 4): فقرات تقدير خانة المدير بنصها وإجاباتها وما كتبه، مادةً لحديث الجلسة.
 // لا يصل المشارك ولا الجهة. تعذّر القراءة يعيد null فلا يسقط ملف المشارك
 export async function managerItemsFor(participantId: string) {
-  const { data, error } = await db.from('raters').select('phase, relation, answers, submitted_at, instrument_id, contact_freq, open_answers, comment_hidden')
+  const { data: read, error } = await db.from('raters').select('phase, relation, answers, submitted_at, invited_at, instrument_id, contact_freq, open_answers, comment_hidden')
     .eq('participant_id', participantId).eq('status', 'submitted').eq('relation', 'manager').in('phase', IMPACT_PHASES);
-  if (error || !data?.length) return null;
+  if (error || !read?.length) return null;
+  // تقدير برنامجه الحالي وحده: تقدير مديره لبرنامج أنهاه ليس مادة لحديث هذا البرنامج. تعذّر الحد كتعذّر القراءة
+  const since = await programSinceOf(participantId).catch((e) => { console.error('manager items:', (e as Error)?.message || e); return undefined; });
+  if (since === undefined) return null;
+  const data = read.filter((r: any) => ofProgram(r.invited_at, since));
+  if (!data.length) return null;
   const ids = [...new Set(data.flatMap((r: any) => Object.keys(r.answers || {})))];
   const { data: qs } = ids.length ? await db.from('questions').select('id, dimension, text_rater_ar, text_ar, options').in('id', ids) : { data: [] as any[] };
   const byId = new Map((qs || []).map((q: any) => [q.id, q]));

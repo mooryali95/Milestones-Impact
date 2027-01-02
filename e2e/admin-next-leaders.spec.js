@@ -611,6 +611,30 @@ test('نقل من أنهى برنامجه: مبادرة جديدة افتراض�
   await expect.poll(sent).toEqual([['new', true], ['keep', true]]);
 });
 
+// المرحلة 1 من «الرحلة وما بعدها» (2027-01-02): من أتم البرنامج نفسه لا يُنقل إليه ثانية إلا بعد أن يقرأ المدير أن رحلته لا تبدأ من جديد
+test('نقل من أتم البرنامج نفسه: يُقال قبل النقل، والإلغاء لا ينقل أحدًا', async ({ page }) => {
+  const calls = await setup(page, { 'admin.programs': { success: true, programs: [], cohorts: [{ id: 'c1', name: 'دفعة الخريف', status: 'open', is_default: false }] } });
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action !== 'admin.cohort-enroll') return route.fallback();
+    calls.push(b);
+    return route.fulfill({ json: b.confirm_move ? { success: true, enrolled: 1 } : { success: false, code: 'confirm_move', message: 'x', affected: 0, from: [], to: null, repeat: 1 } });
+  });
+  const sent = () => calls.filter((c) => c.action === 'admin.cohort-enroll' && c.confirm_move).length;
+  const ask = page.getByRole('alertdialog');
+  await page.getByLabel('تحديد Omar Ali').check();
+  await dockDo(page, 'انقل إلى دفعة أخرى');
+  await page.getByLabel('نقل المحددين إلى دفعة أخرى (استثناء)').selectOption('c1');
+  for (const go of [false, true]) {
+    await page.getByTestId('enroll-dialog').getByRole('button', { name: 'انقل', exact: true }).click();
+    await ask.getByRole('button', { name: 'انقلهم' }).click();
+    await expect(ask).toContainText('مشارك واحد أتمّ هذا البرنامج من قبل. نقله لا يبدأ رحلة جديدة، وتبقى نتيجته ومبادرته كما هما. هل تنقله؟');
+    await ask.getByRole('button').nth(go ? 0 : 1).click();
+    if (!go) { await expect(page.getByText('لم يُؤكَّد نقل من أتمّ هذا البرنامج من قبل.')).toBeVisible(); expect(sent()).toBe(0); }
+  }
+  await expect.poll(sent).toBe(1);
+});
+
 // تصور ربط الدفعة بالجهة (2026-12-24): دخول دفعة جهة ينقل الجهة معها بسؤال واحد يسمي الأثر، وامتلاء المقاعد يُقرأ في نافذة
 test('نقل محددين إلى دفعة جهة ليسوا منها: نافذة واحدة بالأثر، والمقاعد الممتلئة تُقال ولا يُنقل أحد', async ({ page }) => {
   const calls = await setup(page, { 'admin.programs': { success: true, programs: [], cohorts: [{ id: 'c1', name: 'دفعة الهيئة', status: 'open', is_default: false, organization_id: 'o2' }] } });

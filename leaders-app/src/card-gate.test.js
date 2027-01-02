@@ -328,7 +328,7 @@ describe('التصعيد بعد يومي عمل وإجراء الفريق', () =
     const admin = read('supabase/functions/leaders-api/admin.ts');
     expect(admin).toContain("'card.approve-on-behalf'");
     expect(admin).toContain("'card.reassign'");
-    expect(read('supabase/functions/leaders-api/index.ts')).toContain("'admin.card-action': A.cardAction");
+    expect(read('supabase/functions/leaders-api/index.ts')).toContain("'admin.card-action': notOwn(A.cardAction");
   });
 });
 
