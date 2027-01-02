@@ -6,6 +6,7 @@
 // الخبير يُسجَّل في audit_log فاعلًا system ببريده (لا admin)، حفاظًا على فصل الأدوار.
 import { personScopes } from './person-scope.ts';
 import { actionDeadline, audit, db, Fail, must, notify, resolveNotes, sendMail } from './core.ts';
+import { refuseOwn } from './own-work.ts';
 import * as OB from './observations.ts';
 import { RULES } from './notice-rules.js';
 import { bdi, esc, mailButton, mailShell, mailText } from '../_shared/mail.ts';
@@ -217,6 +218,7 @@ export async function expertReview(e: any, b: Body) {
   const a = must(await db.from('peer_answers').select('*').eq('id', String(b.answer_id || '')).maybeSingle()) as any;
   if (!a) throw new Fail('الإجابة غير موجودة', 404);
   const r = await requestFor(e, a.request_id);
+  await refuseOwn(e.email, a.author_id);
   const status = ['confirmed', 'corrected', 'hidden'].includes(b.status) ? b.status : null;
   if (!status) throw new Fail('اختر: تأكيد أو تصحيح أو إخفاء');
   const note = String(b.note || '').replace(/\s+/g, ' ').trim().slice(0, 1000);

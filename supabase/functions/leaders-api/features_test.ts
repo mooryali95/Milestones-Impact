@@ -37,7 +37,7 @@ function install(tables: Record<string, Row[]>) {
       return { data: single ? out[0] ?? null : out, error: null };
     };
     const q: any = {
-      select: (_c?: string, o?: any) => { if (o?.head) head = true; return q; }, order: () => q, lt: () => q, gte: () => q,
+      select: (_c?: string, o?: any) => { if (o?.head) head = true; return q; }, order: () => q, range: () => q, lt: () => q, gte: () => q,
       limit: (n: number) => { limit = n; return q; },
       insert: (v: any) => { op = { kind: 'insert', value: v }; return q; },
       upsert: (v: any) => { op = { kind: 'upsert', value: v }; return q; },

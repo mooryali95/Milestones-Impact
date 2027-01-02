@@ -29,7 +29,7 @@ function install(tables: Record<string, Row[]>) {
       return { data: single ? hit[0] ?? null : hit, error: null };
     };
     const q: any = {
-      select: () => q, order: () => q, limit: () => q,
+      select: () => q, order: () => q, limit: () => q, range: () => q,
       insert: (v: any) => { op = { kind: 'insert', value: v }; return q; },
       update: (v: any) => { op = { kind: 'update', value: v }; return q; },
       eq: (c: string, v: unknown) => { filters.push((r) => (r[c] ?? null) === v); return q; },

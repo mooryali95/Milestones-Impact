@@ -50,6 +50,7 @@ import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, contentLevelsFor, g
 import { brandOrgId } from './demo-cohort.ts';
 import { focusOf, focusStages, focusView } from './focus.js';
 import { continuousEvents as katonEvents } from './katon.ts';
+import { ofProgram, programSinceOf } from './program-since.ts';
 import { ORG_SHARE_CONSENT_REQUIRED } from './org-share.js';
 import { CARD_CHECKS_AR, CONTACT_EMAIL, consentState, POLICY_VERSION, UNEXPECTED_ERROR } from './labels.js';
 import { GOOGLE_CLIENT_ID } from '../_shared/sites.js';
@@ -636,7 +637,8 @@ const trackView = (t: any, audience: 'participant' | 'admin') => !t ? null : {
 // الرحلة ونسبة التقدم من مصدر واحد: يستعملها المشارك والإدارة ومنسق الجهة، فلا يرى أحدهم رقمًا غير الآخر
 // مصادر التقييم المستمر من جداولها: اختبارات الكتاب، والنماذج المقيَّمة، وتقييم الخبراء، والمعالم بمعيارها، والمختبر
 // finalEval: قواعد التقييم السارية على المشارك (journeyDefinition().final_eval)، من نسخة دفعته لا من مسودة البرنامج
-async function continuousFor(participantId: string, milestones: any[], finalEval: any) {
+// since: من أنهى برنامجًا آخر لا يدخل تقييمه المستمر ما قُيّم به فيه (program-since.ts). والاختبارات التي لا تُعاد تبقى معه
+async function continuousFor(participantId: string, milestones: any[], finalEval: any, since: string | null = null) {
   const [hb, subs, rt, lb, kt, pa] = await Promise.all([
     db.from('handbook_progress').select('quiz_score, quiz_total, completed_at, handbook_modules(title_ar)').eq('participant_id', participantId),
     db.from('model_submissions').select('*, learning_models(title_ar)').eq('participant_id', participantId).not('rating', 'is', null),
@@ -649,12 +651,12 @@ async function continuousFor(participantId: string, milestones: any[], finalEval
   const fc = finalConfig(finalEval ?? null);
   return continuousAssessment({
     quizzes: (hb.data || []).map((q: any) => ({ ...q, title: q.handbook_modules?.title_ar })),
-    models: (subs.data || []).map((m: any) => ({ ...m, title: m.learning_models?.title_ar })),
-    ratings: (rt.data || []).map((r: any) => ({ ...r, label: r.session_id ? 'جلسة توجيه' : 'استشارة' })),
+    models: (subs.data || []).filter((m: any) => ofProgram(m.reviewed_at || m.updated_at, since)).map((m: any) => ({ ...m, title: m.learning_models?.title_ar })),
+    ratings: (rt.data || []).filter((r: any) => ofProgram(r.created_at, since)).map((r: any) => ({ ...r, label: r.session_id ? 'جلسة توجيه' : 'استشارة' })),
     milestones: milestones.filter((m: any) => m.done),
-    lab: (lb.data || []).map((a: any) => ({ ...a, title: a.lab_items?.title_ar })),
+    lab: (lb.data || []).filter((a: any) => ofProgram(a.finished_at, since)).map((a: any) => ({ ...a, title: a.lab_items?.title_ar })),
     katon: kt,
-    peer: pa.data || [],
+    peer: (pa.data || []).filter((a: any) => ofProgram(a.confirmed_at || a.updated_at, since)),
     weights: fc.sources, min_events: fc.min_events, min_quiz_items: fc.min_quiz_items,
   });
 }
@@ -675,7 +677,7 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
     db.from('participant_milestones').select('milestone_id, done_at, due_override, note, scores').eq('participant_id', p.id),
     initiativeFor(p.id),
     // E-360 يحتاج الصلة والصلاحية والمنتظر لا المقدَّم وحده (postRatedState)، وT-360 من المقدَّم القبلي كما كان
-    db.from('raters').select('phase, status, relation, expires_at').eq('participant_id', p.id).in('phase', ['pre', 'post']).neq('status', 'revoked'),
+    db.from('raters').select('phase, status, relation, expires_at, invited_at').eq('participant_id', p.id).in('phase', ['pre', 'post']).neq('status', 'revoked'),
     // التقييم الختامي مصدر بندين: «استلام التقرير النهائي» في الرحلة، والنتيجة التي تظهر للمشارك بعد اعتمادها
     db.from('final_evaluations').select('program_id, score, decision, status, decided_at, adjust, snapshot').eq('participant_id', p.id),
     // مراجعة اليوم 180 في متابعة المبادرة: مصدر «قراءة الأثر بعد ستة أشهر» (R-6M)
@@ -688,9 +690,12 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   const def = await personalDefinition(p, whole, { placements: pl, overrides: ovr.data || [] });
   const fe = (finals.data || []).find((r: any) => r.program_id === def.program_id) || null;
   // opened: فُتحت رحلته (معتمد أو مبدئي)، ومنه كل بوابة. وapproved: مستوياته مثبتة، ومنه كل ما يقول «معتمد»
-  const { levels, approved, opened, provisional, since } = approvalOf(pl);
+  const { levels, approved, opened, provisional, since: levelSince } = approvalOf(pl);
   const submitted = (kind: string) => (assessments.data || []).some((a: any) => a.status === 'submitted' && a.instruments?.kind === kind);
-  const post360 = postRatedState(rated.data || [], { minOthers: (await appSettings()).feedback360.min_others, finalApproved: fe?.status === 'approved' });
+  // من أنهى برنامجًا آخر: قياسه البعدي وتقدير مديره لبرنامجه الحالي وحده (program-since.ts). غيره بلا قراءة زائدة
+  const since = (finals.data || []).some((r: any) => r.status === 'approved' && r.decision !== 'extend' && r.program_id !== def.program_id) ? await programSinceOf(p.id) : null;
+  const raters = (rated.data || []).filter((r: any) => ofProgram(r.invited_at, since));
+  const post360 = postRatedState(raters, { minOthers: (await appSettings()).feedback360.min_others, finalApproved: fe?.status === 'approved' });
   // ثبت مستواه وطلب إعادة قياسه قائم: من فُتحت رحلته بمستوى مبدئي (له صفوف إثبات) لا تقفلها الإعادة بعد التثبيت
   const kept = approved && !submitted('baseline') && ['placed', 'enrolled', 'completed'].includes(p.status)
     && !!(await levelProofs().then((m) => m.proofRows([p.id])).catch(() => ({} as Record<string, any[]>)))[p.id]?.length;
@@ -700,13 +705,13 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
     // المبدئي قاس لا محالة: إعادة قياسه تلغي القياس ولا تقفل رحلته المفتوحة
     baselineSubmitted: submitted('baseline') || provisional || kept,
     placementApproved: opened,
-    postSubmitted: submitted('post'),
+    postSubmitted: (assessments.data || []).some((a: any) => a.status === 'submitted' && a.instruments?.kind === 'post' && ofProgram(a.submitted_at, since)),
     // التقرير النهائي يُستلم حين يُعتمد التقييم الختامي فتظهر نتيجته المفصلة (وتعود عند إعادة فتحه)، أو بتقرير صادر في جدوله
     reportIssued: (reports.data || []).length > 0 || fe?.status === 'approved',
     initiativeNamed: !!initiative,
-    preRated: (rated.data || []).some((r: any) => r.phase === 'pre' && r.status === 'submitted'),
+    preRated: raters.some((r: any) => r.phase === 'pre' && r.status === 'submitted'),
     // دعوة لم يرسلها بعد أو انقضت مهلتها بيده، وما أُرسل ينتظر صاحبه: يقرؤها التذكير (item.asks)
-    asks: { 'T-360': raterToInvite(rated.data || [], 'pre'), 'E-360': raterToInvite(rated.data || [], 'post') },
+    asks: { 'T-360': raterToInvite(raters, 'pre'), 'E-360': raterToInvite(raters, 'post') },
     // «ذاتي فقط» لمن لا مدير له (تصور المرحلة 3، القرار 3): يكمل T-360 بلا حبس، ويوسم به تقريره
     selfOnly: p.no_manager === 'self',
     postRated: post360.done,
@@ -730,7 +735,7 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   // تاريخ فتح كل سبرنت من خطة الدفعة المشتركة (لا من يوم انضمام المشارك): الأيام الحية مواعيد للجميع
   const opens = sprintOpens(whole.stages, def.cohort);
   const own = buildJourney({ stages: focusStages(def.stages.map((s: any) => ({ ...s, work_mode: workModeOf(s, modes, def.requirements), ...(opens[s.key] ? { opens_on: opens[s.key] } : {}) })), def.requirements, focus), requirements: def.requirements, progress: prog, levels: content, state, activity, overrides, cohortStart: def.cohort?.starts_on || null, detail: true, signals: signals as any });
-  const built = provisional ? provisionalApproval(own, since) : own;
+  const built = provisional ? provisionalApproval(own, levelSince) : own;
   // لحظة الفتح تُسجَّل مرة ومعها بريد واحد؛ المعاينة (دفعة بخطة لم تُحفظ، أو جلسات معدلة) لا تكتب
   if (signals && !cohort && !sessions) await recordServiceUnlocks(p, built, signals, def.program_id || null);
   // المسار المستمر (T1): نافذته من خطة الدفعة نفسها (trackWindows)، لشريط «يسير معك طوال الرحلة». برنامج بلا مسار لا يتغير
@@ -774,7 +779,7 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
     ext,
   });
   const [group, continuous] = lite ? [null, null] : await Promise.all([
-    groupOf(p.id, def.cohort?.id || null), continuousFor(p.id, milestones, def.final_eval),
+    groupOf(p.id, def.cohort?.id || null), continuousFor(p.id, milestones, def.final_eval, since),
   ]);
   // التقييم الختامي يظهر للمشارك بعد اعتماده فقط، مع ملاحظات الخبير له (ما ينقصه وكيف يستكمله)
   const final = fe?.status === 'approved'
@@ -1150,6 +1155,8 @@ export async function assessmentGet(p: any, b: Body = {}) {
 
   let { data: a } = await db.from('assessments').select('*').eq('participant_id', p.id).eq('instrument_id', inst.id)
     .neq('status', 'void').order('started_at', { ascending: false }).limit(1).maybeSingle();
+  // بعدي برنامج سابق أنهاه لا يُفتح مكان بعدي برنامجه الحالي: يبقى سجله ويبدأ قياسًا جديدًا بالصيغة الأخرى
+  if (kind === 'post' && a?.status === 'submitted' && !ofProgram(a.submitted_at, await programSinceOf(p.id))) a = null;
   if (!a) {
     a = must(await db.from('assessments').insert({ participant_id: p.id, instrument_id: inst.id }).select('*').single());
   }
@@ -1162,7 +1169,7 @@ export async function assessmentGet(p: any, b: Body = {}) {
   // أداة بصيغتين: المبدئي صيغة ثابتة للمشارك، والبعدي الصيغة الأخرى
   if (usesForms(qs)) {
     if (!a.form) {
-      const prev = kind === 'post' ? (await lastBaseline(p.id))?.form : null;
+      const prev = kind === 'post' ? await beforePostForm(p.id) : null;
       a.form = formFor(p.id, prev);
       must(await db.from('assessments').update({ form: a.form }).eq('id', a.id));
     }
@@ -1193,6 +1200,14 @@ export async function assessmentGet(p: any, b: Body = {}) {
     answers: Object.fromEntries(answers.map((x: any) => [x.question_id, x.value?.k])),
     before: beforeAnswers(qs, Object.fromEntries(answers.map((x: any) => [x.question_id, x.value]))),
   };
+}
+
+// صيغة ما يُقارن به هذا البعدي: بعدي برنامجه السابق إن أنهى برنامجًا، وإلا المبدئي. فيأخذ الصيغة الأخرى
+async function beforePostForm(pid: string) {
+  const since = await programSinceOf(pid);
+  const { data } = since ? await db.from('assessments').select('form, submitted_at, instruments!inner(kind)').eq('participant_id', pid).eq('status', 'submitted').eq('instruments.kind', 'post')
+    .lt('submitted_at', since).order('submitted_at', { ascending: false }).limit(1).maybeSingle() : { data: null };
+  return (data as any)?.form || (await lastBaseline(pid))?.form;
 }
 
 async function paceConfig() {

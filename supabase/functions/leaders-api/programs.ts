@@ -34,6 +34,7 @@ import { isSprint, personalSprints, pinnedMilestones, receivedSprints, sprintIss
 import { gradingEnds } from './stage-windows.js';
 import { liveSprintLoads, sprintLibrary } from './sprint-library.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
+import { refuseOwn } from './own-work.ts';
 import { finishedMovers, moveArchiver, needsInitiativeChoice } from './initiative-archive.ts';
 import { INITIATIVE_MOVE_AR, orgMoveQuestion, participantsAr, RUBRIC_ONE_AR, SUPERVISOR_ALSO_JUDGE_AR, VERSION_HOLD_AR, VERSION_LOCK_AR } from './labels.js';
 import { diffTouched, finalEvalFrom, milestonesSnapshot, rulesDiff, rulesSnapshot, versionDiff } from './version-rules.js';
@@ -1425,15 +1426,19 @@ export async function cohortEnroll(a: Admin, b: Body) {
   const askOrg = joining.length > 0 && b.confirm_org !== true;
   // حارس النقل كما في حفظ الدفعة (P1): من له تقدم وتنقله الإلحاقة إلى دفعة على برنامج آخر يفقد رحلته، فلا يُنقل بصمت
   if (b.confirm_move !== true || choose || askOrg) {
-    const [cohorts, enrollments, progress] = await Promise.all([
+    const [cohorts, enrollments, progress, finals] = await Promise.all([
       all((f, t) => db.from('cohorts').select(COHORT_COLS).order('id').range(f, t)),
       allFor(ids, () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('id')),
       allFor(ids, () => db.from('participant_requirements').select('participant_id').order('participant_id').order('requirement_id')),
+      // من أتم برنامج هذه الدفعة نفسه وليس فيها: يُنبَّه إليه قبل النقل (repeat في moveConfirmText)
+      allFor(ids, () => db.from('final_evaluations').select('participant_id, decision').eq('status', 'approved').eq('program_id', c.program_id).order('participant_id')),
     ]);
+    const here = new Set(enrollments.filter((e: any) => e.cohort_id === c.id && e.status !== 'withdrawn').map((e: any) => e.participant_id));
+    const repeat = new Set(finals.filter((f: any) => f.decision !== 'extend' && !here.has(f.participant_id)).map((f: any) => f.participant_id)).size;
     const impact = enrollImpact({ participants: people.filter((p: any) => !finished.has(p.id)), enrollments, progress, cohorts }, cohorts.find((x: any) => x.id === c.id) || c);
-    if (impact.moved || choose || askOrg) {
-      const extra = { affected: impact.moved, from: impact.from, to: impact.to, ...(choose ? { finished: finished.size } : {}), ...(askOrg ? { org: await orgMoveFacts(org!, c.name, joining, orgBefore, ids.length, seats) } : {}) };
-      const text = [askOrg ? orgMoveQuestion(extra.org) : '', impact.moved ? moveConfirmText(extra, { enroll: true }) : '', choose ? `${INITIATIVE_MOVE_AR.finished(finished.size)} ${INITIATIVE_MOVE_AR.choose}` : 'أكّد النقل إن كان مقصودًا.'];
+    if (impact.moved || repeat || choose || askOrg) {
+      const extra = { affected: impact.moved, from: impact.from, to: impact.to, ...(repeat ? { repeat } : {}), ...(choose ? { finished: finished.size } : {}), ...(askOrg ? { org: await orgMoveFacts(org!, c.name, joining, orgBefore, ids.length, seats) } : {}) };
+      const text = [askOrg ? orgMoveQuestion(extra.org) : '', impact.moved || repeat ? moveConfirmText(extra, { enroll: true }) : '', choose ? `${INITIATIVE_MOVE_AR.finished(finished.size)} ${INITIATIVE_MOVE_AR.choose}` : 'أكّد النقل إن كان مقصودًا.'];
       throw new Fail(text.filter(Boolean).join(' '), 409, askOrg ? 'confirm_org' : 'confirm_move', extra);
     }
   }
@@ -1608,6 +1613,7 @@ export async function milestoneDelete(a: Admin, b: Body) {
 export async function participantMilestone(a: Actor, b: Body) {
   const pid = String(b.participant_id || ''), mid = String(b.milestone_id || '');
   if (!isUuid(pid) || !isUuid(mid)) throw new Fail('بيانات ناقصة');
+  await refuseOwn(a.email, pid);
   const prev = (await db.from('participant_milestones').select('*').eq('participant_id', pid).eq('milestone_id', mid).maybeSingle()).data;
   const rec: Body = { participant_id: pid, milestone_id: mid, by_email: a.email, updated_at: new Date().toISOString(), note: b.note ? String(b.note).slice(0, 1000) : prev?.note || null };
   const reason = (k: string) => String(b[k] || '').trim().slice(0, 1000);

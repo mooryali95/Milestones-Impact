@@ -10,6 +10,8 @@ import { award } from './participant.ts';
 import { orgVisible, simulated } from './counting.ts';
 import { missingColumn } from './missing-column.ts';
 import { approvedArchives } from './initiative-archive.ts';
+import { priorArchives, priorOrgOf } from './prior-org.ts';
+import { archivedByToken, archivedCapstone, patchArchive, patchArchivedUpdate, putArchivedUpdate } from './tracking-archive.ts';
 import { STATUS_TITLES } from './capstone.js';
 import { capstoneStage, initiativeStageLabel, stageCtxOf } from './capstone-stage.js';
 import { isEmail, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail } from './logic.js';
@@ -57,11 +59,19 @@ async function demoLoad(p: any, cap: any) {
   return snapshot ? { ...(cap || { participant_id: p.id }), status: 'approved', approved_at: new Date().toISOString(), snapshot, sponsor_name: null, sponsor_email: null, simulated: true } : null;
 }
 
-async function load(participantId: string, demo: any = null) {
+// archive: مبادرة سابقة مؤرشفة لصاحبها، تُتابع من صف أرشيفها إلى نهاية مدتها (tracking-archive.ts)
+async function load(participantId: string, demo: any = null, archive: unknown = null) {
+  if (archive) {
+    const a = await archivedCapstone(participantId, archive);
+    return a ? viewOf(a.cap, a.updates) : null;
+  }
   let cap = must(await db.from('capstones').select('participant_id, status, approved_at, snapshot, sponsor_name, sponsor_email').eq('participant_id', participantId).maybeSingle()) as any;
   if ((cap?.status !== 'approved' || !cap.snapshot) && demo) cap = await demoLoad(demo, cap);
   if (cap?.status !== 'approved' || !cap.snapshot) return null;
   const updates = await readUpdates((cols) => db.from('capstone_updates').select(cols).eq('participant_id', participantId).order('period'));
+  return viewOf(cap, updates);
+}
+function viewOf(cap: any, updates: any[]) {
   const plan = trackingPlan(cap.snapshot, cap.approved_at);
   return { cap, plan, updates, summary: trackingSummary(plan, updates, cap.approved_at)!, state: latestState(plan, updates) };
 }
@@ -87,8 +97,15 @@ export async function trackingOf(participantId: string) {
 }
 
 // ── القائد ──
-export async function mine(p: any) {
-  const t = await load(p.id, p);
+/** مبادراته السابقة التي ما زالت مدة متابعتها قائمة: اسمها، وهل عليها مستحق */
+export async function previousTracking(pid: string) {
+  return (await archivedApproved((q) => q.eq('participant_id', pid))).filter((c: any) => c.summary && (c.summary.active || c.summary.due.checkpoint)).map((c: any) => ({
+    archive_id: c.archive_id, title: initiativeOf(c.snapshot), due: c.summary.due.resubmit ? 'needs' : c.summary.due.checkpoint || c.summary.due.update ? 'due' : null,
+  }));
+}
+
+export async function mine(p: any, b: Body = {}) {
+  const t = await load(p.id, p, b.archive_id);
   if (!t) throw new Fail('تبدأ المتابعة بعد اعتماد وثيقة مبادرتك', 403, 'not_approved');
   const current = t.updates.find((u) => u.period === t.summary.current) || null;
   // simulated: المتابعة مفتوحة للعرض بلا اعتماد حقيقي، فتعرض الشاشة وسم «للعرض»
@@ -96,7 +113,7 @@ export async function mine(p: any) {
 }
 
 export async function save(p: any, b: Body) {
-  const t = await load(p.id, p);
+  const t = await load(p.id, p, b.archive_id);
   if (!t) throw new Fail('تبدأ المتابعة بعد اعتماد وثيقة مبادرتك', 403, 'not_approved');
   if (!t.summary.can_update) throw new Fail('انتهت مدة المتابعة لهذه المبادرة', 409, 'closed');
   // صف الشهر الجاري، أو صف المراجعة التي اعترض عليها الراعي أو انقضى رابطه ولو من شهر سابق
@@ -109,14 +126,18 @@ export async function save(p: any, b: Body) {
     participant_id: p.id, period, checkpoint, ...o, updated_at: now,
     ...(existing?.verify_status === 'disputed' ? { verify_status: null, verify_note: null, verify_at: null } : {}),
   }, { onConflict: 'participant_id,period' }).select('id').single();
+  const archive = t.cap.archive_id ? String(t.cap.archive_id) : null;
   // practice null يمسح سطرًا سابقًا في المراجعة نفسها حين يُعاد إرسالها بلاه
-  let res: any = await write({ ...clean, ...(checkpoint ? { practice: (clean as any).practice ?? null } : {}) });
+  const practice = checkpoint ? { practice: (clean as any).practice ?? null } : {};
+  let res: any = archive
+    ? { data: { id: await putArchivedUpdate(archive, period, { checkpoint, ...clean, ...practice, updated_at: now, ...(existing?.verify_status === 'disputed' ? { verify_status: null, verify_note: null, verify_at: null } : {}) }) }, error: null }
+    : await write({ ...clean, ...practice });
   if (res.error && missingColumn(res.error)) { const { practice: _p, ...rest } = clean as any; res = await write(rest); }
   const row = must(res) as any;
   if (!existing) await award(p.id, 'tracking', row.id, UPDATE_POINTS, `تحديث متابعة ${period}: ${initiativeOf(t.cap.snapshot)}`);
-  await audit('participant', p.email, checkpoint ? 'tracking.checkpoint' : 'tracking.update', 'capstone_updates', row.id, null, { period, checkpoint, resend: redo });
+  await audit('participant', p.email, checkpoint ? 'tracking.checkpoint' : 'tracking.update', 'capstone_updates', row.id, null, { period, checkpoint, resend: redo, ...(archive ? { archive_id: archive } : {}) });
   const invite = checkpoint ? await inviteVerifier(p, t.cap, row.id, checkpoint) : 'none';
-  const r = await mine(p);
+  const r = await mine(p, archive ? { archive_id: archive } : {});
   return { ...r, invited: invite === 'sent', mail_failed: invite === 'failed' };
 }
 
@@ -134,10 +155,11 @@ export async function inviteVerifier(p: any, cap: any, updateId: string, checkpo
   const email = normalizeEmail(cap.sponsor_email || cap.snapshot?.meta?.sponsor_email || '');
   if (!isEmail(email)) return 'none';
   const token = randomToken();
-  must(await db.from('capstone_updates').update({
+  const put = async (patch: Record<string, unknown>) => { if (cap.archive_id) await patchArchivedUpdate(cap.archive_id, updateId, patch); else must(await db.from('capstone_updates').update(patch).eq('id', updateId)); };
+  await put({
     verify_name: cap.sponsor_name || cap.snapshot?.meta?.sponsor || null, verify_email: email, verify_token_hash: await hash(token),
     verify_status: 'pending', verify_note: null, verify_at: null, verify_expires_at: new Date(Date.now() + VERIFY_DAYS * 864e5).toISOString(),
-  }).eq('id', updateId));
+  });
   const title = CHECKPOINTS.find((c) => c.key === checkpoint)?.title || 'مراجعة الأثر';
   // حساب العرض: تُكتب حالة «بانتظار الراعي» ويُرد «أُرسلت» كما لغيره، ولا يخرج بريد إلى البريد الذي كتبه في بطاقته
   if (simulated(p)) return 'sent';
@@ -148,8 +170,7 @@ export async function inviteVerifier(p: any, cap: any, updateId: string, checkpo
   } catch (e) {
     // لم يصل الرابط: يُغلق الآن فتعود المراجعة إلى القائد ليعيد إرسالها، بدل «بانتظار الراعي» حتى تنقضي مهلته
     console.error('verify mail:', e);
-    const { error } = await db.from('capstone_updates').update({ verify_token_hash: null, verify_expires_at: new Date().toISOString() }).eq('id', updateId);
-    if (error) console.error('verify close:', error);
+    try { await put({ verify_token_hash: null, verify_expires_at: new Date().toISOString() }); } catch (error) { console.error('verify close:', error); }
     return 'failed';
   }
 }
@@ -158,7 +179,9 @@ async function verifyFrom(tk: unknown) {
   const token = String(tk || '');
   if (token.length < 20) throw new Fail('الرابط غير صالح', 400, 'invalid');
   // المتابعة مربوطة بالوثيقة لا بالمشارك مباشرة، فيُقرأ صاحبها في استعلام ثانٍ
-  const u = must(await db.from('capstone_updates').select('*').eq('verify_token_hash', await hash(token)).maybeSingle()) as any;
+  const hashed = await hash(token);
+  // ورابط أُرسل لمبادرة أُرشفت بعده (أو فيها) يبقى يعمل
+  const u = (must(await db.from('capstone_updates').select('*').eq('verify_token_hash', hashed).maybeSingle()) || await archivedByToken(hashed)) as any;
   if (!u) throw new Fail('الرابط غير صالح أو استُبدل بطلب أحدث', 404, 'invalid');
   u.participants = must(await db.from('participants').select('id, full_name, email').eq('id', u.participant_id).maybeSingle());
   if (u.verify_status === 'pending' && new Date(u.verify_expires_at) < new Date()) throw new Fail('انتهت صلاحية الرابط، يرسل القائد المراجعة من جديد ليصلك رابط آخر', 410, 'expired');
@@ -169,7 +192,7 @@ async function verifyFrom(tk: unknown) {
 
 export async function verifyGet(b: Body) {
   const u = await verifyFrom(b.t);
-  const t = await load(u.participant_id);
+  const t = await load(u.participant_id, null, u.archive_id);
   if (!t) throw new Fail('المبادرة غير متاحة', 404, 'invalid');
   // ما سُجّل حتى هذه المراجعة، لا ما أضيف بعدها
   const upto = t.updates.filter((x) => x.period <= u.period);
@@ -193,9 +216,11 @@ export async function verifySubmit(b: Body) {
   const now = new Date().toISOString();
   const status = b.decision === 'confirm' ? 'confirmed' : 'disputed';
   // بشرط الحالة نفسها (compare and set): قراران متزامنان لا يمران معًا، والثاني يُرد كمن سُجّل قراره قبله
-  const hit = (must(await db.from('capstone_updates').update({ verify_status: status, verify_note: note, verify_at: now })
-    .eq('id', u.id).eq('verify_status', 'pending').eq('verify_token_hash', u.verify_token_hash).select('id')) ?? []) as any[];
-  if (!hit.length) throw new Fail('سُجّل قرارك من قبل، شكرًا لك', 409, 'done');
+  const decided = { verify_status: status, verify_note: note, verify_at: now };
+  const hit = u.archive_id ? await patchArchivedUpdate(u.archive_id, u.id, decided, (x) => x.verify_status === 'pending' && x.verify_token_hash === u.verify_token_hash)
+    : !!((must(await db.from('capstone_updates').update(decided)
+      .eq('id', u.id).eq('verify_status', 'pending').eq('verify_token_hash', u.verify_token_hash).select('id')) ?? []) as any[]).length;
+  if (!hit) throw new Fail('سُجّل قرارك من قبل، شكرًا لك', 409, 'done');
   const p = u.participants;
   if (status === 'confirmed') await award(p.id, 'capstone', u.id, VERIFIED_POINTS, 'تأكيد الراعي لأثر المبادرة');
   else if (p?.email) {
@@ -210,8 +235,8 @@ export async function verifySubmit(b: Body) {
 
 // ── الإدارة والجهة: الأثر على مستوى المحفظة ──
 // المبادرات المعتمدة المؤرشفة ببدء برنامج جديد، بملخص متابعتها. المشارك من صف الأرشيف لا من داخله: الدمج ينقل الصف وحده
-async function archivedApproved(filter: (q: any) => any) {
-  return (await approvedArchives(filter, 'participants!inner(full_name, organization_id, organization_name, work_scope)')).filter((r) => r.capstone?.snapshot)
+async function archivedApproved(filter: (q: any) => any, cols = 'participants!inner(full_name, organization_id, organization_name, work_scope)') {
+  return (await approvedArchives(filter, cols)).filter((r) => r.capstone?.snapshot)
     .map((r) => ({ ...r.capstone, participant_id: r.participant_id, participants: r.participants, archive_id: r.id, archived_cohort: r.context?.cohort_id || null, archived_org: r.context?.organization_id || null,
       summary: trackingSummary(trackingPlan(r.capstone.snapshot, r.capstone.approved_at), r.updates || [], r.capstone.approved_at) }));
 }
@@ -219,8 +244,10 @@ async function archivedApproved(filter: (q: any) => any) {
 // ومن أتمها بلا جهة ولا دفعة جهة تبقى ظاهرة كما كانت
 async function ofOrg(rows: any[], orgId: string) {
   const ids = [...new Set(rows.filter((r) => r.archive_id && !r.archived_org).map((r) => r.archived_cohort).filter(Boolean))] as string[];
-  const cohorts = await allFor(ids, () => db.from('cohorts').select('id, organization_id').order('id'), 'id');
+  // وما بدأ في جهة ثم اعتُمد بعد نقله: جهته المحفوظة هي الثانية، فيُحكم ببدئه كما يُحكم على الجارية
+  const [cohorts, prior] = await Promise.all([allFor(ids, () => db.from('cohorts').select('id, organization_id').order('id'), 'id'), priorArchives(rows.filter((r) => r.archive_id), orgId)]);
   return rows.filter((r) => {
+    if (r.archive_id && prior.has(r.archive_id)) return false;
     const was = r.archived_org || cohorts.find((c: any) => c.id === r.archived_cohort)?.organization_id || null;
     return !r.archive_id || !was || was === orgId;
   });
@@ -245,8 +272,11 @@ async function outcomeRows(filter: (q: any) => any, orgId: string | null = null)
   // ومن أنهى برنامجًا وبدأ آخر بمبادرة جديدة: مبادرته السابقة المعتمدة في الأرشيف بتحديثاتها، فلا تختفي من أثر جهته
   const found = await archivedApproved(filter);
   const archived = orgId ? await ofOrg(found, orgId) : found;
-  const tr = await trackingFor(caps);
-  return [...caps, ...archived].map((c) => ({
+  // والجارية التي بدأت في جهة سابقة ليست من أثر هذه الجهة
+  const prior = orgId ? await priorOrgOf(caps.map((c: any) => c.participant_id)) : new Map();
+  const mine = caps.filter((c: any) => !prior.has(c.participant_id));
+  const tr = await trackingFor(mine);
+  return [...mine, ...archived].map((c) => ({
     participant_id: c.participant_id, archive_id: c.archive_id || null, full_name: c.participants?.full_name, organization: c.participants?.organization_name || null,
     scope: c.participants?.work_scope || null, initiative: c.snapshot?.meta?.initiative || null, approved_at: c.approved_at,
     cost: c.snapshot?.cost?.withContingency ?? null, summary: (c.archive_id ? c.summary : tr[c.participant_id]) || null, title: c.snapshot?.meta?.initiative || null,
@@ -270,15 +300,20 @@ export async function reminders() {
     .eq('status', 'approved').gte('approved_at', new Date(Date.now() - 215 * 864e5).toISOString()).limit(500)) as any[] ?? [];
   const tr = await trackingFor(caps);
   const period = periodOf(Date.now());
+  // والمبادرة السابقة لمن بدأ برنامجًا آخر: تُذكَّر إلى نهاية مدتها. الأرشفة بعد الاعتماد، فالأقدم منها خارج المدة
+  const previous = await archivedApproved((q) => q.gte('created_at', new Date(Date.now() - 215 * 864e5).toISOString()).limit(500), 'participants(full_name, email, status)')
+    .catch((e) => { console.error('tracking archives:', (e as Error)?.message || e); return [] as any[]; });
   let sent = 0;
-  for (const c of caps) {
-    const s = tr[c.participant_id];
+  for (const c of [...caps, ...previous.filter((x: any) => x.summary?.can_update)]) {
+    const s = c.archive_id ? c.summary : tr[c.participant_id];
     const p = c.participants;
     if (!s || !p?.email || p.status === 'suspended') continue;
     if (!s.due.update && !s.due.checkpoint) continue;
     if (c.tracking_reminded_at && periodOf(c.tracking_reminded_at) === period) continue;
     const title = s.due.checkpoint ? CHECKPOINTS.find((x) => x.key === s.due.checkpoint)!.title : 'تحديث هذا الشهر';
-    await db.from('capstones').update({ tracking_reminded_at: new Date().toISOString() }).eq('participant_id', c.participant_id);
+    const at = new Date().toISOString();
+    if (c.archive_id) await patchArchive(c.archive_id, (a) => ({ ...a, capstone: { ...a.capstone, tracking_reminded_at: at } }));
+    else await db.from('capstones').update({ tracking_reminded_at: at }).eq('participant_id', c.participant_id);
     await sendMail(p.email, `${title}: ${initiativeOf(c.snapshot)}`, mailShell(title,
       mailText(s.due.resubmit
         ? `أهلًا ${bdi(p.full_name || '')}، لم يؤكد الراعي أرقام «${bdi(title)}» لمبادرة «${bdi(initiativeOf(c.snapshot))}»: اعترض عليها أو لم يعد رابطه صالحًا.`

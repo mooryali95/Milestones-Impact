@@ -7,8 +7,9 @@
 // بنوع bulk يدخل الطابور عند الحد)، والسجل (audit).
 // للتطوير وحده: لا يقرؤه التقييم الختامي ولا الشهادة ولا تقارير الجهة الفردية (يحرسه eval360.test.js).
 // المشارك يرى بعد فتح النافذة حالة بلا أعداد (participantProgress)، لا من أرسل ومن لم يرسل ولا كم أرسل. وتقريره بعد التسليم بلا أعداد كذلك (participantReportView).
+import { refuseOwn } from './own-work.ts';
 import { actionDeadline, allFor, audit, CONFIG, db, enqueueMail, Fail, FEEDBACK_MAIL, feedbackMail, hash, must, notify, randomToken, raterMail, resolveNotes, sendMail } from './core.ts';
-import { advisorOf, myParticipantIds } from './advisor.ts';
+import { advisorDetail, advisorOf, myParticipantIds } from './advisor.ts';
 import { lastBaseline } from './participant.ts';
 import { raterCheck, RELATION_AR, tokenPatch } from './impact.ts';
 import { appSettings } from './settings.ts';
@@ -191,10 +192,12 @@ export async function submitList(p: any, b: Body) {
     throw new Fail(chk.reason === 'too_few' ? `رشّح ${chk.need} آخرين على الأقل من غير مديرك، فالتقرير لا يصدر بأقل من ${s.min_others}`
       : chk.reason === 'self' ? 'أكمل تقديرك الذاتي أولًا، فالتقرير يقارن به' : 'تجاوزت حد إحدى المجموعات', 400, chk.reason);
   }
-  const adv = await advisorOf(p);
-  if (!adv) throw new Fail('لم يُعيَّن مستشار لدفعتك بعد، فلا أحد يعتمد القائمة. تواصل مع الإدارة', 409, 'no_advisor');
+  const { expert: adv, self } = await advisorDetail(p);
+  // مستشاره هو نفسه ولا غيره: تُعتمد من الإدارة (تظهر في صندوقها بحالتها)، فلا تعلق ولا يعتمدها بنفسه
+  if (!adv && !self) throw new Fail('لم يُعيَّن مستشار لدفعتك بعد، فلا أحد يعتمد القائمة. تواصل مع الإدارة', 409, 'no_advisor');
   must(await db.from('feedback_cycles').update({ status: 'approval', submitted_at: new Date().toISOString(), return_note: null }).eq('id', c.id).eq('status', 'nominating'));
-  await audit('participant', p.id, 'f360.submit', 'feedback_cycles', c.id, null, { advisor: adv.email, counts: chk.counts });
+  await audit('participant', p.id, 'f360.submit', 'feedback_cycles', c.id, null, { advisor: adv?.email || null, counts: chk.counts });
+  if (!adv) return mine(p);
   await sendMail(adv.email, FEEDBACK_MAIL.list.subject(p.full_name || 'مشارك'), feedbackMail('list', adv.full_name, p.full_name || 'مشارك', { url: `${CONFIG.appUrl}/x` }), [], { category: 'expert_work', ref: `participant:${p.id}`, noteRef: `f360:${c.id}`, actionUntil: actionDeadline(), recipient: { kind: 'expert', id: adv.id }, about: p.id })
     .catch((e) => console.error('f360 list mail', e));
   return mine(p);
@@ -253,6 +256,7 @@ export async function advisorDecide(e: any, b: Body, asSupervisor = false, asAdm
   const c = must(await db.from('feedback_cycles').select('*').eq('id', String(b.cycle_id)).maybeSingle()) as any;
   if (!c || c.status !== 'approval') throw new Fail('لا قائمة بانتظار اعتمادك بهذا المعرّف', 404, 'not_found');
   const p = asSupervisor || asAdmin ? await participantFor(c.participant_id) : await requireEffectiveAdvisor(e, c.participant_id);
+  await refuseOwn(e.email, c.participant_id);
   const who = asAdmin ? `admin:${e.email}` : `expert:${e.email}`;
   const by = asAdmin ? 'admin' : asSupervisor ? 'supervisor' : 'advisor';
   const actorType = asAdmin ? 'admin' : 'system';
@@ -543,6 +547,7 @@ export async function advisorReport(e: any, b: Body) {
 // asAdmin: الإدارة تسلّمه من لوحتها (adminRelease) بإسنادها، فلا يبقى تقرير معلقًا بغياب المستشار
 export async function advisorRelease(e: any, b: Body, asAdmin = false) {
   const c = await cycleById(b.cycle_id);
+  await refuseOwn(e.email, c.participant_id);
   const p = asAdmin ? await participantFor(c.participant_id) : await requireEffectiveAdvisor(e, c.participant_id);
   const who = asAdmin ? `admin:${e.email}` : `expert:${e.email}`;
   if (c.status !== 'closed') throw new Fail(c.status === 'released' ? 'سُلّم التقرير من قبل' : 'يُسلَّم التقرير بعد إغلاق النافذة', 409, 'not_closed');

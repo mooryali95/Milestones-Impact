@@ -43,7 +43,7 @@ const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/i.test(String(v || ''));
 const contentOf = (b: Body) => exportContent(b.content);
 // المستثنون كاملين للمدير: أعضاء النطاق بلا صف، ثم حسابات الاختبار بسببها (test). المنسق كما كان، بلا حسابات الاختبار
 function skippedAll(who: Actor, data: any, orgId: string | null, rows: any[], tests: any[] = []) {
-  const list = skippedRows({ ...data, orgId }, rows);
+  const list = skippedRows({ ...data, orgId }, rows).map((x: any) => (data.prior?.has(x.participant_id) ? { ...x, reason: 'prior_org' } : x));
   const t = who.kind === 'admin' ? (tests || []).filter((p: any) => !orgId || p.organization_id === orgId)
     .map((p: any) => ({ participant_id: p.id, full_name: p.full_name || null, reason: 'test' })) : [];
   return skippedFor(who, [...list, ...t]);
@@ -107,7 +107,17 @@ const withoutDraftNames = async (who: Actor, deps: any, rows: any[]) => {
 };
 const hiddenCards = (ids: string[]) => import('./capstone.ts').then((m) => m.hiddenOrgCards(ids));
 
-const DEPS = { members: cohortMemberIds, orgMembers, load, audit, passTallies, hiddenCards };
+// مبادرة بدأت في جهة سابقة لا تدخل ملفات الجهة الحالية: تُحذف بطاقتها ووثيقتها من المصدر ويُسمّى صاحبها مستثنى بسببه
+const priorOrg = (ids: string[]) => import('./prior-org.ts').then((m) => m.priorOrgOf(ids));
+async function withoutPrior(who: Actor, deps: any, data: any) {
+  if (who.kind !== 'coordinator' || !deps.priorOrg) return data;
+  const ids = [...new Set([...(data.capstones || []), ...(data.charters || [])].map((x: any) => x.participant_id))] as string[];
+  const prior: Map<string, unknown> = ids.length ? await deps.priorOrg(ids) : new Map();
+  if (!prior.size) return data;
+  const keep = (x: any) => !prior.has(x.participant_id);
+  return { ...data, capstones: (data.capstones || []).filter(keep), charters: (data.charters || []).filter(keep), prior: new Set(prior.keys()) };
+}
+const DEPS = { members: cohortMemberIds, orgMembers, load, audit, passTallies, hiddenCards, priorOrg };
 
 export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
   if (b.scope === 'organization') return orgExport(who, b, deps);
@@ -117,7 +127,7 @@ export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
   if (!m) throw new Fail('الدفعة غير موجودة', 404);
   const orgId = who.kind === 'coordinator' ? String(who.orgId) : null;
   const include = includeFor(who, b);
-  const data = await deps.load(m.ids, include);
+  const data = await withoutPrior(who, deps, await deps.load(m.ids, include));
   if (b.count_only === true) return countOnly(who, b, data, orgId, include, { cohort: { id: m.cohort.id, name: m.cohort.name || null } }, m.tests, m.merged || 0);
   const content = contentOf(b);
   // D18 كما في orgDoc: الجاهزية والدرجة للمنسق بصلاحية المستويات وموافقة المشارك معًا، والمدير يراها دائمًا
@@ -157,7 +167,7 @@ async function orgExport(who: Actor, b: Body, deps: any) {
   const m = await deps.orgMembers(s.id);
   if (!m) throw new Fail('الجهة غير موجودة', 404);
   const include = includeFor(who, b);
-  const data = await deps.load(m.ids, include);
+  const data = await withoutPrior(who, deps, await deps.load(m.ids, include));
   if (b.count_only === true) return countOnly(who, b, data, s.id, include, { cohort: null, organization: { id: m.org.id, name: m.org.name || null } }, m.tests, m.merged || 0);
   const content = contentOf(b);
   const consented = new Set((data.people || []).filter((p: any) => orgShared(p)).map((p: any) => p.id));

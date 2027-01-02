@@ -5,6 +5,7 @@
 // ترسم «أين توقفوا»، و«في موعدهم» من اللقطة اليومية (cohort-pulse.ts)، وفرق الأثر من compareFor (impact.ts)، والطابور من
 // نظرة المشرف (backlogSource في supervisor.ts). من يُذكَّر جماعيًا يختاره الخادم هنا (stuckTargets)، والإرسال بالمحرك الواحد
 // في nudges.ts وحده بحده المشترك. لا ترحيل: «منذ متى» من تواريخ قائمة.
+import { priorOrgOf } from './prior-org.ts';
 import { allFor, db, Fail, must, ORG_COLS_NO_LOGO } from './core.ts';
 import { coordPermissions, MIN_COHORT, splitSafe } from './logic.js';
 import { insightBase } from './insight.ts';
@@ -78,7 +79,10 @@ async function scorecardOf(scope: OrgScope | null, now = Date.now()) {
     ? await allFor(held, () => db.from('workshop_attendance').select('session_id, participant_id').order('session_id'), 'session_id').catch(() => [] as any[]) as any[]
     : [];
   const attended = new Set<string>(att.map((x: any) => `${x.session_id}|${x.participant_id}`));
-  const cohorts = cohortScorecard({ rows: counted, cohortOfRow: base.cohortOfRow, cohorts: cohortList, orgName: base.orgName, snapshots, capstones, compare, sessions, attended, stuck: cohortStuck, now });
+  // ما أُنجز في جهة سابقة لا يُعد في صف دفعة هذه الجهة (prior-org.ts)، كما في إحصاء مبادراتها
+  const prior = scope ? await priorOrgOf(counted.map((p: any) => p.id).filter((id: string) => capstones.has(id))) : new Map();
+  const shown = prior.size ? new Map([...capstones].filter(([id]) => !prior.get(id)?.done)) : capstones;
+  const cohorts = cohortScorecard({ rows: counted, cohortOfRow: base.cohortOfRow, cohorts: cohortList, orgName: base.orgName, snapshots, capstones: shown, compare, sessions, attended, stuck: cohortStuck, now });
   for (const x of cohorts as any[]) if (priv.cohorts.has(String(x.cohort_id))) { x.completion = null; x.in_map = true; }
   return { success: true, cohorts, stuck: stuck.slice(0, STUCK_MAX), remind_counts: remindCounts(stuck), ...(scope ? { stuck_counts: stuckCounts(stuck) } : {}), stuck_total: stuck.length, at: new Date(now).toISOString() };
 }

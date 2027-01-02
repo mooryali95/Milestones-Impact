@@ -6,6 +6,7 @@
 // والتجميع مرة واحدة يحرسه فهرس فريد جزئي. كل فعل للإدارة أو الخبير يُكتب في audit_log.
 import { audit, db, Fail } from './core.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
+import { refuseOwn } from './own-work.ts';
 import {
   waitlistFront, aggregate, assignDue, closeMeta, resolveChair, effectiveSettings, itemDue, MEMBER_STATUSES, panelStep, PANEL_ROLE, RELEASE_REASONS, settingsSnapshot,
 } from './panel.js';
@@ -109,6 +110,10 @@ export async function promoteWaitlist(actor: string | null, cohortId: string, ac
 
 /** إسناد نسخة إلى محكّم، بلقطة الإعدادات وقت الإسناد. موعد إعادة الإسناد اليدوية لا يتجاوز «الاستحقاق + المهلة الإضافية» */
 export async function assign(actor: string | null, a: { participantId: string; versionId: string; cohortId: string; expertId: string; rubricFingerprint?: string | null }, now: Date | string | number = Date.now()) {
+  // لا يُسند إلى محكّم عمله هو (own-work.ts)
+  // journey-guard: بريد المحكّم بمعرّفه للمنع وحده، وأهليته يحكمها المستدعي
+  const { data: judge } = await db.from('experts').select('id, email').eq('id', a.expertId).maybeSingle();
+  await refuseOwn((judge as any)?.email, a.participantId);
   const settings = await getPanel(a.cohortId);
   const { data: prior } = await db.from('panel_assignments').select('due_date, settings_snapshot').eq('version_id', a.versionId);
   const base = itemDue((prior || []) as any[]);

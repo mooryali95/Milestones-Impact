@@ -168,7 +168,7 @@ export function exportRows(data, columns, policy) {
       initiative: data.initiatives?.[p.id]?.initiative ?? null, doc_stage: data.initiatives?.[p.id]?.doc_stage ?? null,
       // حالة البطاقة لكل من له بطاقة (تصور البطاقة والوثيقة، المرحلة 3)، منفصلة عن «حالة الوثيقة»
       card_state: CARD_STATE_AR[data.initiatives?.[p.id]?.card_state] ?? null,
-      doc_done: data.initiatives?.[p.id] ? (data.initiatives[p.id].doc_done ? 'نعم' : 'لا') : null, completion: data.initiatives?.[p.id]?.completion ?? null,
+      doc_done: data.initiatives?.[p.id]?.doc_done == null ? null : data.initiatives[p.id].doc_done ? 'نعم' : 'لا', completion: data.initiatives?.[p.id]?.completion ?? null,
       attendance: att && Number(att.total) > 0 ? `حضر ${att.count} من ${att.total}` : null, seen: day(data.active?.[p.id] ?? p.last_login_at),
     };
     for (const d of DIMENSIONS) {

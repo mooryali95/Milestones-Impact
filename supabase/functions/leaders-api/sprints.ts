@@ -7,6 +7,7 @@
 import type { Admin } from './admin.ts';
 import { SYSTEM_REQUIREMENT_CODES } from './content-lock.js';
 import { audit, db, Fail, must } from './core.ts';
+import { refuseOwn } from './own-work.ts';
 import { sprintOpens, stageWindows } from './stage-windows.js';
 import { cleanConfig, cleanStageRules, DIMENSIONS, hardcodedFacts, LEVELS, PLACEMENT_COLS, stageRulesIssues, unknownTokens, VERIFIED_KINDS } from './logic.js';
 import { journeyChanged } from './notice-rules.js';
@@ -485,6 +486,7 @@ export async function sprintReviewCard(p: any, journey: any[]) {
 export async function sprintReviewSave(by: { email: string }, p: any, b: Body) {
   const choice = ['keep', 'more', 'less'].includes(b.choice) ? String(b.choice) : null;
   if (!choice) throw new Fail('اختر: يبقى العدد أو يزيد أو ينقص');
+  await refuseOwn(by.email, p.id);
   const j: any = await journeyFor(p, { lite: true });
   if (!sprintReviewOpen(j.journey, riyadhToday())) throw new Fail('مراجعة العدد تُفتح في آخر أسبوع من الثاني، وتنتهي بانتهاء رحلته', 409, 'review_closed');
   const c = await reviewChoices(p);

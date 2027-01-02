@@ -61,6 +61,17 @@ import { useHistoryLayer } from '../history-layer.js';
 // من قرر بالدور وحده (doerAr): «فريق البرنامج» حين قررت الإدارة. والانتظار محايد لا يسمي من ينتظر (قرار المالك 2026-11-30)
 // ما قبل التسليم يقوله رأس الصفحة (docHead)، وهذا لما بعده
 const TRACK_DUE_AR = { needs: 'تحتاج منك إجراء', due: 'تحديثها مستحق' };
+// مبادرة برنامجه السابق: سطر باسمها يُقرأ حين يُفتح، إلى أن تنقضي مدة متابعتها
+function PreviousTracking({ x, owner }) {
+  const [open, setOpen] = useState(false);
+  const [due, setDue] = useState(x.due);
+  return (
+    <Row id={`tracking-${x.archive_id}`} data-testid="previous-tracking" title="متابعة مبادرتك السابقة" value={due ? TRACK_DUE_AR[due] : null} open={open} onToggle={(e) => { if (e.target === e.currentTarget) setOpen(e.currentTarget.open); }}>
+      <p><b>{x.title}</b></p>
+      {open && <Tracking owner={owner} archive={x.archive_id} onDue={setDue} />}
+    </Row>
+  );
+}
 const CARD_GATE_TITLE = { waiting: cardWaitTitleAr, returned: (by) => `أعاد ${doerAr(by)} بطاقة مبادرتك` };
 // إغلاق بطاقة التوجيه راحة عرض لكل مشارك في جهازه (لا حالة رحلة)، فلا تعود الإشارة نفسها بعد «ليس الآن»
 const DISMISS_KEY = 'mi_leaders_stuck_dismissed';
@@ -760,6 +771,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         )}
         {/* الحساب التجريبي: المتابعة تُفتح للعرض بلا اعتماد (الخادم يحسبه له وحده ولا يخزّنه)، والشاشة تسمها «للعرض» */}
         {(done || me.participant.is_demo) && <Row id="tracking" title="متابعة التنفيذ" open={trackOpen} onToggle={(e) => { if (e.target === e.currentTarget) setTrackOpen(e.currentTarget.open); }} value={trackDue ? TRACK_DUE_AR[trackDue] : null}><Tracking owner={me.participant.id} onDue={onTrackDue} /></Row>}
+        {(d.previous_tracking || []).map((x) => <PreviousTracking key={x.archive_id} x={x} owner={me.participant.id} />)}
         {c.status === 'submitted' && c.can_withdraw && (
           <Row id="withdraw" title={CAPSTONE_WITHDRAW_AR.button}>
             <p>{CAPSTONE_WITHDRAW_AR.hint}</p>

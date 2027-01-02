@@ -11,6 +11,7 @@
 import { audit, db, Fail, mailButton, mailLater, sendMail } from './core.ts';
 import { bdi, mailHello, mailShell, mailText } from '../_shared/mail.ts';
 import { missingTable } from './missing-column.ts';
+import { ownPairs, refuseOwn } from './own-work.ts';
 import { assessmentRow } from './capstone-assessments.js';
 import { cleanRubric, DOC_SCALE_ID } from './capstone.js';
 import { journeyApproved } from './logic.js';
@@ -96,7 +97,8 @@ export async function candidatesFor(p: any, firstEmail: string | null): Promise<
     if (!pa.error) for (const r of (pa.data || []) as Row[]) if (r.expert_id) out.add(r.expert_id);
   } catch { /* لا لجنة */ }
   const first = String(firstEmail || '').toLowerCase();
-  return { list: ((data || []) as Row[]).filter((e) => journeyApproved(e) && !out.has(e.id) && String(e.email || '').toLowerCase() !== first), team_unreadable: false };
+  const own = await ownPairs((data || []) as any[]);
+  return { list: ((data || []) as Row[]).filter((e) => journeyApproved(e) && !out.has(e.id) && !own(e.id, p.id) && String(e.email || '').toLowerCase() !== first), team_unreadable: false };
 }
 
 /** الطلب القائم لكل مشارك (مفتوح أو وصل رأيه). تعذّر القراءة: خريطة فارغة، فيظهر البند للإدارة ولا يختفي */
@@ -304,6 +306,7 @@ export async function xpSecondGet(e: any, b: Body) {
 /** رأي الخبير الثاني: كل الأبعاد بالمعيار نفسه، صف second على النسخة التي قُيّمت. لا يغيّر الدرجة ولا الحالة */
 export async function xpSecondSubmit(e: any, b: Body) {
   const row = await requestFor(e, b);
+  await refuseOwn(e.email, row.participant_id);
   const rubric = await rubricOfRequest(row);
   // المعيار الذي عُرض على الخبير (معيار المراجع الأول يومها)، لا معيار البرنامج الحالي إن تغيّر بعده
   let clean: { scores: any; notes: any };

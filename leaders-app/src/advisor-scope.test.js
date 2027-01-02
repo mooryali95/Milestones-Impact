@@ -128,7 +128,9 @@ describe('نطاق مستشار الدفعة بلا قراءة لكل مشارك
 
   it('المصدر: myParticipantIds لا يقرأ دفعة كل مشارك داخل حلقة، ويقرأ بصفحات ثم يحسب في الذاكرة', () => {
     const src = readFileSync(join(root, 'supabase/functions/leaders-api/advisor.ts'), 'utf8');
-    const body = src.slice(src.indexOf('export async function myParticipantIds'), src.indexOf('\n}\n', src.indexOf('export async function myParticipantIds')));
+    // النطاق في scopedIds، وmyParticipantIds منه بلا حساب الخبير نفسه (own-work.ts)
+    expect(src).toMatch(/export async function myParticipantIds\(expertId: string\) \{\n\s+const ids = await scopedIds\(expertId\);\n\s+return ids\.length \? await withoutSelf\(expertId, ids\) : ids;/);
+    const body = src.slice(src.indexOf('async function scopedIds'), src.indexOf('\n}\n', src.indexOf('async function scopedIds')));
     expect(body).not.toMatch(/cohortOf\(/);
     expect(body).not.toMatch(/for \([^)]*\) \{[^}]*await /s);
     expect(body).toMatch(/advisorCohortParticipantIds\(/);

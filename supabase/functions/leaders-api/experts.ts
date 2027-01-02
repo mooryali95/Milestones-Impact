@@ -7,6 +7,7 @@ import { bdi, mailButton, mailCode, mailNote, mailShell, mailText } from '../_sh
 import { GOOGLE_CLIENT_ID, SITES } from '../_shared/sites.js';
 import { verifyGoogleToken } from './google.ts';
 import { all, type AssignmentMail, assignmentNote, audit, CONFIG, consentNeeded, db, Fail, hash, logConsent, mailGuard, mailLater, must, randomCode, randomToken, requireHuman, reserveCodeAttempt, resolveNotes, secretEquals, sendMail, sendOrDiscard } from './core.ts';
+import { ownPairs, refuseOwn } from './own-work.ts';
 import { visibilityOfMany } from './visibility.ts';
 import { expertLoads } from './expert-load.js';
 import { requireWrite } from './admin.ts';
@@ -373,6 +374,9 @@ async function candidates(need: any, participantId: string, tried: string[] = []
   // الخبير لا يُرشَّح لنفسه حين يكون مشاركًا بالبريد نفسه
   const self = String((me as any)?.email || '').toLowerCase();
   if (self) experts = (experts || []).filter((e: any) => String(e.email || '').toLowerCase() !== self) as any;
+  // وببريده البديل كذلك
+  const isOwn = await ownPairs(experts || []);
+  experts = (experts || []).filter((e: any) => !isOwn(e.id, participantId)) as any;
   const tally = (rows: any[] | null) => {
     const m: Record<string, number> = {};
     for (const x of rows || []) m[x.expert_id] = (m[x.expert_id] || 0) + 1;
@@ -392,7 +396,7 @@ async function candidates(need: any, participantId: string, tried: string[] = []
   if (own.length) return own;
   const fb = await fallbackExpert().catch(() => null);
   // journey-guard: الإحالة تشترط ما يشترطه الترشيح (البند 3 من المراجعة النقدية): معتمد للرحلة (fallbackExpert) ويحمل الدور المطلوب
-  if (!fb || !fallbackServes(fb, need.role) || tried.includes(fb.id) || (self && String(fb.email || '').toLowerCase() === self)) return [];
+  if (!fb || !fallbackServes(fb, need.role) || tried.includes(fb.id) || (self && String(fb.email || '').toLowerCase() === self) || (await ownPairs([fb]))(fb.id, participantId)) return [];
   const row = (experts || []).find((e: any) => e.id === fb.id) || await fallbackCard(fb.id);
   return row ? [{ ...row, team: false, fallback: true }] : [];
 }
@@ -623,6 +627,7 @@ export async function reassignBy(actorType: 'admin' | 'system', actor: string, b
   const e = must(await db.from('experts').select('*').eq('id', String(b.expert_id || '')).maybeSingle()) as any;
   if (!e || e.status !== 'active' || !journeyApproved(e)) throw new Fail('الخبير غير نشط أو غير معتمد للرحلة');
   if (e.id === r.expert_id && r.status === 'offered') throw new Fail('الطلب معروض على هذا الخبير الآن');
+  await refuseOwn(e.email, r.participant_id);
   const { need } = await needFor(r.participant_id, r.role, r.dimension);
   const ranked = await candidates(need, r.participant_id);
   const pick = ranked.find((x: any) => x.id === e.id) || { ...e, match: null };
@@ -1076,6 +1081,7 @@ export async function portalRate(e: any, b: Body) {
     if (!q || q.expert_id !== e.id || q.status !== 'completed') throw new Fail('تُقيَّم خدمتك المكتملة فقط', 403);
     participantId = q.participant_id; request_id = q.id;
   }
+  await refuseOwn(e.email, participantId);
   const { error } = await db.from('expert_ratings').insert({ direction: 'to_participant', expert_id: e.id, participant_id: participantId, session_id, request_id,
     scores: r.scores, overall: r.overall, comment: b.comment ? String(b.comment).trim().slice(0, 1000) || null : null });
   if (error) throw new Fail(error.code === '23505' ? 'قيّمت هذا من قبل' : 'تعذّر حفظ التقييم', error.code === '23505' ? 409 : 500);

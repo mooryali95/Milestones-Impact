@@ -17,6 +17,7 @@ import { advisorSeesInitiatives, attendanceOf, chunkIdsOf, onlyIdsOf, deniedAll,
 import type { Admin } from './admin.ts';
 import { displayTitles } from './profiles.ts';
 import { hideSprintCount } from './sprint-veil.js';
+import { PRIOR_ORG_AR } from './prior-org.js';
 
 type Body = Record<string, any>;
 export type Who = { kind: 'admin' | 'coordinator' | 'advisor'; actor: string | null; role?: string; perms?: any; orgId?: string | null; expertId?: string | null; initiatives?: boolean; initiativeCohorts?: Set<string> };
@@ -111,7 +112,7 @@ const cohortVis = (id: string) => import('./visibility.ts').then((m) => m.visibi
 const orgVis = (id: string | null) => import('./visibility.ts').then((m) => m.visibilityOfOrg(id));
 const hiddenCards = (ids: string[]) => import('./capstone.ts').then((m) => m.hiddenOrgCards(ids));
 // من لا يرى القارئ مستواه قبل أن يحفظ قراءة دليله (level-proofs.ts)
-const DEPS = { levelHidden: hiddenIds, members: cohortMemberIds, people, advisorCohorts, cohortVis, orgVis, load, audit, hiddenCards };
+const DEPS = { levelHidden: hiddenIds, members: cohortMemberIds, people, advisorCohorts, cohortVis, orgVis, load, audit, hiddenCards, priorOrg: (ids: string[]) => import('./prior-org.ts').then((m) => m.priorOrgOf(ids)) };
 
 // دفعات المستشار في النطاق المطلوب التي منحته الإدارة فيها «المبادرات» (advisorSeesInitiatives)
 async function advisorInitiativeCohorts(who: Who, b: Body, deps: any): Promise<Set<string>> {
@@ -218,6 +219,11 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
     const named = Object.entries(data.initiatives as Record<string, any>).filter(([, x]) => x?.initiative).map(([id]) => id);
     const hidden: Set<string> = named.length ? await deps.hiddenCards(named) : new Set();
     for (const id of hidden) data.initiatives[id] = { ...data.initiatives[id], initiative: null };
+    // وما بدأ في جهة سابقة: «أُنجز سابقًا» لما اعتُمد فيها، ومرحلته وحدها لما يكمله هنا، بلا اسم ولا اكتمال ولا جاهزية
+    const prior: Map<string, { done: boolean }> = deps.priorOrg ? await deps.priorOrg(Object.keys(data.initiatives)) : new Map();
+    for (const [id, x] of prior) if (data.initiatives[id]) {
+      data.initiatives[id] = { ...data.initiatives[id], initiative: null, doc_done: null, completion: null, readiness: null, completeness: null, fully_complete: false, ...(x.done ? { doc_stage: PRIOR_ORG_AR.done, card_state: null } : {}) };
+    }
   }
   const rows = exportRows({ ...data, people: ps }, columns, policy);
   const contact = groups.includes('contact');
