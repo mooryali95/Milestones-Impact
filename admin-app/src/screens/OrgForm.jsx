@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { domainsOf, inviteUrl, L, orgColor, isSuperAdminUser } from '../leaders.js';
 import { session } from '../api.js';
 import { hostOf, INVITE_CODE_RE, INVITE_CODE_RULE_AR, orgDomainIssue } from '../../../supabase/functions/leaders-api/domains.js';
-import { useEscape, useUI, useUnsavedGuard } from '../ui.jsx';
+import { dateHint, DateRead, useEscape, useUI, useUnsavedGuard } from '../ui.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
 import { CertOverride, Field } from '../cert.jsx';
 import { orgProgram, orgProgramLine } from '../../../supabase/functions/leaders-api/logic.js';
@@ -411,7 +411,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
                     {programs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
                 </Field>
-                <Field label="تبدأ الدفعة" hint="اختياري؛ يُضبط الجدول منه"><input type="date" value={plan.starts_on} onChange={(e) => setPlan({ ...plan, starts_on: e.target.value })} /></Field>
+                <Field label="تبدأ الدفعة" hint="اختياري؛ يُضبط الجدول منه"><input type="date" {...dateHint(plan.starts_on)} value={plan.starts_on} onChange={(e) => setPlan({ ...plan, starts_on: e.target.value })} /><DateRead v={plan.starts_on} /></Field>
                 <Field label="دفعة خاصة بالجهة" hint="تُخصَّص منها رحلة الجهة وحضورها ومستشارها، ويُسكَّن فيها مشاركوها تلقائيًا" wide>
                   <label className="of-check"><input type="checkbox" checked={plan.cohort} onChange={(e) => setPlan({ ...plan, cohort: e.target.checked })} /> أنشئ دفعة للجهة على هذا البرنامج</label>
                 </Field>
@@ -458,8 +458,8 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
               <Field label="إظهار القيمة للمشارك" hint="إن أُطفئ يرى «رحلتك مغطاة من جهتك» دون رقم">
                 <label className="of-check"><input type="checkbox" checked={v.show_value} onChange={(e) => setV({ ...v, show_value: e.target.checked })} /> اعرض القيمة مشطوبة</label>
               </Field>
-              <Field label="بداية العقد"><input type="date" value={v.contract_starts} onChange={(e) => setV({ ...v, contract_starts: e.target.value })} /></Field>
-              <Field label="نهاية العقد"><input type="date" value={v.contract_ends} onChange={(e) => setV({ ...v, contract_ends: e.target.value })} /></Field>
+              <Field label="بداية العقد"><input type="date" {...dateHint(v.contract_starts)} value={v.contract_starts} onChange={(e) => setV({ ...v, contract_starts: e.target.value })} /><DateRead v={v.contract_starts} /></Field>
+              <Field label="نهاية العقد"><input type="date" {...dateHint(v.contract_ends)} value={v.contract_ends} onChange={(e) => setV({ ...v, contract_ends: e.target.value })} /><DateRead v={v.contract_ends} /></Field>
             </div>
           </Fold>
   );

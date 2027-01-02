@@ -41,7 +41,7 @@ export default function CohortVisibility({ cohort, canWrite, onClose }) {
   const off = !canWrite || !d?.ready || busy;
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="la-form mi-form cv-form sd-dialog" role="dialog" aria-modal="true" aria-label={`${VIS_AR}: ${cohort.name}`}>
+      <div className="la-form mi-form dy-form cv-form sd-dialog" role="dialog" aria-modal="true" aria-label={`${VIS_AR}: ${cohort.name}`}>
         <header className="sd-head">
           <div className="sd-title">
             <small className="sd-eyebrow">{cohort.name}</small>
@@ -116,7 +116,7 @@ export function PreviewAs({ participantId, onClose }) {
   const can = d?.success ? (Array.isArray(d.can) ? d.can : expertCan(d.can || {})) : [];
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="la-form mi-form cv-form" role="dialog" aria-modal="true" aria-label={as === 'advisor' || as === 'assigned' ? 'معاينة بعين الخبير' : `معاينة بعين ${roleAr}`}>
+      <div className="la-form mi-form dy-form cv-form" role="dialog" aria-modal="true" aria-label={as === 'advisor' || as === 'assigned' ? 'معاينة بعين الخبير' : `معاينة بعين ${roleAr}`}>
         <h3>ماذا يرى {roleAr} عن {d?.name || 'هذا المشارك'}</h3>
         <div className="la-row" role="group" aria-label="الدور">
           {ROLES.map(([k, label]) => (

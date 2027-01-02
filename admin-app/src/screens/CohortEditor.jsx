@@ -11,7 +11,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { COACH_MODE, COHORT_SECTIONS, COHORT_STATUS, cohortErrors, cohortStateAr, cohortFields, cohortOut, cohortToForm, formToCohort, itemsAr, journeyView, KIND, NEW_EMPTY, stagesAr, UNPINNED_EMPTY, UNPINNED_UPGRADE, VERSION_ON_SAVE } from '../methodology.js';
 import { LEVEL_MODE_AR, orgProgram, PROJECT_MODE_AR } from '../../../supabase/functions/leaders-api/logic.js';
-import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
+import { dateHint, DateRead, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { saveCohort } from '../cohort-guard.js';
 import { KIND_AR, VIS_AR, cohortKind } from '../cohort-hub.js';
 import '../cohort-editor.css';
@@ -51,7 +51,8 @@ export function CohortField({ f, v, set, error = '', className = '', short = '',
       {f.type === 'select' ? (
         <select {...common}>{f.empty != null && <option value="">{f.empty}</option>}{Object.entries(f.options).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
       ) : f.type === 'textarea' ? <textarea {...common} rows={f.rows || 3} />
-        : <input {...common} type={f.type === 'number' ? 'number' : f.type === 'email' ? 'email' : f.type === 'date' ? 'date' : 'text'} step={f.type === 'number' ? 'any' : undefined} />}
+        : <input {...common} {...(f.type === 'date' ? dateHint(v[f.name]) : {})} type={f.type === 'number' ? 'number' : f.type === 'email' ? 'email' : f.type === 'date' ? 'date' : 'text'} step={f.type === 'number' ? 'any' : undefined} />}
+      {f.type === 'date' && <DateRead v={v[f.name]} />}
       {error && <small className="ce-err" id={`${id}-err`}>{error}</small>}
     </label>
   );
@@ -189,7 +190,7 @@ export default function CohortEditor({ cohort = {}, data, canWrite = true, onClo
   const deliveryPills = !deliveryN ? [] : customized ? [{ text: `${customized === 1 ? 'نشاط واحد مخصص' : `${customized} أنشطة مخصصة`}`, tone: 'info' }] : [{ text: 'كما في البرنامج', tone: '' }];
   const version = prog?.versions?.find((x) => x.id === v.program_version_id);
   const advSummary = [version ? `على النسخة ${version.number}` : own && versionEmpty !== VERSION_ON_SAVE ? 'غير مثبتة' : 'تُثبَّت على أحدث نسخة عند الحفظ', LEVEL_MODE_AR[v.level_mode] || '', PROJECT_MODE_AR[v.project_mode] || '',
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join('، ');
   const advPills = errs.content_level ? [{ text: 'ينقصه مستوى المحتوى', tone: 'bad', icon: '✕' }] : [];
   const op = !isDefault && v.organization_id ? suggest(v.organization_id) : null;
   // نسخة الدفعة تتغير بهذا الحفظ (برنامج آخر أو نسخة أخرى): يُقال صراحة من أي نسخة، لا بتغير السطر وحده
@@ -202,10 +203,10 @@ export default function CohortEditor({ cohort = {}, data, canWrite = true, onClo
 
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <form className="la-form mi-form wide ce" role="dialog" aria-modal="true" aria-label={title} onSubmit={save} noValidate>
+      <form className="la-form mi-form dy-form wide ce" role="dialog" aria-modal="true" aria-label={title} onSubmit={save} noValidate>
         <header className="ce-head">
           <h3>{isNew ? 'دفعة جديدة' : cohort.name}</h3>
-          <p className="la-muted">{KIND_AR[cohortKind({ ...cohort, organization_id: v.organization_id })]}{!isNew && ` · ${cohortStateAr(cohort)}`}</p>
+          <p className="la-muted">{KIND_AR[cohortKind({ ...cohort, organization_id: v.organization_id })]}{!isNew && `، ${cohortStateAr(cohort)}`}</p>
           {!canWrite && <p className="ce-ro" role="note">للقراءة فقط: لا تملك صلاحية تعديل الدفعات، فالحقول معطلة.</p>}
         </header>
 
@@ -261,7 +262,7 @@ export default function CohortEditor({ cohort = {}, data, canWrite = true, onClo
                       <li key={it.code} className={`ce-item${it.shown ? '' : ' off'}`}>
                         <div className="ce-item-main">
                           <b>{it.title}</b>
-                          <small className="la-muted">{KIND[it.kind] || it.kind} · {it.required ? 'إلزامي' : 'اختياري'}</small>
+                          <small className="la-muted">{KIND[it.kind] || it.kind}، {it.required ? 'إلزامي' : 'اختياري'}</small>
                           {it.lock && <small className="ce-lock" id={`ce-lock-${it.code}`}><span aria-hidden="true">⚠ </span>لا يُخفى: {it.lock}</small>}
                           {it.warn && <small className={it.shown ? 'la-muted' : 'ce-lock'}>{it.shown ? '' : 'تنبيه: '}{it.warn}</small>}
                         </div>
@@ -292,7 +293,7 @@ export default function CohortEditor({ cohort = {}, data, canWrite = true, onClo
               const head = list[0].label.slice(0, list[0].label.lastIndexOf(': '));
               return (
                 <fieldset key={code} className="ce-act">
-                  <legend>{list[0].group || head}{list[0].groupStage && <small> · {list[0].groupStage}</small>}</legend>
+                  <legend>{list[0].group || head}{list[0].groupStage && <small>، {list[0].groupStage}</small>}</legend>
                   {list.map((f) => <CohortField key={f.name} f={f} v={v} set={set} disabled={!canWrite} className="ce-field" short={f.label.slice(head.length + 2)} />)}
                 </fieldset>
               );

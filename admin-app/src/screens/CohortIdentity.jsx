@@ -41,7 +41,7 @@ export default function CohortIdentity({ cohort, canWrite, onClose }) {
   const ratio = COLOR.test(v.color) ? contrastRatio(v.color) : null;
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="la-form mi-form cv-form" role="dialog" aria-modal="true" aria-label={`هوية دفعة ${cohort.name} في الوثيقة`}>
+      <div className="la-form mi-form dy-form cv-form" role="dialog" aria-modal="true" aria-label={`هوية دفعة ${cohort.name} في الوثيقة`}>
         <h3>هوية «{cohort.name}» في وثيقة المبادرة</h3>
         {!d ? <Spinner /> : !d.success ? <div className="la-err">{d.message}</div> : (
           <>

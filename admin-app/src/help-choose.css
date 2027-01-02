@@ -18,9 +18,6 @@
 @media (min-width: 620px) { .hc-q { display: grid; grid-template-columns: 190px 1fr; column-gap: var(--hc-c); } .hc-q legend { float: inline-start; grid-row: 1; align-self: start; min-height: 44px; display: flex; align-items: center; } .hc-q label { grid-column: 2; } }
 
 /* معالج الدفعة: ما يبقى بعد الإنشاء، من قائمة جاهزيتها نفسها */
-.wiz-left { --wl-b: 8px; list-style: none; margin: 0; padding: 0; font-size: var(--fs-sm); line-height: 1.8; }
-.wiz-left li { display: grid; gap: 0; padding: var(--wl-b) 0; border-bottom: 1px solid var(--line-strong); }
-.wiz-left small { font-size: var(--fs-sm); color: var(--ink-mid); }
 
 /* مدة العدد المختار في «برنامج جديد» */
 .hc-note { font-size: var(--fs-sm); line-height: 1.8; color: var(--ink-soft); }

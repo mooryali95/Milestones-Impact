@@ -4,10 +4,11 @@
 // لا يخزّن شيئًا ولا يكرر قاعدة: البنود نفسها (الالتحاق والبرنامج والمدة والجدول والمستشار والجلسات والأعضاء والاعتماد)
 // في الخادم (cohort-readiness.js)، يقرؤها ملف الدفعة هنا ونبض الدفعات في «مكتب اليوم»، ويُضاف هنا رابط التسجيل وحده.
 import { orgCohort } from '../../supabase/functions/leaders-api/logic.js';
+import { orgCurrentCohort } from '../../supabase/functions/leaders-api/cohort-intake.js';
 import { cohortKind, cohortReadiness } from '../../supabase/functions/leaders-api/cohort-readiness.js';
 import { inviteUrl } from './leaders.js';
 import { cohortErrors } from './methodology.js';
-import { dayOnly } from './dates.js';
+import { dayLong, dayOnly } from './dates.js';
 import { peopleAr } from './cohort-now.js';
 import { expertsAr } from './team.js';
 import { countAr, VERSION_LOCK_AR } from '../../supabase/functions/leaders-api/labels.js';
@@ -134,35 +135,50 @@ export function setupView(hub, c, { canWrite = false, name = '', program = null,
   };
 }
 
-// ══ معالج الدفعة الجديدة: أربع خطوات، ولكل خطوة شرط واحد للانتقال ══
-export const WIZARD_STEPS = ['لمن الدفعة', 'البرنامج', 'المواعيد', 'المراجعة والإنشاء'];
-
-// ما يمنع الانتقال من الخطوة، بجملة تُقرأ؛ وفارغ يعني «تابع»
-/** @param {number} step @param {any} v */
-// programs: برنامج بلا متطلب فعّال لا تُنشأ عليه دفعة (لا نسخة تُثبَّت عليها، cohortSave)، فيقف المعالج عنده لا عند الإنشاء
-export function wizardBlock(step, v, programs = []) {
-  if (step === 0 && v.kind === 'org' && !v.organization_id) return 'اختر الجهة';
-  if (step === 1 && !v.program_id) return 'اختر البرنامج';
+// ══ «دفعة جديدة»: نافذة واحدة، ولكل حقل شرطه ══
+// ما يمنع الإنشاء، كل سبب تحت حقله بجملة تُقرأ؛ وكائن فارغ يعني «أنشئ»
+// programs: برنامج بلا متطلب فعّال لا تُنشأ عليه دفعة (لا نسخة تُثبَّت عليها، cohortSave)، فيُقال هنا لا عند الإنشاء
+/** @param {any} v @param {any[]} programs @returns {{ organization_id?: string, program_id?: string, name?: string, ends_on?: string }} */
+export function wizardErrors(v, programs = []) {
   const p = programs.find((x) => x.id === v.program_id);
-  if (step === 1 && p && !p.requirements) return `البرنامج «${p.name}» بلا متطلبات بعد، فلا تُنشأ عليه دفعة. ابنِ رحلته أولًا أو اختر برنامجًا آخر.`;
-  // تحقق المعالج هو تحقق المحرر نفسه (cohortErrors)، فلا تختلف قاعدة الاسم والتاريخين بين الإنشاء والتحرير
-  if (step === 2) { const e = cohortErrors(v); return e.name || e.ends_on || ''; }
-  return '';
+  return {
+    ...(v.kind === 'org' && !v.organization_id ? { organization_id: 'اختر الجهة' } : {}),
+    ...(!v.program_id ? { program_id: 'اختر البرنامج' }
+      : p && !p.requirements ? { program_id: `البرنامج «${p.name}» بلا متطلبات بعد، فلا تُنشأ عليه دفعة. ابنِ رحلته أولًا أو اختر برنامجًا آخر.` } : {}),
+    // تحقق الاسم والتاريخين هو تحقق المحرر نفسه (cohortErrors)، فلا تختلف قاعدة بين الإنشاء والتحرير
+    ...cohortErrors(v),
+  };
+}
+
+// من يدخلها المسجل الجديد بعد الإنشاء: بترتيب الخادم نفسه (place_participant)، فقد تبقى الدفعة القائمة هي الوجهة لأن بدايتها أبعد
+const target = (v, cohorts, orgId) => orgCurrentCohort([{ ...wizardBody(v), id: 'new', created_at: new Date().toISOString() }, ...cohorts], orgId);
+
+/** ما سيحدث عند «أنشئ الدفعة» في جملة واحدة، من الحقول نفسها. لا بريد يُرسل: الإنشاء يكتب صف الدفعة وحده (cohortSave)
+ * @param {{ v: any, cohorts?: any[], orgs?: any[], programs?: any[] }} d */
+export function wizardEffect({ v, cohorts = [], orgs = [], programs = [] }) {
+  const p = programs.find((x) => x.id === v.program_id);
+  const org = v.kind === 'org' ? orgs.find((o) => o.id === v.organization_id) : null;
+  if (!p?.requirements || (v.kind === 'org' && !org)) return '';
+  const when = v.starts_on && v.ends_on && v.ends_on >= v.starts_on ? `، من ${dayLong(v.starts_on)} إلى ${dayLong(v.ends_on)}` : v.starts_on ? `، وتبدأ ${dayLong(v.starts_on)}` : '';
+  const into = org && target(v, cohorts, org.id);
+  const who = v.kind !== 'org' ? 'تلحق بها المشاركين بنفسك من صفحة المشاركين'
+    : org.status && org.status !== 'active' ? `لا يدخلها أحد حتى تُفعَّل «${org.name}»`
+      : v.status === 'planned' ? 'لا يدخلها أحد حتى تفتح التسجيل' : into && into.id !== 'new' ? `لا يدخلها أحد تلقائيًا: من يسجّل برابط «${org.name}» يبقى يدخل «${into.name}» لأن بدايتها أبعد`
+          : `يدخلها تلقائيًا من يسجّل برابط «${org.name}»`;
+  return `تُنشأ الدفعة على «${p.name}» بنسخته ${p.versions?.length ? p.versions[0].number : 1}${when}. ${who}، ولا يصل أحدًا بريد الآن. ثم يفتح ملفها.`;
 }
 
 // ما يحسن أن يعرفه المدير قبل الإنشاء: أثر الدفعة الجديدة على دفعة الجهة القائمة، وحالة البرنامج والجهة
-/** @param {{ v: any, cohorts?: any[], orgs?: any[], programs?: any[] }} d */
-export function wizardNotes({ v, cohorts = [], orgs = [], programs = [] }) {
+/** @param {{ v: any, cohorts?: any[], orgs?: any[] }} d */
+export function wizardNotes({ v, cohorts = [], orgs = [] }) {
   const out = [];
   const org = v.kind === 'org' ? orgs.find((o) => o.id === v.organization_id) : null;
   if (org && org.status && org.status !== 'active') out.push(`جهة «${org.name}» غير فعّالة: رابط تسجيلها لا يعمل حتى تُفعَّل.`);
   if (org) {
     const live = orgCohort(cohorts, org.id).cohort;
-    // الدفعة إلحاق صريح (تصور المرحلة 4): أعضاء القائمة باقون فيها، والمسجلون الجدد يدخلون الأحدث
-    if (live && live.organization_id === org.id) out.push(`لجهة «${org.name}» دفعة قائمة: «${live.name}». أعضاؤها باقون فيها، والمسجلون الجدد يدخلون الدفعة الأحدث.`);
+    // الدفعة إلحاق صريح (تصور المرحلة 4): أعضاء القائمة باقون فيها، والمسجلون الجدد يدخلون ما يختاره الخادم (target)
+    if (live && live.organization_id === org.id) out.push(`لجهة «${org.name}» دفعة قائمة: «${live.name}». أعضاؤها باقون فيها، والمسجلون الجدد ${target(v, cohorts, org.id)?.id === 'new' ? 'يدخلون الدفعة الجديدة' : 'يدخلونها كما الآن'}.`);
   }
-  const p = programs.find((x) => x.id === v.program_id);
-  if (p && !p.requirements) out.push(`البرنامج «${p.name}» بلا متطلبات بعد: لا تُنشأ عليه دفعة حتى تُبنى رحلته.`);
   if (v.status === 'planned' && v.kind === 'org') out.push('الحالة «مخطط لها»: لن يدخلها أحد تلقائيًا حتى تجعلها «التسجيل مفتوح».');
   return out;
 }

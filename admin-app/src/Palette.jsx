@@ -8,7 +8,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { L } from './leaders.js';
 import { navigate } from './route.js';
-import { KIND_LABEL, rank } from './search.js';
+import { groupHits, KIND_LABEL, rank } from './search.js';
 import { noteRecent, recentList } from './recent.js';
 import { phoneMatches } from '../../supabase/functions/leaders-api/search-text.js';
 import { featureFlags } from '../../supabase/functions/leaders-api/features.js';
@@ -26,13 +26,13 @@ const sections = (isHidden) => [place(CONTACTS), ...PLATFORMS.map((p) => ({ ...p
   // أقسام بلا بند في الشريط (المراجعة والقائمة الكاملة والمتوقفون): تُوجد هنا باسمها، ومجموعتها مجموعة الرئيسية
   ...EXTRA_TABS.map(([k, l]) => ({ kind: 'tab', id: k, title: l, sub: GROUP_OF.overview, was: TAB_WAS[k], keys: TAB_KEYWORDS[k] || [], to: { ctx: 'leaders', tab: k } })),
   // تبويبات «المساعد الذكي» الداخلية: كل اسم يفتح تبويبه، ومعرّفها يبدأ بمفتاح القسم فتحجبها OWNER_TABS مثله
-  ...AI_TABS.map(([k, l, keys]) => ({ kind: 'tab', id: `ai/${k}`, title: l, sub: `${GROUP_OF.ai} · المساعد الذكي`, keys, to: { ctx: 'leaders', tab: 'ai', id: k } }))];
+  ...AI_TABS.map(([k, l, keys]) => ({ kind: 'tab', id: `ai/${k}`, title: l, sub: `${GROUP_OF.ai}، المساعد الذكي`, keys, to: { ctx: 'leaders', tab: 'ai', id: k } }))];
 // أمر «جهّز حسابًا مطابقًا» (المرحلة 2 من «اعرض كما يراه»): يختاره المدير ثم يختار المشارك، فلا قائمة عامة في الترويسة
 export const MATCH_COMMAND = { kind: 'command', id: 'demo-match', title: `${DEMO_MATCH_AR} لمشارك`, sub: DEMO_MATCH_HINT_AR, keys: ['حساب تجريبي', 'مطابق', 'اعرض كما يراه'] };
 // «ابحث أو أضف»: ما يُضاف من أي شاشة، لمن يكتب وحده. كانا رابطين في النظرة العامة، ووجهتاهما هما
 const addCommand = (id, title, sub, keys, to) => ({ kind: 'command', id, title, sub, keys, to, write: true });
 export const ADD_COMMANDS = [
-  addCommand('new-cohort', 'دفعة جديدة', 'يفتح معالج الدفعة', ['أضف دفعة', 'إنشاء دفعة', 'إضافة'], { ctx: 'leaders', tab: 'programs', query: 'new=' }),
+  addCommand('new-cohort', 'دفعة جديدة', 'يفتح نافذة الدفعة الجديدة', ['أضف دفعة', 'إنشاء دفعة', 'إضافة'], { ctx: 'leaders', tab: 'programs', query: 'new=' }),
   addCommand('add-people', 'أضف مشاركين', 'بالاسم أو من ملف', ['مشارك جديد', 'استيراد', 'إضافة'], { ctx: 'leaders', tab: 'participants' }),
 ];
 // حساب المدير نفسه (نافذة الترس): الاسم ووسائل الدخول والأجهزة. يفتحها App.jsx عند سماع الحدث
@@ -119,14 +119,19 @@ export default function Palette({ owner = false, canWrite = true }) {
     if (!loading && (!index || index.failed.length || Date.now() - index.at > INDEX_AGE_MS)) load();
   }, [open]); // eslint-disable-line
 
-  const hits = useMemo(() => {
-    const seen = (xs) => xs.filter((x) => (owner || !ownerOnly(x)) && (canWrite || !x.write));
-    if (match) return q.trim() ? rank(q, (items || []).filter((x) => x.kind === 'participant')) : [];
-    if (q.trim()) return rank(q, seen(items || SECTIONS));
-    // قبل الكتابة: آخر ما فتحه في هذه الجلسة، ثم أمرا الإضافة والأقسام اليومية
-    const last = items ? recentList().map((r) => items.find((x) => x.kind === r.kind && x.id === r.id)).filter(Boolean).slice(0, 4).map((x) => ({ ...x, recent: true })) : [];
-    return [...last, ...seen([...ADD_COMMANDS, ...DAILY_SECTIONS])].slice(0, 8);
+  const groups = useMemo(() => {
+    const list = (() => {
+      const seen = (xs) => xs.filter((x) => (owner || !ownerOnly(x)) && (canWrite || !x.write));
+      if (match) return q.trim() ? rank(q, (items || []).filter((x) => x.kind === 'participant')) : [];
+      if (q.trim()) return rank(q, seen(items || SECTIONS));
+      // قبل الكتابة: آخر ما فتحه في هذه الجلسة، ثم أمرا الإضافة والأقسام اليومية
+      const last = items ? recentList().map((r) => items.find((x) => x.kind === r.kind && x.id === r.id)).filter(Boolean).slice(0, 4).map((x) => ({ ...x, recent: true })) : [];
+      return [...last, ...seen([...ADD_COMMANDS, ...DAILY_SECTIONS])].slice(0, 8);
+    })();
+    return groupHits(list);
   }, [q, items, owner, match, canWrite, open]); // eslint-disable-line
+  // ترتيب الأسهم هو ترتيب الصفوف على الشاشة
+  const hits = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   // الخادم يُسأل حين لا يجد الفهرس مشاركًا، أو حين لا يحمل الفهرس كل المشاركين
   const text = q.trim();
   const ask = open && !!index && text.length >= 2 && (index.partial || !hits.some((h) => h.kind === 'participant'));
@@ -140,6 +145,8 @@ export default function Palette({ owner = false, canWrite = true }) {
     }, 300);
     return () => { live = false; clearTimeout(t); };
   }, [ask, asked, text]);
+  // الصف المختار يبقى ظاهرًا حين تبلغ الأسهم آخر ما يُرى
+  useEffect(() => { if (open) document.getElementById(`pal-${i}`)?.scrollIntoView?.({ block: 'nearest' }); }, [i, open]);
   // Esc من المستند لا من عنصر النافذة: كان لا يغلقها إن خرج التركيز منها (والتركيز وعودته إلى ما فتحها من ui.jsx)
   useEscape(() => setOpen(false), open);
   if (!open) return null;
@@ -168,12 +175,22 @@ export default function Palette({ owner = false, canWrite = true }) {
           {!hits.length && text.length === 1 && <li className="pal-empty">اكتب حرفين على الأقل</li>}
           {!hits.length && text.length > 1 && (!items || (ask && !asked)) && <li className="pal-empty">يبحث…</li>}
           {!hits.length && text.length > 1 && items && !(ask && !asked) && !missing.length && <li className="pal-empty">لا نتائج لـ«{q}»</li>}
-          {hits.map((h, k) => (
-            <li key={`${h.kind}:${h.id}`} id={`pal-${k}`} role="option" aria-selected={k === i} className={k === i ? 'on' : ''}
-              onMouseEnter={() => setI(k)} onMouseDown={(e) => { e.preventDefault(); go(h); }}>
-              <span className="pal-kind">{h.recent ? `آخر ما فتحت · ${KIND_LABEL[h.kind]}` : KIND_LABEL[h.kind]}</span>
-              <b lang={h.lang}>{h.title}</b>{phoneMatches(q, h.phone) ? <small dir="ltr">{h.phone}</small> : h.sub && <small dir="auto">{h.sub}</small>}
-            </li>
+          {groups.map((g) => (
+            <React.Fragment key={g.title}>
+              <li className="pal-group" role="presentation">{g.title}</li>
+              {g.items.map((h) => {
+                const k = hits.indexOf(h);
+                return (
+                  <li key={`${h.kind}:${h.id}`} id={`pal-${k}`} role="option" aria-selected={k === i} className={`pal-hit${k === i ? ' on' : ''}`}
+                    onMouseMove={() => k !== i && setI(k)} onMouseDown={(e) => { e.preventDefault(); go(h); }}>
+                    {!h.recent && <span className="sr-only">{KIND_LABEL[h.kind]}، </span>}
+                    <b lang={h.lang}>{h.title}</b>
+                    {phoneMatches(q, h.phone) ? <small dir="ltr">{h.phone}</small> : h.sub && <small><bdi>{h.sub}</bdi></small>}
+                    {h.recent && <small className="pal-what">{KIND_LABEL[h.kind]}</small>}
+                  </li>
+                );
+              })}
+            </React.Fragment>
           ))}
         </ul>
         {missing.length > 0 && (
@@ -181,7 +198,7 @@ export default function Palette({ owner = false, canWrite = true }) {
             {' '}<button type="button" className="btn-sm ghost" disabled={loading} onClick={() => { setRemote(null); load(); input.current?.focus(); }}>{loading ? 'لحظة…' : 'حاول مرة أخرى'}</button></p>
         )}
         <div className="pal-foot">{phone ? <button type="button" className="pal-x" onClick={() => setOpen(false)}>إغلاق</button>
-          : <><kbd>↑</kbd><kbd>↓</kbd> للتنقل · <kbd>Enter</kbd> للفتح · <kbd>Esc</kbd> للإغلاق</>}</div>
+          : <><span><kbd>↑ ↓</kbd> للتنقل</span><span><kbd>Enter</kbd> يفتح</span><span><kbd>Esc</kbd> يغلق</span></>}</div>
       </div>
     </div>
   );

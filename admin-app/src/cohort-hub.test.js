@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cohortHub, cohortKind, cohortReadiness, doneLead, intake, SETUP_TITLE_AR, setupLead, setupView, wizardBlock, wizardBody, wizardNotes } from './cohort-hub.js';
+import { cohortHub, cohortKind, cohortReadiness, doneLead, intake, SETUP_TITLE_AR, setupLead, setupView, wizardBody, wizardEffect, wizardErrors, wizardNotes } from './cohort-hub.js';
 import { leftAfterCreate } from './journey-advice.js';
 import { cohortSetup } from '../../supabase/functions/leaders-api/cohort-setup.js';
 
@@ -161,23 +161,41 @@ describe('اسم واحد لكل بند جاهزية في اللوحة كلها'
   });
 });
 
-describe('معالج الدفعة الجديدة', () => {
-  it('لكل خطوة شرط انتقال واحد', () => {
-    expect(wizardBlock(0, { kind: 'org' })).toBe('اختر الجهة');
-    expect(wizardBlock(0, { kind: 'individuals' })).toBe('');
-    expect(wizardBlock(1, {})).toBe('اختر البرنامج');
-    // البرنامج الفارغ يقف عند خطوته، لا عند «أنشئ الدفعة»
-    expect(wizardBlock(1, { program_id: 'p0' }, [{ id: 'p0', name: 'فارغ', requirements: 0 }])).toContain('بلا متطلبات بعد، فلا تُنشأ عليه دفعة');
-    expect(wizardBlock(1, { program_id: 'p1' }, [prog])).toBe('');
-    expect(wizardBlock(2, { name: ' ' })).toBe('اكتب اسم الدفعة');
-    expect(wizardBlock(2, { name: 'د', starts_on: '2027-02-01', ends_on: '2027-01-01' })).toBe('تاريخ النهاية قبل البداية');
-    expect(wizardBlock(2, { name: 'د', starts_on: '2027-01-01', ends_on: '2027-02-01' })).toBe('');
+describe('«دفعة جديدة» نافذة واحدة', () => {
+  it('كل ناقص تحت حقله، ولا شيء حين يكتمل', () => {
+    const ok = { kind: 'org', organization_id: 'o1', program_id: 'p1', name: 'د' };
+    expect(wizardErrors({ kind: 'org' })).toEqual({ organization_id: 'اختر الجهة', program_id: 'اختر البرنامج', name: 'اكتب اسم الدفعة' });
+    expect(wizardErrors(ok, [prog])).toEqual({});
+    expect(wizardErrors({ ...ok, kind: 'individuals', organization_id: '' }, [prog])).toEqual({});
+    expect(wizardErrors({ ...ok, program_id: 'p0' }, [{ id: 'p0', name: 'فارغ', requirements: 0 }]).program_id).toContain('بلا متطلبات بعد، فلا تُنشأ عليه دفعة');
+    expect(wizardErrors({ ...ok, starts_on: '2027-02-01', ends_on: '2027-01-01' }, [prog])).toEqual({ ends_on: 'تاريخ النهاية قبل البداية' });
+    expect(wizardErrors({ ...ok, starts_on: '2027-01-01', ends_on: '2027-02-01' }, [prog])).toEqual({});
+  });
+  it('«ما سيحدث»: البرنامج ونسخته، والمدة، ومن يدخلها، ولا بريد', () => {
+    const at = (v, o = org) => wizardEffect({ v: { kind: 'org', organization_id: 'o1', program_id: 'p1', status: 'open', ...v }, orgs: [o], programs: [prog] });
+    expect(at({})).toBe('تُنشأ الدفعة على «إدارة المشروعات» بنسخته 2. يدخلها تلقائيًا من يسجّل برابط «سفراء»، ولا يصل أحدًا بريد الآن. ثم يفتح ملفها.');
+    expect(at({ starts_on: '2027-03-01', ends_on: '2027-06-01' })).toContain('من الاثنين، 1 مارس 2027 إلى الثلاثاء، 1 يونيو 2027');
+    expect(at({ status: 'planned' })).toContain('لا يدخلها أحد حتى تفتح التسجيل');
+    expect(at({}, { ...org, status: 'pending' })).toContain('لا يدخلها أحد حتى تُفعَّل «سفراء»');
+    expect(at({ kind: 'individuals', organization_id: '' })).toContain('تلحق بها المشاركين بنفسك');
+    expect(at({ organization_id: '' })).toBe('');
+  });
+  it('دفعة قائمة بدايتها أبعد تبقى وجهة المسجلين الجدد كما في الخادم، والجملة تقول ذلك', () => {
+    const later = { ...base, name: 'دفعة مارس', starts_on: '2099-03-01' };
+    const v = { kind: 'org', organization_id: 'o1', program_id: 'p1', status: 'open', starts_on: '2099-02-01' };
+    const say = (cohorts, x = v) => [wizardEffect({ v: x, cohorts, orgs: [org], programs: [prog] }), wizardNotes({ v: x, cohorts, orgs: [org] }).join(' ')];
+    expect(say([later])[0]).toContain('يبقى يدخل «دفعة مارس» لأن بدايتها أبعد');
+    expect(say([later])[0]).not.toContain('يدخلها تلقائيًا من يسجّل');
+    expect(say([later])[1]).toContain('يدخلونها كما الآن');
+    const wins = say([later], { ...v, starts_on: '2099-04-01' });
+    expect(wins[0]).toContain('يدخلها تلقائيًا من يسجّل برابط «سفراء»');
+    expect(wins[1]).toContain('يدخلون الدفعة الجديدة');
   });
   it('ينبّه إلى دفعة الجهة القائمة، والحالة «مخطط لها»', () => {
     const notes = wizardNotes({ v: { kind: 'org', organization_id: 'o1', status: 'planned', program_id: 'p1' }, cohorts: [base], orgs: [org], programs: [prog] });
     expect(notes.join(' ')).toContain('دفعة سفراء');
     // بقاعدة pickCohort: الملحق يدويًا يبقى، ومن تبع الدفعة بجهته ينتقل إلى الأحدث (تصحيح بتنسيق الزميل)
-    expect(notes.join(' ')).toContain('أعضاؤها باقون فيها، والمسجلون الجدد يدخلون الدفعة الأحدث');
+    expect(notes.join(' ')).toContain('أعضاؤها باقون فيها، والمسجلون الجدد يدخلونها كما الآن');   // المخطط لها لا يدخلها أحد بعد
     expect(notes.join(' ')).toContain('مخطط لها');
   });
   it('جسم الحفظ: دفعة الأفراد بلا جهة، والتثبيت على أحدث نسخة دائمًا (والخادم ينشئ النسخة 1 إن لم توجد)', () => {

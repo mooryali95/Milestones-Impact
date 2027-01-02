@@ -78,7 +78,7 @@ describe('البحث الشامل', () => {
     const heard = vi.fn(); window.addEventListener(ACCOUNT_EVENT, heard);
     await open(); await type('كلمة المرور');
     expect(rows()[0]).toBe('حسابي والدخول');
-    act(() => { document.querySelector('.pal-list li').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); }); await flush();
+    act(() => { document.querySelector('.pal-hit').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); }); await flush();
     window.removeEventListener(ACCOUNT_EVENT, heard);
     expect(heard).toHaveBeenCalledOnce();
     expect(document.querySelector('.pal')).toBeNull();
@@ -231,7 +231,7 @@ describe('قواعد الهاتف في الأنماط', () => {
     for (const f of ['admin-side.css', 'mobile-ui.css']) for (const [, r] of css(f).matchAll(/\.als[a-z -]* li > button[^{]*\{([^}]*)\}/g)) expect(r, f).not.toMatch(/background|border(?!-radius)/);
   });
   it('نص البحث الشامل 14 فأكثر', () => {
-    const s = css('admin.css');
-    for (const c of ['.pal-kind {', '.pal-list li small {', '.pal-foot {']) expect(s.slice(s.indexOf(`\n${c}`), s.indexOf('}', s.indexOf(`\n${c}`))), c).toContain('font-size: var(--fs-sm)');
+    const s = css('dialogs.css');
+    for (const c of ['.pal-list .pal-group {', '.pal-list .pal-hit small {', '.pal :is(.pal-miss, .pal-foot) {']) expect(s.slice(s.indexOf(`\n${c}`), s.indexOf('}', s.indexOf(`\n${c}`))), c).toContain('font-size: var(--fs-md)');
   });
 });

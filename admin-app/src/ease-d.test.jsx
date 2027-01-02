@@ -36,32 +36,42 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); delete Element.prototype.scrollIntoView; vi.useRealTimers(); });
 
-describe('معالج الدفعة الجديدة', () => {
+describe('«دفعة جديدة» نافذة واحدة', () => {
   const data = { organizations: [{ id: 'o1', name: 'جمعية', status: 'active' }], cohorts: [], programs: [{ id: 'p1', name: 'القادة', requirements: 3, versions: [{ id: 'v1', number: 1, label: 'أ' }] }] };
   it('الناقص سطر تحت حقله وعليه التركيز، ويزول باختياره', async () => {
     await show(<CohortWizard data={data} onClose={() => {}} />);
-    await press(button('التالي'));
+    await press(button('أنشئ الدفعة'));
     const org = host.querySelector('select[aria-label="الجهة"]');
     expect(document.activeElement).toBe(org);
     expect(org.getAttribute('aria-invalid')).toBe('true');
     expect(document.getElementById(org.getAttribute('aria-describedby')).textContent).toBe('اختر الجهة');
+    expect(sent('admin.cohort-save')).toEqual([]);
     await pick(org, 'o1');
+    // الاسم يُقترح من الجهة، فلا يبقى ناقص
     expect(host.querySelector('.cohort-wizard [role="alert"]')).toBeNull();
+    expect(host.querySelector('#f-name').value).toBe('دفعة جمعية');
   });
   it('الاسم الناقص تحت حقله، وفشل الحفظ سطر ثابت فوق الأزرار ولا يضيع ما كُتب', async () => {
     net.reply['admin.cohort-save'] = { success: false, message: 'تعذّر الاتصال بالخادم' };
     await show(<CohortWizard data={data} preset={{ organization_id: 'o1' }} onClose={() => {}} />);
-    await press(button('التالي')); await press(button('التالي'));
     const name = host.querySelector('#f-name');
     await pick(name, '');
-    await press(button('التالي'));
+    await press(button('أنشئ الدفعة'));
     expect(document.activeElement).toBe(name);
     expect(host.querySelector('#f-name-err').textContent).toBe('اكتب اسم الدفعة');
     await pick(name, 'دفعة الخريف');
-    await press(button('التالي')); await press(button('أنشئ الدفعة'));
+    await press(button('أنشئ الدفعة'));
     expect(host.querySelector('.cohort-wizard [role="alert"]').textContent).toContain('تعذّر الاتصال بالخادم');
     expect(document.querySelector('[data-testid="toast-error"]')).toBeNull();
-    expect(host.querySelector('.cohort-wizard').textContent).toContain('دفعة الخريف');
+    expect(host.querySelector('#f-name').value).toBe('دفعة الخريف');
+  });
+  it('برنامج بلا متطلبات يُقال فور اختياره، ولا «ما سيحدث» معه', async () => {
+    const bare = { ...data, programs: [...data.programs, { id: 'p2', name: 'فارغ', requirements: 0, versions: [] }] };
+    await show(<CohortWizard data={bare} preset={{ organization_id: 'o1', program_id: 'p2' }} onClose={() => {}} />);
+    expect(host.querySelector('#wiz-program-err').textContent).toContain('بلا متطلبات بعد');
+    expect(host.querySelector('[data-testid="wiz-effect"]')).toBeNull();
+    await pick(host.querySelector('#wiz-program'), 'p1');
+    expect(host.querySelector('[data-testid="wiz-effect"]').textContent).toContain('ولا يصل أحدًا بريد الآن');
   });
 });
 

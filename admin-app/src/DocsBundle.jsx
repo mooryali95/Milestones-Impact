@@ -131,7 +131,7 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
   );
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && !run?.busy && onClose()}>
-      <div className="la-form mi-form cv-form ux-form db-form" role="dialog" aria-modal="true" aria-label={BUNDLE_AR.title} data-testid="docs-bundle-dialog">
+      <div className="la-form mi-form dy-form cv-form ux-form db-form" role="dialog" aria-modal="true" aria-label={BUNDLE_AR.title} data-testid="docs-bundle-dialog">
         <h3>{BUNDLE_AR.title}</h3>
         {run?.report ? (
           <div data-testid="docs-bundle-report">

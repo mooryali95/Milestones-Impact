@@ -166,7 +166,8 @@ test.describe('حاسب 1440×900: الإعدادات نافذة عائمة كم
   test('الإعدادات لا تملأ الشاشة على الحاسب ولو شُغّل العلم', async ({ page }) => {
     const d = await openSettings(page, { flag: true });
     const box = await d.boundingBox();
-    expect(box.width).toBeLessThanOrEqual(520);
+    expect(box.width).toBeLessThanOrEqual(760);   // عرض نافذة «حسابي والدخول» منذ المرحلة الثانية (2027-01)
+    expect(box.x).toBeGreaterThan(200); expect(box.x + box.width).toBeLessThan(1440 - 200);   // في الوسط لا على حافة
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/p3-settings-1440x900.png` });
   });
 });

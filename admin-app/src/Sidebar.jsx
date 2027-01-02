@@ -179,7 +179,7 @@ export default function Sidebar({ user, ctx, route, pending, onContext, onSettin
             const on = !open && tab === k;
             return (
               <button key={k} type="button" className={on ? 'on' : ''} aria-current={on ? (inside ? 'true' : 'page') : undefined} onClick={() => go(k)}>
-                <Icon name={NAV_ICON[k]} />{b?.n > 0 && <span className="side-dot" aria-hidden="true" />}<span>{l}</span>{b?.n > 0 && <span className="sr-only">، {badgeLabel(b.n, b.late, b.partial)}</span>}
+                <Icon name={NAV_ICON[k]} />{b?.n > 0 && <span className={`side-n${b.late ? ' late' : ''}`} aria-hidden="true">{badgeText(b.n, b.partial)}</span>}<span>{l}</span>{b?.n > 0 && <span className="sr-only">، {badgeLabel(b.n, b.late, b.partial)}</span>}
               </button>
             );
           })}

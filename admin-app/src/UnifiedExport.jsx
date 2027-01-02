@@ -95,7 +95,7 @@ export default function UnifiedExport({ targets, start, canWrite = false, onClos
   );
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && !run?.busy && onClose()}>
-      <div className="la-form mi-form cv-form ux-form" role="dialog" aria-modal="true" aria-label={`${verb} المبادرات`} data-testid="unified-export">
+      <div className="la-form mi-form dy-form cv-form ux-form" role="dialog" aria-modal="true" aria-label={`${verb} المبادرات`} data-testid="unified-export">
         <h3>{verb} المبادرات</h3>
         {run?.report ? (
           <div data-testid="unified-export-report">

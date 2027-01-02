@@ -127,12 +127,9 @@ for (const [kind, { width, height, scale }] of Object.entries(SIZES)) test.descr
     await cohort.click();
     const wiz = page.getByRole('dialog', { name: 'دفعة جديدة' });
     await wiz.getByRole('combobox', { name: 'الجهة' }).selectOption('o1');
-    await wiz.getByRole('button', { name: 'التالي' }).click();
-    await wiz.getByRole('button', { name: 'التالي' }).click();
     await wiz.getByLabel('تبدأ').fill('2027-02-07');
     await wiz.getByLabel('تنتهي').fill('2027-06-30');
-    await wiz.getByRole('button', { name: 'التالي' }).click();
-    await expect(wiz).toContainText('قادة المبادرات · النسخة 2');
+    await expect(wiz).toContainText('تُنشأ الدفعة على «قادة المبادرات» بنسخته 2');
     const left = wiz.getByTestId('wiz-left');
     await expect(left).toContainText('مستشار الدفعة');
     await expect(left).toContainText('شارك رابط تسجيل الجهة');

@@ -133,6 +133,7 @@ export function MoreMenu({ items, label = 'إجراءات أخرى', text = '⋯
     if (e.key === 'Escape') { e.preventDefault(); setOpen(false); btn.current?.focus(); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); all[(i + 1) % all.length]?.focus(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); all[(i - 1 + all.length) % all.length]?.focus(); }
+    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); all.at(e.key === 'Home' ? 0 : -1)?.focus(); }
     else if (e.key === 'Tab') setOpen(false);
   };
   const shown = items.filter(Boolean);

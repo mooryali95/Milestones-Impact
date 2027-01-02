@@ -9,6 +9,7 @@
 // التركيز في كل نافذة role="dialog" aria-modal="true" من useModalFocus (shared/ui/modal-focus.js) يُركَّب هنا، بلا سطر في النافذة نفسها.
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { hardReload, isChunkError, reloadOnce } from './lazy-retry.js';
+import { dayLong, riyadhWhen } from './dates.js';
 import { phoneUiNow, usePhoneUi } from './mobile-ui.js';
 import { useModalFocus } from '../../shared/ui/modal-focus.js';
 import { useUnsavedFlag } from '../../shared/ui/unsaved-registry.js';
@@ -105,6 +106,13 @@ export function UIProvider({ children }) {
     </Ctx.Provider>
   );
 }
+
+// حقل التاريخ يُقرأ بعده يومه واسمه بالعربية، فلا يلتبس اليوم بالشهر أيًّا كانت لغة المتصفح (المرحلة الثانية، اعتماد المالك 2027-01-02).
+// time: قيمة بوقت (datetime-local) تُقرأ بتوقيت الرياض
+export const DateRead = ({ v, time = false }) => <small className="dy-date">{v ? (time ? riyadhWhen(v) && `${riyadhWhen(v)} بتوقيت الرياض` : dayLong(v)) : ''}</small>;
+
+// حقل تاريخ فارغ: «اختر اليوم» مكان صيغة المتصفح (dialogs.css)
+export const dateHint = (v, time = false) => (v ? {} : { 'data-empty': time ? 'اختر اليوم والوقت' : 'اختر اليوم' });
 
 // Esc يغلق آخر نافذة فُتحت وحدها: كل نافذة تسجّل إغلاقها عند فتحها، فالتأكيد فوق النموذج يُلغى ولا يُغلق النموذج تحته.
 // كان الشرط «لا .mid-box في الصفحة»، فلا تُغلق بـEsc أبدًا نافذة صندوقها نفسه .mid-box (إعادة إصدار الشهادة).

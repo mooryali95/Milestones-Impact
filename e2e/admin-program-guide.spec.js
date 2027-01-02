@@ -111,12 +111,9 @@ test('مثال الدليل من الصفر إلى النشر والدفعة', a
   await pub.getByRole('button', { name: 'أنشئ دفعة' }).click();
   const wiz = page.getByRole('dialog', { name: 'دفعة جديدة' });
   await wiz.getByRole('combobox', { name: 'الجهة' }).selectOption('o1');
-  await wiz.getByRole('button', { name: 'التالي' }).click();
-  await wiz.getByRole('button', { name: 'التالي' }).click();
   await wiz.getByLabel('تبدأ').fill('2027-02-07');
   await wiz.getByLabel('تنتهي').fill('2027-06-30');
-  await wiz.getByRole('button', { name: 'التالي' }).click();
-  await expect(wiz).toContainText('قادة المبادرات · النسخة 2');
+  await expect(wiz).toContainText('تُنشأ الدفعة على «قادة المبادرات» بنسخته 2');
   await expect(wiz.getByTestId('wiz-left')).toContainText('مستشار الدفعة');
   await page.mouse.move(2, 2);
   await shot('cohort', wiz);

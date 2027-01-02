@@ -4,6 +4,7 @@
 // تصميم اعتمده المالك في 2026-12-26 (المرحلة الخامسة): القائمة الكاملة، والمتوقفون، والمشاركون، ومشاركو الدفعة، والاعتماد
 // الجماعي. فعل ذهبي واحد في الشاشة: حين يظهر شريط المحددين يصير الذهبي فيه، ويختفي ذهبي المشهد (daily.css).
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useEscape } from './ui.jsx';
 import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
@@ -58,13 +59,22 @@ export function SelDock({ n, unit, note, act, children, more = [], onClear, labe
     return () => document.removeEventListener('pointerdown', out);
   }, [open]);
   useEscape(() => { setOpen(false); box.current?.querySelector('[aria-expanded]')?.focus(); }, open);
+  // الأسهم تمشي على البنود وتدور، والسهم من الزر يفتح القائمة على أولها
+  const arrows = (e) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    if (!open) { flushSync(() => setOpen(true)); }
+    const all = [...box.current.querySelectorAll('.dy-menu button:not(:disabled)')], i = all.indexOf(document.activeElement);
+    all[i < 0 ? (step > 0 ? 0 : all.length - 1) : (i + step + all.length) % all.length]?.focus();
+  };
   return (
     <div className="dy-dock" ref={dock} role="region" aria-label={label} data-testid={testid}>
       <span className="dy-dock-n" role="status"><b>{n}</b> {unit || pickedAr(n)}{note && <small> {note}</small>}</span>
       {act}
       {children}
       {items.length > 0 && (
-        <span className="dy-dock-more" ref={box}>
+        <span className="dy-dock-more" ref={box} onKeyDown={arrows}>
           <button type="button" className="dy-more-btn" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>إجراءات أخرى</button>
           <span id={id} className="dy-menu" hidden={!open}>
             {/* التركيز يعود إلى «إجراءات أخرى» قبل النافذة، فتعيده إليه حين تُغلق */}

@@ -20,7 +20,7 @@
 // groups ← [{ key, title, open?, lead? }]: الحقول ذات group تُجمع تحت عنوانها، والمطوي (open: false) في details، وlead سطر أعلى القسم
 // onSave يعيد { success, silent } فيُغلق بلا إعادة تحميل، أو { success, nextForm } فيفتح المحرر نموذجًا تاليًا (اختيار النوع ثم تفاصيله)
 import React, { useEffect, useState } from 'react';
-import { useEscape, useGuardedClose, useUI } from './ui.jsx';
+import { dateHint, DateRead, useEscape, useGuardedClose, useUI } from './ui.jsx';
 
 // ISO ← قيمة حقل datetime-local بتوقيت المتصفح
 export const toLocal = (iso) => {
@@ -174,14 +174,15 @@ export default function Form({ title, fields, values = {}, onSave, onDelete, onC
               {f.type === 'select' ? (
                 <select {...common} disabled={f.readOnly || undefined} aria-invalid={lacks || undefined} aria-describedby={lacks ? `${id}-err` : undefined}>{f.empty != null && <option value="">{f.empty}</option>}{Object.entries(optionsOf(f)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               ) : f.type === 'textarea' ? <textarea {...common} rows={f.rows || 3} />
-                : <input {...common} type={f.type === 'number' ? 'number' : f.type === 'email' ? 'email' : f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : 'text'} step={f.type === 'number' ? 'any' : undefined} />}
+                : <input {...common} {...(/^date/.test(f.type || '') ? dateHint(v[f.name], f.type === 'datetime') : {})} type={f.type === 'number' ? 'number' : f.type === 'email' ? 'email' : f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : 'text'} step={f.type === 'number' ? 'any' : undefined} />}
+              {(f.type === 'date' || f.type === 'datetime') && <DateRead v={v[f.name]} time={f.type === 'datetime'} />}
               {lacks && <small className="ce-err" id={`${id}-err`} role="alert">{f.required}</small>}
             </label>
           );
         };
   return (
     <div className={`mid-ov${panel ? ' j-panel-ov' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <form className={`la-form mi-form${panel ? ' j-panel' : ''}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={title} onSubmit={submit}>
+      <form className={`la-form mi-form dy-form${panel ? ' j-panel' : ''}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={title} onSubmit={submit}>
         <h3>{title}</h3>
         {lead && <p className="la-muted j-panel-lead">{lead}</p>}
         {!groups ? fields.filter((f) => !f.show || f.show(v)).map(field) : (<>

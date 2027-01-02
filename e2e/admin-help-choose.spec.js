@@ -62,7 +62,7 @@ for (const width of [1440, 390]) {
     await expect.poll(() => st.calls.find((c) => c.action === 'admin.sprint-create')).toMatchObject({ name: 'قادة الأثر', template: 'intensive', count: 3 });
   });
 
-  test(`معالج الدفعة: يوصي ببرنامج قائم، ويقول ما يبقى بعد الإنشاء (${width})`, async ({ page }) => {
+  test(`«دفعة جديدة»: توصي ببرنامج قائم، وتقول ما يبقى بعد الإنشاء (${width})`, async ({ page }) => {
     const st = await boardScene(page, { hash: '#/leaders/programs', width, extra: { 'admin.programs': LIST } });
     await page.getByRole('button', { name: 'أنشئ دفعة', exact: true }).click();
     const wiz = page.getByRole('dialog', { name: 'دفعة جديدة' });
@@ -72,7 +72,6 @@ for (const width of [1440, 390]) {
     expect(dot.x).toBeGreaterThanOrEqual(name.x + name.width);
     expect(Math.abs(dot.y + dot.height / 2 - (name.y + name.height / 2))).toBeLessThan(8);
     await wiz.getByRole('combobox', { name: 'الجهة' }).selectOption('o1');
-    await wiz.getByRole('button', { name: 'التالي' }).click();
     await expect(wiz.getByRole('combobox', { name: 'البرنامج' })).toHaveValue('pa');
     const help = wiz.getByTestId('help-choose');
     await help.getByRole('button', { name: 'ساعدني أختار' }).click();
@@ -85,8 +84,6 @@ for (const width of [1440, 390]) {
     expect(await noOverflow(page)).toBe(true);
     await help.getByRole('button', { name: 'اختر هذا' }).click();
     await expect(wiz.getByRole('combobox', { name: 'البرنامج' })).toHaveValue('pb');
-    await wiz.getByRole('button', { name: 'التالي' }).click();
-    await wiz.getByRole('button', { name: 'التالي' }).click();
     const left = wiz.getByTestId('wiz-left');
     await expect(left.locator('li')).toHaveCount(4);
     await expect(left).toContainText('مستشار الدفعة');
