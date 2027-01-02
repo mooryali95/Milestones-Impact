@@ -136,3 +136,11 @@ test('التقييم الختامي: حفظ المسودة داخل الطابو
   await expect(page.getByText('سُحب التقييم وعاد مسودة')).toBeVisible();
   await expect(who(page)).toContainText('خالد المطيري');
 });
+
+test('إثبات المستوى على الهاتف: لا تتسع الصفحة عن الشاشة، وشريط الأطر يُمرَّر وحده', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const P8 = item('level_proof', 'إثبات مستوى', 'p8', 'سارة العلي', 'إثبات المستوى', 'proofs', 3);
+  await decisionScene(page, [P8, ITEMS.payment], { hash: '#/leaders/review?kind=level_proof', reply: { 'admin.proof': proof() } });
+  await expect(page.getByRole('tablist', { name: 'الأطر' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
