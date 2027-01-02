@@ -8,6 +8,7 @@ import { navigate } from '../route.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { RULE_TABS } from '../notify-rules.js';
 import '../mail.css';
+import { daysAr } from '../dates.js';
 
 // لكل تبويب رابطه: #/leaders/mailcenter (الحالة، والرابط القديم كما هو) و/lost و/journey و/send. و«قواعد التنبيهات» (/routing) صفحة بابها رابط الرأس،
 // ولها ثلاثة تبويبات: /routing (الإدارة، وهو الرابط القديم) و/routing-people و/routing-experts
@@ -39,7 +40,7 @@ function Days({ rows, b }) {
   const max = Math.max(1, ...rows.map((d) => d.sent + d.blocked + d.failed));
   const h = (n) => ({ blockSize: `${(n / max) * 100}%` });
   return (
-    <div role="img" aria-label={`البريد في آخر ${rows.length} يومًا، واليوم أُرسل ${b.sent} من ${b.cap}`}>
+    <div role="img" aria-label={`البريد في آخر ${daysAr(rows.length)}، واليوم أُرسل ${b.sent} من ${b.cap}`}>
       <div className="ml-days">
         {rows.map((d) => (
           <span key={d.day} title={`${d.day}: أُرسل ${d.sent}${d.blocked ? `، وحُجب ${d.blocked}` : ''}${d.failed ? `، ورُفض ${d.failed}` : ''}`}>

@@ -10,6 +10,7 @@ import { Empty, LoadError, Spinner, useUI } from '../ui.jsx';
 import { cohortStateAr } from '../methodology.js';
 import { coverageBadge, coverageNotes, expertsAr, ORG_DEFAULT_ADVISOR_AR, ORG_DEFAULT_ADVISOR_HELP_AR, ORG_DEFAULT_ADVISOR_NONE_AR, peopleAr, periodAr, roleAr, statusChip } from '../team.js';
 import CohortTeam from './CohortTeam.jsx';
+import { countAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 
 const LINK_AR = 'الفريق يُربط بالجهة عبر دفعاتها: لكل دفعة مستشارها وفريقها ومجموعاتها. يرى مسؤول الجهة أسماء الفريق وأدواره بلا وسائل تواصل إن مُنح «فريق البرنامج».';
 // «المستشار الافتراضي للجهة» (الخيار أ، 2026-12-12): معاينة ما سيتغير في دفعاتها غير المغلقة ثم التأكيد. يُكتب على الدفعات
@@ -34,7 +35,7 @@ function OrgAssign({ orgId, d, onDone }) {
     setBusy(false);
     if (!r.success) { toast(r.message, 'error'); return; }
     toast([r.cleared ? 'أُزيل المستشار الافتراضي للجهة' : 'حُفظ المستشار الافتراضي للجهة',
-      r.changed ? `وكُتب على ${r.changed === 1 ? 'دفعة واحدة' : `${r.changed} دفعات`} ليس لها مستشار` : '', r.info].filter(Boolean).join('. '));
+      r.changed ? `وكُتب على ${countAr(r.changed, 'دفعة واحدة', 'دفعتين', 'دفعات', 'دفعة')} بلا مستشار` : '', r.info].filter(Boolean).join('. '));
     setPlan(null); onDone();
   };
   const changeAr = { set: 'تأخذه (ليس لها مستشار)', keep: 'تبقى على مستشارها' };

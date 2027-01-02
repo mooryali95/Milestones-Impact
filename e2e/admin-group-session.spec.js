@@ -217,7 +217,7 @@ for (const width of [1440, 390]) {
     await form.getByLabel('الموعد').fill('2026-11-24T10:00');
     await form.getByLabel('رابط الجلسة (اختياري)').fill('https://meet.example.sa/group');
     // هدى استثناءً: تدخل المدعوين وتُحسب في جملة المعاينة
-    await preview.locator('li', { hasText: 'هدى المطيري' }).getByRole('checkbox', { name: 'أضفه استثناءً' }).check();
+    await preview.locator('li', { hasText: 'هدى المطيري' }).getByRole('checkbox', { name: 'أضف استثناءً' }).check();
     await expect(preview.locator('.gs-line')).toHaveText('المعاينة: 4 سيُدعون (منهم 1 استثناءً). 1 لم تُفتح له الخدمة ويُتخطى. 1 لا يُضاف.');
     await expect(form.getByRole('button', { name: 'احفظ وادعُ المدعوين (4)' })).toBeEnabled();
     expect(await noOverflow(page)).toBe(true);
@@ -405,7 +405,7 @@ for (const width of [1440, 390]) {
     const pv = form.getByTestId('gs-preview');
     await expect(pv).toContainText('واحد سيُدعى. 1 استنفد رصيده ويُتخطى. 1 لم تُفتح له الخدمة ويُتخطى.');
     await expect(pv.locator('.gs-group.ok')).toContainText('حساب اختبار: يُدعى ولا يصله بريد');
-    await pv.locator('.gs-group.warn', { hasText: 'استنفدوا رصيدهم' }).getByRole('checkbox', { name: 'أضفه استثناءً' }).check();
+    await pv.locator('.gs-group.warn', { hasText: 'استنفدوا رصيدهم' }).getByRole('checkbox', { name: 'أضف استثناءً' }).check();
     await expect(pv).toContainText('2 سيُدعون (منهم 1 استثناءً). 1 لم تُفتح له الخدمة ويُتخطى.');
     await expect(form).toContainText('المدعوون السابقون والمستشار لا يصلهم بريد');
     expect(await noOverflow(page)).toBe(true);

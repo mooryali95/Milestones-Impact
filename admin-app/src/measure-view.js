@@ -8,14 +8,14 @@ const list = (x) => (Array.isArray(x) ? x : []);
 
 // ── العدّ ──
 /** «102 سؤال» و«103 أسئلة» و«34 سؤالًا»: ما بعد المئة يتبع آخر رقمين */
-export const questionsAr = (n) => { const r = n % 100; return n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالان' : `${n} ${r >= 3 && r <= 10 ? 'أسئلة' : r >= 11 ? 'سؤالًا' : 'سؤال'}`; };
+export const questionsAr = (n) => countAr(n, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا');
 const fromAr = (n) => countAr(n, 'قياس مرسل واحد', 'قياسين مرسلين', 'قياسات مرسلة', 'قياسًا مرسلًا');
 const answersAr = (n) => countAr(n, 'إجابة واحدة', 'إجابتان', 'إجابات', 'إجابة');
 
 // ── الأداة ──
 /** اسم الأداة بلا مفتاحها: الإصدارات تحمل العنوان نفسه، وهو طويل يُقص في القائمة المغلقة، فحالها ورقم إصدارها أولًا */
 export const toolAr = (i, all = []) => {
-  const name = i.title_ar || (i.kind === 'post' ? 'القياس البعدي' : 'القياس القبلي');
+  const name = i.title_ar || (i.kind === 'post' ? 'القياس البعدي' : 'القياس المبدئي');
   const twin = i.active && all.some((x) => x !== i && x.active && x.title_ar === i.title_ar);
   const lead = [i.active && 'يعمل الآن', (!i.active || twin) && i.version != null && `الإصدار ${i.version}`].filter(Boolean).join('، ');
   return lead ? `${lead}: ${name}` : name;
@@ -91,7 +91,7 @@ export const flagAr = (f) => { const [name, why] = FLAG[f] || ['يحتاج مر�
 // حدود الحكم كما في itemAnalysis وevidence.js: يحرس تطابقها measure-view.test.js
 export const LIMIT = { discrimination: 0.2, alpha: 0.7, overlap: 0.7, corrected: 0.85, answers: 10, first: 30 };
 
-export const pct = (x) => (num(x) == null ? null : `${Math.round(x * 100)}%`);
+export const pct = (x) => (num(x) == null ? null : `${Math.round(x * 100)}٪`);
 export const val = (x) => (num(x) == null ? null : String(x));
 // السالب داخل جملة عربية تنقلب علامته إلى آخره، فيُعزل باتجاهه
 const signed = (x) => (x < 0 ? `\u2066${x}\u2069` : String(x));

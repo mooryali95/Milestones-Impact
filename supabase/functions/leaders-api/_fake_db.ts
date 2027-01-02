@@ -17,6 +17,8 @@ export type FakeOpts = {
   embed?: (table: string, row: Row, tables: Record<string, Row[]>) => Row | null;
   // زمن محاكى لكل رحلة إلى القاعدة (ms)، لقياس التوازي: يُعدّ عدد الرحلات وأقصى ما كان منها متزامنًا (stats)
   latency?: number;
+  // سقف صفوف الطلب الواحد كما في قاعدة الإنتاج (1000)، فتسقط قراءة بلا صفحات
+  maxRows?: number;
 };
 
 export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) {
@@ -76,7 +78,7 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
         for (const [c, asc] of orders) { const x = String(get(a, c) ?? ''), y = String(get(b, c) ?? ''); if (x !== y) return (x < y ? -1 : 1) * (asc ? 1 : -1); }
         return 0;
       });
-      const out = sorted.slice(offset, offset + limit).map(view);
+      const out = sorted.slice(offset, offset + Math.min(limit, opts.maxRows ?? Infinity)).map(view);
       return { data: single ? out[0] ?? null : out, error: null, count: hit.length };
     };
     // قيم in بين علامتي اقتباس (بريد فيه نقطة) تُقرأ بلا العلامتين كما يقرؤها PostgREST

@@ -480,7 +480,7 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
             {pv.level === 'beginner' && <select aria-label="نوع المبادرة في المعاينة" value={pv.type} onChange={(e) => setPv({ ...pv, type: e.target.value })}>
               <option value="">الأمثلة العامة</option>{INITIATIVE_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select>}
             <small>هذا الفصل نحو {preview.minutes} دقيقة · الوثيقة كلها {preview.doc} من {preview.target} دقيقة مستهدفة</small>
-            {preview.over && <small className="la-err" role="status">الوثيقة لهذا المستوى تتجاوز الوقت المستهدف بأكثر من 20%</small>}
+            {preview.over && <small className="la-err" role="status">الوثيقة لهذا المستوى تتجاوز الوقت المستهدف بأكثر من 20٪</small>}
           </div>
           <article className="hb-page mp"><ModelGuide m={live} /><ModelSteps m={live} /><ModelForm m={{ ...live, fields: preview.fields }} /></article></div>
       </fieldset>
@@ -616,7 +616,7 @@ function ChapterRow({ m, i, list, mods, s, catalog, reload, canWrite, open }) {
           {q > 0 && <span>اختبار {q} أسئلة</span>}
           {labs > 0 && <span>{labs} مختبر</span>}
           {lint.length > 0 && <span className="hb-warn">{errs ? `${errs} خطأ · ` : ''}{lint.length - errs ? `${lint.length - errs} تنبيه` : ''}</span>}
-          {s.done > 0 && <span>متوسط {Math.round((s.score / Math.max(1, s.total)) * 100)}%</span>}
+          {s.done > 0 && <span>متوسط {Math.round((s.score / Math.max(1, s.total)) * 100)}٪</span>}
         </span>
       </button>
       <span className="hb-acts"><RowMove rows={mods} entity="handbook_modules" id={m.id} kind="الباب" name={m.title_ar} index={i} total={list.length} reload={reload} canWrite={canWrite} keysRef={keys} />
@@ -887,7 +887,7 @@ export default function Handbook({ catalog, reload, canWrite }) {
         status={wait ? <StatusChip status="wait" labels={{ wait: `${wait} بانتظار القراءة أو الاعتماد` }} tones={{ wait: 'warn' }} /> : null} />
       <div className="stats-grid hb-stats">
         <div className="stat-card"><div className="stat-label">الأبواب</div><div className="stat-value">{mods.length}</div><div className="stat-sub">{modelsAr(models.length)} تعليمية</div></div>
-        <div className="stat-card"><div className="stat-label">إتمام الأبواب</div><div className="stat-value">{done}</div>{sc[1] > 0 && <div className="stat-sub">دقة {Math.round((sc[0] / sc[1]) * 100)}%</div>}</div>
+        <div className="stat-card"><div className="stat-label">إتمام الأبواب</div><div className="stat-value">{done}</div>{sc[1] > 0 && <div className="stat-sub">دقة {Math.round((sc[0] / sc[1]) * 100)}٪</div>}</div>
         <div className="stat-card"><div className="stat-label">بدأ يجمع النقاط</div><div className="stat-value">{bs.points?.participants || 0}</div>{bs.points?.avg ? <div className="stat-sub">متوسط {bs.points.avg}</div> : null}</div>
         <div className={`stat-card${bs.to_review ? ' s-warn' : ''}`}><div className="stat-label">للقراءة</div><div className="stat-value">{bs.to_review || 0}</div>{bs.to_approve ? <div className="stat-sub">{bs.to_approve} بطاقة للاعتماد</div> : null}</div>
       </div>

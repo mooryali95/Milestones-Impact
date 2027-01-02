@@ -13,6 +13,7 @@ import { CLOSING_MODELS, distribute, partition, sessionSplit } from '../../supab
 import { stagePhase, stageRules } from '../../supabase/functions/leaders-api/journey.js';
 import { SYSTEM_REQUIREMENT_CODES } from '../../supabase/functions/leaders-api/content-lock.js';
 import { LEVEL_AR, TRACK_COUNT, unitCount, unitFem, unitPlural } from '../../supabase/functions/leaders-api/labels.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 const bySort = (a, b) => (a.sort ?? 0) - (b.sort ?? 0);
 const LEVELS = ['beginner', 'intermediate', 'advanced'];
@@ -42,7 +43,7 @@ export const PARTS = Object.freeze([
 
 // ── العدد والمعدود للوحدة بأي اسم: من labels.js، فتقرؤه اللوحة وبوابة الخبير بصيغة واحدة ──
 export { unitCount, unitFem, unitPlural };
-export const tracksAr = (n) => (n === 1 ? 'مسار واحد' : n === 2 ? 'مساران' : n <= 10 ? `${n} مسارات` : `${n} مسارًا`);
+export const tracksAr = (n) => (n === 1 ? 'مسار واحد' : n === 2 ? 'مساران' : `${n} ${unitAr(n, 'مسارات', 'مسارًا')}`);
 /** المعدود مجرورًا: «عند مسارين»، «لـ7 مسارات» */
 export const ofTracksAr = (n) => (n === 2 ? 'مسارين' : tracksAr(n));
 export const toTracksAr = (n) => `${n <= 2 ? 'ل' : 'لـ'}${ofTracksAr(n)}`;
@@ -50,9 +51,9 @@ export const hoursAr = (h) => {
   if (h <= 0) return 'بلا قراءة ولا كتابة';
   if (h < 1) return `${Math.max(5, Math.round((h * 60) / 5) * 5)} دقيقة`;
   const n = Math.round(h * 10) / 10;
-  return n === 1 ? 'ساعة' : n === 2 ? 'ساعتان' : n % 1 === 0 && n <= 10 ? `${n} ساعات` : `${n} ساعة`;
+  return n === 1 ? 'ساعة' : n === 2 ? 'ساعتان' : `${n} ${unitAr(n, 'ساعات', 'ساعة')}`;
 };
-export const daysAr = (d) => (d === 7 ? 'أسبوع' : d === 14 ? 'أسبوعان' : d > 14 && d % 7 === 0 && d <= 70 ? `${d / 7} أسابيع` : d === 1 ? 'يوم واحد' : d === 2 ? 'يومان' : d <= 10 ? `${d} أيام` : `${d} يومًا`);
+export const daysAr = (d) => (d === 7 ? 'أسبوع' : d === 14 ? 'أسبوعان' : d > 14 && d % 7 === 0 && d <= 70 ? `${d / 7} أسابيع` : d === 1 ? 'يوم واحد' : d === 2 ? 'يومان' : `${d} ${unitAr(d, 'أيام', 'يومًا')}`);
 
 // ── السياق والمسودة ──
 /** ما لا يتغير أثناء التحرير: المكتبة، والأحمال، وصفوف البرنامج كما حُملت */
@@ -140,7 +141,7 @@ export function analyse(d, ctx) {
   // فصول الوثيقة خارج البرنامج: الوثيقة تُعتمد بفصولها كلها، فيُنبَّه إلى ما لا مكان له كالأبواب
   const missing = libraryOf(d, ctx).docs.filter((x) => x.chapter);
   if (missing.length) issues.push({ level: 'warn', code: 'unplaced_docs', at: null, fix: 'place_docs',
-    msg: `${missing.length === 1 ? 'فصل واحد' : missing.length === 2 ? 'فصلان' : missing.length <= 10 ? `${missing.length} فصول` : `${missing.length} فصلًا`} من وثيقة المبادرة خارج البرنامج` });
+    msg: `${missing.length === 1 ? 'فصل واحد' : missing.length === 2 ? 'فصلان' : `${missing.length} ${unitAr(missing.length, 'فصول', 'فصلًا')}`} من وثيقة المبادرة خارج البرنامج` });
   const spread = new Map();
   for (const k of TRACK_KEYS) spread.set(counts[k], (spread.get(counts[k]) || 0) + 1);
   return { layout, fors: layout.map((s) => s.for), counts, hours, range, issues, errors: issues.filter((x) => x.level === 'error'), spread: [...spread].sort((a, b) => a[0] - b[0]) };
@@ -181,7 +182,7 @@ export function spanOf(d, an, track = null) {
   const all = (track ? [track] : TRACK_KEYS).map(sum);
   const lo = Math.min(...all), hi = Math.max(...all);
   if (lo === hi) return spanAr(hi);
-  return lo % 7 === 0 && hi % 7 === 0 && lo > 14 ? `من ${lo / 7} إلى ${hi / 7} ${hi / 7 <= 10 ? 'أسابيع' : 'أسبوعًا'}` : `من ${spanAr(lo)} إلى ${spanAr(hi)}`;
+  return lo % 7 === 0 && hi % 7 === 0 && lo > 14 ? `من ${lo / 7} إلى ${hi / 7} ${unitAr(hi / 7, 'أسابيع', 'أسبوعًا')}` : `من ${spanAr(lo)} إلى ${spanAr(hi)}`;
 }
 /** معالم كل سبرنت بأسمائها، بمفتاحه */
 export const marksAt = (board, key) => (key ? (board?.milestones || []).filter((m) => m.stage_key === key).map((m) => m.title_ar) : []);

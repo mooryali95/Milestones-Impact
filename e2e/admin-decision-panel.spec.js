@@ -37,7 +37,7 @@ async function open(page, stage) {
   return { calls, panel };
 }
 const confirmDialog = (page) => page.getByRole('alertdialog');
-const okBtn = (page) => confirmDialog(page).getByRole('button', { name: /^(تأكيد|نعم|متابعة|موافق|اعتمد البطاقة|أعد البطاقة|ذكّره)/ });
+const okBtn = (page) => confirmDialog(page).getByRole('button', { name: /^(تأكيد|نعم|متابعة|موافق|اعتمد البطاقة|أعد البطاقة|أرسل التذكير)/ });
 
 test('قيد البناء: الشرح، وقرار البطاقة بسبب وتأكيد، والتذكير', async ({ page }) => {
   const { calls, panel } = await open(page, 'draft');

@@ -307,7 +307,7 @@ export const advisorChoices = (experts) => (experts || []).filter(canAdvise).map
 /** دفعات الجهة التي تأخذ المستشار الافتراضي إن ضُبط: غير المغلقة بلا مستشار، كما في applyOrgDefault على الخادم */
 export const orgDefaultGains = (cohorts) => (cohorts || []).filter((c) => !c.is_default && c.status !== 'closed' && !c.advisor_expert_id);
 /** سطر نتيجة الضبط بعد الحفظ */
-export const orgDefaultResultAr = (r) => (r?.changed ? `وكُتب المستشار على ${r.changed === 1 ? 'دفعة واحدة' : `${r.changed} دفعات`} ليس لها مستشار` : '');
+export const orgDefaultResultAr = (r) => (r?.changed ? `وكُتب المستشار على ${cohortsAr(r.changed)} بلا مستشار` : '');
 /** سطر معالج الدفعة الجديدة لجهة لها مستشار افتراضي يخدم في الرحلة (admin.programs: organizations[].default_advisor) */
 export const newCohortAdvisorAr = (org) => (org?.default_advisor?.full_name
   ? `يُعيَّن ${org.default_advisor.full_name}، ${ORG_DEFAULT_ADVISOR_AR}، مستشارًا لهذه الدفعة عند إنشائها، ويُغيَّر بعدها من «الفريق والمجموعات».` : '');

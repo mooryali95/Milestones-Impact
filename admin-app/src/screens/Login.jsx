@@ -9,6 +9,7 @@ import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
 import { maskEmail, who } from '../who.js';
 import '../login.css';
+import { unitAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 
 const LOGO = '/assets/milestone-impact-inverted.svg';
 const svg = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: 'false' };
@@ -42,7 +43,7 @@ const Help = ({ atCode = false }) => (
 );
 
 // معدود المهلة: ثانيتين، ثم 3 إلى 10 ثوانٍ، ثم ثانية
-const secondsAr = (n) => (n === 1 ? 'ثانية' : n === 2 ? 'ثانيتين' : <><bdi>{n}</bdi> {n <= 10 ? 'ثوانٍ' : 'ثانية'}</>);
+const secondsAr = (n) => (n === 1 ? 'ثانية' : n === 2 ? 'ثانيتين' : <><bdi>{n}</bdi> {unitAr(n, 'ثوانٍ', 'ثانية')}</>);
 
 // مهلة إعادة إرسال الرمز، وهي مهلة الخادم نفسها (OTP_COOLDOWN_MS في admin-api): قبلها يرد 429
 const RESEND_WAIT = 60;
@@ -177,7 +178,7 @@ export default function Login({ onSignedIn, title = 'تسجيل الدخول', n
               <h2>{known && !notice ? 'أهلًا بعودتك' : title}</h2>
               <p className="lgn-sub">{notice || (passkeyFirst ? 'بمفتاح المرور، أو برمز يصل بريدك' : 'رمز يصل بريدك، بلا كلمة مرور')}</p>
             </div>
-            {known ? <p className="lgn-who"><bdi dir="ltr">{maskEmail(known)}</bdi> <button type="button" onClick={forget}>لست أنت؟</button></p> : null}
+            {known ? <p className="lgn-who"><bdi dir="ltr">{maskEmail(known)}</bdi> <button type="button" onClick={forget}>حساب آخر؟</button></p> : null}
             {passkeyFirst && stayBox}
             {passkeyFirst && passkeyBtn('lgn-go')}
             {!known && <div className="lgn-field"><label htmlFor="loginEmail">البريد الإلكتروني</label>

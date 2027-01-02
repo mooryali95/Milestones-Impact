@@ -43,7 +43,7 @@
 .lv-pg h3 { font-size: var(--f-name); font-weight: 600; color: var(--ui-text-graphite); }
 .lv-f { display: flex; align-items: center; justify-content: space-between; gap: var(--s5); min-height: var(--h-f); color: var(--ui-text-graphite); }
 .lv-f small { display: block; font-size: var(--fs-md); color: var(--brand-muted); }
-.lv-pg .lv-f input { flex: none; width: var(--w-num); border-bottom-color: var(--brand-line-strong); color: var(--ui-text-graphite); text-align: end; }
+.lv-pg .lv-f input { flex: none; width: var(--w-num); border-bottom-color: var(--brand-muted-pale); color: var(--ui-text-graphite); text-align: end; }
 .lv-pg .lv-f input:is(:focus, :focus-visible) { outline: none !important; border-bottom-color: var(--brand-gold); box-shadow: 0 2px 0 var(--brand-gold); }
 .lv-pg .lv-f input[aria-invalid="true"] { border-bottom-color: var(--st-bad); }
 .lv-pg .lv-f input[aria-invalid="true"]:is(:focus, :focus-visible) { border-bottom-color: var(--st-bad); box-shadow: 0 2px 0 var(--st-bad); }

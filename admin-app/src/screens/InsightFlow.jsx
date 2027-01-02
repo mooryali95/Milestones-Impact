@@ -30,8 +30,8 @@ export default function InsightFlow({ total, registered, stageHref, allHref, onA
             const body = <><b>{n}</b> <span>{STOP_AR[k]}</span></>;
             return <li key={k} data-t={toneOf(k)} data-k={k} className={n ? undefined : 'is-zero'}>{n ? <a href={stageHref(k)} title={PIPELINE_AR[k]}>{body}</a> : <p>{body}</p>}</li>;
           })}
-          <li className="ins-pct"><p><b>{total.approved_pct}%</b> <span>اعتُمد مسارهم</span></p></li>
-          <li className="ins-pct"><p><b>{total.active_pct}%</b> <span>نشطون هذا الأسبوع</span></p></li>
+          <li className="ins-pct"><p><b>{total.approved_pct}٪</b> <span>اعتُمد مسارهم</span></p></li>
+          <li className="ins-pct"><p><b>{total.active_pct}٪</b> <span>نشطون هذا الأسبوع</span></p></li>
         </ol>
       </div>
       {gap && <p className="ins-gap" role="note">{gap}</p>}

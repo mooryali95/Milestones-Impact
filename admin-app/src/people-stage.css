@@ -8,6 +8,10 @@
   background: linear-gradient(var(--brand-ember), var(--brand-ember)) bottom / 100% calc(var(--late) * var(--u)) no-repeat, linear-gradient(var(--c), var(--c));
   -webkit-mask: repeating-linear-gradient(to top, var(--brand-night) 0 var(--b), transparent var(--b) var(--u)); mask: repeating-linear-gradient(to top, var(--brand-night) 0 var(--b), transparent var(--b) var(--u)); }
 .ppl-fig b { color: var(--ui-on-fill); font-size: var(--p26); font-weight: 200; line-height: 1.3; }
+.ppl-fig li button { display: grid; justify-items: start; min-height: var(--s-tap); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.ppl-fig li button[aria-pressed="true"] { color: var(--ui-on-fill); }
+.ppl-fig li button[aria-pressed="true"] > span { text-decoration: underline; text-decoration-color: var(--brand-copper); text-decoration-thickness: 2px; text-underline-offset: 7px; }
+@media (hover: hover) { .ppl-fig li button:hover { color: var(--ui-on-fill); } }
 .ppl-fig p { margin-top: var(--s3); color: var(--brand-mist-dark); font-size: var(--fs-sm); }
 .ppl-fig em { font-style: normal; color: var(--brand-ember); }
 
@@ -47,3 +51,5 @@
   .ppl-fig li:nth-child(odd) b + span { padding-block-end: var(--row); }
   .ppl-fig li:nth-child(even) b + span { padding-block-start: var(--row); }
 }
+/* واو العطف لا تُترك وحدها آخر السطر */
+.ppl-part { white-space: nowrap; }

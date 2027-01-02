@@ -24,7 +24,7 @@ describe('سطر المشارك: خط الرحلة', () => {
     const p = live('not_started', { who: null, verdict: { state: 'stuck', text: '' } }, { status: 'assessing' });
     expect(stationOf(p)).toEqual({ done: 2, now: 2, unknown: false });
     expect(stationOf({ ...p, status: 'suspended' })).toEqual({ done: 2, now: null, unknown: false });
-    expect(nowOf(p, NOW)).toMatchObject({ text: null, late: false });
+    expect(nowOf(p, NOW)).toMatchObject({ text: null });
     expect(actOf(p, NOW)).toBeNull();
     expect(stationOf({ ...p, placements: [{ approved_at: ago(3) }] }).done).toBe(3);
   });
@@ -35,8 +35,10 @@ describe('سطر المشارك: ما حاله الآن وما المطلوب', 
     const p = at('assessment_doing', { onboarding: ob('assessment_doing', { answered: 12, total: 40, remaining: 'أجاب 12 من 40' }) });
     expect(nowOf(p, NOW)).toMatchObject({ text: 'القياس جارٍ، 12 من 40', late: false });
     expect(actOf(p, NOW)).toBeNull();
-    const idle = { ...p, last_active_at: ago(20) };
-    expect(nowOf(idle, NOW)).toMatchObject({ sub: 'لا نشاط منذ 20 يومًا', late: true, full: 'أجاب 12 من 40' });
+    // التوقف حكم الخادم وحده: غياب طويل بلا حكمه لا يُلوّن، فلا يختلف الأحمر عن عدد «متوقفون»
+    expect(nowOf({ ...p, last_active_at: ago(20) }, NOW).late).toBe(false);
+    const idle = { ...p, last_active_at: ago(20), waiting: { who: 'participant', text: '', verdict: { state: 'stuck', text: 'متوقف عند المشارك: القياس' }, quiet_days: 20 } };
+    expect(nowOf(idle, NOW)).toMatchObject({ sub: 'لا نشاط منذ 20 يومًا', late: true, full: 'متوقف عند المشارك: القياس' });
     expect(actOf(idle, NOW)).toBe('nudge');
   });
   it('ما عند الإدارة «راجع»، والعالق والمتأخر «ذكّر»، ومن على المسار بلا فعل', () => {
@@ -44,15 +46,15 @@ describe('سطر المشارك: ما حاله الآن وما المطلوب', 
     expect(actOf(at('approval'), NOW)).toBe('review');
     expect(actOf(live('submitted', w('admin', 'admin', 'مراجعتك: بند واحد')), NOW)).toBe('review');
     expect(actOf(live('card', w('participant', 'late')), NOW)).toBe('nudge');
-    expect(nowOf(live('card', w('participant', 'late')), NOW)).toMatchObject({ sub: 'حكم late', late: true });
+    expect(nowOf(live('card', w('participant', 'late')), NOW)).toMatchObject({ sub: 'حكم late', late: false, due: true });
     expect(actOf(live('card', w('participant', 'on_track')), NOW)).toBeNull();
     expect(nowOf(live('card', w('participant', 'on_track')), NOW)).toMatchObject({ sub: 'بند أُعيد له', late: false });
   });
   it('من أتم مبادرته ولا عمل معلق عليه: لا أحمر ولا تذكير وإن انقطع', () => {
-    const p = live('approved', { who: null, text: '', verdict: { state: 'stuck', text: 'عالق: لا عمل معلق' } }, { last_active_at: ago(20) });
-    expect(nowOf(p, NOW)).toMatchObject({ sub: 'لا نشاط منذ 20 يومًا', late: false });
+    const p = live('approved', { who: null, text: '', verdict: { state: 'on_track', text: 'على المسار' } }, { last_active_at: ago(20) });
+    expect(nowOf(p, NOW)).toMatchObject({ sub: '', late: false });
     expect(actOf(p, NOW)).toBeNull();
-    expect(actOf({ ...p, initiative_stage: 'chapters' }, NOW)).toBe('nudge');
+    expect(actOf({ ...p, initiative_stage: 'chapters', waiting: { who: null, verdict: { state: 'stuck', text: '' } } }, NOW)).toBe('nudge');
   });
   it('المنسحب: حالته وحدها بلا تذكير، ويبقى ما ينتظر الإدارة ظاهرًا', () => {
     const out = live('card', { who: null, verdict: { state: 'none', text: '' } }, { status: 'withdrawn', last_active_at: ago(60) });

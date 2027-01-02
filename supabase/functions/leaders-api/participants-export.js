@@ -13,6 +13,7 @@ import { FINAL_DECISION_AR } from './final.js';
 import { orgShared } from './org-share.js';
 import { approvalOf, coordSeesAllStates, trackKey } from './logic.js';
 import { stageOf } from './participant-stage.js';
+import { peopleAr } from './count-ar.js';
 
 export const WITHHELD = 'غير متاح';
 export const PEXPORT_MAX_IDS = 5000;
@@ -303,7 +304,7 @@ export async function downloadExport(r, { title, file, scope = '', format = 'xls
     setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
     return name;
   }
-  const subtitle = [`${(r.rows || []).length} مشارك`, scope ? `النطاق: ${scope}` : null].filter(Boolean).join('   ·   ');
+  const subtitle = [peopleAr((r.rows || []).length), scope ? `النطاق: ${scope}` : null].filter(Boolean).join('   ·   ');
   await exportWorkbook({ kind, title, sheet: 'المشاركون', file, name, subtitle },
     (r.columns || []).map((c) => ({ label: c.label, width: c.width || 16 })), (r.rows || []).map((row) => row.map((v) => (v == null ? '' : v))));
   return name;

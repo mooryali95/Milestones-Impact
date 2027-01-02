@@ -67,9 +67,9 @@ test('جهة جديدة: تحقق فوري، ثم إنشاء الجهة وحسا
   await expect(f.getByText('اسم الجهة مطلوب')).toBeVisible();
   await f.getByLabel('اسم الجهة *').fill('هيئة الاختبار');
   await f.getByRole('radio', { name: '#2E7D5B' }).click();
-  await f.getByLabel('رمز رابط الدعوة').fill('Bad Code!');
+  await f.getByLabel('رمز رابط التسجيل').fill('Bad Code!');
   await expect(f.getByText(/أحرف إنجليزية صغيرة/)).toBeVisible();
-  await f.getByLabel('رمز رابط الدعوة').fill('hx-leaders-2026');
+  await f.getByLabel('رمز رابط التسجيل').fill('hx-leaders-2026');
   await expect(f.getByText('https://leaders.sunkvalue.com/j/hx-leaders-2026')).toBeVisible();
   await f.getByLabel('البريد').fill('lead@hx.sa');
   // منذ #261: كتابة بريد المنسق في جهة جديدة تفعّل حسابه ودعوته وحدها، فلا يُضغط المفتاح (الضغط كان يطفئه فيُحفظ بلا دعوة)

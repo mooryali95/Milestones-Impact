@@ -87,7 +87,7 @@ test('تقييم 360: الدورات بالأعداد، وتقرير فرد عن
     'admin.f360-report': { success: true, cycle: { id: 'c1', wave: 't1', status: 'closed' }, participant: 'سارة الأحمد', report, notes: [] },
   });
   const response = page.getByRole('region', { name: 'استجابة المقيّمين' });
-  await expect(response).toContainText('67%');
+  await expect(response).toContainText('67٪');
   await expect(response).toContainText('أرسل 2 من 3');
   const row = page.getByRole('listitem').filter({ hasText: 'سارة الأحمد' });
   await expect(row).toContainText('المدير المباشر 1 من 1، الزملاء 1 من 2');

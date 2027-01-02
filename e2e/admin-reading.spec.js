@@ -72,7 +72,7 @@ test('الدخول: الخيار غير معلَّم أول مرة، ولا يُ
   await expect.poll(() => calls.some((c) => c.action === 'login-send')).toBe(true);
 });
 
-test('الجهاز المعروف: بريد محجوب ومفتاح المرور أولًا، و«لست أنت؟» يمحوه', async ({ page }) => {
+test('الجهاز المعروف: بريد محجوب ومفتاح المرور أولًا، و«حساب آخر؟» يمحوه', async ({ page }) => {
   await serve(page);
   await page.goto(ADMIN);
   await page.evaluate(() => { localStorage.setItem('mi_admin_who', 'manager@x.sa'); });
@@ -80,7 +80,7 @@ test('الجهاز المعروف: بريد محجوب ومفتاح المرور
   await expect(page.getByRole('heading', { name: 'أهلًا بعودتك' })).toBeVisible();
   await expect(page.getByText('m•••@x.sa')).toBeVisible();
   await expect(page.getByText('manager@x.sa')).toHaveCount(0);
-  await page.getByRole('button', { name: 'لست أنت؟' }).click();
+  await page.getByRole('button', { name: 'حساب آخر؟' }).click();
   await expect(page.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('mi_admin_who'))).toBeNull();
 });

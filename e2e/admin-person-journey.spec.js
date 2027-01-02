@@ -184,7 +184,7 @@ test('المبادرة حية، والسجل الكامل بمرشح النوع 
   // موقع الفصل من مستوى الوثيقة (المرحلة 4)
   await expect(cap).toContainText('مستوى الوثيقة: متوسط');
   await expect(cap.locator('[data-chapter="risks"]')).toContainText('مطلوب لمستواه');
-  await expect(cap.locator('[data-chapter="risks"]')).toContainText('2 حقول باقية مما كتبه');
+  await expect(cap.locator('[data-chapter="risks"]')).toContainText('حقلان باقيان مما كتبه');
   await expect(cap.getByRole('button', { name: 'اقرأ الوثيقة كما هي الآن' })).toBeVisible();
   await expect(cap.getByRole('link', { name: 'صفحة المراجعة' })).toHaveAttribute('href', /capstones/);   // متاحة دائمًا، ولو بلا صف وثيقة (تُبنى من حالته الآن)
   await tab(page, 'السجل').click();

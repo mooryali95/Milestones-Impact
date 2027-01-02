@@ -4,7 +4,7 @@
 // ما تشترك فيه مسارات الإدارة كلها (نقل الجهة، النقل إلى دفعة، قبول طلب الرعاية): فحص مقاعد العقد قبل أي كتابة، والرعاية بعد
 // تغيّر الجهة، وإدخال من في المنصة العامة إلى دفعة جهته، وأثر الانتقال الفعلي، ونتيجته كما وقعت. الربط بالرمز والرابط على مساره
 // (placeQuietly)، ونطاق البريد يربط ولا ينقل: ليس طلبًا من المشارك ولا قرارًا من الإدارة، فيظهر في قائمة انتظار جهته.
-import { allFor, audit, closeParticipantWaiting, db, Fail, must } from './core.ts';
+import { allFor, audit, auditMany, closeParticipantWaiting, db, Fail, must } from './core.ts';
 import type { Admin } from './admin.ts';
 import { missingFunction } from './rpc-missing.ts';
 import { holdsSeat, ITEMS, ORG_DECISIONS, type PinResult, pinSponsorResult, recordOrgDecisions, SEAT_BLOCKED, seatsUsed, tookSeat } from './entitlements.ts';
@@ -170,13 +170,16 @@ export async function placeAfterLink(id: string, actor: string, pin: PinResult |
 // ── أثر الانتقال الفعلي إلى دفعة أخرى، أيًا كان مساره ──
 // تمديد مواعيد المراحل مُنح لنافذة الدفعة السابقة فيُلغى (قرار المالك 2026-12-17)، و«ينتظرك» القديم يُغلق، وسطر واحد للمشارك
 // داخل المنصة بلا بريد. لا يرمي شيء منه: النقل تم
-export async function afterCohortMove(a: Pick<Admin, 'email'>, ids: string[], cohortId: string) {
+/** from: دفعة كل واحد قبل النقل إن عُرفت، لسطر السجل «من كذا إلى كذا» */
+export async function afterCohortMove(a: Pick<Admin, 'email'>, ids: string[], cohortId: string, from: Map<string, string | null> = new Map()) {
   if (!ids.length) return;
   try {
     const c = must(await db.from('cohorts').select('id, name, program_id, organization_id').eq('id', cohortId).maybeSingle()) as any;
     if (!c) return;
     const { clearStageExtensions } = await import('./programs.ts');
     await clearStageExtensions(a as Admin, ids, c);
+    // معرّفات وحدها في السجل، والاسم يُقرأ عند العرض
+    await auditMany(ids.map((id) => ({ actorType: 'admin' as const, actor: a.email, action: 'participant.cohort', entity: 'participants', entityId: id, before: from.get(id) ? { cohort_id: from.get(id) } : null, after: { cohort_id: c.id } }))).catch((e) => console.error('cohort move audit:', (e as Error)?.message || e));
     const { record } = await import('./observations.ts');
     const at = new Date().toISOString();
     for (let i = 0; i < ids.length; i += 20) {

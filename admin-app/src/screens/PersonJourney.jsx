@@ -68,7 +68,7 @@ function Item({ it, s, canWrite, onReview, onEvidence }) {
       <span className="pj-act">
         {it.evidence_path && (canWrite
           ? <button className="btn-sm ghost" onClick={() => onEvidence(it.evidence_path)}>الملف</button>
-          : <small className="la-muted">ملف مرفق</small>)}
+          : <small className="la-muted">دليل مرفق</small>)}
         {live && !system && <>
           {it.status !== 'done' && <button className="btn-sm primary" onClick={() => onReview(it.id, 'done')}>اعتماد</button>}
           {it.status === 'submitted' && <button className="btn-sm ghost" onClick={() => onReview(it.id, 'returned')}>إرجاع</button>}
@@ -268,7 +268,7 @@ export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, 
         </div>
         <div className="pj-head-n">
           <span className="pj-pct" role="progressbar" aria-label="تقدمه في الرحلة" aria-valuemin={0} aria-valuemax={100} aria-valuenow={r.progress || 0}><i style={{ inlineSize: `${r.progress || 0}%` }} /></span>
-          <b>{r.progress || 0}%</b>
+          <b>{r.progress || 0}٪</b>
         </div>
         {canWrite && journey.length > 0 && (
           <div className="pj-head-a">

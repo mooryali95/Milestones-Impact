@@ -166,7 +166,7 @@ export function InitiativePanel({ participantId, canWrite = false, hidden = fals
         {/* حالة البطاقة من cardGate نفسها (cardStateKey) لا من حال الفصل العام: المعتمدة «معتمدة» لا «مقروء» */}
         {!strip && <span className={`la-chip ${cardKey === 'approved' ? 'ok' : cardKey === 'returned' ? 'warn' : ''}`} data-testid="pf-card-state">البطاقة: {cardKey ? CARD_STATE_AR[cardKey] : 'ليست من فصوله'}</span>}
         {/* جاهزية التقديم: بعد القرار قيمتها «عند التقديم» (readinessShown)، والاكتمال محور منفصل (قرار المالك 2026-12-09) */}
-        <span className={`la-chip ${d.readiness >= (d.ready_min ?? READY_MIN) ? 'ok' : ''}`} title={METRIC_TIP_AR.readiness(d.ready_min ?? READY_MIN)}>{READINESS_AR} {d.readiness ?? 0}%{!readinessShown(c.status) && <small> {READINESS_AT_SUBMIT_AR}</small>}</span>
+        <span className={`la-chip ${d.readiness >= (d.ready_min ?? READY_MIN) ? 'ok' : ''}`} title={METRIC_TIP_AR.readiness(d.ready_min ?? READY_MIN)}>{READINESS_AR} {d.readiness ?? 0}٪{!readinessShown(c.status) && <small> {READINESS_AT_SUBMIT_AR}</small>}</span>
         {(() => { const comp = docCompleteness(d.sections, { status: c.status }); return comp.total > 0 && <span className="la-chip" title={METRIC_TIP_AR.completeness}>{COMPLETENESS_AR} {comp.done} من {comp.total}{fullyComplete(c.status, comp) ? ` · ${FULLY_COMPLETE_AR}` : ''}</span>; })()}
         {c.revisions > 0 && <span className="la-chip">أُعيدت {c.revisions} مرة</span>}
       </div>

@@ -50,7 +50,7 @@ describe('whereNow', () => {
     expect(whereNow({ ...base, waiting: waitingCounts({}) }, NOW).waiting_on).toEqual({ who: null, n: 0, text: 'لا شيء معلق', tab: null });
   });
   it(`آخر نشاط بنبرة تحذير بعد ${IDLE_WARN_DAYS} أيام، ولمن لم يدخل`, () => {
-    expect(whereNow({ ...base, waiting: waitingCounts({}) }, NOW).last_activity).toMatchObject({ days: 2, tone: null, text: 'قبل يومين' });
+    expect(whereNow({ ...base, waiting: waitingCounts({}) }, NOW).last_activity).toMatchObject({ days: 2, tone: null, text: 'منذ يومين' });
     expect(whereNow({ ...base, participant: { status: 'enrolled', last_active_at: daysAgo(11) }, waiting: waitingCounts({}) }, NOW).last_activity.tone).toBe('warn');
     expect(whereNow({ ...base, participant: { status: 'enrolled', last_active_at: daysAgo(10) }, waiting: waitingCounts({}) }, NOW).last_activity.tone).toBeNull();
     expect(whereNow({ ...base, participant: { status: 'enrolled' }, waiting: waitingCounts({}) }, NOW).last_activity).toMatchObject({ at: null, tone: 'warn', text: 'لم يدخل بعد' });

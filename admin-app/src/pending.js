@@ -43,7 +43,9 @@ export function badgesOf(d) {
   const out = {};
   for (const [tab, t] of Object.entries(tabs)) if (!off.has(tab) && t?.n > 0) out[tab] = { n: t.n, late: t.late || 0 };
   const sum = (f) => Object.values(out).reduce((s, t) => s + f(t), 0);
-  return { tabs: out, off: [...off], total: sum((t) => t.n), late: sum((t) => t.late), partial: off.size > 0 };
+  return { tabs: out, off: [...off], total: sum((t) => t.n), late: sum((t) => t.late), 
+    // نوع بلغ حد قراءته عدده «على الأقل» كالنوع المتعذر
+    partial: off.size > 0 || (d.capped || []).length > 0 };
 }
 
 // نص العدّاد: «99+» فوق التسعة والتسعين، و«+» على مجموع ناقص

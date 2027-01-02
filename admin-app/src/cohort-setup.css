@@ -63,7 +63,7 @@ button.su-open:hover > b { color: var(--brand-gold-deep); }
 .su-more[open] { padding-bottom: var(--s5); }
 .su .su-more > p { margin-bottom: var(--s3); overflow-wrap: anywhere; }
 .su-more > .su-field { display: grid; margin-bottom: var(--s3); color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
-.su-more :is(input, select) { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; color: var(--ui-text-graphite); font-family: inherit; font-size: var(--fs-body); }
+.su-more :is(input, select) { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background-color: transparent; color: var(--ui-text-graphite); font-family: inherit; font-size: var(--fs-body); }
 .su-more :is(input, select):focus { border-bottom-color: var(--brand-gold); }
 .su-more .su-field + .stg-act { margin-bottom: var(--s3); }
 .su-more details > p { margin-bottom: var(--s3); }

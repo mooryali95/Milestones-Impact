@@ -8,6 +8,7 @@
 // تلقائيًا، والبرنامج ونسخته (والدفعة غير المثبتة نقص)، ومن ينتظر الاعتماد.
 import { orgCohort } from './logic.js';
 import { cohortSetup, itemMissing } from './cohort-setup.js';
+import { peopleAr, seatsAr } from './count-ar.js';
 
 // نوع الدفعة بجملة واحدة: ثلاثة أنواع فقط، ولكل نوع طريقة دخول واحدة
 export function cohortKind(c) {
@@ -76,8 +77,8 @@ export function cohortReadiness({ cohort: c, cohorts = [], orgs = [], programs =
   const over = cap > 0 && (c.members || 0) > cap;
   const members = byKey.members && {
     key: 'members', title: 'الأعضاء', ok: byKey.members.ok && !over, action: 'participants',
-    detail: over ? (kind === 'org' ? `${c.members} عضوًا وسعة الدفعة التشغيلية ${cap}: ارفعها أو ألغها من «تحرير الدفعة» (مقاعد العقد الملزمة في ملف الجهة)، أو انقل بعضهم` : `${c.members} عضوًا وللدفعة ${cap} مقعدًا: زد المقاعد من «تحرير الدفعة» أو انقل بعضهم`)
-      : byKey.members.ok ? `${byKey.members.detail}${cap ? ` · ${cap} مقعدًا` : ''}` : kind === 'org' ? 'لا أحد بعد: شارك رابط تسجيل الجهة' : kind === 'open' ? 'لا أحد بعد' : 'لا أحد بعد: ألحق بها المشاركين من شاشة المشاركين',
+    detail: over ? (kind === 'org' ? `${peopleAr(c.members)} وسعة الدفعة التشغيلية ${cap}: ارفعها أو ألغها من «تحرير الدفعة» (مقاعد العقد الملزمة في ملف الجهة)، أو انقل بعضهم` : `${peopleAr(c.members)} وللدفعة ${seatsAr(cap)}: زد المقاعد من «تحرير الدفعة» أو انقل بعضهم`)
+      : byKey.members.ok ? `${byKey.members.detail}${cap ? ` · ${seatsAr(cap)}` : ''}` : kind === 'org' ? 'لا أحد بعد: شارك رابط تسجيل الجهة' : kind === 'open' ? 'لا أحد بعد' : 'لا أحد بعد: ألحق بها المشاركين من شاشة المشاركين',
   };
   const pending = c.pending_approval || 0;
 
@@ -92,7 +93,7 @@ export function cohortReadiness({ cohort: c, cohorts = [], orgs = [], programs =
     byKey.advisor && { ...from('advisor'), title: 'المستشار والفريق' },
     from('sessions'),
     members,
-    { key: 'approval', title: 'الاعتماد', ok: pending === 0, detail: pending ? `${pending} بانتظار اعتمادك: لا يرون رحلتهم قبله` : 'لا أحد ينتظر الاعتماد', action: pending ? 'approve' : null },
+    { key: 'approval', title: 'اعتماد المسارات', ok: pending === 0, detail: pending ? `${pending} بانتظار اعتمادك: لا يرون رحلتهم قبله` : 'لا أحد ينتظر الاعتماد', action: pending ? 'approve' : null },
   ].filter(Boolean);
   return { kind, org, items, missing: items.filter(itemMissing).length, unchecked: items.filter((x) => x.unchecked).length };
 }

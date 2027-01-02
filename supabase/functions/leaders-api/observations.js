@@ -46,10 +46,9 @@ export function flagsOf(f, now = Date.now()) {
   const returned = (f?.models || []).filter((m) => m.status === 'returned').length;
   if (returned) add('returned', 'warn', returned === 1 ? 'نموذج معاد ينتظر تعديله' : `${returned} نماذج معادة تنتظر تعديلها`);
   for (const x of f?.continuous?.flags || []) add('continuous', 'warn', typeof x === 'string' ? x : x?.label || 'مؤشر مستمر منخفض');
-  const seen = p.last_login_at ? Date.parse(p.last_login_at) : null;
-  if (['placed', 'enrolled'].includes(p.status) && (!seen || now - seen > 14 * DAY)) add('idle', 'warn', 'متوقف منذ 14 يومًا أو أكثر', seen ? '' : 'لم يدخل بعد التسجيل');
+  // «متوقف» لا يُعاد هنا: يقوله الحكم الواحد (now.js) في رأس الملف بأيامه
   const warns = (f?.observations || []).filter((o) => o.kind === 'warning').length;
-  if (warns) add('warnings', warns > 2 ? 'bad' : 'warn', warns === 1 ? 'تنبيه واحد في سجله' : `${warns} تنبيهات في سجله`);
+  if (warns) add('warnings', warns > 2 ? 'bad' : 'warn', `${countAr(warns, 'تنبيه واحد', 'تنبيهان', 'تنبيهات', 'تنبيهًا')} في سجله`);
   const praise = (f?.observations || []).filter((o) => o.kind === 'commendation').length;
   if (praise) add('praise', 'info', praise === 1 ? 'إشادة واحدة في سجله' : `${praise} إشادات في سجله`);
   return out;
@@ -62,7 +61,7 @@ export const AUDIT_AR = {
   'mail.unsubscribe': 'أوقف فئة من بريده بنقرة',
   // صفحة المشارك التفصيلية لمشرف الجهة (المرحلة 3 من صفحة الجهة)
   'coordinator.participant-view': 'اطّلع مشرف جهته على رحلته',
-  'participant.edit': 'عُدّلت بياناته', 'participant.status': 'تغيّرت حالته', 'participant.merge': 'دُمج معه حساب مكرر', 'participant.merge-backup': 'نسخة احتياطية قبل دمج مكرر', 'participant.merge-failed': 'تعذّر إكمال دمج مكرر', 'participant.unmerge': 'أُعيد حسابه المدموج فرُفع عنه الدمج', 'participant.not-duplicate': 'سُجّل أنه ليس مكررًا', 'participant.remind': 'ذُكِّر بإكمال التسجيل', 'participant.followup-set': 'كُتب له موعد متابعة', 'participant.followup-done': 'أُنجز موعد متابعته', 'participant.org': 'تغيّرت جهته',
+  'participant.edit': 'عُدّلت بياناته', 'participant.status': 'تغيّرت حالته', 'participant.cohort': 'نُقل إلى دفعة أخرى', 'participant.merge': 'دُمج معه حساب مكرر', 'participant.merge-backup': 'نسخة احتياطية قبل دمج مكرر', 'participant.merge-failed': 'تعذّر إكمال دمج مكرر', 'participant.unmerge': 'أُعيد حسابه المدموج فرُفع عنه الدمج', 'participant.not-duplicate': 'سُجّل أنه ليس مكررًا', 'participant.remind': 'ذُكِّر بإكمال التسجيل', 'participant.followup-set': 'كُتب له موعد متابعة', 'participant.followup-done': 'أُنجز موعد متابعته', 'participant.org': 'تغيّرت جهته',
   'participant.calendar-on': 'فعّل رابط تقويمه', 'participant.calendar-rotate': 'استبدل رابط تقويمه', 'participant.calendar-off': 'أوقف رابط تقويمه',
   'participant.export': 'حمّل نسخة بياناته', 'participant.consent': 'وافق على سياسة الخصوصية', 'participant.erase-request': 'طلب حذف بياناته',
   'participant.erase-cancel': 'سحب طلب حذف بياناته', 'participant.name-confirm': 'أكّد اسمه للشهادة',
@@ -124,6 +123,22 @@ export const auditAr = (action) => AUDIT_AR[action] || action;
 // في ملف المشارك لا يظهر رمز خام (P8): فعل لم يُسمَّ بعد يُعرض بوصف عام، ويسقط اختبار التسمية حين يُضاف فعل على المشارك بلا اسم
 export const auditLabel = (action) => AUDIT_AR[action] || 'إجراء في السجل';
 const statusAr = (s) => PARTICIPANT_STATUS[s] || 'حالة أخرى';
+/** من كذا إلى كذا. سطر أقدم من حفظ السابق يقول ما صار إليه وحده */
+export const fromToAr = (from, to) => (from && to ? `من «${from}» إلى «${to}»` : to ? `إلى «${to}»` : from ? `من «${from}»` : '');
+const EDIT_AR = {
+  full_name: 'الاسم', email: 'البريد', phone: 'الجوال', job_title: 'المسمى الوظيفي', organization_name: 'اسم الجهة', employer_name: 'جهة العمل', country: 'الدولة', is_test: 'وسم حساب الاختبار',
+};
+/** ما تغيّر في سطر سجل، بجملة واحدة في ملف المشارك و«ماذا تغيّر». التعديل يسمّي الحقول ولا يعيد قيمها.
+ *  أسماء الدفعات والجهات يضعها الخادم في before.name وafter.name (namedHistory في observations.ts)
+ *  @param {any} h صف من audit_log */
+export function changeDetail(h) {
+  const b = h?.before || {}, a = h?.after || {};
+  const why = a.reason ? `السبب: ${a.reason}` : '';
+  if (h?.action === 'participant.status') return [a.status && fromToAr(b.status && statusAr(b.status), statusAr(a.status)), why].filter(Boolean).join('، ');
+  if (h?.action === 'participant.cohort' || h?.action === 'participant.org') return [fromToAr(b.name, a.name), why].filter(Boolean).join('، ');
+  if (h?.action === 'participant.edit') return Object.keys(a).map((k) => EDIT_AR[k]).filter(Boolean).join('، ');
+  return '';
+}
 const ACTOR_AR = { admin: 'الإدارة', participant: 'المشارك', system: 'النظام', coordinator: ROLE_AR.org, expert: 'خبير' };
 
 /**
@@ -132,7 +147,7 @@ const ACTOR_AR = { admin: 'الإدارة', participant: 'المشارك', syste
  */
 export function timelineOf({ history = [], observations = [] }) {
   const rows = [
-    ...history.map((h) => ({ at: h.created_at, kind: 'event', tone: 'info', text: auditLabel(h.action), by: (h.after?.by === 'expert' ? ACTOR_AR.expert : ACTOR_AR[h.actor_type]) || '', detail: h.action === 'participant.status' && h.after?.status ? `الحالة: ${statusAr(h.after.status)}${h.after.reason ? `، السبب: ${h.after.reason}` : ''}` : '' })),
+    ...history.map((h) => ({ at: h.created_at, kind: 'event', tone: 'info', text: auditLabel(h.action), by: (h.after?.by === 'expert' ? ACTOR_AR.expert : ACTOR_AR[h.actor_type]) || '', detail: changeDetail(h) })),
     ...observations.map((o) => ({ at: o.created_at, kind: o.kind, tone: o.kind === 'warning' ? 'warn' : o.kind === 'commendation' ? 'ok' : 'info',
       text: `${OBS_KIND_AR[o.kind] || o.kind}${o.title ? `: ${o.title}` : ''}`, by: OBS_SOURCE_AR[o.source] || o.source, detail: o.body })),
   ];

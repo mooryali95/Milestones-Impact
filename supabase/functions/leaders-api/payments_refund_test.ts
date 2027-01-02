@@ -138,7 +138,7 @@ Deno.test('استرداد كامل: الدفعة مستردة، والحق مس�
       const log = t.audit_log.find((a) => a.action === 'payment.refunded');
       assertEquals(log?.after, { refund_cents: 9900, total_refunded_cents: 9900, paid_cents: 9900 });
       assertEquals(t.audit_log.some((a) => a.action === 'payment.partially-refunded'), false);
-      assertEquals(mails.map((m) => m.subject).sort(), ['استُردّت دفعتك', 'دفعة مالية مستردة'].sort());
+      assertEquals(mails.map((m) => m.subject).sort(), ['استُردّت دفعتك', 'استرداد عملية دفع'].sort());
       const toClient = mails.find((m) => m.to[0] === 'sara@example.com')!;
       assert(toClient.html.includes('99.00 USD'));
       assert(toClient.html.includes('أُقفل ما فتحه'));
@@ -163,7 +163,7 @@ Deno.test('استرداد جزئي: الدفعة تبقى مدفوعة وحقه�
       assertEquals(t.certificates[0].status, 'valid');
       assertEquals(t.audit_log.filter((a) => a.action === 'payment.partially-refunded').map((a) => a.after), [{ refund_cents: 2000, total_refunded_cents: 2000, paid_cents: 9900 }]);
       assertEquals(t.audit_log.some((a) => a.action === 'payment.refunded'), false);
-      assertEquals(mails.map((m) => m.subject).sort(), ['استرداد جزئي', 'استُردّ جزء من دفعتك'].sort());
+      assertEquals(mails.map((m) => m.subject).sort(), ['استرداد جزء من عملية دفع', 'استُردّ جزء من دفعتك'].sort());
       const toClient = mails.find((m) => m.to[0] === 'sara@example.com')!;
       assert(toClient.html.includes('20.00 USD') && toClient.html.includes('99.00 USD'));
       assert(!toClient.html.includes('أُقفل'), 'الحق باقٍ فلا يقول البريد أُقفل');
@@ -216,7 +216,7 @@ Deno.test('استرداد بمبلغ أصغر بعد استرداد كامل (ن
       await send(refundEvent('evt_r2', 2000));
       assertEquals([pay.status, pay.refund_cents, pay.note], ['refunded', 9900, 'refund.created']);
       assertEquals(mails.length, sent, 'لا بريد ثانٍ');
-      assertEquals(mails.some((m) => m.subject === 'استُردّ جزء من دفعتك' || m.subject === 'استرداد جزئي'), false);
+      assertEquals(mails.some((m) => m.subject === 'استُردّ جزء من دفعتك' || m.subject === 'استرداد جزء من عملية دفع'), false);
       assertEquals(t.audit_log.some((a) => a.action === 'payment.partially-refunded'), false);
       assertEquals(t.audit_log.filter((a) => a.action === 'payment.refunded').at(-1)?.after?.repeat, true);
     });
@@ -262,7 +262,7 @@ Deno.test('دفع زائد: يُمنح الحق، والمطلوب محفوظ ف
       const alerts = () => t.audit_log.filter((a) => a.action === 'system.alert' && a.entity_id === `payment_mismatch:${id}`);
       assertEquals(alerts().length, 1);
       assert(String(alerts()[0].after.issues[0]).includes('أعلى من 100'));
-      const owner = mails.find((m) => m.subject === 'دفعة مالية أعلى من المطلوب');
+      const owner = mails.find((m) => m.subject === 'عملية دفع أعلى من المطلوب');
       assert(owner, 'إشعار المالك بعنوان الدفع الزائد');
       for (const s of ['1.00 USD', '1.99 USD', '0.30 USD', '2.29 USD', 'مُنح الحق']) assert(owner!.html.includes(s), s);
       const n = mails.length;

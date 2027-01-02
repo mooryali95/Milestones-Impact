@@ -28,3 +28,10 @@ select true as ok, 'بعدي أقدم من إلحاقه القائم=' || (selec
 -- 6) مستوى تغيّر بعد اعتماد الختامي، فما كان عليه عند الإتمام ليس إلا في لقطته
 select true as ok, 'مشاركون=' || count(distinct pl.participant_id) as detail from leaders.placements pl join leaders.final_evaluations f on f.participant_id = pl.participant_id
   join leaders.participants p on p.id = pl.participant_id where f.status = 'approved' and pl.decided_at > f.decided_at and not p.is_demo and not p.is_test;
+-- 7) ختم التسجيل (20270102100000): المختوم بأسبابه، وما يجب أن يكون صفرًا: خارج بلا سبب، ومعتمد الختامي بلا خلاصة
+with e as (select n.*, leaders.enrollment_summary(n.participant_id, n.cohort_id) as s from leaders.enrollments n)
+select count(*) filter (where (status = 'withdrawn' and closed_reason is null) or (s is not null and summary is null)) = 0 as ok,
+  'أنهى=' || count(*) filter (where closed_reason = 'completed') || ' · انتقل=' || count(*) filter (where closed_reason = 'transferred')
+  || ' · انسحب=' || count(*) filter (where closed_reason = 'withdrawn')
+  || ' · خارج بلا سبب=' || count(*) filter (where status = 'withdrawn' and closed_reason is null)
+  || ' · معتمد الختامي بلا خلاصة=' || count(*) filter (where s is not null and summary is null) as detail from e;

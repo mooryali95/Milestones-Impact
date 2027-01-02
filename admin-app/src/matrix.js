@@ -3,6 +3,7 @@
 import { daysAr, daysSince } from './dates.js';
 import { encodeState } from './filters.js';
 import { formatRoute } from './route.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 /**
  * عتبة التوقف في المصفوفة: جهة لم تقدّم خطتها ومرّ على آخر تعديل لسجلها IDLE_DAYS يومًا فأكثر.
@@ -23,7 +24,7 @@ export const IDLE_BAD = 90;
 export const isTest = (r) => r?.is_test === true;
 export const counted = (regs) => regs.filter((r) => !isTest(r));
 export const testCount = (regs) => regs.length - counted(regs).length;
-export const testsAr = (n) => (n === 1 ? 'حساب اختبار واحد' : n === 2 ? 'حسابا اختبار' : n >= 3 && n <= 10 ? `${n} حسابات اختبار` : `${n} حساب اختبار`);
+export const testsAr = (n) => (n === 1 ? 'حساب اختبار واحد' : n === 2 ? 'حسابا اختبار' : `${n} ${unitAr(n, 'حسابات اختبار', 'حساب اختبار')}`);
 export const excludedLine = (n) => (n ? `استُبعد ${testsAr(n)} من الأعداد` : '');
 
 export const booked = (r) => Object.keys(r?.dates || {}).length;
@@ -46,8 +47,8 @@ export const idleCount = () => idleMemo;
 export const IDLE_HREF = () => regsHref({ view: 'idle' });
 
 // جمع «جهة» بالعربية الصحيحة
-export const apptsAr = (n) => (n === 1 ? 'موعد واحد' : n === 2 ? 'موعدان' : n >= 3 && n <= 10 ? `${n} مواعيد` : `${n} موعدًا`);
-export const orgsAr = (n) => (n === 1 ? 'جهة واحدة' : n === 2 ? 'جهتان' : n >= 3 && n <= 10 ? `${n} جهات` : `${n} جهة`);
+export const apptsAr = (n) => (n === 1 ? 'موعد واحد' : n === 2 ? 'موعدان' : `${n} ${unitAr(n, 'مواعيد', 'موعدًا')}`);
+export const orgsAr = (n) => (n === 1 ? 'جهة واحدة' : n === 2 ? 'جهتان' : `${n} ${unitAr(n, 'جهات', 'جهة')}`);
 
 /** نصوص الموقع باسمها وموضع ظهورها (src/screens/tabs.jsx وdemographics.jsx وProcessModal.jsx). ما ليس هنا يظهر برمزه */
 export const SITE_TEXT_AR = Object.freeze({

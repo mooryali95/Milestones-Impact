@@ -111,7 +111,7 @@ function Trip({ r, parts }) {
   const text = [!s.quiet && s.state, s.days].filter(Boolean).join('، ');
   return (
     <div className={`prt-trip${s.late ? ' is-late' : ''}`}>
-      {pct != null && <><span className="prt-line" aria-hidden="true"><i style={{ inlineSize: `${pct}%` }} /></span><b><bdi dir="ltr">{pct}%</bdi></b></>}
+      {pct != null && <><span className="prt-line" aria-hidden="true"><i style={{ inlineSize: `${pct}%` }} /></span><b><bdi>{pct}٪</bdi></b></>}
       {(s.late || s.state || text) && <p>{s.late && <em>{T.lateChip}</em>}{s.late && text && '، '}{s.quiet && s.state && <span className="sr-only">{s.state}، </span>}{text}</p>}
     </div>
   );
@@ -123,7 +123,7 @@ function Doc({ r, parts, label }) {
 }
 function Ready({ r, checks }) {
   if (!readyAr(r)) return null;
-  const n = <bdi dir="ltr">{r.readiness}%</bdi>;
+  const n = <bdi dir="ltr">{r.readiness}٪</bdi>;
   if (r.ready === false) return <button type="button" className="stg-act" aria-expanded={checks.open} aria-controls={checks.panel} onClick={checks.toggle} data-testid="pt-ready-toggle"><span>{T.ready.no} {n}</span></button>;
   if (r.ready === true) return <Word tone="ok">{T.ready.yes} {n}</Word>;
   return <>{n}<small>{T.ready.after}</small></>;

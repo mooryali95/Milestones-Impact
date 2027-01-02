@@ -69,5 +69,5 @@ export const stancesLine = (d, stances) => (Array.isArray(stances) && d ? stance
 export function thresholdsSay(check) {
   const a = check?.thresholds?.c1_c2, b = check?.thresholds?.c2_c3;
   if (!check?.ok || a == null || b == null) return '';
-  return `يكسب «واثق» أكثر من «أرجّح» حين يكون توقع الصواب فوق ${Math.round(a * 100)}%، ويكسب «متيقن» أكثر منهما فوق ${Math.round(b * 100)}%.`;
+  return `يكسب «واثق» أكثر من «أرجّح» حين يكون توقع الصواب فوق ${Math.round(a * 100)}٪، ويكسب «متيقن» أكثر منهما فوق ${Math.round(b * 100)}٪.`;
 }

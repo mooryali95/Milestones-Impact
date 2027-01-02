@@ -8,6 +8,7 @@ import { Stage } from '../Stage.jsx';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { OrgSelect } from './Participants.jsx';
 import '../impact.css';
+import { unitAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 
 export const VERDICT = {
   confirmed: ['تغير مؤكد', 'ok'], emerging: ['مؤشرات أولية', 'warn'], none: ['لا دليل كافٍ', ''], decline: ['تراجع يحتاج مراجعة', 'bad'],
@@ -77,7 +78,7 @@ export function ImpactHead({ r, postOff, orgs, org, setOrg, on, onTab, onReport,
   const n = Math.abs(Number(o?.diff));
   return (
     <Stage title="الأثر والتحليل" className="im" id="im-h" busy={!r}
-      num={moved ? sign(o.diff) : undefined} unit={moved ? `${n >= 3 && n <= 10 ? 'نقاط' : 'نقطة'} بعد البرنامج` : undefined}
+      num={moved ? sign(o.diff) : undefined} unit={moved ? `${unitAr(n, 'نقاط', 'نقطة')} بعد البرنامج` : undefined}
       say={!r ? 'نقرأ القياس' : failed ? 'تعذّر حساب قياس الأثر' : paired ? pairs : 'لا مقارنة بعد'}
       sub={failed ? r.message : !r ? undefined : moved ? `متوسط ${pairsAr(o.n || paired, 'مشاركَين')}` : paired ? undefined : postOff ? `${base}، والقياس البعدي غير مفعّل` : `${base}، وتظهر المقارنة حين يُكمل مشارك القياسين`}
       more={<div className="im-scope"><OrgSelect orgs={orgs} value={org} onChange={setOrg} /></div>}

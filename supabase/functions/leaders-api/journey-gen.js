@@ -245,7 +245,7 @@ export function generateJourney(inputs, { stages = [], requirements = [], cohort
   else if (type === 'self') parts.push(`${count} ورش أونلاين ${cadenceAr(every * 7)}`);
   else parts.push(`${daysAr(count)} تدريب ${weekdays.length > 1 ? (every === 1 ? `${weekdays.length === 2 ? 'يومان' : `${weekdays.length} أيام`} أسبوعيًا` : `${weekdays.length === 2 ? 'يومين' : `${weekdays.length} أيام`} ${cadenceAr(every * 7)}`) : cadenceAr(every * 7)}`);
   parts.push(submit ? `التسليم ${dayShortAr(submit)}` : 'بلا وثيقة');
-  if (groups > 1) parts.push(`${groups} مجموعات`);
+  if (groups > 1) parts.push(countAr(groups, 'مجموعة واحدة', 'مجموعتان', 'مجموعات', 'مجموعة'));
   const summary = parts.join('، ');
 
   return {
@@ -316,7 +316,7 @@ export function generateJourney(inputs, { stages = [], requirements = [], cohort
     const { columns, template } = otherColumns(docStageOf(live, requirements), true);
     const n = dayPlan.reduce((a, x) => a + x.count, 0);
     const summary = [`${dated.length} × ${unit}`, n ? `${daysAr(n)} حضور` : 'بلا أيام حضور',
-      ...(chainEnd ? [`ينتهي التأهيل ${dayShortAr(chainEnd)}`] : []), ...(groups > 1 ? [`${groups} مجموعات`] : [])].join('، ');
+      ...(chainEnd ? [`ينتهي التأهيل ${dayShortAr(chainEnd)}`] : []), ...(groups > 1 ? [countAr(groups, 'مجموعة واحدة', 'مجموعتان', 'مجموعات', 'مجموعة')] : [])].join('، ');
     return {
       ok: true, inputs: inp, days: D, start, end, type, intensive: false, groups, rules, warnings, started,
       edit, schedule: res.schedule, changed: res.changed, kept: [...kept], columns, template,

@@ -9,6 +9,7 @@ import { priorOrgOf } from './prior-org.ts';
 import { allFor, db, Fail, must, ORG_COLS_NO_LOGO } from './core.ts';
 import { coordPermissions, MIN_COHORT, splitSafe } from './logic.js';
 import { insightBase } from './insight.ts';
+import { lastActiveFor, whereNowFor } from './admin.ts';
 import { compareFor } from './impact.ts';
 import { snapshotsSince } from './cohort-pulse.ts';
 import { backlogSource } from './supervisor.ts';
@@ -16,11 +17,11 @@ import { isOrgVisible } from './counting.ts';
 import { visibilityOfOrg } from './visibility.ts';
 import { backlogOf } from './expert-counts.js';
 import { orgStages } from './org-journey.js';
-import { cohortScorecard, ORG_STUCK_REASON_KEYS, remindCounts, remindTargets, STUCK_REASON_KEYS, stuckCounts, stuckRows, withIdle } from './scorecard.js';
+import { cohortScorecard, deskRows, ORG_STUCK_REASON_KEYS, remindCounts, remindTargets, STUCK_REASON_KEYS, stuckCounts, stuckRows, withIdle } from './scorecard.js';
 
 type Body = Record<string, any>;
 const DAY = 864e5;
-const STUCK_MAX = 300;   // صفوف قائمة التعثر في الرد؛ العدد الكامل لكل دفعة في صف نتائجها
+const STUCK_MAX = 1000;  // صفوف قائمة التعثر في الرد؛ العدد الكامل لكل دفعة في صف نتائجها
 
 /** صفوف الخط المعدودة وقائمة التعثر كاملة: مصدر واحد للقائمة ولعدد المتعثرين في صف النتائج ولمن يذكّرهم التذكير الجماعي */
 async function stuckBase(now = Date.now()) {
@@ -35,7 +36,15 @@ async function stuckBase(now = Date.now()) {
   return { base, counted, ids, capstones, stuck };
 }
 
-/** admin.scorecard: صف لكل دفعة جارية، وقائمة التعثر (الأقدم أولًا) */
+/** قائمة الإدارة بالحكم الواحد (whereNowFor في admin.ts، المصدر نفسه لقائمة المشاركين): المتوقف من الخطوة بيده ولا نشاط له منذ أكثر من
+ *  IDLE_WARN_DAYS، ومعه من ينتظر غيره أو سجّل قريبًا بلا وسم. failed: تعذّرت قراءة ما يُحكم به */
+async function deskStuck(all: Awaited<ReturnType<typeof stuckBase>>, now: number) {
+  const active = await lastActiveFor(all.counted);
+  const where = await whereNowFor(all.counted, { cohortFor: all.base.cohortOfRow, active, onboarding: new Map(all.counted.map((p: any) => [p.id, p.onboarding])), now });
+  return { rows: deskRows(all.stuck, { rows: all.counted, cohortOf: all.base.cohortOf, where }), failed: (where as any).failed === true };
+}
+
+/** admin.scorecard: صف لكل دفعة جارية، وقائمة التعثر (المتوقفون أولًا ثم الأقدم) */
 export function adminScorecard(_a: unknown, _b: Body = {}, now = Date.now()) {
   return scorecardOf(null, now);
 }
@@ -57,9 +66,11 @@ async function scorecardOf(scope: OrgScope | null, now = Date.now()) {
   // المنسق: صف الدفعة بأعضائها كما في لوحة الإدارة فلا يختلف رقم بين الشاشتين، وقائمة التعثر لمشاركي جهته وحدهم
   const counted = scope ? all.counted.filter((p: any) => scope.cohorts.has(String(base.cohortOfRow(p)?.id || ''))) : all.counted;
   const ids = counted.map((p: any) => p.id as string);
-  const stuck = scope ? orgStuck(all, scope, now) : all.stuck;
-  // صف الدفعة يعدّ متعثريها كلهم كما في لوحة الإدارة، والقائمة لمشاركي جهته وحدهم
-  const cohortStuck = scope ? all.stuck.filter((s: any) => scope.cohorts.has(String(s.cohort_id))) : all.stuck;
+  const desk = scope ? null : await deskStuck(all, now);
+  const stuck: any[] = scope ? orgStuck(all, scope, now) : desk!.rows;
+  const stopped = stuck.filter((s: any) => s.stopped);
+  // «متوقفون» في صف الدفعة عند الإدارة بالحكم الواحد. والجهة عدّها من stuck_counts لمشاركيها وحدهم
+  const cohortStuck = scope ? all.stuck.filter((s: any) => scope.cohorts.has(String(s.cohort_id))) : stopped;
   const cohortList = scope ? (base.cohorts || []).filter((c: any) => scope.cohorts.has(String(c.id))) : base.cohorts;
   // كل مصدر ثانوي يتعذّر وحده فيُرد عموده null («لم يُقس بعد» أو «لا لقطة») ولا يسقط الصف
   const [snaps, compare, allSessions] = await Promise.all([
@@ -84,7 +95,9 @@ async function scorecardOf(scope: OrgScope | null, now = Date.now()) {
   const shown = prior.size ? new Map([...capstones].filter(([id]) => !prior.get(id)?.done)) : capstones;
   const cohorts = cohortScorecard({ rows: counted, cohortOfRow: base.cohortOfRow, cohorts: cohortList, orgName: base.orgName, snapshots, capstones: shown, compare, sessions, attended, stuck: cohortStuck, now });
   for (const x of cohorts as any[]) if (priv.cohorts.has(String(x.cohort_id))) { x.completion = null; x.in_map = true; }
-  return { success: true, cohorts, stuck: stuck.slice(0, STUCK_MAX), remind_counts: remindCounts(stuck), ...(scope ? { stuck_counts: stuckCounts(stuck) } : {}), stuck_total: stuck.length, at: new Date(now).toISOString() };
+  return { success: true, cohorts, stuck: stuck.slice(0, STUCK_MAX), remind_counts: remindCounts(scope ? stuck : stopped), ...(scope ? { stuck_counts: stuckCounts(stuck) } : {}),
+    // عند الإدارة: المتوقفون بالحكم الواحد، وnull حين تعذّرت القراءة (لا صفر يُطمئن بلا علم)، وlisted_total كل من في القائمة
+    stuck_total: scope ? stuck.length : desk!.failed ? null : stopped.length, ...(scope ? {} : { listed_total: stuck.length }), at: new Date(now).toISOString() };
 }
 
 /** دفعات فيها سبرنتات خاصة، ومتطلبات تلك السبرنتات. تعذّر القراءة يُسقط الصفحة ولا يُظهر ما يُستنتج منه */
@@ -173,7 +186,8 @@ export async function stuckTargets(b: Body, who: any = null) {
     const reason = pickReason(b.reason);
     if (b.cohort_id && !cohort_id) throw new Fail('الدفعة غير صحيحة');
     if (!cohort_id && !reason) throw new Fail('اختر الدفعة أو السبب');
-    return remindTargets((await stuckBase()).stuck, { cohort_id, reason });
+    const now = Date.now();
+    return remindTargets((await deskStuck(await stuckBase(now), now)).rows.filter((s: any) => s.stopped), { cohort_id, reason });
   }
   const { org, perms, foreign, allowed } = await coordScope(who);
   if (b.cohort_id && !allowed(b.cohort_id)) throw new Fail('تذكّر متعثري دفعات جهتك وحدها', 403, 'forbidden');

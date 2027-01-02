@@ -83,7 +83,7 @@ describe('صندوق المتطلبات', () => {
   it('المتطلب بدليل لا يُعتمد من سطره: يقول إن معه ملفًا ويفتح بنده في شاشة المراجعة', async () => {
     const el = await mount();
     const li = rowOf(el, 'عمر');
-    expect(li.textContent).toContain('معه ملف');
+    expect(li.textContent).toContain('معه دليل');
     expect([...li.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['عمر']);
     await act(async () => btn(li, 'عمر').click());
     expect(window.location.hash).toBe('#/leaders/review?kind=requirement&item=p1%3Ar1&from=waiting');

@@ -54,7 +54,7 @@
 .sx-set { min-width: 0; margin: 0; padding: 0; border: 0; }
 .sx-labels li { display: grid; grid-template-columns: var(--w-num) minmax(0, 1fr); align-items: baseline; }
 .sx-labels b { font-size: var(--f-name); font-weight: 300; color: var(--brand-gold-deep); }
-.sx-pg :is(.sx-labels input, .st-range input, textarea) { box-sizing: border-box; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: transparent; color: var(--ui-text-graphite); font-family: inherit; font-size: var(--fs-body); }
+.sx-pg :is(.sx-labels input, .st-range input, textarea) { box-sizing: border-box; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background: transparent; color: var(--ui-text-graphite); font-family: inherit; font-size: var(--fs-body); }
 .sx-pg :is(.sx-labels input, .st-range input, textarea):focus { border-bottom-color: var(--brand-gold); outline: none; }
 .sx-pg textarea { width: 100%; padding-block: var(--s2); line-height: 1.8; resize: vertical; }
 .sx-pg .st-range { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--s2) var(--p22); padding: var(--s2) 0; }

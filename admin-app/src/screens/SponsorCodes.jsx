@@ -63,7 +63,7 @@ export default function SponsorCodes({ org, canWrite }) {
           : !codes ? <LoadError message="لم تصل قائمة الرموز" onRetry={load} />
             : codes.length ? <ul className="os-codes" role="list" ref={list} aria-label="رموز الجهة">{shown.map((c) => (
               <Code key={c.id} c={c} org={org} cohort={ready ? cohortOf(c) : ''} {...{ copy, canWrite }} stopped={stopped === c.id} open={open === c.id} onOpen={() => setOpen(open === c.id ? null : c.id)} onToggle={() => toggle(c)} />
-            ))}</ul> : <p className="stg-m">لا رموز رعاية بعد. أنشئ رمزًا وأرسله لمرشحي الجهة، أو استعمل رابط الدعوة.</p>}
+            ))}</ul> : <p className="stg-m">لا رموز رعاية بعد. أنشئ رمزًا وأرسله لمرشحي الجهة، أو استعمل رابط التسجيل.</p>}
         {codes && codes.length > shown.length && <button type="button" className="stg-act" onClick={() => { setAll(true); focusFrom(list, CODE_CAP); }}>بقية الرموز ({codes.length - shown.length})</button>}
       </section>
       {intake && !intake.success && d?.success && !off && <section className="stg-sec"><h2>دفعة الاستقبال</h2><LoadError message={intake.message} onRetry={load} /></section>}
@@ -165,7 +165,7 @@ function Intake({ org, intake }) {
       {ik ? <p>{[ik.name, ik.members != null && (ik.members ? countAr(ik.members, 'عضو واحد', 'عضوان', 'أعضاء', 'عضوًا') : 'بلا أعضاء بعد'), ik.capacity === null ? 'بلا حد' : ik.capacity === undefined ? '' : `سعتها ${ik.capacity}`].filter(Boolean).join('، ')}</p>
         : <p>لم تُنشأ بعد، وتُنشأ باسم الجهة على برنامجها عند أول انضمام.</p>}
       {ik?.status === 'closed' && <p className="stg-late">مغلقة: المنضمون إلى المنصة العامة</p>}
-      <p className="stg-m">يدخلها من ينضم برابط الجهة أو برمز بلا دفعة</p>
+      <p className="stg-m">يدخلها من ينضم برابط تسجيل الجهة أو برمز بلا دفعة</p>
     </section>
     <section className="stg-sec" aria-labelledby="wl-h">
       <h2 id="wl-h">قائمة الانتظار {waiting?.length > 0 && <b className="os-n1">{waiting.length}</b>}</h2>

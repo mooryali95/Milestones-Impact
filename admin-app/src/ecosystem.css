@@ -9,7 +9,7 @@
 .eco-views .la-chip { min-height: 32px; padding: 4px 12px; }
 .eco-views .la-chip.on { background: var(--petrol-mid-fill); color: var(--ui-on-fill); }
 .eco-app { display: flex; align-items: center; gap: 8px; font-size: .8rem; color: var(--ink-light); }
-.eco-app select { font: inherit; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--brand-white); color: inherit; min-height: 34px; }
+.eco-app select { font: inherit; padding: 6px 8px; border: 1px solid var(--brand-muted-pale); border-radius: 6px; background: var(--brand-white); color: inherit; min-height: 34px; }
 .eco-scroll { overflow-x: auto; background: var(--brand-white); border: 1px solid var(--line-strong); border-radius: 8px; }
 .eco-table { margin: 0; min-width: 860px; }
 .eco-table td { white-space: nowrap; }
@@ -36,5 +36,5 @@
 .eco-app-act { min-height: 36px; }
 .eco-app-ask { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: .86rem; padding-top: 4px; }
 .eco-app-ask span { flex: 1 1 260px; }
-.eco-app input[type="number"] { font: inherit; width: 84px; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--brand-white); color: inherit; min-height: 34px; }
+.eco-app input[type="number"] { font: inherit; width: 84px; padding: 6px 8px; border: 1px solid var(--brand-muted-pale); border-radius: 6px; background: var(--brand-white); color: inherit; min-height: 34px; }
 .eco-h .la-chip { margin-inline-start: 8px; }

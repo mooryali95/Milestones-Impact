@@ -81,7 +81,7 @@ test('توزيع المسارات في النظرة العامة: مسار اك�
   await expect(page.locator('.mx-track-bar i')).toHaveCount(4);
   const widths = await page.locator('.mx-track-bar i').evaluateAll((els) => els.map((e) => e.style.width));
   expect(widths).toEqual(['75%', '50%', '50%', '50%']);
-  await expect(page.locator('.mx-tracks')).toContainText('6 · 75% من الممكن');
+  await expect(page.locator('.mx-tracks')).toContainText('6 · 75٪ من الممكن');
   if (SHOT) await page.screenshot({ path: `${SHOT}/p3-matrix-tracks.png`, fullPage: true });
   await page.locator('.mx-track').nth(1).click();
   await expect(page).toHaveURL(/track=innovation/);

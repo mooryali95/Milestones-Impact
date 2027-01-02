@@ -26,6 +26,7 @@ import { firstTour, GUIDE_KEY, guideLines, readFlag, sprintLines, tourSteps, wri
 import { Beside, EachSprint, Tour } from './SprintGuide.jsx';
 import { lazyRetry } from '../lazy-retry.js';
 import '../sprint-board.css';
+import { unitAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 
 const BuildDemo = lazyRetry(() => import('./BuildDemo.jsx'));
 
@@ -588,7 +589,7 @@ export default function SprintBoard({ programId, canWrite, onBack, onCohort }) {
             ))}</div></div>
           ))}
           <p className="sb-res" role="status" data-testid="sb-result">{tv ? <>لهذا المشارك <b className="big">{tv.count}</b> من {d.sprints.length}، و<b>{hoursAr(tv.hours)}</b></>
-            : <>{an.spread.map(([n, k], x) => <span key={n}>{x > 0 && <i aria-hidden="true"> · </i>}{x > 0 || n > 2 ? <b className="big">{n}</b> : <b>{unitCount(n, unit)}</b>} {x === 0 && n > 2 && `${n <= 10 ? unitPlural(unit) : unit} `}{toTracksAr(k)}</span>)}</>}</p>
+            : <>{an.spread.map(([n, k], x) => <span key={n}>{x > 0 && <i aria-hidden="true"> · </i>}{x > 0 || n > 2 ? <b className="big">{n}</b> : <b>{unitCount(n, unit)}</b>} {x === 0 && n > 2 && `${unitAr(n, unitPlural(unit), unit)} `}{toTracksAr(k)}</span>)}</>}</p>
         </div>
       </View>
       {stop('view')}

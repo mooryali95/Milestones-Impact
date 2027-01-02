@@ -37,7 +37,7 @@
 .sd-doc .sd-lbl { display: grid; flex: 1 1 auto; min-width: 0; }
 .sd-doc .sd-lbl b { color: var(--ui-text-graphite); font-size: var(--fs-body); font-weight: 400; }
 .sd-doc .sd-lbl small { max-width: 58ch; }
-.la-form.sd-doc .sd-in :is(input:not([type="checkbox"]), select) { box-sizing: border-box; min-height: var(--y-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; box-shadow: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-body); }
+.la-form.sd-doc .sd-in :is(input:not([type="checkbox"]), select) { box-sizing: border-box; min-height: var(--y-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background-color: transparent; box-shadow: none; color: var(--ui-text-graphite); font: inherit; font-size: var(--fs-body); }
 .la-form.sd-doc .sd-in :is(input:not([type="checkbox"]), select):focus { border-bottom-color: var(--brand-gold); }
 .la-form.sd-doc .sd-in input.sd-num { flex: none; width: var(--sd-num); border-bottom: 2px solid var(--brand-gold); font-size: var(--sd-name); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 .la-form.sd-doc .sd-in input.sd-num:disabled { border-bottom-color: var(--y-rule); }

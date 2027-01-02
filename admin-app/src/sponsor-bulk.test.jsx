@@ -65,7 +65,7 @@ describe('الشريط', () => {
     await press('اقبل المحددين');
     expect(document.body.textContent).toContain('مشارك a، مشارك b');
     expect(calls).toEqual([]);
-    await press('اقبلهم');
+    await act(async () => { [...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'اقبل المحددين').at(-1).click(); });
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     expect(calls.map((c) => [c.id, c.approve, c.reason])).toEqual([['a', true, 'العقد قيد التمديد'], ['b', true, 'العقد قيد التمديد']]);
     expect(done).toEqual([{ done: 2, failed: [] }]);

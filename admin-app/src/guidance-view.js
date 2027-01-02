@@ -1,6 +1,7 @@
 // ما تقوله صفحة «التوجيه والإرشاد» من ردها: مسار الشروط الستة، والجملة، وأعمدة الإنفاق. دوال نقية بلا طلب ولا عرض
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 import { dayMonth } from './dates.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 export const known = (n) => n != null && n !== '' && Number.isFinite(Number(n));
 export const questionsAr = (n) => countAr(Number(n) || 0, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا');
@@ -53,7 +54,7 @@ export function guideLine(p) {
   if (p.n == null) return 'لم تصل حال المساعد';
   if (!p.n) return 'لا مانع معروف، ولم تصل حال كل الشروط';
   if (p.n === 1 && p.now) return `المساعد مغلق عن المشاركين حتى ${UNTIL[p.now]}`;
-  return `المساعد مغلق عن المشاركين، و${p.n >= 3 && p.n <= 10 ? 'بقيت' : 'بقي'} ${countAr(p.n, 'شرط واحد', 'شرطان', 'شروط', 'شرطًا')}`;
+  return `المساعد مغلق عن المشاركين، و${unitAr(p.n, 'بقيت', 'بقي')} ${countAr(p.n, 'شرط واحد', 'شرطان', 'شروط', 'شرطًا')}`;
 }
 
 /** سطر كل محطة تحت اسمها. o: صحة الاتصال، ومن يملك الاعتماد (null حتى تصل الأسئلة) */

@@ -1,6 +1,7 @@
 // قائمة «إثبات المستوى» بلا واجهة: التبويبات، والترتيب بالانتظار، وما يقوله المشهد والصف. الشاشة في screens/LevelProofs.jsx
 import { countAr, DIM_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { daysAr, daysSince } from './dates.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 /** تبويبات القائمة: مفتاح كل منها هو ما ينتظره الإطار (work من الخادم) */
 export const PROOF_TABS = Object.freeze([['read', 'ينتظر قراءة'], ['talk', 'ينتظر حديثًا'], ['objection', 'اعتراضات'], ['waiting_offer', 'ينتظر رده على العرض'], ['waiting_answer', 'لم يجب بعد']]);
@@ -21,7 +22,7 @@ export const byWait = (rows) => [...rows].sort((a, b) => String(a.waiting_since 
 export function waitParts(days) {
   if (days == null) return null;
   if (days < 3) return { word: ['اليوم', 'يوم', 'يومان'][days] };
-  return { n: days, unit: days <= 10 ? 'أيام' : 'يومًا' };
+  return { n: days, unit: unitAr(days, 'أيام', 'يومًا') };
 }
 
 const by = (n, one, two, many) => (n === 1 ? one : n === 2 ? two : many);

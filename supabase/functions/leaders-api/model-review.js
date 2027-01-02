@@ -6,6 +6,7 @@
 // • المراجع مستشار المشارك الفعلي (advisorOf)، وبلا مستشار فريق البرنامج (الإدارة، بريد LEADERS_ALERT_EMAIL).
 // • يصل المراجعَ ملخص يومي بما سُلّم منذ آخر ملخص، مجمّعًا بالمشارك. والبطاقة وحدها تُبلَّغ فور تسليمها لأنها تحبس المشارك.
 import { CHARTER_KEY } from './capstone.js';
+import { unitAr } from './count-ar.js';
 
 // ساعة الملخص اليومي بتوقيت الرياض: يخرج في أول تشغيل للمهمة الساعية بعدها (الدقيقة 17، فنحو 8:17)
 export const MODEL_DIGEST_HOUR = 8;
@@ -111,7 +112,7 @@ export function bulkReadIds(items, participantId) {
 export function readAllConfirm(g) {
   // optional-exempt: تسليمات نماذج في قائمة القراءة لا أنشطة ولا ورش
   const n = (g?.items || []).length;
-  const what = n === 1 ? 'تسليمًا واحدًا' : n === 2 ? 'تسليمين' : n >= 3 && n <= 10 ? `${n} تسليمات` : `${n} تسليمًا`;
+  const what = n === 1 ? 'تسليمًا واحدًا' : n === 2 ? 'تسليمين' : `${n} ${unitAr(n, 'تسليمات', 'تسليمًا')}`;
   return `ستُعلِّم ${what} من ${g?.name || 'هذا المشارك'} مقروءًا بلا ملاحظة، ولا يُتراجع عن ذلك. متابعة؟`;
 }
 

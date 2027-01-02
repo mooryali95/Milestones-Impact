@@ -67,7 +67,7 @@ for (const [name, vp] of [['الهاتف', { width: 390, height: 844 }], ['ال�
   });
 }
 
-const stuckReply = { success: true, stuck_total: 2, cohorts: [{ cohort_id: 'c1', name: 'دفعة سفراء الأولى', stuck: 2, initiatives: {} }], stuck: ['p1', 'p2'].map((id, i) => ({ participant_id: id, name: ['سارة الأحمد', 'خالد الشهري'][i], cohort_id: 'c1', cohort: 'دفعة سفراء الأولى', reason: 'assessment_todo', days: 9 - i, owner: 'participant', remindable: true })) };
+const stuckReply = { success: true, stuck_total: 2, cohorts: [{ cohort_id: 'c1', name: 'دفعة سفراء الأولى', stuck: 2, initiatives: {} }], stuck: ['p1', 'p2'].map((id, i) => ({ participant_id: id, name: ['سارة الأحمد', 'خالد الشهري'][i], cohort_id: 'c1', cohort: 'دفعة سفراء الأولى', reason: 'assessment_todo', days: 9 - i, stopped: true, quiet_days: 12, owner: 'participant', remindable: true })) };
 for (const width of [390, 1440]) {
   test(`«المتوقفون» بعرض ${width}: من يتابعه تحت سبب توقفه، ولا شيء لمن لا يتابعه أحد`, async ({ page }) => {
     const calls = await setup(page, { vp: { width, height: 844 }, hash: '#/leaders/stuck', more: { 'admin.scorecard': stuckReply, marks: { success: true, ready: true, people: { p1: [{ mine: false, by: 'هند السالم', due_on: day(-2) }] } } } });

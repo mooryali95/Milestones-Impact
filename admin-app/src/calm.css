@@ -59,7 +59,7 @@
 .calm :is(.la-tabs button, .la-subtabs button, .la-pill, .mc-tabs button, .ai-seg button) {
   min-height: 48px; padding: 0; margin-bottom: var(--c-hair); border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
 .calm :is(.la-tabs button, .la-subtabs button, .la-pill, .mc-tabs button, .ai-seg button):hover { background: none; color: var(--brand-ink-text); }
-.calm :is(.la-tabs button.on, .la-subtabs button.on, .la-pill.on, .mc-tabs button.on, .ai-seg button.on, [role="tab"][aria-selected="true"]) { border-bottom-color: var(--brand-copper); background: none; box-shadow: none; color: var(--brand-ink-text); font-weight: 600; }
+.calm :is(.la-tabs button.on, .la-subtabs button.on, .la-pill.on, .mc-tabs button.on, .ai-seg button.on, [role="tab"][aria-selected="true"]) { border-bottom-color: var(--brand-gold); background: none; box-shadow: none; color: var(--brand-ink-text); font-weight: 600; }
 
 /* ── الجداول: أسطر ── */
 :root:root .dash-body.calm .table-wrap { border: 0; border-radius: 0; box-shadow: none; background: none; }
@@ -72,7 +72,7 @@
 
 /* ── الحقول ── */
 .calm :is(.search-input, .filter-select, .la-input, .la-form input, .la-form select, .la-form textarea, .la-row select, .la-table input, .la-table select):not([type="checkbox"], [type="radio"], [type="color"], [type="range"]) {
-  min-height: var(--c-tap); border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; box-shadow: none; font-size: var(--fs-md); }
+  min-height: var(--c-tap); border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background-color: transparent; box-shadow: none; font-size: var(--fs-md); }
 .calm :is(input, select, textarea):not([type="checkbox"], [type="radio"]):focus-visible { border-bottom-color: var(--brand-gold); }
 
 /* ── التنبيه والخطأ: جملة بلونها ── */
@@ -127,12 +127,12 @@
 /* ما يُختار بالنقر: نص، والمختار بخط نحاسي تحته */
 .dash-body.calm :is(.flt-preset, .cps-board-step, .cps-board-card, .cs-opt, .pf-tl-chip, .status-btn, .mj-seg button, .ag-seg button, .ex-kpis span, .hb-seg button, .cv-seg button, .jt-act, .fb-acts button) {
   min-height: var(--c-tap); padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--brand-muted); font-size: var(--fs-md); font-weight: 400; }
-.dash-body.calm :is(.flt-preset, .cps-board-step, .cs-opt, .pf-tl-chip, .status-btn, .mj-seg button, .ag-seg button, .hb-seg button, .cv-seg button):is(.on, .active, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) { border-bottom-color: var(--brand-copper); color: var(--brand-ink-text); font-weight: 600; }
+.dash-body.calm :is(.flt-preset, .cps-board-step, .cs-opt, .pf-tl-chip, .status-btn, .mj-seg button, .ag-seg button, .hb-seg button, .cv-seg button):is(.on, .active, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) { border-bottom-color: var(--brand-gold); color: var(--brand-ink-text); font-weight: 600; }
 .dash-body.calm .flt-preset b { min-width: 0; padding: 0; border-radius: 0; background: none; color: inherit; font-size: inherit; font-weight: inherit; }
 
 /* خيارات القرار: سطر واضح لكل خيار */
 .dash-body.calm :is(.dz-choice, .wiz-choice, .ct-opt, .la-choice-opt, .gss-choice, .dz-levels button) { padding: var(--c3) 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background: none; box-shadow: none; }
-.dash-body.calm :is(.dz-choice, .wiz-choice, .ct-opt, .la-choice-opt, .gss-choice, .dz-levels button):is(.on, :has(input:checked), [aria-pressed="true"], [aria-checked="true"]) { border-bottom: 2px solid var(--brand-copper); font-weight: 600; }
+.dash-body.calm :is(.dz-choice, .wiz-choice, .ct-opt, .la-choice-opt, .gss-choice, .dz-levels button):is(.on, :has(input:checked), [aria-pressed="true"], [aria-checked="true"]) { border-bottom: 2px solid var(--brand-gold); font-weight: 600; }
 
 /* أزرار الأدوات: نص */
 .dash-body.calm :is(.refresh-btn, .flt-chip-clear, .ats-btn:not(.primary), .jt-open, .jt-add, .cps-rowdoc, .cps-rowdoc-btn, .ats-x, .hb-ed-tools button, .icon-btn, .jt-nudge) { min-height: var(--c-tap); border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); }
@@ -172,7 +172,7 @@
 .dash-body.calm .pay-hero.mc-hero :is(.mc-hold, p.bad, .la-chip.bad, .la-err) { color: var(--st-bad-dark); }
 
 /* كل حقل كتابة: خط تحته، ومساحة النص بلا صندوق */
-.dash-body.calm :is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]) { border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; box-shadow: none; font-size: var(--fs-body); }
+.dash-body.calm :is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]) { border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background-color: transparent; box-shadow: none; font-size: var(--fs-body); }
 .dash-body.calm :is(input, select):not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]) { min-height: var(--c-tap); }
 .dash-body.calm :is(input, select, textarea):not([type="checkbox"], [type="radio"]):focus-visible { border-bottom-color: var(--brand-gold); }
 

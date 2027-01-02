@@ -132,7 +132,7 @@ test('التبويب في مجموعة «التشغيل»، والأقسام ب�
   await expect(stage(page).getByRole('img', { name: /اليوم 0.4200 دولار.*السقف اليومي 2.00 دولار/ })).toBeVisible();
   const spend = await go(page, 'الإنفاق');
   await expect(spend.getByRole('heading', { level: 2 }).first()).toHaveText('اليوم 0.42 من 2.00 دولار، ضمن السقف');
-  await expect(spend).toContainText('21%');
+  await expect(spend).toContainText('21٪');
   await expect(page).toHaveURL(/\?view=spend$/);
   const key = await go(page, 'المفتاح');
   await expect(key.getByRole('heading', { level: 2 }).first()).toContainText('••••wxyz');

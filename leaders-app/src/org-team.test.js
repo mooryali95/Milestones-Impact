@@ -149,7 +149,7 @@ describe('المستشار الافتراضي للجهة (الخيار أ، 2026
   it('ما يأخذه: الدفعات غير المغلقة بلا مستشار، لا المفتوحة العامة ولا المغلقة ولا التي لها مستشار', () => {
     const gains = orgDefaultGains([{ id: 1, status: 'open' }, { id: 2, status: 'running', advisor_expert_id: 'x' }, { id: 3, status: 'closed' }, { id: 4, status: 'open', is_default: true }]);
     expect(gains.map((c) => c.id)).toEqual([1]);
-    expect(orgDefaultResultAr({ changed: 2 })).toBe('وكُتب المستشار على 2 دفعات ليس لها مستشار');
+    expect(orgDefaultResultAr({ changed: 2 })).toBe('وكُتب المستشار على دفعتين بلا مستشار');
     expect(orgDefaultResultAr({ changed: 0 })).toBe('');
   });
   it('نص المساعدة كما اعتمده المالك، وسطر معالج الدفعة الجديدة باسم المستشار', () => {

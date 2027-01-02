@@ -38,7 +38,7 @@ const FILTERS = [
   { key: 'na', label: '∅ لا ينطبق', test: (it) => it.class === 'na' },
   { key: 'edited', label: '↺ مُعدَّل', test: (it) => it.edited },
 ];
-const pctText = (v) => (v == null ? '—' : `${Math.round(v)}%`);
+const pctText = (v) => (v == null ? '—' : `${Math.round(v)}٪`);
 const statementsAr = (n) => (n === 1 ? 'عبارة واحدة' : n === 2 ? 'عبارتان' : n <= 10 ? `${n} عبارات` : `${n} عبارة`);
 // ما يستحق الانتباه في القسم: يُفتح تلقائيًا
 const notable = (s) => s.wrong + s.partial + s.fast + s.na + s.edited > 0;

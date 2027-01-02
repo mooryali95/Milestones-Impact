@@ -263,8 +263,8 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
                   {m.state === 'out' && m.stage == null && STATUS[m.status] && <p className="dy-s">خارج البرنامج</p>}
                   <FollowMark list={marks.people[m.id]} />
                   {/* أرقام الصف على الهاتف سطر واحد، وأعمدتها هناك مخفية */}
-                  <p className="dy-s cr-meta">{joinAr([m.progress != null && `التقدم ${m.progress}%`, went && (m.attendance.total ? `الحضور ${went}` : went), used && `الاستشارة ${m.consult.used} من ${m.consult.max}`, seen && (seen === 'لم يدخل' ? seen : `الدخول ${seen}`)].map((t) => t && t.replace(/ /g, NBSP)))}</p></td>
-                <td className="cr-c-progress" data-label="التقدم">{m.progress != null && <span className="cr-meter"><i aria-hidden="true" style={{ '--v': `${m.progress}%` }} /><bdi dir="ltr">{m.progress}%</bdi></span>}</td>
+                  <p className="dy-s cr-meta">{joinAr([m.progress != null && `التقدم ${m.progress}٪`, went && (m.attendance.total ? `الحضور ${went}` : went), used && `الاستشارة ${m.consult.used} من ${m.consult.max}`, seen && (seen === 'لم يدخل' ? seen : `الدخول ${seen}`)].map((t) => t && t.replace(/ /g, NBSP)))}</p></td>
+                <td className="cr-c-progress" data-label="التقدم">{m.progress != null && <span className="cr-meter"><i aria-hidden="true" style={{ '--v': `${m.progress}٪` }} /><bdi dir="ltr">{m.progress}٪</bdi></span>}</td>
                 <td className="cr-c-went" data-label="الحضور">{went}{used && <p className="dy-s">{`استشارة ${m.consult.used} من ${m.consult.max}`.replace(/ /g, NBSP)}</p>}</td>
                 <td className="cr-c-seen" data-label="آخر دخول"><span title={date(m.last_active_at || m.last_login_at) || undefined}>{seen}</span></td>
                 {canWrite && <td className="cr-c-act" onClick={(e) => e.stopPropagation()}>{waits

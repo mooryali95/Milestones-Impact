@@ -54,8 +54,8 @@ export default function InsightLoad({ experts, flt, onExpert }) {
                 <li key={e.id}>
                   <p className="stg-n"><button type="button" className="stg-open" onClick={() => onExpert(e.id)}>{e.name}</button>{e.title && <small>{e.title}</small>}{roles && <small>{roles}</small>}</p>
                   <p>{demandAr(e)}<small>{servesAr(e.people)}</small></p>
-                  {e.share == null ? <span className="ins-cap is-off" /> : <span className="ins-cap" role="img" aria-label={`الحِمل ${e.share}% من طاقته`} style={{ '--v': loadWidth(e.share) }}><i data-s={e.state} /></span>}
-                  <p className="ins-state" data-s={e.state}>{e.share != null && <><b>{e.share}%</b> </>}<span>{LOAD_AR[e.state]}</span>{e.hours > 0 ? <small>{hoursAr(e.hours)} أسبوعيًا</small> : e.state !== 'none' && <small>{LOAD_AR.none}</small>}</p>
+                  {e.share == null ? <span className="ins-cap is-off" /> : <span className="ins-cap" role="img" aria-label={`الحِمل ${e.share}٪ من طاقته`} style={{ '--v': loadWidth(e.share) }}><i data-s={e.state} /></span>}
+                  <p className="ins-state" data-s={e.state}>{e.share != null && <><b>{e.share}٪</b> </>}<span>{LOAD_AR[e.state]}</span>{e.hours > 0 ? <small>{hoursAr(e.hours)} أسبوعيًا</small> : e.state !== 'none' && <small>{LOAD_AR.none}</small>}</p>
                 </li>
               );
             })}

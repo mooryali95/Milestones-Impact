@@ -61,7 +61,7 @@ export function useAgentEval({ s, reload, onStart }) {
   return { runs, load, starting, repeats, setRepeats, err, run, start, stop, resume: () => (run ? loop(run.id) : undefined) };
 }
 
-const rate = (pass, total) => (total ? { value: Math.round((pass / total) * 1000) / 10, unit: '%', note: `${pass} من ${total}` } : null);
+const rate = (pass, total) => (total ? { value: Math.round((pass / total) * 1000) / 10, unit: '٪', note: `${pass} من ${total}` } : null);
 
 function RunView({ run, id, onClose }) {
   const [d, setD] = useState(null);

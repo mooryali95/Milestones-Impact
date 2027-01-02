@@ -53,7 +53,7 @@ const REASON_AR = {
   db_off: 'مطفأ من اللوحة',
   stale: 'مطفأ: تغير الإعداد بعد آخر تقييم',
 };
-const STOP_AR = { max_cost: 'بلغ حد التشغيل', daily_cap: 'امتلأ سقف اليوم', ledger: 'تعذر سجل الإنفاق', key: 'رُفض المفتاح', cancelled: 'أوقفه مدير', stale: 'تغير الإعداد أثناءه', model: 'النموذج غير متاح مؤقتًا' };
+const STOP_AR = { max_cost: 'بلغ حد التشغيل', daily_cap: 'امتلأ سقف اليوم', ledger: 'تعذر سجل الإنفاق', key: 'رُفض المفتاح', cancelled: 'أوقفته الإدارة', stale: 'تغير الإعداد أثناءه', model: 'النموذج غير متاح مؤقتًا' };
 export const RUN_STATUS_AR = { running: 'جارٍ', passed: 'ناجح', failed: 'راسب', stopped: 'متوقف', error: 'تعذّر' };
 export const stopAr = (r) => (r ? STOP_AR[r] || r : '');
 

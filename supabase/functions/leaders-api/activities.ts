@@ -30,6 +30,7 @@ import { journeyProgress } from './logic.js';
 import { withBridges } from './track-manifest.js';
 import { dropQueued, expertReminder, externalSession, mailSession, sessionConfig, sessionIcs, sessionPlace, sessionWhen, staffContact as trainerContact, upcomingSession } from './session-mails.ts';
 import { adminList as coachingGroupsList, decorateGroupRows, groupCols } from './coaching-groups.ts';
+import { peopleAr } from './count-ar.js';
 
 type Body = Record<string, any>;
 type Ctx = { ip: string | null; ua: string | null };
@@ -724,7 +725,7 @@ type Impact = { members: number; preserved: number; required_of: number; complet
 async function countingPeople(cohortId: string) {
   const m = await cohortMemberIds(cohortId);
   if (!m) throw new Fail('الدفعة غير موجودة', 404);
-  if (m.ids.length > COUNTING_MEMBERS_MAX) throw new Fail(`الدفعة أكبر من أن يُحسب أثر الوسم على أعضائها هنا (${m.ids.length} عضوًا، والحد ${COUNTING_MEMBERS_MAX})`, 413, 'cohort_too_large');
+  if (m.ids.length > COUNTING_MEMBERS_MAX) throw new Fail(`الدفعة أكبر من أن يُحسب أثر الوسم على أعضائها هنا (${peopleAr(m.ids.length)}، والحد ${COUNTING_MEMBERS_MAX})`, 413, 'cohort_too_large');
   // counting-exempt: معرّفات أعضاء الدفعة من cohortMemberIds (listed)، فلا يدخل الأثر حساب العرض ولا حساب الاختبار
   const rows = (m.ids.length ? await allFor(m.ids, () => db.from('participants').select('*').order('id'), 'id') : []) as any[];
   return rows.filter((p) => inProgram(p.status));

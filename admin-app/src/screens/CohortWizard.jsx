@@ -105,7 +105,7 @@ export default function CohortWizard({ preset = {}, data, onClose }) {
           <fieldset className="wiz-body">
             <legend>لمن هذه الدفعة؟</legend>
             <label className="wiz-choice"><input type="radio" name="kind" checked={v.kind === 'org'} onChange={() => set({ kind: 'org' })} />
-              <span><b>لجهة</b><small>يدخلها تلقائيًا كل من يسجّل برابط الجهة. لا حاجة لإلحاق أحد يدويًا.</small></span></label>
+              <span><b>لجهة</b><small>يدخلها تلقائيًا كل من يسجّل برابط تسجيل الجهة. لا حاجة لإلحاق أحد يدويًا.</small></span></label>
             {v.kind === 'org' && (
               <label className="wiz-field">الجهة
                 <select aria-label="الجهة" value={v.organization_id} {...bad('org')} onChange={(e) => set({ organization_id: e.target.value })} autoFocus>

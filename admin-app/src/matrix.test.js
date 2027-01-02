@@ -56,7 +56,7 @@ describe('attention والخلاصة', () => {
     expect(a.midway.map((x) => x.r.id)).toEqual(['b']);
   });
   it('سطر الخلاصة من القائمة نفسها بجمع صحيح', () => {
-    expect(attentionSummary(attention(regs, NOW), regs.length)).toBe('طلب واحد إعادة فتح بانتظار قرارك · 3 جهات متوقفة من 5، أقدمها منذ 200 يومًا');
+    expect(attentionSummary(attention(regs, NOW), regs.length)).toBe('طلب واحد إعادة فتح بانتظار قرارك · 3 جهات متوقفة من 5، أقدمها منذ 200 يوم');
     const all = [{ updatedAt: ago(212) }, { updatedAt: ago(15) }];
     expect(attentionSummary(attention(all, NOW), 2)).toBe('كل الجهات (جهتان) متوقفة، أقدمها منذ 212 يومًا');
     expect(attentionSummary(attention([], NOW), 0)).toBe('لا جهات متوقفة ولا طلبات معلقة');

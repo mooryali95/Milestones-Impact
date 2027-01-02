@@ -60,7 +60,7 @@ test('إجابات القياس (الحاسوب): تُحمَّل عند الطل
   // ملخص الأقسام بنسبها من assessment_results
   await expect(d.locator('.ap-sum tbody tr')).toHaveCount(4);
   await expect(d.locator('.ap-sum tbody tr').nth(3)).toContainText('تحويل المشروع إلى أثر · المعرفة');
-  await expect(d.locator('.ap-sum tbody tr').nth(3)).toContainText('42%');
+  await expect(d.locator('.ap-sum tbody tr').nth(3)).toContainText('42٪');
   // ما يستحق الانتباه مفتوح، والهادئ مطوي
   await expect(d.getByRole('button', { name: /تحويل المشروع إلى أثر · المعرفة/ })).toHaveAttribute('aria-expanded', 'true');
   await expect(d.getByRole('button', { name: /إدارة المشروعات · المواقف/ })).toHaveAttribute('aria-expanded', 'false');

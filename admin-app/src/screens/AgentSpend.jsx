@@ -46,7 +46,7 @@ export default function SpendTab({ u, cap, reload }) {
       {!c ? <p className="ags-nil">لم تصل أرقام الأيام الثلاثين.</p> : (
         <>
           <BigNums items={[
-            r && { label: 'من سقف اليوم', value: Math.round(r.ratio * 100), unit: '%' },
+            r && { label: 'من سقف اليوم', value: Math.round(r.ratio * 100), unit: '٪' },
             { label: 'دولار في 30 يومًا', value: money(c.total), note: missingDays(c) },
             c.peak && { label: 'دولار في أعلى يوم', value: money(c.peak.micros), note: dayOnly(c.peak.day) },
             u.eval_micros != null && { label: 'دولار للتقييم منها', value: money(u.eval_micros) },

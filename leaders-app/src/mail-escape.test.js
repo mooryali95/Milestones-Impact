@@ -72,7 +72,7 @@ function ternary(e) {
 // ما يخرج إلى البريد من التعبير بلا ترميز ولا هو من قيم الخادم
 function unsafe(e) {
   e = e.trim();
-  if (wraps(e, 'esc') || wraps(e, 'bdi') || wraps(e, 'hello') || CONST.test(e) || SERVER_VALUES.has(e)) return [];
+  if (wraps(e, 'esc') || wraps(e, 'bdi') || wraps(e, 'hello') || wraps(e, 'hoursGenAr') || CONST.test(e) || SERVER_VALUES.has(e)) return [];
   const t = ternary(e);
   return t ? t.slice(1).flatMap(branch) : [e];
 }

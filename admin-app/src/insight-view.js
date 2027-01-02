@@ -4,7 +4,7 @@ import { ACTOR_AR, CHANGE_AREAS, PIPELINE, PIPELINE_AR, STUCK_STAGES, WAITING_ST
 import { date, dayMonth, timeOnly } from './dates.js';
 
 // أسماء المحطات المختصرة (اعتماد المالك 2026-12-26): تختلف عن الخادم فيما ينتظر الإدارة وحده، والاسم الكامل في التلميح والتصدير
-export const STOP_AR = { ...PIPELINE_AR, approval: 'ينتظر الاعتماد', placed: 'ينتظر بدء دفعته' };
+export const STOP_AR = { ...PIPELINE_AR, approval: 'ينتظر اعتماد المسار', placed: 'ينتظر بدء دفعته' };
 export const toneOf = (stage) => (STUCK_STAGES.includes(stage) ? 'stuck' : WAITING_STAGES.includes(stage) ? 'wait' : { enrolled: 'in', completed: 'done', out: 'out' }[stage]);
 
 // ── المجرى ──
@@ -73,11 +73,11 @@ export function pipelineSay({ total, waiting, stuck }) {
   if (!total) return { rest: 'لا مشاركين بعد' };
   if (waiting > 0) return { gold: waitAr(waiting), rest: stuck > 0 ? `، و${stuckAr(stuck)}` : '' };
   if (stuck > 0) return { rest: stuckAr(stuck) };
-  return { rest: waiting == null ? 'لا أحد متوقف عند القياس' : 'لا أحد متعثر الآن' };
+  return { rest: waiting == null ? 'لا أحد عند القياس الآن' : 'لا أحد عند القياس الآن' };
 }
 const THE = ['الثلاثة', 'الأربعة', 'الخمسة', 'الستة', 'السبعة', 'الثمانية', 'التسعة', 'العشرة'];
 const theAr = (n) => THE[n - 3] || `الـ${n}`;
-export const reviewAr = (n) => (n === 1 ? 'راجع طلب القبول' : n === 2 ? 'راجع طلبَي القبول' : `راجع طلبات القبول ${theAr(n)}`);
+export const reviewAr = (n) => (n === 1 ? 'راجع المسار المنتظر' : n === 2 ? 'راجع المسارين المنتظرين' : `راجع المسارات المنتظرة ${theAr(n)}`);
 export const showStuckAr = (n) => (n === 1 ? 'اعرض المشارك' : n === 2 ? 'اعرض الاثنين' : `اعرض ${theAr(n)}`);
 /** اسم المعدود تحت رقمه الكبير: «53 مسجلًا» */
 export const registeredAr = (n) => (n === 1 ? 'مسجل' : n === 2 ? 'مسجلان' : countAr(Number(n) || 0, '', '', 'مسجلين', 'مسجلًا').replace(/^\d+ /, ''));

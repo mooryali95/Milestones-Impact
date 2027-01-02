@@ -79,7 +79,7 @@ describe('الأسعار والإعدادات', () => {
     expect(field('سعر القياس').value).toBe('10');
     await type(field('سعر القياس'), '5');
     await click(btn('احفظ'));
-    expect(dialog().textContent).toContain('سعر القياس المبدئي الجديد 5 دولارات يسري على كل دفعة تُفتح بعد الآن');
+    expect(dialog().textContent).toContain('سعر القياس المبدئي الجديد 5 دولارات يسري على كل عملية دفع تُفتح بعد الآن');
     await inDialog('احفظ السعر');
     expect(of('admin.payment-settings')[0]).toMatchObject({ enabled: true, assessment_cents: 500, program_cents: 9900 });
   });
@@ -186,7 +186,7 @@ describe('طلبات الرعاية أسطر بقرار ذهبي واحد', () =
     await show([req('a', '10'), req('b', '20', { suggestions: [] })]);
     const cell = (id) => host.querySelector(`[data-req="${id}"] .pay-rq-match`);
     expect([...cell('a').querySelectorAll('option')].map((o) => o.textContent)).toEqual(['اختر الجهة', 'هيئة المثال', 'هيئة المثال']);
-    expect(cell('a').querySelector('.dy-s').textContent).toBe('تطابق 90%');
+    expect(cell('a').querySelector('.dy-s').textContent).toBe('تطابق 90٪');
     expect(cell('b').querySelector('.dy-s')).toBeNull();
   });
   it('بلا جهة مختارة: لا ذهبي، والقبول يقود إلى الاختيار ولا يُرسل', async () => {
@@ -205,7 +205,7 @@ describe('طلبات الرعاية أسطر بقرار ذهبي واحد', () =
   });
   it('نموذج القبول والتحديد يأخذان الذهبي من السطر', async () => {
     await show([req('a', '10'), held('h', '12')]);
-    await click(btn('قبول استثنائي'));
+    await click(btn('اقبل استثناءً'));
     expect(golds()).toHaveLength(1);
     expect(golds()[0].closest('form').querySelector('textarea')).toBe(document.activeElement);
     await click(btn('إلغاء'));

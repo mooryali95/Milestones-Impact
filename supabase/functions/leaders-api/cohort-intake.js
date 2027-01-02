@@ -6,7 +6,7 @@
 // (معاينة أداة الإلحاق)، وبصمة الخطة، وقائمة انتظار الجهة.
 
 export const PLACEMENT_SOURCES = ['link', 'code', 'platform', 'manual'];
-export const PLACEMENT_SOURCE_AR = { link: 'رابط الجهة', code: 'رمز رعاية', platform: 'المنصة العامة', manual: 'الإدارة' };
+export const PLACEMENT_SOURCE_AR = { link: 'رابط تسجيل الجهة', code: 'رمز رعاية', platform: 'المنصة العامة', manual: 'الإدارة' };
 export const INTAKE_SUFFIX_AR = 'الاستقبال';
 export const PLATFORM_NAME_AR = 'المنصة العامة';
 

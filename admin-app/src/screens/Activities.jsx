@@ -28,6 +28,7 @@ import { COACH_STATUS_ADMIN, READ_STATUS_ADMIN, SESSION_MODE_AR } from '../../..
 import { isUndated, minutesAr, renderJourneyText, SESSION_DEFAULTS, SESSION_LINK_LATER_AR, SESSION_TBD_AR, sessionsAr } from '../../../supabase/functions/leaders-api/logic.js';
 import TableWrap from '../TableWrap.jsx';
 import '../sessions-page.css';
+import { countAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 
 // «خارج نافذة «التدريب» (1 إلى 14 مارس)»، واسم الدفعة للجلسة العامة أو حين تقع خارج النافذة في أكثر من دفعة
 export const outsideAr = (x, named = false) => `خارج نافذة «${x.stage}»${x.window_ar ? ` (${x.window_ar})` : ''}${named ? ` في ${x.cohort}` : ''}. الحضور يُحسب، وراجع الموعد أو مدة المرحلة`;
@@ -100,7 +101,7 @@ export async function inviteSession(s, { confirm, toast }) {
   if (!(await confirm(s.invited_at ? `أُرسلت دعوة «${s.title_ar}» من قبل. إرسالها مرة أخرى لكل أعضاء الدفعة${s.expert_id ? ' ومدربها' : ''}؟` : `تُرسل دعوة «${s.title_ar}» بالبريد إلى كل أعضاء الدفعة${s.expert_id ? ' ومدربها' : ''}، ومعها ملف تقويم. متابعة؟`, { ok: s.invited_at ? 'أعد إرسالها' : 'أرسل الدعوة' }))) return false;
   const r = await L('admin.workshop-invite', { id: s.id, again: !!s.invited_at });
   if (!r.success) { toast(r.message, 'error'); return false; }
-  toast((r.failed ? `أُرسلت ${r.sent} دعوة، وتعذّرت ${r.failed}` : `أُرسلت الدعوة إلى ${r.sent} مشاركًا`) + queuedAr(r) + trainerAr(r));
+  toast((r.failed ? `أُرسلت ${countAr(r.sent, 'دعوة واحدة', 'دعوتان', 'دعوات', 'دعوة')}، وتعذّرت ${r.failed}` : `أُرسلت الدعوة إلى ${countAr(r.sent, 'مشارك واحد', 'مشاركَين', 'مشاركين', 'مشاركًا')}`) + queuedAr(r) + trainerAr(r));
   return true;
 }
 
@@ -305,7 +306,7 @@ function Coaching({ data, reload, canWrite, marks, manual = null, onManual, open
   });
   const avail = async (r, minutes) => {
     const res = await L('admin.coach-available', { requirement_id: r.id, minutes });
-    if (!res.success) toast(res.message, 'error'); else { toast(minutes ? `متاح للاتصال الفوري ${minutes} دقيقة` : 'أُغلق الاتصال الفوري'); reload(); }
+    if (!res.success) toast(res.message, 'error'); else { toast(minutes ? `متاح للاتصال الفوري ${countAr(minutes, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة')}` : 'أُغلق الاتصال الفوري'); reload(); }
   };
   const addManual = async (r) => {
     const [list, ex] = await Promise.all([people || L('admin.participants', { brief: true }).then((x) => x.participants || []), L('admin.experts')]);
@@ -524,7 +525,7 @@ export function ActivitySummary({ a }) {
       </div>
     );
   }
-  if (a.type === 'video') return <div className="la-act la-muted">شاهد {a.pct}% (المطلوب {a.min_pct}%)</div>;
+  if (a.type === 'video') return <div className="la-act la-muted">شاهد {a.pct}٪ (المطلوب {a.min_pct}٪)</div>;
   if (a.type === 'workshop') return <div className="la-act la-muted">حضر {a.count} من {a.total}{a.sessions.length ? `: ${a.sessions.filter((s) => s.attended).map((s) => s.title).join('، ') || 'لا شيء بعد'}` : ''}</div>;
   if (a.type === 'coaching') return <div className="la-act la-muted">جلسات مؤكدة {a.count} من {a.total}{a.sessions.some((s) => s.awaiting) ? ' · بانتظار تأكيد' : ''}</div>;
   return null;

@@ -18,6 +18,7 @@ import { tabAllowed } from '../leaders-tabs.js';
 import { anchorOf, parseRoute } from '../route.js';
 import { countAr, NO_REVIEWER_VIEW } from '../../../supabase/functions/leaders-api/labels.js';
 import '../health.css';
+import { unitAr } from '../../../supabase/functions/leaders-api/count-ar.js';
 
 // وجهة بند الجاهزية الناقص: اسم الجهة أو الدفعة يفتح ملفها، والبرنامج قائمة البرامج (لا ملف لكل برنامج)
 const refHref = (r) => (r.kind === 'org' ? `#/leaders/orgs/${encodeURIComponent(r.id)}` : r.kind === 'program' ? '#/leaders/programs' : `#/leaders/programs/${encodeURIComponent(r.id)}`);
@@ -135,7 +136,7 @@ function PlatformChecks({ r }) {
 const DAY_CLASS = { 0: 'is-ok', 1: 'is-warn', 2: 'is-bad' };
 const DAY_AR = { 0: 'بلا تنبيه', 1: 'تنبيه', 2: 'تنبيه حرج' };
 const DAY_MS = 864e5;
-export const agoDays = (i) => (i === 0 ? 'اليوم' : i === 1 ? 'أمس' : i === 2 ? 'قبل يومين' : i <= 10 ? `قبل ${i} أيام` : `قبل ${i} يومًا`);
+export const agoDays = (i) => (i === 0 ? 'اليوم' : i === 1 ? 'أمس' : i === 2 ? 'قبل يومين' : `قبل ${i} ${unitAr(i, 'أيام', 'يومًا')}`);
 export const cleanDays = (n) => countAr(n, 'يوم بلا تنبيه', 'يومان بلا تنبيه', 'أيام بلا تنبيه', 'يومًا بلا تنبيه');
 function History({ rows, at }) {
   if (!Array.isArray(rows) || !rows.length) return null;
@@ -155,7 +156,7 @@ function History({ rows, at }) {
               <div className="hx-days" role="img" aria-label={`${x.label}: ${cleanDays(x.clean)} من ${n}`}>
                 {x.days.map((d, i) => <i key={i} className={DAY_CLASS[d] || ''} title={`${date(new Date(now - (n - 1 - i) * DAY_MS).toISOString())}: ${DAY_AR[d] || 'غير معروف'}`} />)}
               </div>
-              <p className="hx-clean"><b>{x.clean}</b> {x.clean > 2 && x.clean < 11 ? 'أيام' : 'يومًا'}</p>
+              <p className="hx-clean"><b>{x.clean}</b> {unitAr(x.clean, 'أيام', 'يومًا')}</p>
             </li>
           );
         })}

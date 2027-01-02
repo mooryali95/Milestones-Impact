@@ -124,7 +124,7 @@ describe('الأسماء', () => {
     const pages = src.match(/const PAGES = [^;]*;/)[0].match(/MI-[A-Z]+/g);
     expect(pages.length).toBeGreaterThan(6);
     expect(pages.filter((p) => pageAr(p) === 'من صفحة أخرى')).toEqual([]);
-    expect(share(0.889)).toBe('88.9%');
+    expect(share(0.889)).toBe('88.9٪');
   });
   it('المفتاح بكلمة', () => {
     expect([keyWord(null), keyWord({}), keyWord({ source: 'env' }), keyWord({ source: 'env', ok_at: '2' })].map((x) => x.word)).toEqual(['لم يصل', 'غير موضوع', 'لم يُستعمل بعد', 'سليم']);

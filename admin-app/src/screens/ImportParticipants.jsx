@@ -65,7 +65,7 @@ export default function ImportParticipants({ orgs, onClose }) {
             <input type="file" accept=".csv,.txt,text/csv,text/plain" aria-label="ملف CSV" onChange={onFile} />
           </>
         )}
-        {done && <p className="la-import-hint" role="status">أُضيف {counts.created || 0} مشاركًا{server.organization ? ` إلى ${server.organization}، وأخذ ${server.seated} منهم مقعدًا` : ''}. لم يُرسل بريد: يدخل كل منهم ببريده من صفحة الدخول، أو شارك معهم رابط الجهة.</p>}
+        {done && <p className="la-import-hint" role="status">أُضيف {counts.created || 0} مشاركًا{server.organization ? ` إلى ${server.organization}، وأخذ ${server.seated} منهم مقعدًا` : ''}. لم يُرسل بريد: يدخل كل منهم ببريده من صفحة الدخول، أو شارك معهم رابط تسجيل الجهة.</p>}
         {rows.length > 0 && (
           <>
             <div className="la-pills" aria-label="ملخص الصفوف">{Object.entries(counts).map(([k, n]) => <span key={k} className={`la-chip ${TONE[k]}`}>{IMPORT_STATUS_AR[k]} {n}</span>)}</div>

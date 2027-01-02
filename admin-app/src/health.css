@@ -64,7 +64,7 @@ section.hx-line:is(.is-bad, .is-warn) > h3 { color: var(--hx); }
 .hx-env .demo-links summary { min-height: var(--s-tap); align-content: center; cursor: pointer; color: var(--brand-gold-deep); font-weight: 600; }
 .hx-env .demo-links-form { display: grid; grid-template-columns: minmax(0, 1fr) var(--w-days) auto; align-items: end; gap: var(--s3) var(--s6); }
 .hx-env .demo-links-form label { gap: 0; font-size: var(--fs-md); font-weight: 400; color: var(--brand-muted); }
-.hx-env .demo-links :is(input, select) { box-sizing: border-box; width: 100%; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-line-strong); border-radius: 0; background-color: transparent; color: inherit; font-family: inherit; font-size: var(--fs-body); }
+.hx-env .demo-links :is(input, select) { box-sizing: border-box; width: 100%; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background-color: transparent; color: inherit; font-family: inherit; font-size: var(--fs-body); }
 .hx-env .demo-links :is(input, select):focus { border-bottom-color: var(--brand-gold); }
 .hx-env .demo-links .btn-sm { min-height: var(--s-tap); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--brand-gold-deep); font-size: var(--fs-md); font-weight: 600; }
 .hx-env .demo-links .btn-sm:disabled { color: var(--brand-muted); }

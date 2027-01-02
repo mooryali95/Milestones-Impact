@@ -62,7 +62,7 @@ describe('المشهد والأسطر', () => {
   it('الرقم الكبير جواب التبويب، ولا رقم حين لا يُعرف', () => {
     expect(bigOf({ turn: 'mine', waited_days: 12, waiting: { over: true } })).toEqual({ n: 12, unit: 'يومًا في الانتظار', late: true });
     expect(bigOf({ turn: 'mine', waited_days: 0 })).toMatchObject({ n: 'اليوم', word: true });
-    expect(bigOf({ turn: 'owners', completeness: { done: 9, total: 36 } })).toMatchObject({ n: '25%' });
+    expect(bigOf({ turn: 'owners', completeness: { done: 9, total: 36 } })).toMatchObject({ n: '25٪' });
     expect(bigOf({ turn: 'approved', score: 82 })).toEqual({ n: 82, unit: 'من 100' });
     expect(bigOf({ turn: 'owners', completeness: null })).toBeNull();
     expect(bigOf({ turn: 'approved', score: null })).toBeNull();

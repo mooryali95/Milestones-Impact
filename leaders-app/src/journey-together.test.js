@@ -142,7 +142,7 @@ describe('التذكير من المرحلة الحالية نفسها', () => {
     const n = nudgeFor({ p, journey: j, progress: 30 });
     expect(n.kind).toBe('returned');
     expect(n.text).toContain('خطوة في «b»');
-    expect(stageText({ stage: 'التدريب', need: 'قراءة', progress: 10, days: 0 })).toBe('أنت في مرحلة «التدريب»، وقطعت 10% من رحلتك. خطوتك التالية: قراءة. أنت على الطريق الصحيح، فواصل.');
+    expect(stageText({ stage: 'التدريب', need: 'قراءة', progress: 10, days: 0 })).toBe('أنت في مرحلة «التدريب»، وقطعت 10٪ من رحلتك. خطوتك التالية: قراءة. أنت على الطريق الصحيح، فواصل.');
   });
 });
 

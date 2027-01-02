@@ -139,9 +139,9 @@ test('المشاركون: الإضافة والاستيراد في «أضف مش
   await page.goto(BASE + '#/leaders/orgs');
   const card = page.locator('[data-org]', { hasText: 'جهة النور' });
   await expect(card.getByRole('button', { name: 'لوحة الجهة' })).toBeVisible();
-  await expect(card.getByRole('button', { name: 'نسخ رابط الدعوة' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'نسخ رابط التسجيل' })).toHaveCount(0);
   await card.getByRole('button', { name: 'إجراءات: جهة «جهة النور»' }).click();
-  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['نسخ رابط الدعوة', 'تحرير']);
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['نسخ رابط التسجيل', 'تحرير']);
 });
 
 test('الهاتف 390: لا تمرير أفقي للصفحة، والقسم المفتوح معلَّم في الشريط السفلي', async ({ page }) => {

@@ -6,6 +6,7 @@ import { CSV_HINT, downloadExport, groupLabel, PEXPORT_GROUPS, pickedByDefault, 
 import { whichOptions } from './exports.js';
 import { L } from './leaders.js';
 import { useEscape, useUI } from './ui.jsx';
+import { peopleAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 // الطلب لنطاق «من»: المحدد معرّفات، و«ما في القائمة الآن» نطاق الجهة أو الدفعة حين يكون فلترها وحده (narrow.exact)، وإلا معرّفات
 // باسم النطاق، و«الكل» الكل. scope_name يسمّي النطاق في سطر التدقيق، واسمه في الملف من name
@@ -61,7 +62,7 @@ export function ParticipantsExportDialog({ sets, contact, narrow = null, title =
     const { exportWorkbook } = format === 'xlsx' ? await import('../../src/lib/brand/xlsx.js') : { exportWorkbook: null };
     await downloadExport(r, { title, file, scope: name, format, exportWorkbook });
     busyRef.current = false; setBusy(false);
-    toast(`نُزّل ${r.rows.length} مشارك${r.withheld?.length ? `، وحُجب: ${r.withheld.map(groupLabel).join('، ')}` : ''}`);
+    toast(`نُزّل ${peopleAr(r.rows.length)}${r.withheld?.length ? `، وحُجب: ${r.withheld.map(groupLabel).join('، ')}` : ''}`);
     onClose();
     } catch { toast('تعذّر التنزيل', 'error'); } finally { busyRef.current = false; setBusy(false); }
   };
@@ -103,7 +104,7 @@ export function ParticipantsExportDialog({ sets, contact, narrow = null, title =
         )}
         {!picked.length && <p className="la-muted" role="status">اختر مجموعة واحدة على الأقل</p>}
         <p className="la-muted">كل تنزيل يُسجَّل باسمك ونطاقه وما شمله.</p>
-        <p className="exp-preview" aria-live="polite" data-testid="pexp-preview">{preview ? preview.over ? `النطاق ${preview.count} مشارك، والحضور والحالة حدها ${preview.limit}: ضيّق النطاق أو أزل هذه المجموعة` : `سيُنزَّل ${preview.count} مشارك` : ''}</p>
+        <p className="exp-preview" aria-live="polite" data-testid="pexp-preview">{preview ? preview.over ? `النطاق ${peopleAr(preview.count)}، والحضور والحالة حدها ${preview.limit}: ضيّق النطاق أو أزل هذه المجموعة` : `سيُنزَّل ${preview.count} مشارك` : ''}</p>
         <div className="la-row exp-actions">
           <button className="btn-sm primary" type="submit" disabled={busy || !picked.length}>{busy ? 'جارٍ التنزيل…' : 'نزّل'}</button>
           <button className="btn-sm ghost" type="button" onClick={close} disabled={busy}>إلغاء</button>

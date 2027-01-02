@@ -11,6 +11,7 @@ import { useUI } from '../ui.jsx';
 import { DECISION_NOTES_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 import { decidedByAr, PANEL_ADVISORY_AR, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
 import { CLOSE_REASON_AR, CONFIDENCE_AR, PANEL_STATE_AR } from '../../../supabase/functions/leaders-api/panel-admin.js';
+import { NUDGE_SKIP_AR } from '../../../supabase/functions/leaders-api/nudge.js';
 
 export const REASON_MIN = 10;
 
@@ -150,7 +151,7 @@ export default function DecisionPanel({ d, id, canWrite, onReload, children, has
   if (!s) return null;
   const remind = async () => {
     if (busy) return;
-    if (!(await confirm('يصل المشارك تذكير من فريق البرنامج بما ينتظره في وثيقته. متابعة؟', { ok: 'ذكّره' }))) return;
+    if (!(await confirm('يصل المشارك تذكير من فريق البرنامج بما ينتظره في وثيقته. متابعة؟', { ok: 'أرسل التذكير' }))) return;
     setBusy(true);
     const r = await L('admin.remind-stuck', { participant_ids: [id] });
     setBusy(false);
@@ -158,7 +159,7 @@ export default function DecisionPanel({ d, id, canWrite, onReload, children, has
     else if (r.sent > 0) toast('أُرسل التذكير');
     else {
       const why = Object.keys(r.skipped || {})[0];
-      toast(why === 'recent' ? `لم يُرسل: ذُكّر خلال آخر ${r.gap_days} أيام` : `لم يُرسل: ${why || 'لا شيء ينتظره الآن'}`);
+      toast(why === 'recent' ? `لم يُرسل: ذُكّر خلال آخر ${r.gap_days} أيام` : `لم يُرسل: ${NUDGE_SKIP_AR[why] || 'لا شيء ينتظره الآن'}`);
     }
   };
   const notes = decisionNotes(s.stage, d.sections || []);

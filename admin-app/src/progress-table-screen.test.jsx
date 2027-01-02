@@ -132,7 +132,7 @@ describe('جدول التقدم الموحد', () => {
     const btn = host.querySelector('[data-testid="pt-ready-toggle"]');
     expect(btn.tagName).toBe('BUTTON');
     expect(btn.getAttribute('aria-expanded')).toBe('false');
-    expect(btn.textContent).toContain('غير جاهزة 60%');
+    expect(btn.textContent).toContain('غير جاهزة 60٪');
     btn.focus();
     await act(async () => btn.click());
     await flush();
@@ -184,7 +184,7 @@ describe('جدول التقدم الموحد', () => {
     expect(td('البطاقة').querySelector('[data-tone="ok"]').textContent).toBe('معتمدة');
     expect(td('الوثيقة').querySelector('.prt-w').textContent).toBe('مسودة');
     expect(td('التقدم في الرحلة').querySelector('.prt-line i').style.inlineSize).toBe('40%');
-    expect(td('التقدم في الرحلة').querySelector('b').textContent).toBe('40%');
+    expect(td('التقدم في الرحلة').querySelector('b').textContent).toBe('40٪');
     expect(td('التقدم في الرحلة').querySelector('.is-late em').textContent).toBe('متأخر');
     expect(td('التقدم في الرحلة').querySelector('p').textContent).toBe('متأخر، 5 أيام في المرحلة');
     expect(td('المشارك').textContent).toContain('جهة أ');
@@ -200,9 +200,9 @@ describe('جدول التقدم الموحد', () => {
     const text = [...host.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((x) => x.textContent));
     // المدة النسبية لا تخفي تاريخها
     expect(host.querySelectorAll('td.prt-c-seen')[1].firstChild.title).toBe('2026-12-01');
-    expect(text[0]).toEqual(['قائد p1جهة أمسار القائد', '40%متأخر، 5 أيام في المرحلة', 'معتمدة', 'مسودة8 من 18 فصلًا', 'غير جاهزة 60%', 'لم يدخل']);
-    expect(text[1].slice(0, 5)).toEqual(['قائد p2جهة ب', '40%أتم الرحلة، أول يوم في المرحلة', 'لم تبدأ', 'لم تبدأ', '']);
-    expect(text[2].slice(1, 5)).toEqual(['40%على الموعد، 5 أيام في المرحلة', 'معتمدة', 'قيد المراجعة', '94%بعد التقديم']);
+    expect(text[0]).toEqual(['قائد p1جهة أمسار القائد', '40٪متأخر، 5 أيام في المرحلة', 'معتمدة', 'مسودة8 من 18 فصلًا', 'غير جاهزة 60٪', 'لم يدخل']);
+    expect(text[1].slice(0, 5)).toEqual(['قائد p2جهة ب', '40٪أتم الرحلة، أول يوم في المرحلة', 'لم تبدأ', 'لم تبدأ', '']);
+    expect(text[2].slice(1, 5)).toEqual(['40٪على الموعد، 5 أيام في المرحلة', 'معتمدة', 'قيد المراجعة', '94٪بعد التقديم']);
   });
   it('منتقي الأعمدة يخفي ويظهر، والكثافة تتبدل، وكلاهما محفوظ لهذا المدير ويعود عند الفتح', async () => {
     reply['admin.programs'] = { success: true, cohorts: [] };
@@ -261,7 +261,7 @@ describe('جدول التقدم الموحد', () => {
     const cards = host.querySelectorAll('[data-testid="pt-card"]');
     expect(cards.length).toBe(1);
     const t = cards[0].textContent;
-    for (const s of ['قائد p1', 'متأخر، 5 أيام في المرحلة', '40%', 'البطاقة معتمدة', 'الوثيقة مسودة', 'غير جاهزة 60%']) expect(t).toContain(s);
+    for (const s of ['قائد p1', 'متأخر، 5 أيام في المرحلة', '40٪', 'البطاقة معتمدة', 'الوثيقة مسودة', 'غير جاهزة 60٪']) expect(t).toContain(s);
     expect(cards[0].querySelector('[data-testid="pt-ready-toggle"]').tagName).toBe('BUTTON');
     expect(host.querySelector('[data-testid="pt-summary"]')).not.toBeNull();
   });

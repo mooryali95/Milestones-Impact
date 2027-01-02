@@ -273,7 +273,7 @@ describe('حكم الإدارة من موعد السبرنت', () => {
     journey: journey(d, 'M1I1L1', { opens, today }).map((s) => (s.key === one.key ? { ...s, window: { from: '2027-01-03', to }, due_ext: ext } : s)),
   }, Date.parse(`${today}T07:00:00Z`)).verdict;
   it('انتهى موعده وبقي فيه عمل: متأخر باسمه وأيامه، ولو بقي على نهاية الدفعة أشهر', () => {
-    expect(at('2027-01-20')).toMatchObject({ state: 'late', tab: 'journey', text: `متأخر: لم يكمل «${one.title_ar}»، وانتهى موعده قبل 4 أيام` });
+    expect(at('2027-01-20')).toMatchObject({ state: 'late', tab: 'journey', text: `متأخر: لم يكمل «${one.title_ar}»، وانتهى موعده منذ 4 أيام` });
     // المهلة نفسها التي في متابعة الدفعة والبريد (STAGE_GRACE_DAYS)
     expect(at('2027-01-19').state).toBe('on_track');
   });

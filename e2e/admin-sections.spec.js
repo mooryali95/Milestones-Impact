@@ -250,7 +250,7 @@ test('وقت التقديم في «وثيقة المبادرة» على هاتف
   await page.getByRole('button', { name: 'إعداد الوثيقة' }).click();
   const dlg = page.getByRole('dialog', { name: 'وثيقة المبادرة' });
   await dlg.getByText('الوقت المحسوب للتقديم الأول').click();
-  const note = dlg.getByText('يتجاوز بأكثر من 20%');
+  const note = dlg.getByText('يتجاوز بأكثر من 20٪');
   await expect(note).toBeVisible();
   for (const x of [note, dlg.locator('.sd-table:has(.la-err)')]) {
     await expect(x).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');

@@ -436,12 +436,12 @@ test('حال المساعد وأرقامه من لوحة التوجيه نفسه
   await expect(line).toHaveText(GUIDE_DESC);
   await expect(on.getByRole('heading', { name: '120 سؤالًا من 22 مشاركًا' })).toBeVisible();
   // المال بصيغة واحدة، واليوم أمام سقفه، والنسبة من الخادم
-  await expect(on).toContainText('اليوم 1.20 من سقف 5.00 (24%)');
-  await expect(on).toContainText('6.7%');
+  await expect(on).toContainText('اليوم 1.20 من سقف 5.00 (24٪)');
+  await expect(on).toContainText('6.7٪');
   // تحميل واحد للصفحة: الرأس والشاشة يتشاركان طلبًا واحدًا
   const mark = calls.length;
   await page.reload();
-  await expect(on).toContainText('6.7%');
+  await expect(on).toContainText('6.7٪');
   expect(calls.slice(mark).filter((c) => c.action === 'admin.guide-dashboard').length).toBe(1);
   await on.getByRole('switch', { name: 'التوجيه والإرشاد للمشاركين' }).check();
   await expect(line).toHaveText('المساعد مغلق عن المشاركين، وبقيت 3 شروط');
@@ -491,7 +491,7 @@ test('الضيق 390 بكسل: لا تمرير أفقي في التبويبات 
 test('الإنفاق والاستعمال: اليوم مقابل السقف، وأعداد 7 و30 يومًا، والتوزيع على الجهات والدفعات', async ({ page }) => {
   await setup(page, '#/leaders/ai/guidance');
   const on = panel(page, 'الاستعمال');
-  await expect(on).toContainText('اليوم 1.20 من سقف 5.00 (24%)، والسؤال بنحو 0.06');
+  await expect(on).toContainText('اليوم 1.20 من سقف 5.00 (24٪)، والسؤال بنحو 0.06');
   await expect(on.getByRole('img', { name: /أعلاه 1\.20 دولار/ })).toBeVisible();
   await on.getByText('كل يوم بإنفاقه').click();
   await expect(on.getByRole('list', { name: 'الإنفاق اليومي آخر 30 يومًا' }).getByRole('listitem')).toHaveCount(2);
@@ -499,7 +499,7 @@ test('الإنفاق والاستعمال: اليوم مقابل السقف، و
   for (const [k, v] of [['أجاب', '95'], ['لم يتأكد', '14'], ['اعتذر', '11']]) await expect(on.locator('.gx-key > div').filter({ hasText: k })).toContainText(v);
   await on.getByRole('group', { name: 'مدة الاستعمال' }).getByRole('button', { name: '7 أيام' }).click();
   await expect(on.getByRole('heading', { name: '40 سؤالًا من 9 مشاركين' })).toBeVisible();
-  await expect(on).toContainText('7.5%');
+  await expect(on).toContainText('7.5٪');
   await expect(on).toContainText('3 ردود');
   await expect(on.getByRole('table', { name: 'الجهة' })).toContainText('جهة سفراء');
   await on.getByRole('button', { name: 'بالدفعة' }).click();
@@ -754,7 +754,7 @@ test('مراجعة الأسبوع (المرحلة د): تُفتح بطلب، ب�
   expect(calls.some((c) => c.action === 'admin.guide-week')).toBe(false);
   await rv.getByRole('button', { name: 'افتح مراجعة الأسبوع' }).click();
   await expect(rv).toContainText('40 ردًا');
-  await expect(rv.locator('.gx-rates > div').first()).toContainText('80%');
+  await expect(rv.locator('.gx-rates > div').first()).toContainText('80٪');
   await expect(rv).toContainText('زاد 10 عن الأسبوع السابق');
   await expect(rv).toContainText('حالتان تستحق المراجعة');
   await expect(rv).toContainText('أوقفه الحارس 1، لم يتأكد 1');

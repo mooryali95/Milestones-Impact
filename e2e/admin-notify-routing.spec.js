@@ -118,7 +118,7 @@ test('التوجيه: المدير غير المالك يرى المصفوفة �
   await expect(s.getByText('الحفظ للمالك وحده. ترى هنا ما يجري الآن.')).toBeVisible();
   await expect(s.getByRole('radio', { name: /هادئ/ })).toBeDisabled();
   await expect(s.getByRole('button', { name: 'احفظ القواعد' })).toHaveCount(0);
-  await expect(s.getByText(/مفتاح «تنبيه الإدارة عند كل دفعة» القديم مفتوح/)).toBeVisible();
+  await expect(s.getByText(/مفتاح «تنبيه الإدارة عند كل عملية دفع» القديم مفتوح/)).toBeVisible();
   await expect(s.locator('[data-event="payment_new"]').getByRole('checkbox', { name: /بريد$/ })).toBeDisabled();
   await expect(s.getByRole('button', { name: /^أعد المعدّل/ })).toHaveCount(0);
   await expect(s.locator('[data-event="payment_new"]').getByRole('checkbox', { name: /بريد$/ })).toBeChecked();
@@ -289,7 +289,7 @@ test('رفع قناة عن حدث معدّل: خط متقطع وعدد «بدل�
   await s.locator('[data-event="payment_new"]').getByRole('checkbox', { name: /بريد$/ }).uncheck();
   await expect(s.locator('[data-line="important-email"]')).toHaveClass('is-less');
   await expect(s.locator('[data-was="email"]')).toHaveText('بدل 9');
-  await expect(s.getByText('يُرفع البريد عن «دفعة مالية جديدة»')).toBeVisible();
+  await expect(s.getByText('يُرفع البريد عن «عملية دفع جديدة»')).toBeVisible();
 });
 
 test('بعد الحفظ لا يُسأل عن المغادرة وإن تأخرت القراءة، والقراءة المتأخرة لا تمحو تعديلًا بعدها', async ({ page }) => {

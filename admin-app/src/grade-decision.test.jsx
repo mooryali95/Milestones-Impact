@@ -171,8 +171,8 @@ describe('المشهد والقائمة', () => {
   it('المشهد يقول إنها عندك ولو كانت مقيَّمة أو معتمدة', () => {
     const at = new Date(Date.now() - 4 * 864e5).toISOString();
     for (const stage of ['accepted', 'approved']) expect(capTurn({ decision_state: { stage, waiting_on: 'participant', since: at }, grade_wait: { kind: 'appeal', at } })).toMatchObject({ hot: true, text: 'التظلّم من درجتها ينتظر قرارك منذ أربعة أيام' });
-    expect(capTurn({ grade_wait: { kind: 'appeal', at }, grade_same: same('blocked') }).text).toBe('التظلّم من درجتها ينتظر مديرًا غيرك منذ أربعة أيام');
-    expect(capPath({ path: [{ key: 'accepted', label: 'المراجعة', state: 'current' }], grade_wait: { kind: 'appeal', at }, grade_same: same('blocked') })[0].note).toBe('عند مدير غيرك');
+    expect(capTurn({ grade_wait: { kind: 'appeal', at }, grade_same: same('blocked') }).text).toBe('التظلّم من درجتها ينتظر شخصًا آخر من الإدارة منذ أربعة أيام');
+    expect(capPath({ path: [{ key: 'accepted', label: 'المراجعة', state: 'current' }], grade_wait: { kind: 'appeal', at }, grade_same: same('blocked') })[0].note).toBe('عند شخص آخر من الإدارة');
     expect(capTurn({ grade_wait: { kind: 'second', at } }).text).toBe('رأيها الثاني ينتظر قرارك منذ أربعة أيام');
   });
   it('الصف: العلامة بلفظها، ولا يُذكر المراجع لأن القرار ليس قراره', () => {

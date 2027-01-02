@@ -6,9 +6,10 @@
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 import { compareAssessments, DEFAULT_MODEL, DIMENSIONS, IMPACT_DEFAULTS, overallChange } from '../../supabase/functions/leaders-api/logic.js';
 import { isNum } from './impact-view.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
-export const pointsAr = (n) => (n >= 3 && n <= 10 ? 'نقاط' : 'نقطة');
-const peopleUnit = (n) => { const x = n % 100; return x >= 3 && x <= 10 ? 'مشاركين' : x >= 11 ? 'مشاركًا' : 'مشارك'; };
+export const pointsAr = (n) => (unitAr(n, 'نقاط', 'نقطة'));
+const peopleUnit = (n) => unitAr(n, 'مشاركين', 'مشاركًا');
 
 // المدى كما تقبله القاعدة (قيود placement_model)، والقيمة الافتراضية كما يحسب بها الخادم حين لا تُحفظ قيمة
 export const RULE_FIELDS = [

@@ -75,12 +75,12 @@ export const EVENTS = [
   ev('erase_audit_failed', 'security', 'critical', 'تعذر تسجيل حذف في السجل', { locked: true }),
   ev('slack_down', 'ops', 'critical', 'Slack لا يستقبل التنبيهات', { locked: true, allow: ['email'] }),
   // ── المال ──
-  ev('payment_mismatch', 'money', 'critical', 'دفعة مالية لا تطابق المطلوب', { locked: true, screen: '#/leaders/payments' }),
-  ev('payment_unmatched', 'money', 'critical', 'دفعة مالية بلا مشارك معروف', { locked: true, screen: '#/leaders/payments' }),
+  ev('payment_mismatch', 'money', 'critical', 'عملية دفع لا تطابق المطلوب', { locked: true, screen: '#/leaders/payments' }),
+  ev('payment_unmatched', 'money', 'critical', 'عملية دفع بلا مشارك معروف', { locked: true, screen: '#/leaders/payments' }),
   ev('creem-webhook', 'money', 'critical', 'خطأ في الربط مع بوابة الدفع', { locked: true, screen: '#/leaders/payments' }),
   // قرار المالك: سطر فوري في Slack لكل دفعة، ويدخل الملخص اليومي
-  ev('payment_new', 'money', 'important', 'دفعة مالية جديدة', { digest: true, screen: '#/leaders/payments' }),
-  ev('payment_refund', 'money', 'important', 'استرداد دفعة مالية', { digest: true, screen: '#/leaders/payments' }),
+  ev('payment_new', 'money', 'important', 'عملية دفع جديدة', { digest: true, screen: '#/leaders/payments' }),
+  ev('payment_refund', 'money', 'important', 'استرداد عملية دفع', { digest: true, screen: '#/leaders/payments' }),
   ev('agent_spend_cap', 'money', 'critical', 'بلغ المساعد سقف إنفاقه اليومي', { screen: '#/leaders/ai/site' }),
   ev('agent_spend_80', 'money', 'important', 'بلغ المساعد 80% من سقف إنفاقه', { screen: '#/leaders/ai/site' }),
   ev('agent_ledger_error', 'money', 'critical', 'تعذر تسجيل إنفاق المساعد', { screen: '#/leaders/ai/site' }),

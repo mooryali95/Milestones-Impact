@@ -9,7 +9,7 @@ let reply = {};
 const calls = [];
 vi.mock('./leaders.js', async (orig) => ({
   ...(await orig()),
-  L: vi.fn((action, body) => { calls.push([action, body]); return Promise.resolve(reply[action] ?? { success: true }); }),
+  L: vi.fn((action, body) => { calls.push([action, body]); const r = reply[action]; return Promise.resolve(typeof r === 'function' ? r(body) : r ?? { success: true }); }),
 }));
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: () => Promise.resolve(true), prompt: () => Promise.resolve('') }) }));
 let phoneOn = false;
@@ -21,7 +21,9 @@ let host, root;
 const flush = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await Promise.resolve(); }); };
 const row = (id, extra = {}) => ({ cohort_id: id, name: `دفعة ${id}`, org: 'جهة', members: 5, stage: 'enrolled', stage_ar: 'بدأت دفعته', completion: { pct: 80, late: 1, members: 5 },
   initiatives: { submitted: 3, approved: 1 }, impact: null, rater: null, attendance: null, stuck: 2, ...extra });
-const S = (id, reason, extra = {}) => ({ participant_id: id, name: `قائد ${id}`, cohort_id: 'c1', cohort: 'دفعة c1', reason, days: 4, owner: reason === 'approval' ? 'admin' : 'participant', remindable: reason !== 'approval', ...extra });
+const S = (id, reason, extra = {}) => ({ participant_id: id, name: `قائد ${id}`, cohort_id: 'c1', cohort: 'دفعة c1', reason, days: 4, owner: reason === 'approval' ? 'admin' : 'participant', remindable: reason !== 'approval', stopped: reason !== 'approval', quiet_days: 12, ...extra });
+// معاينة الخادم: كل من طُلب يصله، إلا من في skip
+const previewOf = (skip = []) => (b) => { const people = b.participant_ids.filter((id) => !skip.includes(id)).map((id) => ({ id, name: `قائد ${id}` })); return { success: true, count: people.length, skipped: skip.filter((id) => b.participant_ids.includes(id)).map((id) => ({ id, name: `قائد ${id}`, why: 'recent', reason: 'ذُكِّر قريبًا' })), groups: people.length ? [{ key: 'a', stage: 'الملف', step: '', sample: 'نص', people }] : [] }; };
 
 beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); calls.length = 0; });
 afterEach(() => { act(() => root.unmount()); host.remove(); reply = {}; phoneOn = false; window.location.hash = ''; });
@@ -48,40 +50,34 @@ describe('صف نتائج الدفعة', () => {
     const c2 = host.querySelector('tr[data-cohort="c2"]');
     expect(c2.querySelector('[data-k="impact"]').textContent).toContain('+4.5 نقطة');
     expect(c2.querySelector('[data-k="rater"]').textContent).toContain('-1 نقطة');
-    expect(c2.querySelector('[data-k="attendance"]').textContent).toBe('90%');
+    expect(c2.querySelector('[data-k="attendance"]').textContent).toBe('90٪');
   });
 });
 
 describe('قائمة التعثر والتذكير الجماعي', () => {
   const data = { success: true, cohorts: [row('c1')], stuck: [S('p1', 'profile'), S('p2', 'approval'), S('p3', 'assessment_todo', { cohort_id: 'c2' })], stuck_total: 3 };
-  it('ما على الإدارة بلا خانة اختيار، والمحدد يُذكَّر بمعرّفاته', async () => {
-    reply['admin.scorecard'] = data;
-    reply['admin.remind-stuck'] = { success: true, sent: 1, skipped: {} };
-    await act(async () => root.render(<StuckScreen canWrite />));
-    await flush();
-    const rows = host.querySelectorAll('#stuck-list li');
-    expect(rows.length).toBe(3);
+  const open1 = async (hash = '') => { window.location.hash = hash; reply['admin.scorecard'] = data; reply['admin.nudge-preview'] = previewOf(); reply['admin.nudge'] = (b) => ({ success: true, sent: b.participant_ids.length, skipped: {} }); await act(async () => root.render(<StuckScreen canWrite />)); await flush(); };
+  const press = async (el) => { await act(async () => el.click()); await flush(); };
+  const dialog = (t) => [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.startsWith(t));
+  it('الأولى للمتوقفين وحدهم، و«الكل» يُظهر من عند الإدارة بلا خانة اختيار، والمحدد يُذكَّر بمعرّفاته', async () => {
+    await open1();
+    expect([...host.querySelectorAll('#stuck-list li')].map((li) => li.dataset.reason)).toEqual(['profile', 'assessment_todo']);
+    await press([...host.querySelectorAll('.stg-tabs button')].find((b) => b.textContent.startsWith('الكل')));
+    expect(host.querySelectorAll('#stuck-list li').length).toBe(3);
     expect(host.querySelector('li[data-reason="approval"] input')).toBeNull();
-    await act(async () => host.querySelector('li[data-reason="profile"] input').click());
+    await press(host.querySelector('li[data-reason="profile"] input'));
     const btn = host.querySelector('.dy-dock .stg-go');
     expect(btn.textContent).toBe('ذكّر قائد');
-    await act(async () => btn.click());
-    await flush();
-    expect(calls.find(([a]) => a === 'admin.remind-stuck')[1]).toEqual({ participant_ids: ['p1'] });
-    expect(host.textContent).toContain('أُرسل 1');
+    await press(btn);
+    expect(calls.find(([a]) => a === 'admin.nudge')).toBeUndefined(); // المعاينة أولًا
+    await press(dialog('أرسل'));
+    expect(calls.find(([a]) => a === 'admin.nudge')[1]).toEqual({ participant_ids: ['p1'] });
   });
-  it('اختيار السبب يذكّر أصحابه كلهم بقرار الخادم، والرابط بدفعة يصفّي القائمة عليها', async () => {
-    window.location.hash = '#/leaders/stuck?cohort=c1';
-    reply['admin.scorecard'] = data;
-    await act(async () => root.render(<StuckScreen canWrite />));
-    await flush();
-    expect(host.querySelectorAll('#stuck-list li').length).toBe(2);
-    const sel = host.querySelector('select[aria-label="السبب"]');
-    await act(async () => { sel.value = 'profile'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
-    const all = [...host.querySelectorAll('button')].find((b) => b.textContent === 'ذكّر كل أصحاب هذا السبب');
-    await act(async () => all.click());
-    await flush();
-    expect(calls.find(([a]) => a === 'admin.remind-stuck')[1]).toEqual({ reason: 'profile', cohort_id: 'c1' });
+  it('الرابط بدفعة وسبب يصفّي القائمة، والذهبي يذكّر من في الاختيار وحدهم', async () => {
+    await open1('#/leaders/stuck?cohort=c1&reason=profile');
+    expect(host.querySelectorAll('#stuck-list li').length).toBe(1);
+    await press(host.querySelector('.stg .stg-go'));
+    expect(calls.find(([a]) => a === 'admin.nudge-preview')[1]).toEqual({ participant_ids: ['p1'] });
   });
   it('القارئ يرى القائمة بلا أزرار تذكير ولا خانات', async () => {
     reply['admin.scorecard'] = data;
@@ -100,28 +96,41 @@ describe('قائمة التعثر والتذكير الجماعي', () => {
   });
 
   // ما أضافه تصميم 2026-12-26: على من الخطوة، وذهبي المشهد، والتذكير من السطر، ونتيجته بجواره
-  const P = (id, name, reason, x = {}) => S(id, reason, { name, ...(reason === 'capstone' ? { owner: 'expert', remindable: false } : {}), ...x });
+  const P = (id, name, reason, x = {}) => S(id, reason, { name, ...(reason === 'capstone' ? { owner: 'expert', remindable: false, stopped: false } : {}), ...x });
   const five = [P('p1', 'خالد السالم', 'profile'), P('p2', 'هند الغامدي', 'assessment_todo'), P('p3', 'عبد الله ناصر', 'profile', { cohort_id: 'c2' }), P('p4', 'نورة العتيبي', 'approval'), P('p5', 'تركي الشمري', 'capstone')];
-  const open = async (stuck = five, props = {}) => {
-    reply['admin.scorecard'] = { success: true, cohorts: [row('c1'), row('c2')], stuck, stuck_total: stuck.length };
+  const open = async (stuck = five, props = {}, total = stuck.filter((x) => x.stopped).length) => {
+    reply['admin.scorecard'] = { success: true, cohorts: [row('c1'), row('c2')], stuck, stuck_total: total };
     await act(async () => root.render(<StuckScreen canWrite onPerson={() => {}} {...props} />));
     await flush();
   };
   const click = async (el) => { await act(async () => el.click()); await flush(); };
   const tab = (t) => [...host.querySelectorAll('.stg-tabs button')].find((b) => b.textContent.startsWith(t));
-  const sent = () => calls.filter(([a]) => a === 'admin.remind-stuck').map(([, b]) => b);
+  const asked = () => calls.filter(([a]) => a === 'admin.nudge-preview').map(([, b]) => b.participant_ids);
+  const sent = () => calls.filter(([a]) => a === 'admin.nudge').map(([, b]) => b.participant_ids);
 
-  it('المشهد يقول كم توقف وعلى من الخطوة، وذهبيه يذكّر من يُذكَّر وحدهم', async () => {
-    reply['admin.remind-stuck'] = { success: true, sent: 3, skipped: {} };
-    await open();
-    expect(host.querySelector('.stg-line').textContent).toBe('5 مشاركين توقفوا');
-    expect(host.querySelector('.stg-sub').textContent).toBe('الخطوة التالية على 3 منهم، و2 ينتظران غيرهما');
-    expect([...host.querySelectorAll('.stg-tabs button')].map((b) => b.textContent)).toEqual(['الكل 5', 'الخطوة عليهم 3', 'عند الإدارة 1', 'عند الخبير 1']);
+  it('المشهد يقول كم توقف بتعريف واحد، والتبويبات أعدادها من القائمة، وذهبيه يعاين ثم يرسل لمن يصلهم وحدهم', async () => {
+    reply['admin.nudge-preview'] = previewOf(['p2']);
+    reply['admin.nudge'] = (b) => ({ success: true, sent: b.participant_ids.length, skipped: {} });
+    await open([...five, P('p6', 'ليلى الحربي', 'profile', { stopped: false, quiet_days: 2 })], {}, 3);
+    expect(host.querySelector('.stg-line').textContent).toBe('3 مشاركين توقفوا');
+    expect(host.querySelector('.stg-sub').textContent).toBe('الخطوة التالية عليهم، ولا نشاط لهم منذ أكثر من 10 أيام.');
+    expect([...host.querySelectorAll('.stg-tabs button')].map((b) => b.textContent)).toEqual(['المتوقفون 3', 'في مهلتهم 1', 'عند الإدارة 1', 'عند الخبير 1', 'الكل 6']);
     const go = host.querySelector('.stg .stg-go');
     expect(go.textContent).toBe('ذكّر الثلاثة');
     await click(go);
-    expect(sent()).toEqual([{ participant_ids: ['p1', 'p2', 'p3'] }]);
-    expect(host.querySelector('[role="status"]').textContent).toBe('أُرسل 3.');
+    expect(asked()).toEqual([['p1', 'p2', 'p3']]);
+    // العدد والمستثنون وأسماؤهم قبل الإرسال
+    const dlg = document.querySelector('[role="dialog"]');
+    expect(dlg.textContent).toContain('يصل التذكير إلى 2، ويُستثنى 1');
+    expect([...dlg.querySelectorAll('details')].some((d) => d.textContent.includes('قائد p2'))).toBe(true);
+    expect(sent()).toEqual([]);
+    await click(dialog('أرسل'));
+    expect(sent()).toEqual([['p1', 'p3']]);
+    expect(dlg.querySelector('[role="status"]').textContent).toContain('أُرسل 2');
+  });
+  it('تعذّر العدّ يُقال ولا يُكتب صفر', async () => {
+    await open(five, {}, null);
+    expect(host.querySelector('.stg-line').textContent).toBe('تعذّر عدّ المتوقفين الآن');
   });
   it('الخادم يرسل أقدم الحالات وحدها: عدد الدفعة المختارة من صفها، ولا يُقال «لا أحد» ولم تصل أسطرها', async () => {
     const many = { cohorts: [row('c1', { stuck: 40 }), row('c2', { stuck: 7 })], stuck: [S('p1', 'profile')], stuck_total: 47 };
@@ -129,8 +138,6 @@ describe('قائمة التعثر والتذكير الجماعي', () => {
     reply['admin.scorecard'] = { success: true, ...many };
     await act(async () => root.render(<StuckScreen canWrite />)); await flush();
     expect(host.querySelector('.stg-line').textContent).toContain('40');
-    expect(host.querySelector('.stg-sub')).toBeNull();
-    expect(host.textContent).toContain('تظهر هنا أقدم 1 حالة وحدها.');
     act(() => root.unmount()); root = createRoot(host);
     window.location.hash = '#/leaders/stuck?cohort=c2';
     await act(async () => root.render(<StuckScreen canWrite />)); await flush();
@@ -143,30 +150,32 @@ describe('قائمة التعثر والتذكير الجماعي', () => {
     expect(host.querySelectorAll('.stk-list li')).toHaveLength(1);
     expect(host.querySelector('.stk-list [data-k="act"]').textContent).toBe('عند الخبير');
     expect(host.querySelector('.stg-go')).toBeNull();
-    await click(tab('الخطوة عليهم'));
-    expect(window.location.hash).toBe('#/leaders/stuck?owner=participant');
+    await click(tab('المتوقفون'));
+    expect(window.location.hash).toBe('#/leaders/stuck');
     const sel = host.querySelector('select[aria-label="السبب"]');
     expect([...sel.options].map((o) => o.textContent)).toEqual(['كل الأسباب', 'لم يكمل ملفه (2)', 'لم يبدأ القياس (1)']);
     await act(async () => { sel.value = 'profile'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(window.location.hash).toBe('#/leaders/stuck?owner=participant&reason=profile');
+    expect(window.location.hash).toBe('#/leaders/stuck?reason=profile');
     await click(tab('عند الإدارة'));
     expect(window.location.hash).toBe('#/leaders/stuck?owner=admin');
     expect(host.querySelectorAll('.stk-list li')).toHaveLength(1);
   });
-  it('«ذكّر» في السطر لصاحبه وحده، ونتيجته في سطره، وتحديد غيره باقٍ', async () => {
-    reply['admin.remind-stuck'] = { success: false, message: 'الخادم مشغول' };
+  it('«ذكّر» في السطر لصاحبه وحده، وما وصل يخرج من التحديد وحده، وتحديد غيره باقٍ', async () => {
+    reply['admin.nudge-preview'] = previewOf();
+    reply['admin.nudge'] = { success: false, message: 'الخادم مشغول' };
     await open();
     const li = (id) => host.querySelectorAll('.stk-list li')[id];
-    await click(li(0).querySelector('input')); await click(li(2).querySelector('input'));
-    expect(host.querySelector('.dy-dock .stg-go').textContent).toBe('ذكّر خالد وعبد الله');
+    await click(li(0).querySelector('input')); await click(li(1).querySelector('input'));
+    expect(host.querySelector('.dy-dock .stg-go').textContent).toBe('ذكّر خالد وهند');
     await click(li(1).querySelector('[data-k="act"] button'));
-    expect(sent()).toEqual([{ participant_ids: ['p2'] }]);
-    expect(li(1).querySelector('[role="alert"]').textContent).toContain('لم يُرسل التذكير: الخادم مشغول');
-    reply['admin.remind-stuck'] = { success: true, sent: 1, skipped: {} };
-    await click(li(1).querySelector('[role="alert"] button'));
-    expect(li(1).querySelector('[role="status"]').textContent).toBe('أُرسل التذكير');
-    expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(host.querySelectorAll('.stk-list input:checked')).toHaveLength(2);
+    expect(asked()).toEqual([['p2']]);
+    await click(dialog('أرسل'));
+    expect(document.querySelector('[role="dialog"] .act-err').textContent).toContain('الخادم مشغول');
+    reply['admin.nudge'] = { success: true, sent: 1, skipped: {} };
+    await click(dialog('أعد'));
+    await click(dialog('إغلاق'));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(host.querySelectorAll('.stk-list input:checked')).toHaveLength(1);
     await click(host.querySelector('.dy-clear'));
     expect(host.querySelector('.dy-dock')).toBeNull();
   });
@@ -177,8 +186,8 @@ describe('قائمة التعثر والتذكير الجماعي', () => {
     window.location.hash = '#/leaders/stuck?cohort=c9';
     await open();
     expect(host.querySelector('.stg-line').textContent).toBe('لا أحد توقف في هذه الدفعة');
-    await click([...host.querySelectorAll('button')].find((b) => b.textContent === 'اعرض الكل'));
-    expect(host.querySelectorAll('.stk-list li')).toHaveLength(5);
+    await click([...host.querySelectorAll('button')].find((b) => b.textContent === 'عد إلى المتوقفين'));
+    expect(host.querySelectorAll('.stk-list li')).toHaveLength(3);
     act(() => root.unmount()); root = createRoot(host);
     reply['admin.scorecard'] = { success: false, message: 'انقطع' };
     await act(async () => root.render(<StuckScreen canWrite />));
@@ -186,7 +195,7 @@ describe('قائمة التعثر والتذكير الجماعي', () => {
     expect(host.querySelector('[role="alert"]').textContent).toContain('انقطع');
     reply['admin.scorecard'] = { success: true, cohorts: [], stuck: five, stuck_total: 5 };
     await click(host.querySelector('[role="alert"] button'));
-    expect(host.querySelectorAll('.stk-list li')).toHaveLength(5);
+    expect(host.querySelectorAll('.stk-list li')).toHaveLength(3);
   });
 });
 
@@ -197,11 +206,11 @@ describe('من يتابع المتوقف', () => {
     await act(async () => root.render(<StuckScreen canWrite />));
     await flush();
     expect(calls.find(([a]) => a === 'admin.followups')[1]).toEqual({ marks: true });
-    expect([...host.querySelectorAll('#stuck-list li')].map((li) => li.querySelector('.fu-mark')?.textContent.slice(0, 18) || '')).toEqual(['بمتابعة هند السالم', '']);
+    expect([...host.querySelectorAll('#stuck-list li')].map((li) => li.querySelector('.fu-mark')?.textContent.slice(0, 18) || '')).toEqual(['بمتابعة هند السالم']);
     reply['admin.followups'] = { success: false, message: 'x' };
     await act(async () => window.dispatchEvent(new Event('mi:followups')));
     await flush();
-    expect([host.querySelectorAll('.fu-mark').length, host.querySelectorAll('#stuck-list li').length, host.textContent.includes('تعذّر عرض من يتابعهم')]).toEqual([0, 2, true]);
+    expect([host.querySelectorAll('.fu-mark').length, host.querySelectorAll('#stuck-list li').length, host.textContent.includes('تعذّر عرض من يتابعهم')]).toEqual([0, 1, true]);
   });
 });
 

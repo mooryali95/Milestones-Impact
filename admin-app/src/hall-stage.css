@@ -1,7 +1,7 @@
 /* «القاعة الحية» (Hall.jsx وHallPeers.jsx) فوق stage.css. لوحة التحكم مشتركة مع بوابة الخبير (shared/hall/HallControl.jsx)
    وأصنافها تُمرَّر إليها، فكل ما يمس شكلها هنا محصور تحت ‎.hl-pg‎ */
 .hl-switch { display: flex; align-items: center; gap: var(--s3); min-width: 0; color: var(--brand-mist-dark); }
-.hl-switch select { field-sizing: content; max-width: 280px; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--brand-white) 28%, transparent); border-radius: 0; background: none; color: var(--ui-on-fill); font: inherit; font-size: var(--fs-body); cursor: pointer; }
+.hl-switch select { field-sizing: content; max-width: 280px; min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ui-on-fill) 45%, transparent); border-radius: 0; background: none; color: var(--ui-on-fill); font: inherit; font-size: var(--fs-body); cursor: pointer; }
 .hl-switch option { background: var(--brand-white); color: var(--brand-ink-text); }
 .stg-rows.hl-cohorts > li { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; min-height: 92px; }
 
@@ -32,7 +32,7 @@
 .hl-fields, .hl-sec > .field { max-width: 640px; }
 .hl-pg .field > span { color: var(--brand-muted); font-size: var(--fs-md); }
 .hl-pg .field small { display: block; font-size: var(--fs-sm); }
-.hl-pg :is(select.input, input.input) { min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--s-rule); border-radius: 0; background-color: transparent; box-shadow: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-body); }
+.hl-pg :is(select.input, input.input) { min-height: var(--s-tap); padding: 0; border: 0; border-bottom: 1px solid var(--brand-muted-pale); border-radius: 0; background-color: transparent; box-shadow: none; color: var(--brand-ink-text); font: inherit; font-size: var(--fs-body); }
 .hl-pg option { background: var(--brand-white); color: var(--brand-ink-text); }
 
 /* الذهبي للخطوة التالية (افتح القاعة، اكشف المفتاح)، والمعطّل ليس ذهبيًا */

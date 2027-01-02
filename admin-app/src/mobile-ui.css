@@ -323,6 +323,9 @@
     :root[data-mobile-ui="on"] .dash-body .mp-table-wrap,
     :root[data-mobile-ui="on"] .dash-body .sd-table,
     :root[data-mobile-ui="on"] .dash-body .today-pulse-wrap { background-color: var(--adm-dk-surface); background-image: linear-gradient(to left, var(--adm-dk-surface) 30%, rgba(var(--rgb-brand-graphite), 0)), linear-gradient(to right, var(--adm-dk-surface) 30%, rgba(var(--rgb-brand-graphite), 0)), radial-gradient(farthest-side at 0 50%, rgba(var(--rgb-brand-mist), .16), rgba(var(--rgb-brand-mist), 0)), radial-gradient(farthest-side at 100% 50%, rgba(var(--rgb-brand-mist), .16), rgba(var(--rgb-brand-mist), 0)); }
+    :root[data-mobile-ui="on"] .rvw-back { color: var(--adm-dk-hint); }
+    :root[data-mobile-ui="on"] .rvw-queue em,
+    :root[data-mobile-ui="on"] .rvw-foot .rvw-err { color: var(--brand-gold-pale); }
   }
   /* </phone-dark> */
 

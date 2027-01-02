@@ -11,6 +11,7 @@
 import { chapterDiff } from './capstone-versions.js';
 import { CARD_STATE_AR, ROLE_AR, RUBRIC_SCALE, TERMS } from './labels.js';
 import { dateAr } from './capstone.js';
+import { unitAr } from './count-ar.js';
 
 export const BASELINE_ORIGINS = Object.freeze(['auto', 'reset', 'rebuilt']);
 export const BASELINE_REASON_MIN = 10;
@@ -274,8 +275,8 @@ export function evolutionView({ versions = [], assessments = [], changed = null,
 export function evolutionLineAr({ first_at, rounds = 0, changed = null, approvedAt = null }) {
   if (!first_at) return '';
   const parts = [`قدّمتها أول مرة في ${dayAr(first_at)}`];
-  parts.push(rounds > 0 ? `ثم حسّنتها ${rounds === 1 ? 'مرة واحدة' : rounds === 2 ? 'مرتين' : rounds <= 10 ? `${rounds} مرات` : `${rounds} مرة`}` : 'ولم تُعد للتحسين');
-  if (Number.isFinite(changed) && changed > 0) parts.push(`وتغيّر فيها ${changed === 1 ? 'فصل واحد' : changed === 2 ? 'فصلان' : changed <= 10 ? `${changed} فصول` : `${changed} فصلًا`}`);
+  parts.push(rounds > 0 ? `ثم حسّنتها ${rounds === 1 ? 'مرة واحدة' : rounds === 2 ? 'مرتين' : `${rounds} ${unitAr(rounds, 'مرات', 'مرة')}`}` : 'ولم تُعد للتحسين');
+  if (Number.isFinite(changed) && changed > 0) parts.push(`وتغيّر فيها ${changed === 1 ? 'فصل واحد' : changed === 2 ? 'فصلان' : `${changed} ${unitAr(changed, 'فصول', 'فصلًا')}`}`);
   if (approvedAt) parts.push(`واعتُمدت في ${dayAr(approvedAt)}`);
   return `${parts.join('، ')}.`;
 }
@@ -287,8 +288,7 @@ export const TREND_AR = Object.freeze({ up: 'تقدّم', same: 'ثبت', down: 
 export function dimsAr(n) {
   if (n === 1) return 'بُعد واحد';
   if (n === 2) return 'بُعدين';
-  if (n >= 3 && n <= 10) return `${n} أبعاد`;
-  return `${n} بُعدًا`;
+  return `${n} ${unitAr(n, 'أبعاد', 'بُعدًا')}`;
 }
 /**
  * خلاصة النمو في سطر بأسماء الاتجاهات وعدد الأبعاد وحدها، بلا نسب ولا درجات. للمشارك بصوته، وللفريق بصيغة الغائب

@@ -83,9 +83,9 @@ export function trial(p, m) {
   const gap = next ? Math.round((Number(m[min]) - out.composite) * 10) / 10 : 0;
   // العلامة عند الاحترافي والمستوى تأسيسي: السبب المشترك يذكر المتوسط وحده، فيُسمى ما بلغته العلامة
   const past = weak && out.level === 'beginner' && out.composite >= Number(m.min_advanced);
-  const say = past ? `المؤشر ${out.composite} بلغ حد ال${LVL.advanced}، لكن ${weakName} ${Number(p[weak])}% دون الحد الأدنى لل${LVL.intermediate} ${m.floor_intermediate}%`
+  const say = past ? `المؤشر ${out.composite} بلغ حد ال${LVL.advanced}، لكن ${weakName} ${Number(p[weak])}٪ دون الحد الأدنى لل${LVL.intermediate} ${m.floor_intermediate}٪`
     : !weak || (next && gap <= 0) ? out.reason
-      : `${next ? `يبعد ${gap} عن حد ال${LVL[next]}` : `بلغ حد ال${LVL[out.level]}`}، وأضعف اختبار ${Number(p[weak])}%`;
+      : `${next ? `يبعد ${gap} عن حد ال${LVL[next]}` : `بلغ حد ال${LVL[out.level]}`}، وأضعف اختبار ${Number(p[weak])}٪`;
   return { composite: out.composite, level: out.level, label: LVL[out.level], why: `${say}${out.borderline ? '، وهي حالة حدّية تُحسم بحكمك' : ''}`, flags: (out.flags || []).map((f) => f.reason_ar) };
 }
 export const sameTrial = (a, b) => JSON.stringify(a) === JSON.stringify(b);
