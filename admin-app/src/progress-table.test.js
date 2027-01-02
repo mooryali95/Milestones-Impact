@@ -64,6 +64,7 @@ describe('العروض الجاهزة والتصفيات', () => {
     expect(ids({ preset: 'card_ok' })).toEqual(['cardok', 'ready', 'full', 'part', 'appr']);
     expect(ids({ preset: 'doc_ok' })).toEqual(['appr']);
     expect(PROGRESS_TABLE_AR.presets.idle).toContain(String(PROGRESS_IDLE_DAYS));
+    expect(PROGRESS_TABLE_AR.summary.idle).toContain(String(PROGRESS_IDLE_DAYS));
   });
   it('التصفيات الحرة يجمعها «و»، والمشتق منها يُعلَم به الخادم', () => {
     expect(ids({ card: 'approved', complete: '1' })).toEqual(['full', 'appr']);
@@ -157,7 +158,7 @@ describe('المشهد', () => {
   it('العروض السبعة كلها تبويبات باسمها الكامل في title، وما لم يُحسب بلا عدد', () => {
     const v = summaryOf({ late: 3, idle: 0 });
     expect(v.map((x) => x.key).sort()).toEqual(PROGRESS_PRESETS.map((x) => x.key).sort());
-    expect(v.map((x) => x.label)).toEqual(['متأخر', 'بطاقة معتمدة', 'البطاقة دون الوثيقة', 'وثيقة معتمدة', 'جاهز ولم يُرسل', 'وثيقة تنتظر الاعتماد', 'بلا نشاط 14 يومًا']);
+    expect(v.map((x) => x.label)).toEqual(['متأخر', 'بطاقة معتمدة', 'البطاقة دون الوثيقة', 'وثيقة معتمدة', 'جاهز ولم يُرسل', 'وثيقة للاعتماد', 'بلا نشاط 10 أيام']);
     expect(v.every((x) => x.title === PROGRESS_TABLE_AR.presets[x.key])).toBe(true);
     expect([v[0].count, v[4].count, v[6].count]).toEqual([3, null, 0]);
   });
