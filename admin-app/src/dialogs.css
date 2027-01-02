@@ -27,6 +27,7 @@
 :root:root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form) :is(input, select, textarea):disabled { opacity: 1; color: var(--brand-muted); border-bottom-style: dotted; -webkit-text-fill-color: currentColor; cursor: default; }
 :root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea):focus { outline: 2px solid transparent !important; outline-offset: -2px; border-bottom-color: var(--brand-gold); box-shadow: 0 1px 0 var(--brand-gold); }   /* التركيز خط ذهبي أثخن تحت الحقل، لا إطار حوله */
 :root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form) [aria-invalid="true"]:not([type="checkbox"], [type="radio"]) { border-bottom-color: var(--st-bad); }
+:root :is(.of, .sb-sheet, .settings-modal, .mi-form.dy-form, .dy-dlg, .ats, .ap) :is([type="checkbox"], [type="radio"]) { accent-color: var(--ui-text-graphite); }   /* لون الهوية لا أزرق المتصفح */
 /* تاريخ فارغ يقول «اختر اليوم» بدل صيغة المتصفح (mm/dd/yyyy)، ويعود حقلًا يُكتب عند التركيز */
 :root :is(.of, .mi-form.dy-form) input[data-empty]:not(:focus)::before { content: attr(data-empty); position: absolute; inset-inline-start: 0; direction: rtl; color: var(--brand-muted); }
 :root :is(.of, .mi-form.dy-form) input[data-empty]:not(:focus) { position: relative; }
@@ -132,6 +133,7 @@
 :root .sb-sheet .sb-opts > .sb-opt:last-child { border-bottom: 0; }
 :root .sb-sheet .sb-tpls { gap: 0 var(--y7); }
 :root .sb-sheet .sb-parts { gap: 0 var(--y6); }
+:root .sb-sheet .sb-part { min-width: var(--y-tap); }   /* اسم قصير مثل «فيديو» يبقى هدف لمس كاملًا */
 :root .sb-sheet .sb-part { min-height: var(--y-tap); padding: 0; border: 0; border-radius: 0; background: none; color: var(--brand-ink-text); font-size: var(--fs-md); text-decoration: underline; text-decoration-color: var(--y-rule); text-underline-offset: 7px; }
 :root .sb-sheet .sb-part:hover { color: var(--brand-gold-deep); text-decoration-color: currentColor; }
 :root .sb-sheet .sb-tpl b { font-size: var(--fs-body); }
