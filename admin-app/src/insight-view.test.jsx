@@ -79,13 +79,13 @@ describe('الجمل', () => {
     expect(pipelineSay({ total: 5, waiting: 1, stuck: 2 })).toEqual({ gold: 'واحد ينتظر قرارك', rest: '، واثنان لم يُنهيا القياس' });
     expect(pipelineSay({ total: 5, waiting: 2, stuck: 0 })).toEqual({ gold: 'اثنان ينتظران قرارك', rest: '' });
     expect(pipelineSay({ total: 5, waiting: 0, stuck: 1 })).toEqual({ rest: 'واحد لم يُنهِ القياس' });
-    expect(pipelineSay({ total: 5, waiting: 0, stuck: 0 }).rest).toBe('لا أحد متعثر الآن');
+    expect(pipelineSay({ total: 5, waiting: 0, stuck: 0 }).rest).toBe('لا أحد عند القياس الآن');
     // من ينتظر الإدارة لم يُعرف: لا يُنفى
-    expect(pipelineSay({ total: 5, waiting: null, stuck: 0 }).rest).not.toContain('متعثر');
+    expect(pipelineSay({ total: 5, waiting: null, stuck: 0 }).rest).not.toContain('قرارك');
     expect(pipelineSay({ total: 0, waiting: 0, stuck: 0 }).rest).toBe('لا مشاركين بعد');
   });
   it('التمييز يطابق العدد', () => {
-    expect([1, 2, 6, 11].map(reviewAr)).toEqual(['راجع طلب القبول', 'راجع طلبَي القبول', 'راجع طلبات القبول الستة', 'راجع طلبات القبول الـ11']);
+    expect([1, 2, 6, 11].map(reviewAr)).toEqual(['راجع المسار المنتظر', 'راجع المسارين المنتظرين', 'راجع المسارات المنتظرة الستة', 'راجع المسارات المنتظرة الـ11']);
     expect([1, 2, 7, 40].map(showStuckAr)).toEqual(['اعرض المشارك', 'اعرض الاثنين', 'اعرض السبعة', 'اعرض الـ40']);
     expect([1, 2, 4, 53].map(registeredAr)).toEqual(['مسجل', 'مسجلان', 'مسجلين', 'مسجلًا']);
     expect(servesAr(2)).toBe('يخدم مشاركَين'); expect(servesAr(0)).toBe('لا يخدم أحدًا الآن');

@@ -1,6 +1,7 @@
 // ما تعرضه صفحة المدفوعات من صفوف admin.payments: أشهرها، وما وصل من المعلّقة وما ينقصها. منطق خالص بلا واجهة
 import { heldReasons, isHeld, netCents } from '../../supabase/functions/leaders-api/payments-ledger.js';
 import { riyadhDay } from './dates.js';
+import { unitAr } from '../../supabase/functions/leaders-api/count-ar.js';
 
 const n2 = (c) => ((c || 0) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
 /** المبلغ رقمًا وحده، وعملته بصيغة العدد: «99» و«دولارًا»، وغير الدولار برمزه */
@@ -9,8 +10,7 @@ export function unitOf(cents, cur = 'USD') {
   if ((cur || 'USD') !== 'USD') return cur;
   const v = (cents || 0) / 100;
   if (!Number.isInteger(v)) return 'دولارًا';
-  const r = v % 100;
-  return r >= 3 && r <= 10 ? 'دولارات' : r >= 11 ? 'دولارًا' : 'دولار';
+  return unitAr(v, 'دولارات', 'دولارًا');
 }
 export const amountAr = (cents, cur) => `${n2(cents)} ${unitOf(cents, cur)}`;
 

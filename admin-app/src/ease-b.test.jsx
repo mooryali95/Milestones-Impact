@@ -122,7 +122,7 @@ describe('التقييم الختامي', () => {
   it('سطر لكل مكوّن بلا حقول حتى «عدّل»، والقرار المخالف يفتح تعليله وملاحظته الإلزامية', async () => {
     await show(<Card />);
     expect(host.querySelectorAll('.fe input, .fe select, .fe textarea')).toHaveLength(0);
-    expect(host.querySelector('.fe-row').textContent).toMatch(/الكتاب.*70%.*وزنه 20.*قرأ/);
+    expect(host.querySelector('.fe-row').textContent).toMatch(/الكتاب.*70٪.*وزنه 20.*قرأ/);
     await edit('القرار');
     await type(host.querySelector('.fe select'), 'fail');
     expect(host.querySelector('.fe').textContent).toContain('إلزامي: يخالف المقترح');
@@ -163,7 +163,7 @@ describe('حال البطاقة والوثيقة مرة واحدة', () => {
     reply['admin.capstone'] = () => cap([{ key: 'card', label: 'البطاقة', state: 'done' }, { key: 'review', label: 'المراجعة', state: 'current' }]);
     await again(<InitiativePanel participantId="p1" />);
     expect(host.querySelector('[data-testid="pf-card-state"]')).toBeNull();
-    expect(host.querySelector('.pf-cap-kpis').textContent).toContain('80%');
+    expect(host.querySelector('.pf-cap-kpis').textContent).toContain('80٪');
     expect(host.querySelector('.ist-tracks').textContent).toMatch(/بطاقة المبادرة.*وثيقة المبادرة/);
   });
 });
@@ -253,7 +253,7 @@ describe('قائمة المشاركين وملف المشارك', () => {
   it('الاعتماد يسأل باسمه ومستوياته، وتعذّره يبقى تحت البطاقة', async () => {
     reply['admin.approve'] = () => ({ success: false, message: 'سبقك غيرك' });
     await show(<Page personId="p2" />);
-    await click(btn('اعتماد المسار وفتح البرنامج'));
+    await click(btn('اعتمد المسار وافتح البرنامج'));
     expect(dialog().textContent).toContain('اعتماد مستويات خالد العمر؟');
     expect(dialog().querySelectorAll('li').length).toBeGreaterThanOrEqual(3);
     await click(btn('اعتمد', dialog()));

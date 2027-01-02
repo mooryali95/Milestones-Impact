@@ -10,7 +10,7 @@
 import React, { useEffect, useState } from 'react';
 import '../admin-home.css';
 import { L } from '../leaders.js';
-import { SCORECARD_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { SCORECARD_AR, STUCK_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { session } from '../api.js';
 import { useOpsHealth } from '../ops-watch.js';
 import { useInbox } from '../pending.js';
@@ -79,8 +79,10 @@ function Attention({ d, t, stuck, contacts, contactsLate, orgs, orgsLoaded, canW
   const found = loading ? [] : attentionRows(exceptionRows({ ops: writer ? ops : null, h: d.h, orgs, canWrite: writer, withOrgs: orgsLoaded, ph: d.ph }), t);
   // المتوقفون وطلبات التواصل ومتوقفو المصفوفة أعمال يومية: بعد العاجل وقبل ما يُصلح متى تيسّر
   const daily = loading ? [] : [
+    // تعذّر العدّ يُقال: غياب السطر يُقرأ «لا أحد متوقف»
+    stuck === false && { key: 'stuck', source: 'desk', text: STUCK_AR.unknown, act: 'افتح القائمة', href: '#/leaders/stuck' },
     stuck > 0 && { key: 'stuck', source: 'desk', text: stuckAr(stuck), act: writer ? 'اعرض الأسماء وأرسل التذكير' : 'اعرض الأسماء', href: '#/leaders/stuck' },
-    replies > 0 && { key: 'contacts', source: 'desk', text: contactsAr(replies, contactsLate), act: contactsAct(replies, contactsLate, canWrite), href: contactsHref(contactsLate) },
+    replies > 0 && { key: 'contacts', source: 'desk', text: contactsAr(replies, contactsLate), act: contactsAct(replies, contactsLate, canWrite), href: contactsHref() },
     m?.n > 0 && { key: 'matrix-idle', source: 'desk', text: `${orgsAr(m.n)} بلا تقدم في مصفوفة التأثير منذ ${IDLE_DAYS} يومًا`, act: 'اعرضها', href: IDLE_HREF() },
   ].filter(Boolean).map((x) => ({ level: 'warn', kind: x.key, ...x }));
   const rows = [...found.filter((x) => x.level === 'bad'), ...daily, ...found.filter((x) => x.level !== 'bad')];
@@ -170,7 +172,7 @@ export default function Overview({ orgs, orgsLoaded, onPerson, pending, canWrite
       <StagePage sideLabel="اليوم وما يحتاج الانتباه" after={<Cohorts d={score} onRetry={() => setN((x) => x + 1)} />} side={<>
         {!narrow && <HomeFollow />}
         <Today t={today} next={pending?.contactsNext} />
-        <Attention d={d} t={today} stuck={score?.success ? score.stuck_total ?? null : null} contacts={pending?.contacts || 0} contactsLate={pending?.contactsLate || 0}
+        <Attention d={d} t={today} stuck={!score ? null : score.success && score.stuck_total != null ? score.stuck_total : false} contacts={pending?.contacts || 0} contactsLate={pending?.contactsLate || 0}
           orgs={orgs} orgsLoaded={orgsLoaded !== false} canWrite={canWrite} onRetry={retryToday} />
       </>}>
         {narrow && <HomeFollow />}

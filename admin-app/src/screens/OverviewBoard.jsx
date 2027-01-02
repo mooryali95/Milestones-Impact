@@ -174,7 +174,7 @@ function StuckList({ rows, total, cohorts, cohort, owner, reason, onFilter, canW
                 );
               })}
             </ul>
-          ) : <p className="stk-none"><span>{owner ? STUCK_AR.emptyOwner : STUCK_AR.emptyFor(cohort, reason)}</span>{(cohort || owner || reason) && <> <button type="button" className="stg-act" onClick={() => onFilter({ cohort: '', owner: '', reason: '' })}>{STUCK_AR.showStopped}</button></>}</p>}
+          ) : <p className="stk-none"><span>{!owner && !reason && stopped ? STUCK_AR.notListed : owner ? STUCK_AR.emptyOwner : STUCK_AR.emptyFor(cohort, reason)}</span>{(cohort || owner || reason) && <> <button type="button" className="stg-act" onClick={() => onFilter({ cohort: '', owner: '', reason: '' })}>{STUCK_AR.showStopped}</button></>}</p>}
           {!all && shownRows.length > shown.length && <button type="button" className="stg-act stk-more" onClick={() => setAll(true)}>{STUCK_AR.more(shownRows.length - shown.length)}</button>}
           {partial && shown.length === shownRows.length && <p className="dy-s stk-more">{STUCK_AR.partial(rows.length)}</p>}
         </section>

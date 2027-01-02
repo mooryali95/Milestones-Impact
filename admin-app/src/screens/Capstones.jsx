@@ -2003,7 +2003,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
     return (<>{wsEl}{docSetup && <DocSetup canWrite={canWrite} onClose={() => setDocSetup(false)} />}
       <CapWriteCtx.Provider value={!!canWrite}><div hidden={!!capId} data-testid="cap-page">
         <CapStage list={list} view={view} readOnly={!canWrite} links={staged && <><button type="button" onClick={() => setDocSetup(true)}>إعداد الوثيقة</button>{exportsEl}</>} tabs={staged ? capTabs(list.summary.turns, counts9.turns, counts.all, view) : undefined}
-          onTab={(k) => setF({ view: k, card: '' })} onLate={() => setF({ view: 'over_sla', card: '' })} onOldest={(id) => openRow(id, { view: 'mine' })} />
+          onTab={(k) => setF({ view: k, card: '' })} onLate={() => setF({ view: 'mine_late', card: '' })} onOldest={(id) => openRow(id, { view: 'mine' })} />
         <StagePage className={`cap-pg${asTable ? ' is-wide' : ''}`}>
           {progressEl}
           {!list ? null : !list.success ? <LoadError message={list.message} onRetry={() => load({ force: true })} /> : (<>

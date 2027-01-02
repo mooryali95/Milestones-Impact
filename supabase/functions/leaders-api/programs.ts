@@ -326,18 +326,18 @@ export async function orgCohortSetups(orgIds: string[]) {
   if (!orgIds.length) return out;
   const [cohorts, enr, people, team, sess, progs] = await Promise.all([
     db.from('cohorts').select(COHORT_COLS),
-    db.from('enrollments').select('participant_id, cohort_id, status, created_at'),
-    listed(db.from('participants').select('id, organization_id')).limit(5000),
+    all((f, t) => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id').order('cohort_id').range(f, t)),
+    all((f, t) => listed(db.from('participants').select('id, organization_id, is_demo, is_test, merged_into')).order('id').range(f, t)),
     db.from('cohort_experts').select('cohort_id, expert_id'),
     db.from('workshop_sessions').select(await sessionCols('cohort_id, active, starts_at, ends_at')).eq('active', true).or(`starts_at.is.null,starts_at.gte.${new Date(Date.now() - 60 * 864e5).toISOString()}`).limit(5000),
     db.from('programs').select('id, name, archived_at'),
   ]);
-  for (const r of [cohorts, enr, people, team, sess]) if (r.error) throw r.error;
-  const all = cohorts.data || [];
-  const members = memberCounts(people.data || [], enr.data || [], all);
+  for (const r of [cohorts, team, sess]) if (r.error) throw r.error;
+  const list = cohorts.data || [];
+  const members = memberCounts(people, enr, list, isOrgVisible);
   const own: Record<string, any> = {};
   for (const id of orgIds) {
-    const c: any = orgCohort(all, id).cohort;
+    const c: any = orgCohort(list, id).cohort;
     own[id] = c && c.organization_id === id ? c : null;
   }
   const advIds = [...new Set(Object.values(own).map((c: any) => c?.advisor_expert_id).filter(Boolean))] as string[];
@@ -357,7 +357,7 @@ export async function orgCohortSetups(orgIds: string[]) {
       members: members[c.id] || 0, upcomingSessions: sessionsFor(c, (sess.data || []) as any[]), undatedSessions: undatedFor(c, (sess.data || []) as any[]),
     });
     // برنامج الجهة للقراءة (P4): مشتق بترتيب pickCohort نفسه (orgProgram)، وتعذّر قراءة البرامج يتركه فارغًا
-    const op = progs.error ? null : orgProgram(all, progs.data || [], id);
+    const op = progs.error ? null : orgProgram(list, progs.data || [], id);
     out[id] = { cohort: { id: c.id, name: c.name, status: c.status }, setup, setup_missing: setupMissing(setup),
       program: op ? { id: op.program_id, name: op.program_name, via: op.via, cohort_id: op.cohort_id, cohort_name: op.cohort_name } : null };
   }
@@ -397,7 +397,7 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
     db.from('programs').select('*').order('created_at'),
     db.from('program_versions').select('id, program_id, number, label, created_by, created_at').order('number', { ascending: false }),
     db.from('cohorts').select(COHORT_COLS).order('created_at', { ascending: false }),
-    db.from('enrollments').select('participant_id, cohort_id, status, created_at'),
+    all((f, t) => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id').order('cohort_id').range(f, t)).catch((e) => { console.error('programs enrollments', e); return null; }),
     db.from('organizations').select('id, name, short_name, delivery_default, invite_code, status, seats, contract_starts, contract_ends, default_advisor_expert_id').order('name'),
     db.from('stage_requirements').select('program_id, kind, active'),
     db.from('journey_stages').select('program_id, rules, active'),
@@ -411,14 +411,16 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
   const deputyPending: Set<string> | null = dpRes?.error ? null : new Set(((dpRes?.data || []) as any[]).map((x) => x.cohort_id));
   const count = (rows: any[], f: (r: any) => boolean) => rows.filter(f).length;
   const enrolled: Record<string, number> = {};
-  for (const e of enr.data || []) if (e.status !== 'withdrawn') enrolled[e.cohort_id] = (enrolled[e.cohort_id] || 0) + 1;
+  const enrAll = enr || [];
+  for (const e of enrAll) if (e.status !== 'withdrawn') enrolled[e.cohort_id] = (enrolled[e.cohort_id] || 0) + 1;
   // الأعضاء الفعليون بالقاعدة نفسها التي تعمل بها المجموعات والقاعة والفريق (pickCohort): المسجّل صراحة،
   // ومن يتبع الدفعة بجهته. عمود الجدول كان يعدّ التسجيل الصريح وحده فيُظهر صفرًا لدفعة فيها أعضاء.
-  const people = must(await listed(db.from('participants').select('id, organization_id, status, is_test')).limit(5000)) as any[];
-  const members = memberCounts(people, enr.data || [], cohorts.data || []);
+  const people = await all((f, t) => listed(db.from('participants').select('id, organization_id, status, is_demo, is_test, merged_into')).order('id').range(f, t));
+  // العدد كما تفتحه قائمة الدفعة: بلا حساب اختبار ولا حساب مدموج
+  const members = memberCounts(people, enrAll, cohorts.data || [], isOrgVisible);
   // لملف الدفعة: من ينتظر الاعتماد فيها، وجلساتها القادمة، واسم مستشارها، من قراءة واحدة لكل مصدر
   // العدد يستبعد حساب الاختبار كما في صفحة الجهة والنظرة العامة (forStats)، والقائمة تعرضه بشارته
-  const pending = memberCounts(people, enr.data || [], cohorts.data || [], (p) => p.status === 'pending_approval' && !p.is_test);
+  const pending = memberCounts(people, enrAll, cohorts.data || [], (p) => p.status === 'pending_approval' && isOrgVisible(p));
   // ومعهم المستشار الافتراضي لكل جهة: اسمه وهل يخدم، لسطر «تأخذه الدفعة الجديدة» في معالج الدفعة
   const advIds = [...new Set([...(cohorts.data || []).map((c: any) => c.advisor_expert_id), ...(orgs.data || []).map((o: any) => o.default_advisor_expert_id)].filter(Boolean))] as string[];
   const [sess, advs] = await Promise.all([
@@ -436,10 +438,10 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
   // اتفاق التعلم (المرحلة 3): من سلّمه ومن أكّده مديره لكل دفعة، بقاعدة الأعضاء نفسها وبلا حساب الاختبار. أعداد بلا نص،
   // وتعذّر القراءة يترك الحقلين فارغين فلا يظهر رقم خاطئ
   const agree = await import('./agreement-counts.ts').then((A) => A.agreementSets()).catch((e) => { console.error('agreement counts', e); return null; });
-  const agreeSub = agree ? memberCounts(people, enr.data || [], cohorts.data || [], (p) => !p.is_test && agree.submitted.has(p.id)) : null;
-  const agreeOk = agree ? memberCounts(people, enr.data || [], cohorts.data || [], (p) => !p.is_test && agree.submitted.has(p.id) && agree.confirmed.has(p.id)) : null;
+  const agreeSub = agree ? memberCounts(people, enrAll, cohorts.data || [], (p) => isOrgVisible(p) && agree.submitted.has(p.id)) : null;
+  const agreeOk = agree ? memberCounts(people, enrAll, cohorts.data || [], (p) => isOrgVisible(p) && agree.submitted.has(p.id) && agree.confirmed.has(p.id)) : null;
   // المقام بالقاعدة نفسها بلا حساب الاختبار، فيبلغ العدّاد التمام («سلّمه 20 من 20» لا «من 21»)
-  const agreeOf = agree ? memberCounts(people, enr.data || [], cohorts.data || [], (p) => !p.is_test) : null;
+  const agreeOf = agree ? memberCounts(people, enrAll, cohorts.data || [], isOrgVisible) : null;
   const drafts = await draftChanges((programs.data || []).filter((p: any) => !p.archived_at).map((p: any) => p.id), versions.data || []);
   const { withSessionPlans } = await import('./cohort-sessions.ts');
   const planned = await withSessionPlans((cohorts.data || []) as any[]);
@@ -482,7 +484,7 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
     // team_ready باقٍ للوحة المنشورة التي تُظهر حقل الفريق به؛ الجدول مطبّق فهو صحيح دائمًا
     team_ready: true,
     ...(opt.desk ? { desk: {
-      member_of: enr.error || cohorts.error ? null : memberOf(people, enr.data || [], cohorts.data || []),
+      member_of: !enr || cohorts.error ? null : memberOf(people, enrAll, cohorts.data || []),
       workshops: sess.error ? null : sess.data || [],
     } } : {}),
   };
@@ -1665,10 +1667,10 @@ export async function contentLevelsFor(p: any, levels: Record<string, string>) {
 // مشاركو الدفعة فعلًا: من سُجّل فيها، ومن تتبعها تلقائيًا بجهته (ما لم يُسجَّل في غيرها)
 export async function cohortMembers(c: any) {
   const [enr, cohorts] = await Promise.all([
-    db.from('enrollments').select('participant_id, cohort_id, status, created_at'),
+    allFor(null, () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id').order('cohort_id')),
     db.from('cohorts').select(COHORT_COLS),
   ]);
-  let ids = new Set((enr.data || []).filter((e: any) => e.cohort_id === c.id && e.status !== 'withdrawn').map((e: any) => e.participant_id));
+  let ids = new Set(enr.filter((e: any) => e.cohort_id === c.id && e.status !== 'withdrawn').map((e: any) => e.participant_id));
   // counting-exempt: معرّفات تُصفّى بعد سطرين بـlisted قبل أن تُعاد
   const extra = c.organization_id ? ((await db.from('participants').select('id').eq('organization_id', c.organization_id)).data || []).map((r: any) => r.id) : [];
   const all = [...new Set([...ids, ...extra])] as string[];
@@ -1676,7 +1678,7 @@ export async function cohortMembers(c: any) {
   // حساب العرض ليس عضوًا في أي دفعة: لا يظهر في القاعة ولا المجموعات ولا الحضور
   const { data: ps } = await listed(db.from('participants').select('id, full_name, email, organization_id, organization_name, job_title, status, is_test').in('id', all));
   const byP = new Map<string, any[]>();
-  for (const e of enr.data || []) { if (!byP.has(e.participant_id)) byP.set(e.participant_id, []); byP.get(e.participant_id)!.push(e); }
+  for (const e of enr) { if (!byP.has(e.participant_id)) byP.set(e.participant_id, []); byP.get(e.participant_id)!.push(e); }
   const mine = (ps || []).filter((p: any) => pickCohort({ enrollments: byP.get(p.id) || [], cohorts: cohorts.data || [], organizationId: p.organization_id }).cohort?.id === c.id);
   const { data: pl } = await db.from('placements').select(`participant_id, ${PLACEMENT_COLS}`).in('participant_id', mine.map((p: any) => p.id));
   return mine.map((p: any) => {

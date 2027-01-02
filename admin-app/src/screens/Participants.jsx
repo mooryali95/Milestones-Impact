@@ -20,7 +20,7 @@ import { ActionError, Empty, NoMatch, Spinner, StatusChip, useUI, useWide } from
 import { Stage, StagePage } from '../Stage.jsx';
 import { Gains, PersonHead, PersonSide, PersonSummary, resultHidden } from './PersonStage.jsx';
 import { FinalEvalCard } from './FinalEval.jsx';
-import PeopleStage, { DONE_VIEW, isTab } from './PeopleStage.jsx';
+import PeopleStage, { DONE_VIEW, isTab, STOPS, stopOf } from './PeopleStage.jsx';
 import { markProvisional, participantsAr, participantStatusAr, PROVISIONAL_STATUS_AR, trackName } from '../../../supabase/functions/leaders-api/labels.js';
 import { asksOrg, assignOrgGuarded, enrollCohort, movedAny, tellEnroll, tellOrgMove } from '../cohort-guard.js';
 import { ExportDialog, EXPORT_EMPTY, exportLabel } from '../ExportButton.jsx';
@@ -132,7 +132,7 @@ function JourneyLine({ p, late }) {
 // شارة بجوار الدفعة حين لا تتفق مع جهته وحده (org_cohort من الخادم، الحكم نفسه في القائمة وقائمة انتظار الجهة)
 const ORG_COHORT_AR = { waiting: 'ليس في دفعة جهته', mismatch: 'الدفعة لجهة أخرى' };
 const NEAR = { org: 'الجهة', cohort: 'الدفعة', stage: 'المبادرة' };
-const KEYS = ['q', 'view', 'status', 'step', 'effort', 'org', 'cohort', 'stage', 'track', 'joined', 'seen', 'sort'];
+const KEYS = ['q', 'view', 'status', 'step', 'effort', 'org', 'cohort', 'stage', 'track', 'joined', 'seen', 'stop', 'sort'];
 
 export function OrgSelect({ orgs, value, onChange, all = 'كل الجهات', label = 'الجهة' }) {
   return (
@@ -218,7 +218,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const wide = useWide();
   const compact = wide && density === 'compact';
 
-  // القائمة كاملة مرة واحدة (حتى 500)، والفلترة كلها في المتصفح فتستجيب فورًا
+  // القائمة كاملة مرة واحدة (الجميع، يقرؤهم الخادم صفحات من ألف)، والفلترة كلها في المتصفح فتستجيب فورًا
   // capped: القائمة بلغت حد الخادم، فما بعده لا يُرى إلا ببحث على الخادم (search)
   const [cap, setCap] = useState(null);
   const [listCohorts, setListCohorts] = useState([]);
@@ -257,6 +257,8 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     { key: 'cohort', label: 'الدفعات', get: (p) => p.cohort_id || 'none', options: [...listCohorts.map((c) => [c.id, c.name]), ['none', 'بلا دفعة']] },
     // مرحلة المبادرة من الخادم (initiative_stage، initiativeStageKey نفسها التي تقرؤها قائمة المبادرات)
     { key: 'stage', label: 'مراحل المبادرة', aria: 'مرحلة المبادرة', get: (p) => p.initiative_stage, options: INITIATIVE_STAGE_KEYS.map((k) => [k, INITIATIVE_STAGE_LABEL[k]]) },
+    // محطة الصورة أعلى الصفحة: الضغط على عددها يفتح من فيها
+    { key: 'stop', label: 'المحطات', chip: 'المحطة', aria: 'محطة الرحلة', get: stopOf, options: STOPS.map((s, i) => [String(i), s]) },
     { key: 'joined', label: 'التسجيل', all: 'أي تاريخ تسجيل', type: 'period', get: (p) => p.created_at },
     { key: 'seen', label: 'آخر نشاط', all: 'أي آخر نشاط', type: 'period', get: seenAt },
   ], [orgs, tracks, listCohorts, titles, all, f.status]); // eslint-disable-line
@@ -357,8 +359,12 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const shownPending = shown.filter((p) => p.status === 'pending_approval').map((p) => p.id);
   const askRetake = async () => {
     if (!(await confirm(`طلب إعادة القياس من ${participantsAr(pickedRetake)}؟ يُلغى قياسهم الحالي، وتظهر لكل منهم بطاقة في الموقع ويصله بريد يطلب الإعادة بتأنٍّ.`, { danger: true, ok: 'اطلب الإعادة' }))) return;
-    const r = await L('admin.reset-assessment', { participant_ids: all.filter((p) => picked.has(p.id) && p.can_retake).map((p) => p.id) });
-    if (!r.success) return toast(r.message, 'error');
+    const ids = all.filter((p) => picked.has(p.id) && p.can_retake).map((p) => p.id), r = { done: 0, skipped: 0 };
+    for (let i = 0; i < ids.length; i += BULK_MAX) {
+      const x = await L('admin.reset-assessment', { participant_ids: ids.slice(i, i + BULK_MAX) });
+      if (!x.success) { if (i) load(); return toast(i ? `طُلبت الإعادة من ${r.done} ثم توقفت: ${x.message}` : x.message, 'error'); }
+      r.done += x.done || 0; r.skipped += x.skipped || 0;
+    }
     toast(`طُلبت الإعادة من ${r.done}${r.skipped ? `، وتُخطّي ${r.skipped}` : ''}`);
     setPicked(new Set()); load();
   };
@@ -406,7 +412,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const first = waitingFirst[0] || null;
   return (
     <>
-      <PeopleStage people={list && !error ? visibleBase(everyone, '') : null} failed={!!error} counts={counts} view={f.view || ''} onTab={(k) => setF({ view: k })}
+      <PeopleStage people={list && !error ? visibleBase(everyone, '') : null} failed={!!error} counts={counts} view={f.view || ''} stop={f.stop || ''} onTab={(k) => setF({ view: k, stop: '' })} onStop={(k) => setF({ view: '', stop: k })}
         first={first && { onClick: () => open(first.id, 'needs') }} onAdd={canWrite ? () => setAdding(true) : null}
         links={<>
           {canWrite && <MoreMenu text="أضف مشاركين ▾" label="إضافة المشاركين" items={[{ label: 'مشارك واحد', run: () => setAdding(true) }, { label: 'استيراد من قائمة', run: () => setImporting(true) }]} />}

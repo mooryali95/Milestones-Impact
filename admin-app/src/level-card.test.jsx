@@ -48,27 +48,27 @@ describe('سطر البُعد', () => {
   it('المعتمد مطوي حتى يُطلب تعديله، فتُفتح أبعاده ويظهر تحديث الاعتماد', async () => {
     await show(<Card />);
     expect(open()).toEqual(['false', 'false', 'false']);
-    expect(btn('تحديث الاعتماد')).toBeUndefined();
+    expect(btn('حدّث الاعتماد')).toBeUndefined();
     await click(btn('عدّل المستوى واعتمده'));
     expect(open()).toEqual(['true', 'true', 'true']);
-    await click(btn('تحديث الاعتماد'));
+    await click(btn('حدّث الاعتماد'));
     expect(calls).toEqual([['approve']]);
   });
   it('بعد الاعتماد يعود إلى القراءة: لا زر اعتماد ثانٍ على ما اعتُمد الآن', async () => {
     await show(<Card />);
     await click(btn('عدّل المستوى واعتمده'));
-    expect(btn('تحديث الاعتماد')).toBeDefined();
+    expect(btn('حدّث الاعتماد')).toBeDefined();
     await show(<Card approvedAt="2026-11-20T09:00:00Z" />);
-    expect(btn('تحديث الاعتماد')).toBeUndefined();
+    expect(btn('حدّث الاعتماد')).toBeUndefined();
     expect(open()).toEqual(['false', 'false', 'false']);
   });
   it('قبل الاعتماد يُفتح المعلَّم وحده، والذهبي حين لا ذهبي في الرأس', async () => {
     await show(<Card prof={prof(false)} gold />);
     expect(open()).toEqual(['true', 'false', 'false']);
-    expect([...host.querySelectorAll('.stg-go')].map((b) => b.textContent)).toEqual(['اعتماد المسار وفتح البرنامج']);
+    expect([...host.querySelectorAll('.stg-go')].map((b) => b.textContent)).toEqual(['اعتمد المسار وافتح البرنامج']);
     await show(<Card prof={prof(false)} />);
     expect(host.querySelector('.stg-go')).toBeNull();
-    expect(btn('اعتماد المسار وفتح البرنامج')).toBeTruthy();
+    expect(btn('اعتمد المسار وافتح البرنامج')).toBeTruthy();
   });
   it('من لا يكتب يقرأ التفاصيل بلا اعتماد ولا اختيار', async () => {
     await show(<Card canWrite={false} onAnswers={null} />);

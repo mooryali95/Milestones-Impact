@@ -217,12 +217,12 @@ export async function startedChapters(participantId: string): Promise<Set<string
 
 export async function allFor(ids: string[] | null, make: () => any, col = 'participant_id') {
   if (!ids) return all((f, t) => make().range(f, t));
-  const out: any[] = [];
-  for (let i = 0; i < ids.length; i += 150) {
-    const part = ids.slice(i, i + 150);
-    out.push(...await all((f, t) => make().in(col, part).range(f, t)));
-  }
-  return out;
+  const parts: string[][] = [];
+  for (let i = 0; i < ids.length; i += 150) parts.push(ids.slice(i, i + 150));
+  // أربع دفعات معًا: ألفا مشارك 14 دفعة، فلا تنتظر كل واحدة ما قبلها. الترتيب ترتيب المعرّفات كما كان
+  const got: any[][] = [];
+  for (let i = 0; i < parts.length; i += 4) got.push(...await Promise.all(parts.slice(i, i + 4).map((part) => all((f, t) => make().in(col, part).range(f, t)))));
+  return got.flat();
 }
 
 // السجل ليس اختياريًا: إن تعذّر إدراج الأثر فشلت العملية برمز audit_failed ويُبلَّغ المالك فورًا،
@@ -1394,13 +1394,13 @@ export function coordinatorWeeklyMail(name: string | null, org: string, k: Recor
     mailText(`${hello(name)} هذا ملخص مشاركي جهتك في برنامج القادة.`)
     + weeklyAsks(asks || [])
     + mailRows([['المشاركون', k.total], ['انضموا هذا الأسبوع', k.joined_week], ['نشطون هذا الأسبوع', k.active_week],
-      ['اعتُمد مسارهم', k.approved], ['أنهوا البرنامج', k.completed], ['متوسط الإنجاز', `${k.avg_progress}%`],
+      ['اعتُمد مسارهم', k.approved], ['أنهوا البرنامج', k.completed], ['متوسط الإنجاز', `${k.avg_progress}٪`],
       ...(k.seats ? [['مقاعد العقد', `${k.seats_used} من ${k.seats}`] as [string, unknown]] : []),
       ...(k.seats_waiting ? [['بانتظار قرار الرعاية', k.seats_waiting] as [string, unknown]] : [])])
     + weeklyRatersBlock(raters)
     + mailButton(`${CONFIG.appUrl}/org`, 'التفاصيل في لوحة الجهة'),
     // الفئة coord_digest جماعية (bulk) يشملها إلغاء الاشتراك بنقرة، فالمنسق يوقفه بنفسه
-    `${k.active_week} نشطون · متوسط الإنجاز ${k.avg_progress}%`, 'يصلك هذا الملخص كل أسبوع، ويمكنك إيقافه من رابط إلغاء الاشتراك أسفل الرسالة.');
+    `${k.active_week} نشطون · متوسط الإنجاز ${k.avg_progress}٪`, 'يصلك هذا الملخص كل أسبوع، ويمكنك إيقافه من رابط إلغاء الاشتراك أسفل الرسالة.');
 }
 
 // إشعار المشارك حين تُفتح لجهته صلاحية تكشف بياناته. يبقى مطفأً ما دام SHOW_ORG_VISIBILITY=false فبطاقة زره مخفية

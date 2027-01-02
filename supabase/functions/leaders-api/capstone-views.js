@@ -18,10 +18,13 @@ export const APPEAL_OPEN_AR = 'تظلّم مفتوح';
 export const CARD_READY_VIEW = 'card_ready';
 // «الفصول» تضم إعادة التقديم بطلب المشارك (resubmitting، صف الوثيقة returned) وقد قُدّمت قبلها، فالشرط حالة الصف مسودة لا المرحلة وحدها
 export const cardReady = (x) => x.card_state === 'approved' && (x.initiative_stage === 'card' || (x.initiative_stage === 'chapters' && (x.status ?? 'draft') === 'draft'));
+const mineLate = (x) => x.turn === 'mine' && !!x.waiting?.over;
 export const CAP_FLAGS = Object.freeze([
   { key: NO_REVIEWER_VIEW, label: REVIEWER_STATE_AR.none, test: (x) => x.initiative_stage === 'submitted' && x.reviewer?.state === 'none' },
   { key: 'sponsor_expired', label: SPONSOR_EXPIRED_AR, test: (x) => x.sponsor_state === 'expired' },
   { key: 'over_sla', label: OVER_SLA_AR, test: (x) => !!x.waiting?.over },
+  // المتأخر مما ينتظر الإدارة وحدها: ما يعدّه سطر المشهد ويفتحه (turnSummary)
+  { key: 'mine_late', label: 'تنتظرك وتجاوزت المهلة', test: mineLate },
   { key: CARD_READY_VIEW, label: CARD_FILTER_AR.ready, test: cardReady },
   { key: 'appeal', label: APPEAL_OPEN_AR, test: (x) => x.grade_wait === 'appeal' },
 ]);
@@ -51,7 +54,7 @@ export function turnSummary(rows) {
     if (x.initiative_stage in stages) stages[x.initiative_stage] += 1;
     if (x.turn in turns) turns[x.turn] += 1;
     if (x.turn !== 'mine') continue;
-    if (x.waiting?.over) late += 1;
+    if (mineLate(x)) late += 1;
     if (x.waited_days != null && (!oldest || x.waited_days > oldest.days)) oldest = { id: x.participant_id, days: x.waited_days };
   }
   return { stages, turns, late, oldest };

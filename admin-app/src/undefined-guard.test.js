@@ -7,7 +7,7 @@ describe('حماية العرض من القيم الفارغة', () => {
   it('daysAr وsessionsAr: المجهول «—»، والصفر رقم لا «undefined»', () => {
     expect(daysAr(undefined)).toBe('—');
     expect(daysAr(NaN)).toBe('—');
-    expect(daysAr(0)).toBe('0 أيام');
+    expect(daysAr(0)).toBe('0 يوم');
     expect(sessionsAr(null)).toBe('—');
     expect(daysAr(3)).toBe('ثلاثة أيام');
     expect(daysAr(14)).toBe('14 يومًا');

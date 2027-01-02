@@ -72,12 +72,12 @@ export async function insightBase(withExperts = true) {
 // أين توقف المشاركون (بالجهة وبالدفعة) وحِمل الخبراء. بلا حسابات العرض، وحسابات الاختبار داخلة كما في قائمة المشاركين
 export async function adminInsight() {
   const { rows, orgName, cohorts, experts, orgOf, cohortOf } = await insightBase();
-  // الخط كما في قائمة المشاركين (listed: حساب الاختبار داخل، فكل خانة تطابق قائمتها)، وأرقام القاموس (metrics.js) بسكان الأرقام
+  // الخط والأرقام بسكان واحد (isOrgVisible): قائمة المشاركين تفتح بلا حسابات الاختبار، فكل خانة تطابق ما تفتحه. وأرقام القاموس (metrics.js) بسكان الأرقام
   // نفسهم في النظرة العامة (isOrgVisible)، فيتطابق «في البرنامج» وأخواته بين الشاشات
   const counted = rows.filter(isOrgVisible);
   const withMetrics = (pipe: any, m: any) => ({ ...pipe, groups: pipe.groups.map((g: any) => ({ ...g, metrics: m.groups[g.key] || metricsOf([]) })), total: { ...pipe.total, metrics: m.total } });
-  const by_org = withMetrics(pipelineBy(rows, orgOf), metricsBy(counted, orgOf));
-  const by_cohort = withMetrics(pipelineBy(rows, cohortOf), metricsBy(counted, cohortOf));
+  const by_org = withMetrics(pipelineBy(counted, orgOf), metricsBy(counted, orgOf));
+  const by_cohort = withMetrics(pipelineBy(counted, cohortOf), metricsBy(counted, cohortOf));
   const meta = Object.fromEntries(cohorts.map((c) => [c.id, { status: c.status, starts_on: c.starts_on, ends_on: c.ends_on, is_default: !!c.is_default, org: c.organization_id ? orgName[c.organization_id] || null : null }]));
   return {
     success: true, by_org, by_cohort: { ...by_cohort, groups: by_cohort.groups.map((g: any) => ({ ...g, ...(meta[g.key] || {}) })) },

@@ -41,29 +41,36 @@ beforeEach(() => { host = document.createElement('div'); document.body.appendChi
 afterEach(() => { act(() => root.unmount()); host.remove(); window.location.hash = ''; localStorage.clear(); });
 
 describe('المتوقفون', () => {
-  const S = (id, reason, x = {}) => ({ participant_id: id, name: `قائد ${id}`, cohort_id: 'c1', cohort: 'دفعة أ', reason, days: 4, owner: 'participant', remindable: true, ...x });
+  const S = (id, reason, x = {}) => ({ participant_id: id, name: `قائد ${id}`, cohort_id: 'c1', cohort: 'دفعة أ', reason, days: 4, owner: 'participant', remindable: true, stopped: true, quiet_days: 12, ...x });
+  const preview = (b) => ({ success: true, count: b.participant_ids.length, skipped: [], groups: [{ key: 'a', stage: 'الملف', step: '', sample: 'نص', people: b.participant_ids.map((id) => ({ id, name: id })) }] });
+  const dlg = (t) => [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.startsWith(t));
   const card = (stuck) => ({ success: true, cohorts: [{ cohort_id: 'c1', name: 'دفعة أ' }, { cohort_id: 'c2', name: 'دفعة ب' }], stuck, stuck_total: stuck.length });
   const screen = () => <StuckScreen canWrite onPerson={() => {}} />;
   beforeEach(() => { window.location.hash = '#/leaders/stuck'; });
   const all = () => host.querySelector('.dy-bar input');
 
-  it('تعذّر التذكير يبقى فوق القائمة بمحاولة ثانية بلا تأكيد ثانٍ، والتحديد باقٍ', async () => {
-    reply = { 'admin.scorecard': card([S('p1', 'profile'), S('p2', 'profile')]), 'admin.remind-stuck': { success: false, message: 'الخادم مشغول' } };
+  it('تعذّر الإرسال يبقى في النافذة بمحاولة ثانية بلا تأكيد آخر، والتحديد باقٍ حتى يصل', async () => {
+    reply = { 'admin.scorecard': card([S('p1', 'profile'), S('p2', 'profile')]), 'admin.nudge-preview': preview, 'admin.nudge': { success: false, message: 'الخادم مشغول' } };
     await show(screen());
     await click(all());
     await click(host.querySelector('.dy-dock .stg-go'));
-    expect(host.querySelector('[role="alert"]').textContent).toContain('لم يُرسل التذكير: الخادم مشغول');
+    await click(dlg('أرسل'));
+    expect(document.querySelector('.act-err').textContent).toContain('الخادم مشغول');
     expect(host.querySelectorAll('.dy-list input:checked')).toHaveLength(2);
-    reply['admin.remind-stuck'] = { success: true, sent: 2, skipped: {} };
-    await click(btn('حاول مرة أخرى'));
-    expect(asks).toBe(1);
-    expect(sent('admin.remind-stuck').at(-1)).toEqual({ participant_ids: ['p1', 'p2'] });
-    expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(host.querySelector('[role="status"]').textContent).toContain('أُرسل 2');
+    reply['admin.nudge'] = { success: true, sent: 2, skipped: {} };
+    await click(dlg('أعد'));
+    expect(asks).toBe(0);
+    expect(sent('admin.nudge').at(-1)).toEqual({ participant_ids: ['p1', 'p2'] });
+    expect(document.querySelector('[role="dialog"] [role="status"]').textContent).toContain('أُرسل 2');
+    await click(dlg('إغلاق'));
+    expect(host.querySelectorAll('.dy-list input:checked')).toHaveLength(0);
   });
-  it('تحديد الكل لمن يُذكَّر وحده، والزر بعد التحديد، وما فوق الخمسين يصل على دفعات', async () => {
+  it('تحديد الكل لمن يُذكَّر وحده، والزر بعد التحديد، وما فوق الخمسين يُعاين ويصل على دفعات، والتعذّر في الثانية لا يعيد على الأولى', async () => {
     const many = Array.from({ length: 60 }, (_, i) => S(`p${i}`, 'profile'));
-    reply = { 'admin.scorecard': card([...many, S('x', 'approval', { owner: 'admin', remindable: false })]), 'admin.remind-stuck': (b) => ({ success: true, sent: b.participant_ids.length, skipped: {} }) };
+    let fail = true;
+    reply = { 'admin.scorecard': card([...many, S('x', 'approval', { owner: 'admin', remindable: false, stopped: false })]), 'admin.nudge-preview': preview,
+      'admin.nudge': (b) => (b.participant_ids.length === 10 && fail ? { success: false, message: 'انقطع' } : { success: true, sent: b.participant_ids.length, skipped: {} }) };
+    window.location.hash = '#/leaders/stuck?owner=all';
     await show(screen());
     expect(host.querySelector('.dy-dock')).toBeNull();
     await click(all());
@@ -72,17 +79,22 @@ describe('المتوقفون', () => {
     expect(x.querySelector('[data-k="pick"]').textContent).toBe('عند الإدارة');
     expect(x.querySelector('[data-k="act"] a').getAttribute('href')).toBe('#/leaders/review?kind=approval&item=x');
     await click(btn('ذكّر المحددين (60)'));
-    expect(sent('admin.remind-stuck').map((b) => b.participant_ids.length)).toEqual([50, 10]);
-    expect(host.querySelector('[role="status"]').textContent).toContain('أُرسل 60');
+    expect(sent('admin.nudge-preview').map((b) => b.participant_ids.length)).toEqual([50, 10]);
+    await click(dlg('أرسل'));
+    expect(document.querySelector('.act-err').textContent).toContain('أُرسل 50 وتعذّر الباقي');
+    fail = false;
+    await click(dlg('أعد'));
+    expect(sent('admin.nudge').map((b) => b.participant_ids.length)).toEqual([50, 10, 10]);
+    expect(document.querySelector('[role="dialog"] [role="status"]').textContent).toContain('أُرسل 60');
   });
   it('التصفية في الرابط، والفارغ يقول تصفيته ويعود إلى الكل', async () => {
     reply = { 'admin.scorecard': card([S('p1', 'profile')]) };
     window.location.hash = '#/leaders/stuck?reason=profile';
     await show(screen());
     await type(host.querySelector('select'), 'c2');
-    expect(window.location.hash).toBe('#/leaders/stuck?cohort=c2&reason=profile');
+    expect(window.location.hash).toBe('#/leaders/stuck?cohort=c2&owner=all&reason=profile');
     expect(host.querySelector('.dy-list')).toBeNull();
-    await click(btn('اعرض الكل'));
+    await click(btn('عد إلى المتوقفين'));
     expect(window.location.hash).toBe('#/leaders/stuck');
     expect(host.querySelectorAll('.dy-list li')).toHaveLength(1);
   });
@@ -110,7 +122,7 @@ describe('القائمة الكاملة', () => {
   });
   it('النوع باسم سطره في الرئيسية، ويبقى في الرابط ويصل معه إلى المراجعة', async () => {
     await show(<Waiting canWrite />);
-    expect(kinds().textContent).toContain('قبول المشاركين (1)');
+    expect(kinds().textContent).toContain('اعتماد المسارات (1)');
     await type(kinds(), 'approval');
     expect(window.location.hash).toBe('#/leaders/waiting?kind=approval');
     await again(<Waiting canWrite />);
@@ -121,7 +133,7 @@ describe('القائمة الكاملة', () => {
   it('أعداد الأنواع من العرض المختار', async () => {
     window.location.hash = '#/leaders/waiting?view=late';
     await show(<Waiting canWrite />);
-    expect(kinds().textContent).toBe('كل الأنواعقبول المشاركين (1)');
+    expect(kinds().textContent).toBe('كل الأنواعاعتماد المسارات (1)');
   });
   it('زر الاعتماد بعد التحديد، والمتعذر على بنده بسببه ومحاولته تُبقي علم الجماعي', async () => {
     reply['admin.review'] = (b) => (b.participant_id === 'p2' ? { success: false, message: 'انقطع الاتصال' } : { success: true });
@@ -343,7 +355,7 @@ describe('بطاقة المستوى', () => {
     expect(host.querySelector('.lc-tier')).toBeNull();
     await show(card([{ dimension: 'impact', behavior_pct: 60, skill_pct: null, knowledge_pct: null, evaluation: { composite: 55, level: 'beginner' } }]));
     expect(host.querySelectorAll('.lc-none')).toHaveLength(2);
-    expect([...host.querySelectorAll('.lc-tier')].map((x) => x.getAttribute('aria-label'))).toEqual(['ممارسة 60%', 'مواقف لا قياس', 'معرفة لا قياس']);
+    expect([...host.querySelectorAll('.lc-tier')].map((x) => x.getAttribute('aria-label'))).toEqual(['ممارسة 60٪', 'مواقف لا قياس', 'معرفة لا قياس']);
   });
 });
 

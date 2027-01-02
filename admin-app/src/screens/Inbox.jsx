@@ -65,7 +65,7 @@ function Replies({ contacts, late, canWrite }) {
     <section className="stg-sec" aria-labelledby="wt-rep-h" data-testid="inbox-contacts">
       <h2 id="wt-rep-h">طلبات التواصل</h2>
       <p>{head}{tail && <>، <span className="stg-late">{tail}</span></>}</p>
-      <a className="stg-act" href={contactsHref(late)}>{contactsAct(n, late, canWrite)}</a>
+      <a className="stg-act" href={contactsHref()}>{contactsAct(n, late, canWrite)}</a>
     </section>
   );
 }

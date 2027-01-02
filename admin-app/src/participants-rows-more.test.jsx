@@ -5,8 +5,10 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-let count = 250;
-const row = (i) => ({ id: `p${i}`, full_name: `مشارك ${i}`, email: `p${i}@example.com`, status: 'active', created_at: '2026-12-01T00:00:00Z', placements: [] });
+let count = 250, full = false;
+const row = (i) => ({ id: `p${i}`, full_name: `مشارك ${i}`, email: `p${i}@example.com`, status: 'active', created_at: '2026-12-01T00:00:00Z', placements: [],
+  // full: كما يرد الخادم، بخطوة كل مشارك ومرحلته
+  ...(full ? { status: i % 2 ? 'registered' : 'enrolled', onboarding: { step: i % 2 ? 'profile' : 'done', label: '' }, initiative_stage: 'not_started', waiting: { who: null, verdict: { state: i % 5 ? 'none' : 'stuck', text: '' }, quiet_days: 12 } } : {}) });
 vi.mock('./leaders.js', async (orig) => {
   const m = await orig();
   return { ...m, L: vi.fn(async (action) => (action === 'admin.participants'
@@ -64,5 +66,19 @@ describe('جدول المشاركين: اعرض المزيد', () => {
     await mount();
     expect(rows()).toBe(60);
     expect(host.querySelector('[data-testid="rows-more"]')).toBeNull();
+  });
+  it('ألفا مشارك: رقم المشهد مجموع المحطات، والمحطة تفتح من عُدّ فيها، و«تحديد الكل» يحدد الجميع بلا حد', async () => {
+    count = 2000; full = true;
+    await mount();
+    full = false;
+    const nums = [...host.querySelectorAll('.ppl-fig li b')].map((b) => Number(b.textContent));
+    expect(nums.reduce((a, n) => a + n, 0)).toBe(2000);
+    expect(host.querySelector('.stg-line').textContent).toContain('2000');
+    const stop = [...host.querySelectorAll('.ppl-fig li button')][0], n = Number(stop.querySelector('b').textContent);
+    await act(async () => { stop.click(); });
+    await flush();
+    expect(host.querySelector('.ppl-fig li button').getAttribute('aria-pressed')).toBe('true');
+    await act(async () => { host.querySelector('th.col-pick input').click(); });
+    expect(host.querySelector('[data-testid="picked-dock"]').textContent).toContain(String(n));
   });
 });

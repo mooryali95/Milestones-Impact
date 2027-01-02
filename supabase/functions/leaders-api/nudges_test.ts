@@ -301,3 +301,23 @@ Deno.test('التذكير الآلي: إطفاؤه يوقف الأسبوعي و�
     assertEquals((await run({ never_max: 4 }, old)).sent, 2);
   } finally { CONFIG.cronSecret = secret; }
 });
+
+Deno.test('تذكير الإدارة الجماعي: المدموج والتجريبي والمحذوف بسببه وعدده في المعاينة والإرسال، ومن أوقف البريد أو ارتد بريده داخل المنصة فقط', async () => {
+  const t = install(world({
+    participants: [stuck(1), stuck(2, { is_test: true }), stuck(3, { merged_into: pid(1) }), stuck(4)],
+    participant_mail_prefs: [{ participant_id: pid(4), muted: ['reminders'] }],
+  }));
+  try {
+    const ids = [pid(1), pid(2), pid(3), pid(4), pid(9)];
+    const v: any = await NU.adminPreview(null, { participant_ids: ids });
+    assertEquals(v.count, 2);
+    assertEquals(v.skipped.map((x: any) => x.why).sort(), ['merged', 'missing', 'test']);
+    assertEquals(v.count + v.skipped.length, ids.length, 'كل من اختير معدود: يصله أو يُقال سبب استثنائه');
+    assert(v.skipped.every((x: any) => x.reason), 'لكل مستثنى سبب مكتوب');
+    assertEquals(v.platform_only.muted.map((x: any) => x.id), [pid(4)]);
+    const r: any = await NU.adminSend({ email: 'o@x' }, { participant_ids: ids });
+    assertEquals([r.sent, r.skipped], [2, { test: 1, merged: 1, missing: 1 }]);
+    // وحده باختيار صريح: حساب الاختبار يُذكَّر لتجربة الرسالة
+    assertEquals(((await NU.adminPreview(null, { participant_ids: [pid(2)] })) as any).count, 1);
+  } finally { t.restore(); }
+});

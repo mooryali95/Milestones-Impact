@@ -168,7 +168,7 @@ describe('صدق المقاييس', () => {
     act(() => root.unmount()); root = createRoot(host);
     t = await open('tab=content', ON({ events: [{ label: 'cta_click', n: 12, visits: 8 }] }));
     const li = [...host.querySelectorAll('.vs-list li')].find((x) => x.textContent.includes('نقر زر الدعوة'));
-    expect(li.textContent).toContain('20%'); // 8 من 40 زيارة، لا 100% من مجموع الأحداث
+    expect(li.textContent).toContain('20٪'); // 8 من 40 زيارة، لا 100٪ من مجموع الأحداث
     expect(li.textContent).toContain('12 مرة');
   });
   it('صفر تحت المرشحات: بطاقة فارغة واحدة بزرَّي إزالة أحدث مرشح وآخر 90 يومًا، والفرق لا يحمر حين الجارية صفر', async () => {
@@ -199,12 +199,12 @@ describe('التغير والخطوات والبوتات', () => {
     expect(V.rowChange({ label: V.OTHER, visits: 30 }, { [V.OTHER]: 20 })).toBeNull();
     expect(V.rowChange({ label: 'x', visits: null, small: true }, { x: 20 })).toBeNull();
     expect(V.rowChange({ label: 'new', visits: 30 }, { search: 20 })).toBeNull();
-    expect(V.changeText(V.delta(30, 20))).toBe('▲ 50%');
+    expect(V.changeText(V.delta(30, 20))).toBe('▲ 50٪');
   });
   it('عمود التغير في القنوات يظهر للقناة ذات السابقة وحدها', async () => {
     await open('tab=acquisition', ON());
     const lis = [...host.querySelectorAll('.vs-list li')];
-    expect(lis.find((x) => x.textContent.includes('بحث')).querySelector('.vs-change').textContent).toBe('▲ 50%');
+    expect(lis.find((x) => x.textContent.includes('بحث')).querySelector('.vs-change').textContent).toBe('▲ 50٪');
     expect(lis.find((x) => x.textContent.includes('مباشر')).querySelector('.vs-change')).toBeNull();
   });
   it('خطوات التسجيل: الغائب «أقل من 5» حين توجد أحداث، وصفر حين لا شيء، والمخفي مخفي', () => {
@@ -260,7 +260,7 @@ describe('منشئ UTM والتصدير', () => {
     expect(rows.find((r) => r.label === 'متوسط الزوار الفريدين يوميًا')).toMatchObject({ visits: 6, prev: 4 });
     expect(rows.find((r) => r.label === 'معدل التفاعل %')).toMatchObject({ visits: 50 });
     expect(rows.find((r) => r.section === 'الاكتساب' && r.label === 'بحث')).toMatchObject({ visits: 30, prev: 20 });
-    expect(rows.find((r) => r.section === 'صفحات الهبوط')).toMatchObject({ prev: 50, dim: 'تفاعل 20%' });
+    expect(rows.find((r) => r.section === 'صفحات الهبوط')).toMatchObject({ prev: 50, dim: 'تفاعل 20٪' });
     expect(V.REPORT_COLS.map((c) => c.key)).toContain('prev');
     // ما زحفته البوتات مشاهدات وحدها: عمود الزيارات فارغ لا صفر، كما في الشاشة
     expect(rows.find((r) => r.section === 'ما زحفته البوتات')).toMatchObject({ visits: '', views: 6 });

@@ -182,7 +182,7 @@ export function spanOf(d, an, track = null) {
   const all = (track ? [track] : TRACK_KEYS).map(sum);
   const lo = Math.min(...all), hi = Math.max(...all);
   if (lo === hi) return spanAr(hi);
-  return lo % 7 === 0 && hi % 7 === 0 && lo > 14 ? `من ${lo / 7} إلى ${hi / 7} ${hi / 7 <= 10 ? 'أسابيع' : 'أسبوعًا'}` : `من ${spanAr(lo)} إلى ${spanAr(hi)}`;
+  return lo % 7 === 0 && hi % 7 === 0 && lo > 14 ? `من ${lo / 7} إلى ${hi / 7} ${unitAr(hi / 7, 'أسابيع', 'أسبوعًا')}` : `من ${spanAr(lo)} إلى ${spanAr(hi)}`;
 }
 /** معالم كل سبرنت بأسمائها، بمفتاحه */
 export const marksAt = (board, key) => (key ? (board?.milestones || []).filter((m) => m.stage_key === key).map((m) => m.title_ar) : []);

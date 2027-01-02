@@ -23,7 +23,12 @@ const daysAr = (n) => (n == null ? '' : n === 0 ? 'اليوم' : n === 1 ? 'من
 const skipCounts = (skipped) => Object.entries(skipped || {}).map(([k, n]) => `${n} ${NUDGE_SKIP_AR[k] || k}`).join('، ');
 
 const CHUNK = 50; // حد الخادم للطلب الواحد (NUDGE_MAX في nudges.ts): المختارون كلهم يُعاينون ويُرسل إليهم على دفعات
-const chunks = (ids) => Array.from({ length: Math.ceil(ids.length / CHUNK) }, (_, i) => ids.slice(i * CHUNK, (i + 1) * CHUNK));
+// الخادم يعامل الواحد وحده معاملة خاصة (يُذكَّر حساب الاختبار إن اختير وحده): فلا تبقى دفعة أخيرة بواحد
+const chunks = (ids) => {
+  const out = [];
+  for (let i = 0; i < ids.length;) { const n = ids.length - i === CHUNK + 1 ? CHUNK - 1 : CHUNK; out.push(ids.slice(i, i + n)); i += n; }
+  return out;
+};
 const ask = (action, participant_ids) => L(action, { participant_ids }).catch((e) => ({ success: false, message: e?.message || 'تعذّر الاتصال بالخادم' }));
 
 /** المستثنَون: لكل سبب عدده، وأسماؤه تحته عند فتحه */

@@ -46,7 +46,7 @@ describe('منطق الرئيسية', () => {
   it('طلبات التواصل سطر واحد: ما ينتظر وما تأخر منه، ووجهته ما تأخر إن وُجد', () => {
     expect([[1, 0], [2, 0], [1, 1], [2, 2], [2, 1], [5, 2], [12, 4]].map(([n, l]) => H.contactsAr(n, l))).toEqual(['طلب تواصل ينتظر الرد', 'طلبا تواصل ينتظران الرد', 'طلب تواصل تأخر الرد عليه', 'طلبا تواصل تأخر الرد عليهما', 'طلبا تواصل، واحد تأخر', '5 طلبات تواصل، اثنان تأخرا', '12 طلب تواصل، 4 تأخرت']);
     expect([H.repliesAr(2, 1), H.repliesAr(1, 1), H.repliesAr(3)]).toEqual([['طلبان', 'واحد تأخر الرد عليه'], ['طلب واحد', 'تأخر الرد عليه'], ['3 طلبات تنتظر الرد', '']]);
-    expect([H.contactsHref(1), H.contactsHref(0), H.contactsAct(1, 0, true), H.contactsAct(3, 1, false)]).toEqual(['#/contacts?late=1', '#/contacts?status=open&late=0', 'رد عليه', 'اعرضها']);
+    expect([H.contactsHref(), H.contactsHref(), H.contactsAct(1, 0, true), H.contactsAct(3, 1, false)]).toEqual(['#/contacts?status=open&late=0', '#/contacts?status=open&late=0', 'رد عليه', 'اعرضها']);
   });
   it('الاعتماد الجماعي: بلا وعد حين لا جاهز، وبلا عدد حين تعذّرت المعاينة', () => {
     expect(H.bulkLabelAr({ ready: 0, held: 3 }, ['a'])).toBe('');
@@ -64,7 +64,7 @@ describe('منطق الرئيسية', () => {
     // خادم أقدم بلا القائمة، وتعذّر القراءة: لا جلسة تُختلق
     expect(H.todayRows({ success: true }, null, o)).toEqual([]);
     expect(H.todayRows(null, null, o)).toEqual([]);
-    expect([H.verbAr('approval', true), H.verbAr('approval', false), H.verbAr('capstone', true)]).toEqual(['اقبل', 'اعرض', 'راجع']);
+    expect([H.verbAr('approval', true), H.verbAr('approval', false), H.verbAr('capstone', true)]).toEqual(['اعتمد', 'اعرض', 'راجع']);
   });
   it('تقدم الدفعة بلا الموقوفين', () => { expect(H.cohortLine({ cohort_id: 'c', name: 'أ', stages: { registered: 2, pending_approval: 1, placed: 3, enrolled: 4, completed: 1, out: 5 } })).toMatchObject({ n: 8, of: 11 }); });
 });
@@ -98,7 +98,7 @@ describe('الرئيسية', () => {
     expect(host.querySelector('.home-hi').textContent).toContain('عرض فقط');
     expect(gold()[0].textContent).toBe('اعرض الأقدم');
     expect(calls.some(([a]) => a === 'admin.approve-bulk')).toBe(false);
-    expect(host.querySelector('.home-att li[data-key="stuck"] a').textContent).toBe('اعرضهم');
+    expect(host.querySelector('.home-att li[data-key="stuck"] a').textContent).toBe('اعرض الأسماء');
   });
   it('المتوقفون وطلبات التواصل في «انتبه إلى»، والعاجل قبلهم', async () => {
     reply['admin.scorecard'] = { success: true, cohorts: [], stuck: [], stuck_total: 9 };

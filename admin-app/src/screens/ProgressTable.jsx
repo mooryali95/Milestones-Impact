@@ -111,7 +111,7 @@ function Trip({ r, parts }) {
   const text = [!s.quiet && s.state, s.days].filter(Boolean).join('، ');
   return (
     <div className={`prt-trip${s.late ? ' is-late' : ''}`}>
-      {pct != null && <><span className="prt-line" aria-hidden="true"><i style={{ inlineSize: `${pct}%` }} /></span><b><bdi dir="ltr">{pct}%</bdi></b></>}
+      {pct != null && <><span className="prt-line" aria-hidden="true"><i style={{ inlineSize: `${pct}%` }} /></span><b><bdi>{pct}٪</bdi></b></>}
       {(s.late || s.state || text) && <p>{s.late && <em>{T.lateChip}</em>}{s.late && text && '، '}{s.quiet && s.state && <span className="sr-only">{s.state}، </span>}{text}</p>}
     </div>
   );

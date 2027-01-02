@@ -38,7 +38,7 @@ const programs = { success: true, cohorts: [], programs: [{ id: 'p1', name: 'ا�
 describe('دوال العرض', () => {
   it('العدد بعد «في»، وجملة المدة', () => {
     expect([1, 2, 5, 10, 14].map(inStagesAr)).toEqual(['مرحلة واحدة', 'مرحلتين', 'خمس مراحل', 'عشر مراحل', '14 مرحلة']);
-    expect(journeyLeadAr({ total_days: 102, counts: { stages: 5 } })).toBe('102 يومًا في خمس مراحل');
+    expect(journeyLeadAr({ total_days: 102, counts: { stages: 5 } })).toBe('102 يوم في خمس مراحل');
     expect(journeyLeadAr({ total_days: 0, counts: { stages: 2 } })).toBe('مرحلتان بلا مدد بعد');
     expect(journeyLeadAr({ empty: true })).toBe('لا مرحلة ظاهرة في الرحلة');
   });

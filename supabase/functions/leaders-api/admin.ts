@@ -320,7 +320,8 @@ async function programMovers(ids: string[], goal: any): Promise<number> {
 }
 export async function assignOrg(a: Admin, b: Body) {
   requireWrite(a);
-  const ids = (Array.isArray(b.participant_ids) ? b.participant_ids : []).map(String).slice(0, 1000);
+  const ids = (Array.isArray(b.participant_ids) ? b.participant_ids : []).map(String);
+  if (ids.length > 1000) throw new Fail('الحد 1000 مشارك في النقل الواحد. قسّمهم ثم أعد النقل.');
   const target = b.organization_id ? await orgForMove(String(b.organization_id)) : null;
   if (b.organization_id && !target) throw new Fail('الجهة غير موجودة', 404);
   if (target) refuseInactive(target);
@@ -538,30 +539,40 @@ async function overviewMore(ids: string[] | null, keep: Set<string>) {
 // حد القوائم واحد، والرد يقول صراحةً إن بُلغ (capped) فتنبّه اللوحة أن ما بعده لا يُرى إلا ببحث على الخادم
 export const LIST_LIMIT = 500;
 export const capInfo = (rows: any[], limit = LIST_LIMIT) => (rows.length >= limit ? { capped: true, limit } : {});
+/** حد أمان لقائمة المشاركين وحدها: فوقه تقول الشاشة إنها ناقصة */
+export const PEOPLE_LIMIT = 10_000;
 export async function participants(b: Body, a: Admin | null = null) {
-  // counting-exempt: قائمة المشاركين تُصفّى في السطر الذي يلي الاستعلام بـlistFilter (listed وفلتر الجهة)
-  let q = db.from('participants')
-    .select('id, full_name, email, phone, job_title, organization_id, organization_name, years_experience, status, created_at, last_login_at, is_test, merged_into, placements(' + PLACEMENT_COLS + ')')
-    .order('created_at', { ascending: false }).limit(LIST_LIMIT);
-  q = listFilter(q, b.org);
-  if (b.status) q = q.eq('status', String(b.status));
-  let keep: (r: any) => boolean = () => true;
-  if (b.search) {
-    // الجوال بأي صيغة يُكتب بها (phoneNeedle، المصدر نفسه لبحث المتصفح): أرقام وحدها تُطابق الرقم المحفوظ دوليًا
-    const phone = phoneNeedle(b.search);
-    // القارئ لا يبحث بالبريد ولا الجوال: تطابق النتيجة يكشفهما
-    const contact = !a || canWrite(a);
-    if (phone) q = q.or(`full_name.ilike.%${phone}%,organization_name.ilike.%${phone}%${contact ? `,email.ilike.%${phone}%,phone.ilike.%${phone}%` : ''}`);
-    // كل كلمة شرط وحدها («أحمد القحطاني» يجد «أحمد محمد القحطاني»)، والهمزات والتاء المربوطة بأي شكل (likeWord)
-    else for (const w of foldWords(b.search).slice(0, 6).map(likeWord).filter(Boolean)) q = q.or(`full_name.ilike.%${w}%,${contact ? `email.ilike.%${w}%,` : ''}organization_name.ilike.%${w}%`);
-    // likeWord أوسع من المطلوب: الحسم بالمطابق نفسه الذي تستعمله القائمة في المتصفح
-    if (!phone) {
-      const hit = searchMatcher(b.search);
-      keep = (r) => hit([r.full_name, contact ? r.email : '', r.organization_name].filter(Boolean).join(' '));
+  const make = () => {
+    // counting-exempt: قائمة المشاركين تُصفّى في السطر الذي يلي الاستعلام بـlistFilter (listed وفلتر الجهة)
+    let q = db.from('participants')
+      .select('id, full_name, email, phone, job_title, organization_id, organization_name, years_experience, status, created_at, last_login_at, is_test, merged_into, placements(' + PLACEMENT_COLS + ')')
+      .order('created_at', { ascending: false }).order('id');
+    q = listFilter(q, b.org);
+    if (b.status) q = q.eq('status', String(b.status));
+    if (b.search) {
+      // الجوال بأي صيغة يُكتب بها (phoneNeedle، المصدر نفسه لبحث المتصفح): أرقام وحدها تُطابق الرقم المحفوظ دوليًا
+      const phone = phoneNeedle(b.search);
+      // القارئ لا يبحث بالبريد ولا الجوال: تطابق النتيجة يكشفهما
+      const contact = !a || canWrite(a);
+      if (phone) q = q.or(`full_name.ilike.%${phone}%,organization_name.ilike.%${phone}%${contact ? `,email.ilike.%${phone}%,phone.ilike.%${phone}%` : ''}`);
+      // كل كلمة شرط وحدها («أحمد القحطاني» يجد «أحمد محمد القحطاني»)، والهمزات والتاء المربوطة بأي شكل (likeWord)
+      else for (const w of foldWords(b.search).slice(0, 6).map(likeWord).filter(Boolean)) q = q.or(`full_name.ilike.%${w}%,${contact ? `email.ilike.%${w}%,` : ''}organization_name.ilike.%${w}%`);
     }
+    return q;
+  };
+  // likeWord أوسع من المطلوب: الحسم بالمطابق نفسه الذي تستعمله القائمة في المتصفح
+  const hit = b.search && !phoneNeedle(b.search) ? searchMatcher(b.search) : null;
+  const keep = (r: any) => !hit || hit([r.full_name, !a || canWrite(a) ? r.email : '', r.organization_name].filter(Boolean).join(' '));
+  // الجميع لا أحدث خمسمئة (المرحلة 1ج، 2027-01-02): الأعداد والتصفية و«تحديد الكل» في اللوحة من القائمة كلها، تُقرأ صفحات من ألف
+  const fetched: any[] = [];
+  for (let from = 0; from < PEOPLE_LIMIT; from += 1000) {
+    const page = (must(await make().range(from, from + 999)) ?? []) as any[];
+    fetched.push(...page);
+    if (page.length < 1000) break;
   }
-  const fetched = (must(await q) ?? []) as any[];
   let rows = fetched.filter(keep);
+  // brief: البحث السريع واختيار الأسماء يحتاجان الاسم والتواصل وحدهما، فلا يُحسب لهما تقدم ولا حكم
+  if (b.brief) return { success: true, participants: contactFor(a, rows).map(({ placements: _p, ...r }: any) => r), ...capInfo(fetched, PEOPLE_LIMIT) };
   // مرحلة المبادرة لكل مشارك (initiativeStageKey عبر initiativeStatusFor، المصدر نفسه لقائمة المبادرات)، بلا بناء حي ولا بناء للاكتمال: المفتاح لا يحتاجهما.
   // b.stage يصفّي بها (تصور صفحة المبادرات، المرحلة 1أ)
   const { initiativeStatusFor } = await import('./capstone.ts');
@@ -580,8 +591,8 @@ export async function participants(b: Body, a: Admin | null = null) {
   const ids = rows.map((r) => r.id);
   const cohortOf = new Map((cohorts || []).map((c: any) => [c.id, c]));
   const onboarding = new Map(rows.map((r) => [r.id, onboardingOf({ ...r, level_provisional: approvalOf(r.placements).provisional }, progress[r.id]?.id ? progress[r.id] : null)]));
-  // عمود «بانتظار» وحكمه من دالة «أين هو الآن» (whereNowFor). brief: البحث السريع واختيار الأسماء لا يعرضان الحكم، فلا تُبنى له رحلة كل مشارك
-  const where = await whereNowFor(rows, { cohortFor: (r) => cohortOf.get(cohortId(r)) || null, active, onboarding, journeys: !b?.brief });
+  // عمود «بانتظار» وحكمه من دالة «أين هو الآن» (whereNowFor).
+  const where = await whereNowFor(rows, { cohortFor: (r) => cohortOf.get(cohortId(r)) || null, active, onboarding });
   // effort وretake من سجل القياس نفسه (المصدر الواحد): وسم المستعجل وفلتره، وطلب الإعادة القائم
   // جهة العمل والدولة بقراءة مستقلة: قبل الترحيل 20261130300000 تغيب فتُعرض فارغة ولا تسقط القائمة
   // «قد يكون مكررًا» للإدارة وحدها (duplicates.ts): نظراء كل حساب بالاسم المطبَّع في جهته ودفعته
@@ -589,7 +600,7 @@ export async function participants(b: Body, a: Admin | null = null) {
   return { success: true, participants: contactFor(a, rows).map((r) => {
     const g = progress[r.id] || null;
     return { ...r, initiative_stage: init[r.id]?.stage ?? null, employer_name: emp.get(r.id)?.employer_name ?? null, country: emp.get(r.id)?.country ?? null, last_active_at: active[r.id] ?? r.last_login_at ?? null, cohort_id: cohortId(r), org_cohort: orgCohortState(r.organization_id, cohortOf.get(cohortId(r)) || null), waiting: where.get(r.id), onboarding: onboarding.get(r.id), effort: g?.status === 'submitted' ? g.effort || null : null, retake: g?.retake || null, can_retake: canRequestRetake(r, g?.id ? g : null), maybe_duplicate_of: dups.get(r.id) || [] };
-  }), cohorts: cohorts.map((c) => ({ id: c.id, name: c.name })), track_titles: Object.fromEntries(Object.entries(shownTitles).filter(([, v]) => v?.ar).map(([k, v]) => [k, v.ar])), ...capInfo(fetched) };
+  }), cohorts: cohorts.map((c) => ({ id: c.id, name: c.name })), track_titles: Object.fromEntries(Object.entries(shownTitles).filter(([, v]) => v?.ar).map(([k, v]) => [k, v.ar])), ...capInfo(fetched, PEOPLE_LIMIT) };
 }
 
 /**
@@ -618,7 +629,8 @@ export async function whereNowFor(rows: any[], { cohortFor, active, onboarding, 
   const got = new Map(rows.map((r) => [r.id, one(r, sprints.get(r.id) || [])]));
   // من بدا متوقفًا وهو في البرنامج تُقرأ رحلته: قد يكون ما يوقفه حضورًا لم تسجله الإدارة، فالكرة عندها (attendanceHold) كما في ملفه
   const check = journeys ? rows.filter((r) => got.get(r.id)?.verdict.state === 'stuck' && ['placed', 'enrolled'].includes(r.status) && !sprints.has(r.id)) : [];
-  for (const [id, journey] of await readJourneys(check.map((r) => r.id))) got.set(id, one(rows.find((r) => r.id === id), journey));
+  const rowOf = new Map(rows.map((r) => [r.id, r]));
+  for (const [id, journey] of await readJourneys(check.map((r) => r.id))) got.set(id, one(rowOf.get(id), journey));
   const out = new Map<string, any>();
   for (const [id, w] of got) {
     const verdict = failed && w.verdict.state === 'stuck' ? { state: 'none', text: '' } : w.verdict;
@@ -693,20 +705,18 @@ export async function baselineProgress(ids: string[], backfill = 25) {
   const out: Record<string, any> = {};
   if (!ids.length) return out;
   // counting-exempt: تقدم قياس معرّفات يمررها المستدعي من قائمته المصفاة (listFilter)، لا عدّ
-  const { data: as } = await db.from('assessments')
+  const as = await allFor(ids, () => db.from('assessments')
     .select('id, participant_id, instrument_id, status, started_at, submitted_at, form, effort, retake_requested_at, retake_reason, instruments!inner(kind), assessment_answers(count)')
-    .in('participant_id', ids).eq('instruments.kind', 'baseline').order('started_at', { ascending: false });
+    .eq('instruments.kind', 'baseline').order('started_at', { ascending: false }).order('id'));
   const latest = new Map<string, any>();
   const all = new Map<string, any[]>();
-  for (const a of as || []) {
+  for (const a of as) {
     if (!all.has(a.participant_id)) all.set(a.participant_id, []);
     all.get(a.participant_id)!.push(a);
     if (a.status !== 'void' && !latest.has(a.participant_id)) latest.set(a.participant_id, a);
   }
   const instIds = [...new Set([...latest.values()].map((a) => a.instrument_id))];
-  const { data: qs } = instIds.length
-    ? await db.from('questions').select('instrument_id, form').in('instrument_id', instIds).eq('active', true).limit(5000)
-    : { data: [] };
+  const qs = await allFor(instIds, () => db.from('questions').select('instrument_id, form').eq('active', true).order('id'), 'instrument_id');
   // ما سُلّم ولم يُحفظ مؤشره يُحسب ويُحفظ عند أول قراءة، بحد لكل طلب (backfill) حتى لا تثقل القائمة
   for (const [pid, list] of all) {
     const a = latest.get(pid) || null;
@@ -716,7 +726,7 @@ export async function baselineProgress(ids: string[], backfill = 25) {
       ...(a ? {
         id: a.id, status: a.status, started_at: a.started_at, submitted_at: a.submitted_at,
         answered: Number(a.assessment_answers?.[0]?.count) || 0,
-        total: servedTotal((qs || []).filter((x: any) => x.instrument_id === a.instrument_id), a.form),
+        total: servedTotal(qs.filter((x: any) => x.instrument_id === a.instrument_id), a.form),
       } : {}),
       effort, retake: openRetake(list),
     };
@@ -1482,8 +1492,9 @@ export async function changeStatus(a: Admin, b: Body, { notify = true, seatRetur
 export async function resetAssessment(a: Admin, b: Body) {
   requireWrite(a);
   const bulk = Array.isArray(b.participant_ids);
-  const ids = [...new Set((bulk ? b.participant_ids : [b.participant_id]).map(String).filter(isUuid))].slice(0, 50) as string[];
+  const ids = [...new Set((bulk ? b.participant_ids : [b.participant_id]).map(String).filter(isUuid))] as string[];
   if (!ids.length) throw new Fail('اختر من تُطلب منهم الإعادة');
+  if (ids.length > BULK_MAX) throw new Fail(`الحد ${BULK_MAX} مشاركًا في المرة الواحدة`);
   // counting-exempt: طلب إعادة القياس لمعرّفات اختارها المدير، وis_demo يُقرأ ليُتخطى بريد حساب العرض
   const rows = (must(await db.from('participants').select(`id, full_name, email, status, is_demo, placements(${PLACEMENT_COLS})`).in('id', ids)) ?? []) as any[];
   const progress = await baselineProgress(ids);

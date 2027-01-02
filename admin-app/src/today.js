@@ -31,7 +31,7 @@ export function todayNumbers(inbox, o) {
   const aged = items.length === 0 || ages.length > 0;
   const m = o?.success ? o.metrics : null;
   return {
-    partial: ok && (inbox.skipped || []).length > 0,
+    partial: ok && ((inbox.skipped || []).length > 0 || (inbox.capped || []).length > 0),
     waiting: ok ? { n: inbox.total ?? items.length, oldest: ages.length ? Math.max(...ages) : null } : null,
     late: ok ? (inbox.late ?? (listed ? items.filter((i) => i.late).length : null)) : null,
     stale: listed && aged ? items.filter((i) => (i.days ?? -1) > STALE_DAYS).length : null,

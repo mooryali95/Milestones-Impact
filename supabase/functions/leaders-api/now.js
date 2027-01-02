@@ -56,7 +56,7 @@ export function initiativePending(ini) {
   if (card && !['reviewed', 'submitted', 'returned'].includes(card.status)) return { text: 'المشارك: بطاقة المبادرة لم تُسلَّم', since: card.at, tab: 'initiative' };
   if ((!card || card.status === 'reviewed') && ini.doc && !DOC_SENT.includes(ini.doc.status) && ini.doc.status !== 'returned') {
     const r = ini.doc.readiness;
-    return { text: `المشارك: وثيقة المبادرة لم تُقدَّم${r != null ? ` (جاهزيتها ${Math.round(r)}%)` : ''}`, since: ini.doc.at, tab: 'initiative' };
+    return { text: `المشارك: وثيقة المبادرة لم تُقدَّم${r != null ? ` (جاهزيتها ${Math.round(r)}٪)` : ''}`, since: ini.doc.at, tab: 'initiative' };
   }
   return null;
 }

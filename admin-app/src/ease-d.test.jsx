@@ -218,7 +218,7 @@ describe('مدد الرحلة غير المحفوظة', () => {
     await page();
     await tab('setup');
     const about = host.querySelector('.su');
-    expect([...about.querySelectorAll('button')].map((b) => b.textContent).filter((t) => /^اعتمده/.test(t))).toEqual(['اعتمدهما']);
+    expect([...about.querySelectorAll('button')].map((b) => b.textContent).filter((t) => /^اعتمد المسار/.test(t))).toEqual(['اعتمد المسارين']);
     expect(about.textContent.match(/تلقائيًا/g)).toHaveLength(1);
   });
 });
@@ -251,13 +251,13 @@ describe('التذكير', () => {
     expect(host.querySelector('.act-err').textContent).toContain('تعذّر الاتصال');
     expect(host.querySelector('.nd-sample')).toBeTruthy();
     await press(button('إلغاء'));
-    expect(closed).toHaveBeenCalledWith(false);
+    expect(closed).toHaveBeenCalledWith(null);
     net.reply['admin.nudge'] = { success: true, sent: 1, skipped: {} };
     await press(button('أعد الإرسال'));
     expect(host.querySelector('.act-err')).toBeNull();
     expect(host.textContent).toContain('أُرسل 1');
     await press(button('إغلاق'));
-    expect(closed).toHaveBeenLastCalledWith(true);
+    expect(closed).toHaveBeenLastCalledWith(['p0']);
   });
   it('الأعداد بمعدودها في المعاينة والتقرير والتصدير', async () => {
     const ids = ['p0', 'p1', 'p2'];
