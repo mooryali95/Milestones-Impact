@@ -67,7 +67,7 @@ describe('حِمل الخبراء', () => {
 describe('ماذا تغيّر', () => {
   it('نص عربي للحدث المعروف، واسم المشارك، والسبب إن وُجد', () => {
     const c = changeRow({ id: 1, action: 'participant.status', actor_type: 'admin', actor: 'a@x.sa', entity: 'participants', entity_id: 'p1', after: { status: 'suspended', reason: 'مخالفة الميثاق' }, created_at: 'T' }, { p1: 'سارة' });
-    expect(c).toMatchObject({ area: 'participant', area_ar: 'المشاركون', text: 'تغيّرت حالته', known: true, by: 'a@x.sa', who: 'سارة', participant_id: 'p1', detail: 'مخالفة الميثاق' });
+    expect(c).toMatchObject({ area: 'participant', area_ar: 'المشاركون', text: 'تغيّرت حالته', known: true, by: 'a@x.sa', who: 'سارة', participant_id: 'p1', detail: 'إلى «موقوف»، السبب: مخالفة الميثاق' });
   });
   it('الحدث غير المسمّى يُعلَّم ليُعرض رمزًا لا نصًّا، وغير المشارك بلا رابط', () => {
     const c = changeRow({ id: 2, action: 'zzz.unknown', actor_type: 'system', entity: 'cohorts', entity_id: 'c1' });

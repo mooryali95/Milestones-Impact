@@ -44,7 +44,7 @@ describe('العروض والأعلام', () => {
     const c = facetCounts(rows, predicates({ stage: 'submitted' }));
     expect(c.stages).toMatchObject({ submitted: 2, accepted: 1, not_started: 1 });
     // الأعلام على الصفحة كلها: «انتهت مهلة الراعي» في «مقيَّمة» تُعدّ ولو اختيرت «قيد المراجعة»
-    expect(c.flags).toEqual({ no_reviewer: 1, sponsor_expired: 1, over_sla: 0, card_ready: 0, appeal: 0 });
+    expect(c.flags).toEqual({ no_reviewer: 1, sponsor_expired: 1, over_sla: 0, mine_late: 0, card_ready: 0, appeal: 0 });
     const o = facetCounts(rows, predicates({ org: 'o1' }));
     expect(Object.values(o.stages).reduce((a, n) => a + n, 0)).toBe(rows.filter((r) => passes(predicates({ org: 'o1' }), r)).length);
     expect(viewCounts(o).all).toBe(3);

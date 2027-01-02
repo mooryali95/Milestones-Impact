@@ -97,7 +97,7 @@ describe('الواجهة: حالة الرابط والمقارنة والتصد�
     expect(activeFilters({ channel: 'ai', country: 'SA' }).map(([k]) => k)).toEqual(['channel', 'country']);
   });
   it('المقارنة بالفترة السابقة', () => {
-    expect(deltaText(delta(30, 20))).toBe('+10 (50%) عن الفترة السابقة');
+    expect(deltaText(delta(30, 20))).toBe('+10 (50٪) عن الفترة السابقة');
     expect(deltaText(delta(5, 0))).toBe('+5 عن الفترة السابقة');
     expect(deltaText(delta(3, 3))).toBe('مثل الفترة السابقة');
     // الصغير بلا نسبة ولا لون: من 1 إلى 2 ليس «+100%»

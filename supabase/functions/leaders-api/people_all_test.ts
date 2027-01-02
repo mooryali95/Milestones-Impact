@@ -14,7 +14,7 @@ const C1 = '00000000-0000-4000-8000-0000000000c1', INST = '00000000-0000-4000-80
 const N = 2300;
 
 function world() {
-  const participants = Array.from({ length: N }, (_, i) => ({ id: pid(i), full_name: `مشارك ${i}`, email: `p${i}@${DEMO_MAIL_DOMAIN}`, phone: '0500000000', job_title: 'مدير', organization_name: 'جهة',
+  const participants = Array.from({ length: N }, (_, i) => ({ id: pid(i), full_name: `مشارك ${i}`, email: `p${i}@${DEMO_MAIL_DOMAIN}`, phone: '+15550000000', job_title: 'مدير', organization_name: 'جهة',
     status: i % 4 === 0 ? 'pending_approval' : i % 4 === 1 ? 'assessing' : 'registered', is_demo: false, is_test: i === 7, merged_into: null, organization_id: null, years_experience: 3,
     created_at: ago(30 + i / 1000), last_login_at: ago(i % 3 === 0 ? 2 : 20), placements: [] }));
   const assessments = participants.filter((p) => p.status === 'assessing').map((p, i) => ({ id: `a${i}`, participant_id: p.id, instrument_id: INST, status: 'in_progress', started_at: ago(20), submitted_at: null,

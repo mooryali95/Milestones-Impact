@@ -61,7 +61,7 @@ export function turnSummary(rows) {
 }
 
 // العروض السريعة في شريط الفلترة: المراحل بترتيب الطابور أولًا، والأعلام بعد ما تخصه، ثم «الكل»
-const BAR = ['submitted', NO_REVIEWER_VIEW, 'accepted', 'appeal', 'sponsor', 'sponsor_expired', 'returned', 'approved', 'chapters', 'card', CARD_READY_VIEW, 'not_started', 'over_sla'];
+const BAR = ['submitted', NO_REVIEWER_VIEW, 'accepted', 'appeal', 'sponsor', 'sponsor_expired', 'returned', 'approved', 'chapters', 'card', CARD_READY_VIEW, 'not_started', 'mine_late', 'over_sla'];
 export const CAP_VIEWS = Object.freeze([
   ...BAR.map((k) => (INITIATIVE_STAGE_KEYS.includes(k) ? { key: k, label: INITIATIVE_STAGE_LABEL[k], kind: 'stage' } : { ...CAP_FLAGS.find((f) => f.key === k), kind: 'flag' })),
   { key: 'all', label: 'الكل', kind: 'all' },

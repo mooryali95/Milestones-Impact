@@ -11,7 +11,7 @@ describe('initiativePending', () => {
     expect(initiativePending(initiativeOf([card('draft')], { status: 'draft' }))?.text).toBe('المشارك: بطاقة المبادرة لم تُسلَّم');
   });
   it('البطاقة المعتمدة والوثيقة مسودة: الوثيقة بجاهزيتها', () => {
-    expect(initiativePending(initiativeOf([card('reviewed')], { status: 'draft', readiness: 30 }))?.text).toBe('المشارك: وثيقة المبادرة لم تُقدَّم (جاهزيتها 30%)');
+    expect(initiativePending(initiativeOf([card('reviewed')], { status: 'draft', readiness: 30 }))?.text).toBe('المشارك: وثيقة المبادرة لم تُقدَّم (جاهزيتها 30٪)');
   });
   it('المسلَّم والمُعاد يعدّهما waitingCounts فلا يُعدّان هنا', () => {
     expect(initiativePending(initiativeOf([card('submitted')], null))).toBeNull();
@@ -32,10 +32,10 @@ describe('whereNow + verdict', () => {
     expect(r.verdict.state).toBe('late');
     expect(r.verdict.text).toContain('بقي 6 أيام');
   });
-  it('عمل معلق بلا نشاط: عالق عند المشارك', () => {
+  it('عمل معلق بلا نشاط: متوقف عند المشارك', () => {
     const r = run({ status: 'active', last_active_at: '2026-11-25T00:00:00Z' }, initiativeOf([card('draft')], null));
     expect(r.verdict.state).toBe('stuck');
-    expect(r.verdict.text).toMatch(/^عالق عند المشارك/);
+    expect(r.verdict.text).toMatch(/^متوقف عند المشارك/);
   });
   it('قبل الاعتماد لا يُنسب له عمل المبادرة', () => {
     const r = whereNow({ participant: { status: 'pending_approval' }, cohort, waiting: waitingCounts({ status: 'pending_approval' }), initiative: initiativeOf([card('draft')], null) }, NOW);

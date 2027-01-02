@@ -37,7 +37,7 @@ describe('weekCompare', () => {
     expect(compareText(null)).toMatch('لا أسبوعان');
   });
   it('النقص والتساوي', () => {
-    expect(compareText(weekCompare([W('2026-11-08', 10), W('2026-11-15', 5)], 'joined', NOW))).toBe('5، نقص 5 (50%) عن الأسبوع السابق (10)');
+    expect(compareText(weekCompare([W('2026-11-08', 10), W('2026-11-15', 5)], 'joined', NOW))).toBe('5، نقص 5 (50٪) عن الأسبوع السابق (10)');
     expect(compareText(weekCompare([W('2026-11-08', 5), W('2026-11-15', 5)], 'joined', NOW))).toBe('5، مثل الأسبوع السابق');
   });
 });

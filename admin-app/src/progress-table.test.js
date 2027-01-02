@@ -34,7 +34,7 @@ describe('نموذج الصف', () => {
     expect([sent.ready, sent.readiness_shown]).toEqual([null, true]);
     const done = row('d', {}, init('approved'), { status: 'approved', readiness: 85 });
     expect(done.readiness_shown).toBe(false);
-    expect([readyAr(no), readyAr(yes), readyAr(done)]).toEqual([`${PROGRESS_TABLE_AR.ready.no} 60%`, `${PROGRESS_TABLE_AR.ready.yes} 85%`, '']);
+    expect([readyAr(no), readyAr(yes), readyAr(done)]).toEqual([`${PROGRESS_TABLE_AR.ready.no} 60٪`, `${PROGRESS_TABLE_AR.ready.yes} 85٪`, '']);
     // حد البرنامج لا الثابت
     expect(row('e', {}, init('draft'), { status: 'draft', readiness: 70 }, 65).ready).toBe(true);
   });
@@ -157,7 +157,7 @@ describe('المشهد', () => {
   it('العروض السبعة كلها تبويبات باسمها الكامل في title، وما لم يُحسب بلا عدد', () => {
     const v = summaryOf({ late: 3, idle: 0 });
     expect(v.map((x) => x.key).sort()).toEqual(PROGRESS_PRESETS.map((x) => x.key).sort());
-    expect(v.map((x) => x.label)).toEqual(['متأخر', 'بطاقة معتمدة', 'البطاقة دون الوثيقة', 'وثيقة معتمدة', 'جاهز ولم يُرسل', 'ينتظر الاعتماد', 'بلا نشاط 14 يومًا']);
+    expect(v.map((x) => x.label)).toEqual(['متأخر', 'بطاقة معتمدة', 'البطاقة دون الوثيقة', 'وثيقة معتمدة', 'جاهز ولم يُرسل', 'وثيقة تنتظر الاعتماد', 'بلا نشاط 14 يومًا']);
     expect(v.every((x) => x.title === PROGRESS_TABLE_AR.presets[x.key])).toBe(true);
     expect([v[0].count, v[4].count, v[6].count]).toEqual([3, null, 0]);
   });

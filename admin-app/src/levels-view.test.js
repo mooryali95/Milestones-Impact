@@ -48,7 +48,7 @@ describe('نتيجة التجربة', () => {
   it('الرقم والمستوى من evaluate نفسها، والبعد عن الحد التالي', () => {
     const r = trial(TRIAL_START, M), e = evaluate(TRIAL_START, M);
     expect([r.composite, r.level]).toEqual([e.composite, e.level]);
-    expect(r).toMatchObject({ composite: 49.1, label: 'تأسيسي', why: 'يبعد 5.9 عن حد المتوسط، وأضعف اختبار 25%', flags: [] });
+    expect(r).toMatchObject({ composite: 49.1, label: 'تأسيسي', why: 'يبعد 5.9 عن حد المتوسط، وأضعف اختبار 25٪', flags: [] });
   });
   it('مؤشر بلغ الحد ومنعه الحد الأدنى: يُقال السبب، فلا يناقض الموضع المستوى', () => {
     const r = trial(P(100, 45, 100), M);
@@ -58,15 +58,15 @@ describe('نتيجة التجربة', () => {
     expect(trial(P(100, 58, 100), { ...M, min_advanced: 75 })).toMatchObject({ label: 'متوسط', why: expect.stringContaining('يكفي لمستوى احترافي') });
   });
   it('علامة عند الاحترافي ومستوى تأسيسي: يُسمى ما بلغته وما منعها', () => {
-    expect(trial(P(100, 30, 100), { ...M, min_advanced: 60 })).toMatchObject({ composite: 65, label: 'تأسيسي', why: 'المؤشر 65 بلغ حد الاحترافي، لكن المواقف 30% دون الحد الأدنى للمتوسط 50%' });
+    expect(trial(P(100, 30, 100), { ...M, min_advanced: 60 })).toMatchObject({ composite: 65, label: 'تأسيسي', why: 'المؤشر 65 بلغ حد الاحترافي، لكن المواقف 30٪ دون الحد الأدنى للمتوسط 50٪' });
   });
   it('اختبار وزنه صفر لا يُقال إنه أضعف اختبار', () => {
-    expect(trial(P(10, 90, 90), { ...M, w_knowledge: 0 })).toMatchObject({ label: 'احترافي', why: 'بلغ حد الاحترافي، وأضعف اختبار 90%' });
+    expect(trial(P(10, 90, 90), { ...M, w_knowledge: 0 })).toMatchObject({ label: 'احترافي', why: 'بلغ حد الاحترافي، وأضعف اختبار 90٪' });
   });
   it('كل علامة تظهر، والحدّية تُقال، والاحترافي بلا حد بعده', () => {
     expect(trial(P(90, 90, 10), M).flags).toEqual(['اختبار مرتفع وممارسة ذاتية منخفضة']);
     expect(trial(P(52, 52, 52), M).why).toContain('حالة حدّية');
-    expect(trial(P(90, 95, 90), M)).toMatchObject({ label: 'احترافي', why: 'بلغ حد الاحترافي، وأضعف اختبار 90%' });
+    expect(trial(P(90, 95, 90), M)).toMatchObject({ label: 'احترافي', why: 'بلغ حد الاحترافي، وأضعف اختبار 90٪' });
   });
   it('الممارسة وحدها لا يُقال إنها تبعد عن حد لا تبلغه', () => {
     expect(trial(P('', '', 90), M).why).toContain('من الممارسة وحدها');

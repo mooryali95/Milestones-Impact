@@ -2573,7 +2573,7 @@ export async function requirementMove(a: Admin, b: Body) {
   const { data: versions } = await db.from('program_versions').select('id, data').eq('program_id', pid);
   const frozen = (versions || []).filter((v: any) => (v.data?.requirements || []).some((r: any) => String(r.id) === id)).length;
   if ((done || frozen) && !b.confirm) {
-    const lines = [done ? `أكمله ${peopleAr(done)} أو بدأه في مرحلته الحالية، ويبقى تقدمهم محفوظًا.` : '', frozen ? `هو في ${frozen} نسخة محفوظة؛ الدفعات التي عليها لا يصلها النقل حتى تنشر نسخة.` : ''].filter(Boolean);
+    const lines = [done ? `أكمله ${peopleAr(done)} أو بدأه في مرحلته الحالية، ويبقى تقدمهم محفوظًا.` : '', frozen ? `هو في ${countAr(frozen, 'نسخة محفوظة', 'نسختين محفوظتين', 'نسخ محفوظة', 'نسخة محفوظة')}؛ الدفعات التي عليها لا يصلها النقل حتى تنشر نسخة.` : ''].filter(Boolean);
     throw new Fail(lines.join(' '), 409, 'confirm', { progress: done || 0, versions: frozen });
   }
   await withGuard(pid, (list) => list);
