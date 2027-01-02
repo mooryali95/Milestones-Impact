@@ -1,0 +1,78 @@
+import{da as Q,f as U,db as P,n as J,r as m,j as e}from"./index-DMJet3TI.js";import{s as tt}from"./book-search-Ch0Z_2RZ.js";import{m as L,p as F,g as et,s as X,B as nt}from"./BookText-CbTGPzCK.js";import{e as st}from"./guide-DXxUgTsK.js";import{i as rt,t as it}from"./reader-DETUJgV7.js";import{B as Z}from"./BookPanel-C1kJ9VJS.js";const lt=`هذا الدليل يمشي معك من أول فكرة إلى ما بعد اعتماد الوثيقة، محطة بعد محطة. افتح «مبادرتي» بجانبه وطبّق أولًا بأول.
+
+### ادخل إلى مبادرتك
+
+اضغط «مبادرتي» في قائمة الأقسام. إن وجدتها مقفلة فهي تُفتح بعد اعتماد مسارك.
+
+وثيقتك كلها في هذه الصفحة: اسم مبادرتك، وخطوتك التالية، وفصولك، وما بقي قبل التقديم.
+
+### اختر نقطة البداية
+
+إن لم تكتب شيئًا بعد، تستقبلك أسئلة قصيرة، سؤال في كل شاشة.
+
+1. اكتب ما تراه حولك ويستحق أن يتغير. فكرة واحدة تكفي، ولك أن تكتب ثلاثًا.
+2. أجب عن المعايير، ثم اختر الفكرة الأنسب وسمِّ مبادرتك.
+3. اضغط «افتح بطاقتي»، فتجد مسودة البطاقة مبنية على إجاباتك.
+
+مبادرتك واضحة عندك؟ اضغط «لدي مبادرة، أكتب بطاقتها» وابدأ من البطاقة مباشرة.
+
+### اقرأ رأس الصفحة
+
+العنوان الكبير يقول أين أنت الآن، وحين تكون الخطوة عليك تجد زرها أسفل الشاشة.
+
+إن ظهر لك «حدد نطاق عملك» فابدأ به: مشروع، أو برنامج، أو محفظة. به تتحدد فصول وثيقتك.
+
+في «المزيد» تجد «حال الوثيقة» و«كيف تُقيَّم الوثيقة» و«الملفات والتحميل». اقرأ معيار التقييم قبل أن تكتب، لا بعده.
+
+### تعرّف على فصولك
+
+افتح «كل الفصول» لترى فصولك بترتيبها، واضغط اسم الفصل لتفتحه. بجانب كل فصل حالته:
+
+- **«لم يبدأ» و«قيد الكتابة» و«منتهٍ»:** أين وصلت فيه.
+- **«فيه ملاحظة من مستشارك»:** افتحه واقرأها. الملاحظة لا تقفل الفصل.
+- **«ملاحظة للتحسين»:** فحص آلي لاتساق الوثيقة، تجد تفصيله داخل الفصل.
+- **«اختياري»:** لا يمنع تقديم الوثيقة.
+
+وإن وجدت فصولًا ختامية «بعد التنفيذ» فهي لا تمنع التقديم أيضًا، وتكتبها حين تُفتح.
+
+### اكتب بطاقة المبادرة
+
+البطاقة أول ما تكتبه: ما المبادرة، ولمن، وحدودها، ومتى. واسم المبادرة الذي تكتبه فيها يظهر في بقية الفصول.
+
+حين تكتمل قدّمها إلى مستشارك بزر «أرسل البطاقة للاعتماد» في شاشة الأسئلة، أو «تقديم» في عرض الفصل كاملًا. لا تنتظر الرد لتكتب، تابع بقية الفصول. وإن كان تقديم الوثيقة ينتظر اعتماد البطاقة وجدت ذلك في «ما يلزم قبل التقديم».
+
+إن عادت إليك بملاحظات فافتحها وعدّلها ثم قدّمها من جديد. وبعد اعتمادها تُقفل، فراجعها جيدًا قبل أن تقدّمها.
+
+### اكتب الفصول واستعن بالمساعدة
+
+اكتب بالطريقة التي تناسبك: «اكتبه سؤالًا سؤالًا» يعرض سؤالًا في كل شاشة، و«الفصل كاملًا» يعرض الأسئلة كلها في صفحة واحدة. تنتقل بينهما متى شئت.
+
+- **المثال:** اضغط «مثال» في شاشة السؤال، أو «مثال وأخطاء شائعة» في الفصل كاملًا. تعلّم من بنيته واكتب من واقعك، فالنص القريب جدًا من المثال يظهر عليه تنبيه يراه مستشارك.
+- **الجداول:** إن وجدت «ابدأ من هيكل» في جدول فارغ فهو يضع لك صفوفًا أولى، عدّلها كلها أو احذف ما لا يخصك.
+- **السؤال:** اضغط «اسأل عن هذا» لتطلب عونًا في الفصل نفسه.
+
+### احفظ وأنهِ الفصل
+
+ما تكتبه يُحفظ تلقائيًا، وحالة الحفظ ظاهرة أمامك. وإن عدّلت فصلًا أنهيته من قبل وهو معروض كاملًا فاضغط «احفظ الآن».
+
+إن كنت تكتب سؤالًا سؤالًا فاضغط «راجع الفصل» بعد آخر سؤال، لتقرأه كما سيُقرأ وترى ما ينقصه. ثم اضغط الزر الذي يبدأ بكلمة «أنهيت»، فيُحتسب الفصل وتنتقل إلى التالي. ولك أن تعود إليه وتعدّله قبل تقديم الوثيقة.
+
+### راجع ما بقي ثم قدّم وثيقتك
+
+1. افتح «ما يلزم قبل التقديم»، وأنهِ بنوده واحدًا واحدًا. وإن وجدت زرًا تحت البند فهو يفتح موضعه.
+2. مرّ على ما تجده تحت «يحسّن مبادرتك ولا يمنع»، وخذ منه ما يقوي وثيقتك.
+3. افتح «الملخص التنفيذي» من «كل الفصول»، وراجعه أو اكتبه. هو رسالتك إلى صاحب القرار.
+4. حين تجهز يظهر لك «اقرأها كما يقرؤها»، فاقرأ الوثيقة كاملة قبل أن تقدّمها.
+5. علّم «أقرّ بأن الوثيقة من عملي»، ثم اضغط «قدّم الوثيقة إلى المستشار» وأكّد.
+
+بعد التقديم تُقفل الفصول حتى يرد المستشار، ويصلك القرار بالبريد. وإن ظهر لك «سحب للتعديل» فلك أن تستعيد الوثيقة قبل أن تبدأ مراجعتها.
+
+### بعد رد المستشار
+
+إن أُعيدت الوثيقة لتحسينها فملاحظات المستشار في أعلى الصفحة. عدّل ما طُلب، ثم اضغط «أعد تقديم الوثيقة» قبل الموعد المكتوب مع الملاحظات أو فوق الزر إن وُجد.
+
+وإن اعتُمدت فاضغط «تحميل الوثيقة المعتمدة»، ثم افتح «متابعة التنفيذ». حدّث فيها كل شهر حالة المعالم وقيم المؤشرات من وثيقتك المعتمدة نفسها، وقِس منافعك كلها بعد 90 يومًا من الاعتماد، ثم بعد 180 يومًا. وما تضيفه بعد الاعتماد لا يغير الوثيقة المعتمدة ولا درجتها.
+`,at="/assets/dea820d3-rOGR9HpY.webp",ot="/assets/bf397d30-Tx9M7-fF.webp",ct="/assets/9a326405-cI7udYjc.webp",dt="/assets/5e7635a2-DBI_1kq1.webp",B=Object.freeze({start:"قبل أن تكتب وثيقتك",example:"مبادرات محلولة كاملة",ref:"مراجع تعود إليها"}),ut={gov:ot,health:ct,startup:dt},$=t=>String(t??"").replace(/[&<>"]/g,n=>`&#${n.charCodeAt(0)};`),V=t=>t.replace(/<[^>]+>/g," ").replace(/&#(\d+);/g,(n,r)=>String.fromCharCode(r)).replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s+/g," ").trim(),mt=new Intl.DateTimeFormat("ar-u-nu-latn-ca-gregory",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}),bt=t=>t.replace(new RegExp("(?<!\\d)(\\d{4})-(\\d\\d)-(\\d\\d)(?!\\d)","g"),n=>Number.isNaN(Date.parse(n))?n:mt.format(new Date(n)).replace(/ /g," ")),E=t=>bt($(Array.isArray(t)?t.join("، "):t)),W=t=>$(String(t?.label||t).replace(/\s*\([^)]*\)\s*$/,"")),pt=4;function ht(t){const n=t.columns||[],r=t.value.filter(s=>Array.isArray(s)&&s.some(l=>String(l??"").trim()));return r.length?n.length>pt?`<div class="lb-recs">${r.map(s=>`<div class="lb-rec"><b>${E(s[0])}</b>${s.slice(1).map((l,b)=>String(l??"").trim()?`<p><span>${W(n[b+1])}:</span> ${E(l)}</p>`:"").join("")}</div>`).join("")}</div>`:`<figure class="fig f-compare-w"><table class="f-compare"><thead><tr>${n.map(s=>`<th scope="col">${W(s)}</th>`).join("")}</tr></thead><tbody>${r.map(s=>`<tr>${s.map((l,b)=>b?`<td>${E(l)}</td>`:`<th scope="row">${E(l)}</th>`).join("")}</tr>`).join("")}</tbody></table></figure>`:""}function jt(t){const n=$(String(t.label).replace(/\s*:\s*$/,""));if(Array.isArray(t.value)&&t.type==="table"){const s=ht(t);return s&&`<h4>${n}</h4>${s}`}const r=E(t.value).trim();return r?r.length<70&&!r.includes(`
+`)?`<p><b>${n}${/[؟?]$/.test(n)?"":":"}</b> ${r}</p>`:`<h4>${n}</h4>${r.split(/\n+/).map(s=>`<p>${s}</p>`).join("")}`:""}const G=({lead:t="",parts:n,...r})=>({...r,html:et(`${t}${n.map(s=>`<h3>${$(s.title)}</h3>${s.html}`).join("")}`),sections:[...t?[{key:"",text:V(t)}]:[],...n.map(s=>({key:s.title,text:V(s.html)}))]}),ft=t=>G({id:`example-${t.sector}`,group:"example",title:t.initiative,unit:t.sector_title,art:ut[t.sector]||F("impact"),kicker:`مبادرة محلولة كاملة، ${t.sector_title}`,size:U(t.sections.length,"فصل","فصلان","فصول","فصلًا"),lead:`<p>${$(t.about)}</p>`,parts:t.sections.map(n=>({title:n.title,html:n.fields.map(jt).join("")}))});function xt(t,n,r){const[s,...l]=String(t).split(/^### /m);if(!l.length)return null;const b=l.map(j=>{const p=j.indexOf(`
+`);return{title:j.slice(0,p).trim(),html:L(j.slice(p+1))}}),g=r(b.length);return G({...n,unit:g,size:g,lead:L(s),parts:b})}const gt=(t=lt)=>xt(t,{id:"guide",group:"start",title:"دليل بناء وثيقتك",art:at,kicker:B.start},n=>U(n,"محطة","محطتان","محطات","محطة"));function kt(t){const n=Q(t);if(!n)return null;const r=s=>L(s);return G({id:"how",group:"start",title:"كيف يُقيَّم عملك",unit:"صفحة واحدة",size:"",art:F("leadership"),kicker:B.start,lead:r(n.lead),parts:[{title:"مكوّنات الدرجة",html:L(n.weights.map(s=>`- ${s.text}`).join(`
+`))},...n.mastery?[{title:"القياس النهائي",html:r(n.mastery)}]:[],{title:"القرار",html:r(n.decision)},{title:"ما لا يدخل الدرجة",html:r(n.out)},{title:"إن أردت مراجعة القرار",html:r(n.appeal)}]})}const q=Object.freeze([["المبادرة ومن حولها",["المبادرة","قائد المبادرة","المستشار","الخبير","فريق البرنامج","الراعي","صاحب القرار","الجهة المستضيفة","المشغّل","أصحاب المصلحة","المشروع","البرنامج","المحفظة","الإطار ذو الأولوية"]],["لماذا المبادرة وماذا تحقق",["الهدف الأعلى","مسوّغات المبادرة","عدم التدخل","النطاق","المخرج","المنفعة","الأثر","نظرية التغيير","المؤشر","خط الأساس","المستهدف","مؤشرات النجاح"]],["التخطيط والتكلفة",["ميثاق المبادرة","المَعلم","البوابة","حزمة العمل","المسار الحرج","مصفوفة المسؤوليات","التكلفة","الموازنة المتاحة","الاحتياطي","التكلفة مقابل المنفعة"]],["المخاطر والافتراضات",["الخطر","درجة الخطر","الافتراض","الاعتمادية"]],["التقديم والتسليم",["تقديم الوثيقة","التسليم والتسلم","الدروس المستفادة"]]]),y=t=>String(t).replace(/[\u064b-\u0652\u0640]/g,"").trim();function yt(t){const n=new Set(q.flatMap(([,i])=>i.map(y))),r=new Map(P.map(i=>[y(i.term),i])),s=new Set(P.flatMap(i=>[i.term,...i.aka]).map(y)),l=(i,u,o)=>`<p><b>${$(i)}</b>${o?` <bdi dir="ltr" lang="en">${$(o)}</bdi>`:""}<br>${$(u)}</p>`,b=q.map(([i,u],o)=>({title:i,list:[...u.filter(c=>r.has(y(c))).map(c=>({term:c,def:r.get(y(c)).def})),...o?[]:P.filter(c=>!n.has(y(c.term)))]})),g=(t?.order||J.map(i=>i.key)).map(i=>{const u=(t?.frameworks?.[i]?.terms||[]).filter(o=>!s.has(y(o.term))&&s.add(y(o.term)));return{title:J.find(o=>o.key===i)?.title,list:u}}),j=[...b,...g].filter(i=>i.title&&i.list.length),p=U(j.reduce((i,u)=>i+u.list.length,0),"مصطلح","مصطلحان","مصطلحات","مصطلحًا");return G({id:"terms",group:"ref",title:"مصطلحات البرنامج",unit:p,size:p,art:F("impact"),kicker:B.ref,parts:j.map(i=>({title:i.title,html:i.list.map(u=>l(u.term,u.def,u.en)).join("")}))})}function $t({examples:t=null,sector:n=null,policy:r=null,card:s=null}){const l=t?st(n,t.sectors,t.context):[];return[gt(),kt(r),...(t?.one?l.slice(0,1):l).map(ft),yt(s)].filter(Boolean)}const Nt=(t,n,r=30)=>tt(t,n,s=>(s.sections[0]?.key?[{key:"",text:""},...s.sections]:s.sections).map(l=>({key:l.key,title:l.key,md:l.text})),r).map(s=>({id:s.c.id,chapter:s.c.title,section:s.s.key,snip:s.snip})),I=({d:t})=>e.jsx("svg",{viewBox:"0 0 24 24",width:"20",height:"20",fill:"none",stroke:"currentColor",strokeWidth:"1.5",strokeLinecap:"round",strokeLinejoin:"round","aria-hidden":"true",children:e.jsx("path",{d:t})}),St=(t,n)=>({find:n,hint:"كلمة أو عبارة",busy:"",one:"هذا النص",search:async r=>({success:!0,hits:Nt([...t].sort((s,l)=>!!l.state-!!s.state),r)})});function wt({toc:t,me:n,...r}){const s=m.useMemo(()=>$t({examples:t.library?.examples,sector:n.participant.sector,policy:n.final_policy,card:t.card}),[t,n]);return e.jsx(K,{...r,items:s,groups:B})}function K({items:t,groups:n,title:r="المكتبة",first:s="اقرأه أولًا",frame:l=null,find:b="ابحث في المكتبة",backLabel:g="المكتبة",onScreen:j=null,open:p,onOpen:i,phone:u,spread:o,prefs:c,keep:A,shield:S=!1,stamp:z,tabs:C=null,consult:D=null,head:w=null}){const f=m.useMemo(()=>t.filter(d=>!d.open),[t]),[N,x]=m.useState(null);m.useLayoutEffect(()=>{x(null)},[p?.id]);const R=c.marks.filter(d=>f.some(M=>M.id===d.id)),v=p&&f.find(d=>d.id===p.id),k=(d,M="")=>{x(null),i({id:d,section:M,n:Date.now()})},O={place:St(f,b),list:f,marks:R,prefs:c,onPrefs:A,onOpen:k,onClose:()=>x(null)};if(v)return e.jsx(vt,{text:v,open:p,spread:o,prefs:c,keep:A,shield:S,stamp:z,consult:D,panel:N,setPanel:x,shared:O,frame:l,backLabel:g,onBack:()=>i(null)},v.id);const a=f.find(d=>d.id===c.lib?.id)||null,T=a||t[0],_=d=>d.open?j?.(d):k(d.id,d.id===a?.id?c.lib.section:""),H=e.jsx("section",{className:"br-art",style:{backgroundImage:`url("${T.art}")`},children:e.jsxs("div",{className:"br-cap",children:[e.jsx("small",{children:a?c.lib.section?`توقفت عند «${X(c.lib.section)}»`:"توقفت هنا":s}),e.jsx("h2",{children:T.title}),e.jsx("button",{type:"button",className:"br-bt br-go",onClick:()=>_(T),children:a?"تابع القراءة":T.open?"افتح الكتاب":"ابدأ القراءة"})]})});return e.jsxs("div",{className:`page book br${l?` ${l.cls}`:""}`,style:l?.style,children:[w,u&&H,C,e.jsxs("div",{className:"br-bk br-home",children:[!u&&H,e.jsxs("nav",{className:"br-toc br-lib","aria-label":"المكتبة",children:[e.jsx("h2",{children:r}),Object.entries(n).map(([d,M])=>{const Y=t.filter(h=>h.group===d);return Y.length>0&&e.jsxs("section",{"aria-label":M,children:[e.jsx("h3",{children:M}),e.jsx("ol",{children:Y.map(h=>e.jsx("li",{children:e.jsxs("button",{type:"button",className:`toc-ch${h.id===a?.id?" on":""}`,"data-lib":h.id,onClick:()=>_(h),children:[e.jsx("span",{children:h.label||h.title}),e.jsx("i",{"aria-hidden":"true"}),e.jsx("em",{className:h.due?"due":void 0,children:h.state||(h.id===a?.id?"توقفت هنا":h.unit)})]})},h.id))})]},d)})]})]}),e.jsxs("nav",{className:"br-tools","aria-label":"أدوات المكتبة",children:[e.jsx("button",{type:"button",className:"br-lk",onClick:()=>x("find"),children:b}),R.length>0&&e.jsxs("button",{type:"button",className:"br-lk",onClick:()=>x("marks"),children:["علاماتي ",e.jsx("em",{children:R.length})]}),D]}),N&&e.jsx(Z,{kind:N,...O})]})}function vt({text:t,open:n,spread:r,prefs:s,keep:l,shield:b,stamp:g,consult:j,panel:p,setPanel:i,shared:u,frame:o,backLabel:c,onBack:A}){const S=m.useRef(null),z=m.useRef(null),[C,D]=m.useState(n.section||""),[w,f]=m.useState(""),N=m.useMemo(()=>t.sections.map(a=>a.key).filter(Boolean),[t]);m.useEffect(()=>{(o?.root.current||window).scrollTo({top:0})},[]),m.useEffect(()=>{if(!w)return;const a=setTimeout(()=>f(""),3200);return()=>clearTimeout(a)},[w]);const x=m.useRef(n.n);m.useEffect(()=>{x.current!==n.n&&(x.current=n.n,S.current?.goto(n.section))},[n]);const R=m.useCallback((a,T=0)=>{z.current?.style.setProperty("--br-at",String(T)),D(a),l(_=>_.lib?.id===t.id&&_.lib.section===a?{}:{lib:{id:t.id,section:a}})},[t,l]),v={id:t.id,section:C},k=rt(s.marks,v),O=()=>{l(a=>({marks:it(a.marks,v)})),f(k?"أزيلت العلامة":"وُضعت علامة هنا")};return e.jsxs("div",{className:`page book br br-r br-libr${o?` ${o.cls}`:""}`,style:o?.style,"data-lib-text":t.id,children:[e.jsxs("header",{className:"br-bar",children:[e.jsxs("button",{type:"button",className:"br-toc-go",onClick:A,children:["→ ",c]}),e.jsxs("button",{type:"button",className:"br-x",onClick:()=>i("find"),children:[e.jsx(I,{d:"M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM16 16l5 5"}),"ابحث"]}),e.jsx("h1",{className:"sr-only",children:t.title}),e.jsx("button",{type:"button",className:"br-now","aria-haspopup":"dialog",onClick:()=>i("here"),children:e.jsx("span",{children:X(C)||t.title})}),e.jsxs("button",{type:"button",className:"br-x","aria-pressed":k,onClick:O,children:[e.jsx(I,{d:"M7 4h10v16l-5-4-5 4z"}),k?"أزل العلامة":"ضع علامة"]}),e.jsx("button",{type:"button",onClick:()=>i("text"),"aria-label":"شكل النص",children:e.jsxs("span",{className:"br-aa","aria-hidden":"true",children:[e.jsx("small",{children:"أ"}),"أ"]})}),j,!r&&e.jsx("i",{ref:z,className:"br-line","aria-hidden":"true"})]}),e.jsxs("div",{className:`br-bk br-open${r?" br-two":""}`,children:[k&&e.jsx("span",{className:"br-ribbon","aria-hidden":"true"}),e.jsx(nt,{ref:S,id:t.id,label:t.title,html:t.html,keys:N,prefs:s,spread:r,start:n.section,shield:b,watermark:g,scroller:o?.root,onSpot:R,onMove:a=>{a>0&&f("هذه آخر صفحة")},opening:e.jsxs("header",{className:"br-op",style:{backgroundImage:`url("${t.art}")`},children:[e.jsx("small",{children:t.kicker}),e.jsx("h2",{children:t.title}),t.size&&e.jsx("small",{children:t.size})]}),foot:a=>e.jsx("footer",{className:"br-pg",children:e.jsxs("span",{children:[a.at+1," من ",a.n]})})}),r&&e.jsxs(e.Fragment,{children:[e.jsx("button",{type:"button",className:"br-turn r","aria-label":"الصفحة السابقة",onClick:()=>S.current?.turn(-1),children:e.jsx(I,{d:"m9 5 7 7-7 7"})}),e.jsx("button",{type:"button",className:"br-turn l","aria-label":"الصفحة التالية",onClick:()=>S.current?.turn(1),children:e.jsx(I,{d:"m15 5-7 7 7 7"})})]})]}),!r&&e.jsx("div",{className:"br-foot",children:e.jsxs("button",{type:"button",className:"br-lk",onClick:A,children:["→ ",c]})}),p&&e.jsx(Z,{kind:p,...u,here:{id:t.id,at:Math.max(0,N.indexOf(C)),heads:N,marked:k,onMark:()=>{O(),i(null)},onFind:()=>i("find")}}),w&&e.jsx("div",{className:o?"ob-toast":"toast pts-toast",role:"status",children:w})]})}const _t=Object.freeze(Object.defineProperty({__proto__:null,LibraryView:K,default:wt},Symbol.toStringTag,{value:"Module"}));export{B as G,ct as J,K as L,_t as a,ft as e,G as l,xt as s};
