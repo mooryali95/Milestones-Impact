@@ -36,7 +36,7 @@ describe('الراعي غير صاحب المبادرة', () => {
     const src = readFileSync(join(__dirname, '../../supabase/functions/leaders-api/capstone.ts'), 'utf8');
     expect(src).not.toMatch(/function sponsorEmailOf\(charter: any\): string \| null/);
     expect(src).toMatch(/code: 'sponsor_self'|'sponsor_self'/);
-    const ui = readFileSync(join(__dirname, '../../admin-app/src/screens/Capstones.jsx'), 'utf8');
+    const ui = readFileSync(join(__dirname, '../../admin-app/src/screens/CapReview.jsx'), 'utf8');
     expect(ui).toMatch(/sponsor_warnings/);
   });
 });

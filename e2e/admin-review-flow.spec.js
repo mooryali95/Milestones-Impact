@@ -1,4 +1,5 @@
 // الطابور والشبكة بطيئة أو القرار متأخر: لا تعذّر يضيع، ولا قفز عن البند المفتوح، ولا قرار مرتين، ولا قراءة قديمة. الخلفية مُحاكاة
+// الخادم المحلي: http://localhost:4303 (منه تُعرف مجموعته في scripts/ops/e2e-groups.mjs)
 import { test, expect } from '@playwright/test';
 import { decisionScene, final, item, ITEMS, payment } from './support/decision-scene.js';
 import { guardDesign } from './support/design-guard.js';

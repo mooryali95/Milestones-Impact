@@ -1,5 +1,6 @@
 // القرارات الكبيرة في الطابور نفسه: الوثيقة بجوار القرار، والتظلّم، والتقييم الختامي، والدفعة المعلّقة بلا تراجع، وعدّاد واحد، و«لاحقًا».
 // ولا يضيع ما كُتب، ولا يُعتمد ما تغيّر بعد قراءته. الخلفية مُحاكاة
+// الخادم المحلي: http://localhost:4303 (منه تُعرف مجموعته في scripts/ops/e2e-groups.mjs)
 import { test, expect } from '@playwright/test';
 import { appeal, BASE, capstone, decisionScene, item, ITEMS, payment } from './support/decision-scene.js';
 import { guardDesign } from './support/design-guard.js';
@@ -22,9 +23,6 @@ test('الوثيقة بجوار القرار، وسبب الإعادة السا�
   await expect(bar(page)).toBeInViewport({ ratio: 1 });
   await score(page);
   await bar(page).getByRole('button', { name: /قيّم واعتمد/ }).click();
-  if (await page.getByRole('alertdialog').count()) await page.getByRole('alertdialog').getByRole('button').first().click();
-  const now = page.getByTestId('decision-send-now').or(page.getByRole('button', { name: /أرسل(ه|ها)? الآن/ }));
-  if (await now.count()) await now.first().click();
   await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(1);
   expect(sent[0]).toMatchObject({ action: 'admin.capstone-review', participant_id: 'p1', decision: 'accept', seen: '2026-12-10T08:00:00Z' });
   expect(JSON.stringify(sent[0])).not.toContain('المؤشرات بلا خط أساس');
@@ -72,8 +70,6 @@ test('التقييم الختامي من الشريط، ومن وقّع قبلك
   const s = await decisionScene(page, [ITEMS.final, ITEMS.f360], { hash: '#/leaders/review?kind=final' });
   await expect(page.locator('.fe-score')).toContainText('84');
   await bar(page).getByRole('button', { name: 'اعتمد', exact: true }).click();
-  const ok = page.getByRole('alertdialog');
-  if (await ok.count()) await ok.getByRole('button').first().click();
   await expect.poll(() => s.sent[0]).toMatchObject({ action: 'admin.final-eval-vote', participant_id: 'p4', vote: 'approve', seen: '2026-12-10T08:00:00Z' });
   await expect(who(page)).toContainText('ريم خالد');
   await expect(left(page)).toHaveText('1');
