@@ -32,7 +32,7 @@ async function setup(page, hash, role = 'admin') {
       'admin.payment-note': { success: true }, 'admin.payment-remind': { success: true }, 'admin.payment-held': { success: true }, 'admin.payment-settings': { success: true },
     };
     // الملاحظة المحفوظة تعود مع القراءة التالية كما في الخادم
-    const kept = b.action === 'admin.payment' && calls.findLast((c) => c.action === 'admin.payment-note' && c.id === b.id);
+    const kept = b.action === 'admin.payment' && calls.findLast((c) => (c.action === 'admin.payment-note' || (c.action === 'admin.payment-held' && c.note)) && c.id === b.id);
     const json = replies[b.action] ?? { success: true };
     await route.fulfill({ json: kept ? { ...json, payment: { ...json.payment, admin_note: kept.note } } : json });
   });
@@ -138,6 +138,9 @@ test('المعلّقة: سبب كُتب ولم يُحفظ يُحفظ مع الق
   await page.getByRole('alertdialog').getByRole('button', { name: 'اقبلها وافتح' }).click();
   await expect.poll(() => calls.filter((c) => /payment-(note|held)/.test(c.action)).map((c) => c.action)).toEqual(['admin.payment-held']);
   expect(calls.find((c) => c.action === 'admin.payment-held')).toMatchObject({ id: 'pay3', decision: 'accept', note: 'اتفقنا على قبول الناقص' });
+  // بعد قراءة العملية من جديد، لا قبلها
+  await expect.poll(() => calls.slice(calls.findIndex((c) => c.action === 'admin.payment-held')).some((c) => c.action === 'admin.payment')).toBe(true);
+  await page.waitForLoadState('networkidle');
   await expect(note).toHaveValue('اتفقنا على قبول الناقص');
 });
 
