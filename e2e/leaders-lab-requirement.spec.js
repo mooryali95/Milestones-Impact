@@ -101,7 +101,7 @@ test('الإدارة: تحليل البطاقات يرتّب الأضعف أول
   await expect(sec.getByText('بلا الحساب التجريبي وحسابات الاختبار')).toBeVisible();
   const first = sec.locator('.lx-cards > li').first();
   await expect(first).toContainText('إدارة الجودة');
-  await expect(first).toContainText('0%');
+  await expect(first).toContainText('0٪');
   await expect(first).toContainText('المتابعة والتحكم، إدارة جودة المشروع');
   await expect(first).toContainText('أكثر خطأ، مرتين');
   await expect(first).toContainText('متوسط درجة التلميح 1');
