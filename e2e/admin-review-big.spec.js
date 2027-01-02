@@ -23,6 +23,8 @@ test('الوثيقة بجوار القرار، وسبب الإعادة السا�
   await expect(bar(page)).toBeInViewport({ ratio: 1 });
   await score(page);
   await bar(page).getByRole('button', { name: /قيّم واعتمد/ }).click();
+  // نافذة التأكيد تظهر في كل مرة، والفعل فيها أول أزرارها
+  await page.getByRole('alertdialog').getByRole('button').first().click();
   await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(1);
   expect(sent[0]).toMatchObject({ action: 'admin.capstone-review', participant_id: 'p1', decision: 'accept', seen: '2026-12-10T08:00:00Z' });
   expect(JSON.stringify(sent[0])).not.toContain('المؤشرات بلا خط أساس');
@@ -70,6 +72,7 @@ test('التقييم الختامي من الشريط، ومن وقّع قبلك
   const s = await decisionScene(page, [ITEMS.final, ITEMS.f360], { hash: '#/leaders/review?kind=final' });
   await expect(page.locator('.fe-score')).toContainText('84');
   await bar(page).getByRole('button', { name: 'اعتمد', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button').first().click();
   await expect.poll(() => s.sent[0]).toMatchObject({ action: 'admin.final-eval-vote', participant_id: 'p4', vote: 'approve', seen: '2026-12-10T08:00:00Z' });
   await expect(who(page)).toContainText('ريم خالد');
   await expect(left(page)).toHaveText('1');
